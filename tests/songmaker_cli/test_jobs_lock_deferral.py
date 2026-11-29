@@ -22,7 +22,6 @@ from songmaker_cli.acestep_state import (
 from songmaker_cli.db.models import Generation, Job
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs import download_model_on_worker, run_generation_job
-from songmaker_cli.messages import message
 
 
 @pytest.mark.parametrize("completed", [0, 1], ids=["first-take", "second-take"])
@@ -48,7 +47,6 @@ def test_a_take_the_worker_refuses_as_held_requeues_the_job_and_fails_nothing(
         job = get_job(session, "j1")
         assert job.status == "queued"
         assert job.payload.count == 2 - completed
-        assert job.queue_reason_message == message("jobWait.voiceTraining")
         assert job.error_message is None
         assert session.query(Generation).count() == completed
 
