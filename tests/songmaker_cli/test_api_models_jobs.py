@@ -56,6 +56,11 @@ def test_running_lora_training_estimate_follows_the_workers_epoch_reports(
             id="voice-training",
         ),
         pytest.param(
+            message("jobWait.gpuStateUnsettled"),
+            "Waiting while the GPU's state is checked after a restart.",
+            id="gpu-state-unsettled",
+        ),
+        pytest.param(
             message("jobWait.queuedGenerations"), "Waiting for queued generations on this GPU.",
             id="queued-generations",
         ),
