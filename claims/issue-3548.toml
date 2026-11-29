@@ -1,7 +1,0 @@
-claim_id = "e628e28aa14442d8a806c82c92c7fd46"
-agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
-role = "builder"
-base = "daff072dd38e638ea50fb4e757941ac0daeea426"
-branch = "claude/issue-3548-take-webauth-v0-47-0"
-scope = ["pyproject.toml", "src/songmaker_cli/server.py", "uv.lock"]
-opened_commit = "16fe959f024bc138c1918941aeb68946efcd88bb"
