@@ -1,0 +1,8 @@
+claim_id = "0beb18538644447f995501d0675f635b"
+agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
+role = "builder"
+base = "daff072dd38e638ea50fb4e757941ac0daeea426"
+branch = "claude/issue-3466-take-design-v0-43-1"
+scope = ["docs/architecture.md", "frontend/e2e/cowriter-return.spec.ts", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/components/CoWriterPanel.svelte", "frontend/src/lib/components/CoWriterPanel.test.ts", "frontend/src/lib/components/CoWriterPanelMemoryProposals.test.ts", "frontend/src/lib/components/MentionDropdown.svelte", "frontend/src/lib/components/MentionDropdown.test.ts", "frontend/src/lib/components/MentionOption.svelte", "frontend/src/lib/components/MentionOption.test.ts", "frontend/src/lib/components/PhoneAppBar.svelte", "frontend/src/lib/test-utils/cowriter-composer.ts", "frontend/src/lib/utils/mentions.test.ts", "frontend/src/lib/utils/mentions.ts", "frontend/src/lib/words/de.ts", "frontend/src/lib/words/en.ts", "pyproject.toml", "scripts/style-literals.txt", "src/songmaker_cli/words.py", "uv.lock"]
+opened_commit = "e8cb6a4dccbff42e7eab1f7e1781daf4ad9a130b"
+whole_reason = "The pin, the generated words, the mention list and the tests that read the kit's DOM change together: any part alone leaves the build or the tests red."
