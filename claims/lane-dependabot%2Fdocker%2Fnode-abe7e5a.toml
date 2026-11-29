@@ -1,8 +1,0 @@
-claim_id = "8fc4f6d5a47049e986830ad70361c3b3"
-agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
-role = "builder"
-base = "ac7a3f17e3d4252c62379a243374c0f157567d22"
-branch = "dependabot/docker/node-abe7e5a"
-scope = ["Dockerfile"]
-opened_commit = "28c286637a767452611077233209dc96c9d9aa88"
-whole_reason = "One node image digest is bumped in one Dockerfile, and it is a single-line change that does not split."
