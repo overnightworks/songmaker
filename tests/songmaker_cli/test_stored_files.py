@@ -13,11 +13,12 @@ from support.object_store import (
     StalledStore,
     a_store_that_accepts_and_never_answers,
     an_unreachable_object_store,
+    call_within_the_stalled_bound,
 )
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
 from songmaker_cli.db.models import Playlist, PlaylistEntry
-from songmaker_cli.object_store import ObjectStore
+from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
 from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL, stored_file_key
 
 OWNER_ID = "owner-id"
@@ -164,6 +165,22 @@ def test_a_take_with_neither_object_nor_file_is_not_found(
     assert client.get(url).status_code == 404
 
 
+@pytest.mark.parametrize("route", SHARED_ROUTES)
+def test_a_claim_that_links_to_another_persons_file_is_not_served_publicly(
+    route: TakeRoute, world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    others_file = world.audio_dir / OTHER_ID / "secret.mp3"
+    others_file.parent.mkdir(parents=True)
+    others_file.write_bytes(CLAIM_BYTES)
+    link = world.audio_dir / STORED_PATH
+    link.parent.mkdir(parents=True)
+    link.symlink_to(others_file)
+    client, url = world.listener_to(route)
+
+    assert client.get(url).status_code == 404
+
+
 @pytest.mark.parametrize("route", ROUTES)
 def test_an_unreachable_store_is_answered_503_not_from_the_claim(
     route: TakeRoute, world_of, monkeypatch: pytest.MonkeyPatch,
@@ -184,7 +201,10 @@ def test_a_store_that_never_answers_is_answered_503_within_its_bound(
         world.put_claim_file()
         client, url = world.listener_to(route)
 
-        assert client.get(url).status_code == 503
+        response = call_within_the_stalled_bound(lambda: client.get(url))
+
+        assert response.status_code == 503
+        assert stalled.request_count() == TOTAL_ATTEMPTS
 
 
 def test_a_request_that_needs_no_store_is_answered_while_a_take_waits_on_a_stalled_store(

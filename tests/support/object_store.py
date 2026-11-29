@@ -13,10 +13,11 @@ import socket
 import socketserver
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from types import ModuleType
 
 import boto3
 import pytest
@@ -56,11 +57,31 @@ def an_unreachable_object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
     return _point_at_loopback_port(monkeypatch, port)
 
 
-class _TruncatedAnswer(socketserver.StreamRequestHandler):
+class _AnswersAfterTheRequestHead(socketserver.StreamRequestHandler):
     def handle(self) -> None:
         while self.rfile.readline() not in (b"\r\n", b""):
             pass
+        self.answer()
+
+    def answer(self) -> None:
+        raise NotImplementedError
+
+
+class _TruncatedAnswer(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
         self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n" + b"x" * 10)
+
+
+@contextmanager
+def _serving_on_loopback(server: socketserver.ThreadingTCPServer) -> Iterator[int]:
+    """Serve on a thread and yield the loopback port; shut the server down on exit."""
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        thread.join()
 
 
 @contextmanager
@@ -68,14 +89,11 @@ def a_store_that_drops_the_connection_mid_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[ObjectStore]:
     """A store answering every GET with 100 announced bytes, sending 10 and closing."""
-    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), _TruncatedAnswer) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            yield _point_at_loopback_port(monkeypatch, server.server_address[1])
-        finally:
-            server.shutdown()
-            thread.join()
+    with (
+        socketserver.ThreadingTCPServer(("127.0.0.1", 0), _TruncatedAnswer) as server,
+        _serving_on_loopback(server) as port,
+    ):
+        yield _point_at_loopback_port(monkeypatch, port)
 
 
 @dataclass(frozen=True)
@@ -85,14 +103,14 @@ class StalledStore:
     """Set once a request has reached the store, which then holds it unanswered."""
     released: threading.Event
     """Set to close every held connection."""
+    request_count: Callable[[], int]
+    """How many requests the store has received."""
 
 
-class _NeverAnswers(socketserver.StreamRequestHandler):
-    def handle(self) -> None:
-        while self.rfile.readline() not in (b"\r\n", b""):
-            pass
+class _NeverAnswers(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
         assert isinstance(self.server, _StalledServer)
-        self.server.requested.set()
+        self.server.note_request()
         self.server.released.wait()
 
 
@@ -101,6 +119,17 @@ class _StalledServer(socketserver.ThreadingTCPServer):
         super().__init__(("127.0.0.1", 0), _NeverAnswers)
         self.requested = threading.Event()
         self.released = threading.Event()
+        self._count_lock = threading.Lock()
+        self._count = 0
+
+    def note_request(self) -> None:
+        with self._count_lock:
+            self._count += 1
+        self.requested.set()
+
+    def request_count(self) -> int:
+        with self._count_lock:
+            return self._count
 
 
 @contextmanager
@@ -113,19 +142,43 @@ def a_store_that_accepts_and_never_answers(
     for it stays fast; a case that watches the request while it waits passes a long one.
     """
     monkeypatch.setattr(object_store_module, "READ_TIMEOUT_SECONDS", read_timeout_seconds)
-    with _StalledServer() as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+    with _StalledServer() as server, _serving_on_loopback(server) as port:
         try:
             yield StalledStore(
-                _point_at_loopback_port(monkeypatch, server.server_address[1]),
+                _point_at_loopback_port(monkeypatch, port),
                 server.requested,
                 server.released,
+                server.request_count,
             )
         finally:
             server.released.set()
-            server.shutdown()
-            thread.join()
+
+
+def call_within_the_stalled_bound[T](call: Callable[[], T]) -> T:
+    """Run a call against a stalled store and return its result, or raise what it raised.
+
+    The call must end within every attempt's read and connect bounds, which is far below
+    botocore's own defaults; a call that outlasts them fails here instead of hanging the run.
+    """
+    outcome: list[T | Exception] = []
+
+    def run() -> None:
+        try:
+            outcome.append(call())
+        except Exception as exc:  # noqa: BLE001 - re-raised in the caller's thread below
+            outcome.append(exc)
+
+    deadline_seconds = object_store_module.TOTAL_ATTEMPTS * (
+        object_store_module.READ_TIMEOUT_SECONDS + object_store_module.CONNECT_TIMEOUT_SECONDS
+    )
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=deadline_seconds)
+    assert not thread.is_alive(), "the call outlasted the store's bounds"
+    result = outcome[0]
+    if isinstance(result, Exception):
+        raise result
+    return result
 
 
 class AgedObjectStore(ObjectStore):
@@ -152,18 +205,19 @@ def an_aged_object_store() -> AgedObjectStore:
     return AgedObjectStore(configured_bucket())
 
 
-def isolate_queue_stream_keys(monkeypatch: pytest.MonkeyPatch) -> str:
-    """Give this case its own queue-stream key prefix in the shared bucket."""
-    prefix = f"case-{uuid.uuid4().hex}/{queue_streams.QUEUE_STREAM_KEY_PREFIX}"
-    monkeypatch.setattr(queue_streams, "QUEUE_STREAM_KEY_PREFIX", prefix)
+def _isolate_key_prefix(monkeypatch: pytest.MonkeyPatch, owner: ModuleType, attribute: str) -> str:
+    """Give this case its own prefix, on top of the owner's, in the shared bucket."""
+    prefix = f"case-{uuid.uuid4().hex}/{getattr(owner, attribute)}"
+    monkeypatch.setattr(owner, attribute, prefix)
     return prefix
+
+
+def isolate_queue_stream_keys(monkeypatch: pytest.MonkeyPatch) -> str:
+    return _isolate_key_prefix(monkeypatch, queue_streams, "QUEUE_STREAM_KEY_PREFIX")
 
 
 def isolate_stored_file_keys(monkeypatch: pytest.MonkeyPatch) -> str:
-    """Give this case its own stored-file key prefix in the shared bucket."""
-    prefix = f"case-{uuid.uuid4().hex}/{stored_files.STORED_FILE_KEY_PREFIX}"
-    monkeypatch.setattr(stored_files, "STORED_FILE_KEY_PREFIX", prefix)
-    return prefix
+    return _isolate_key_prefix(monkeypatch, stored_files, "STORED_FILE_KEY_PREFIX")
 
 
 @pytest.fixture
