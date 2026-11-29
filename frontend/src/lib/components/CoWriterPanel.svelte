@@ -50,6 +50,7 @@
 	import {
 		filterMentionItems,
 		mentionKey,
+		mentionWithKey,
 		mentionQueryAtCursor,
 		replaceMentionToken,
 		type MentionItem
@@ -723,25 +724,15 @@
 		})
 	);
 
-	const mentionResultsByKey = $derived(
-		new Map(activeMentionResults.map((result) => [mentionKey(result), result]))
-	);
-
-	const composerPick: HelperPick = $derived.by(() => {
-		const activeResult = activeMentionResults[selectedMentionIdx];
-		return {
-			label: pageText('cowriter.mentionListLabel'),
-			open: $showMentions,
-			keys: [...mentionResultsByKey.keys()],
-			active: activeResult ? mentionKey(activeResult) : undefined,
-			option: mentionOption,
-			empty: pageText('cowriter.noMatches'),
-			onPick: (key) => {
-				const result = mentionResultsByKey.get(key);
-				if (result) selectMentionItem(result);
-			},
-			onDismiss: closeMentionList
-		};
+	const composerPick: HelperPick = $derived({
+		label: pageText('cowriter.mentionListLabel'),
+		open: $showMentions,
+		keys: activeMentionResults.map(mentionKey),
+		active: activeMentionResults.map(mentionKey)[selectedMentionIdx],
+		option: mentionOption,
+		empty: pageText('cowriter.noMatches'),
+		onPick: selectMentionKey,
+		onDismiss: closeMentionList
 	});
 
 	const mentionedSongs = $derived(
@@ -765,12 +756,13 @@
 			$showMentions = true;
 			selectedMentionIdx = 0;
 		} else {
-			$showMentions = false;
-			mentionQuery = '';
+			closeMentionList();
 		}
 	}
 
-	function selectMentionItem(item: MentionItem): void {
+	function selectMentionKey(key: string): void {
+		const item = mentionWithKey(activeMentionResults, key);
+		if (!item) return;
 		if (item.type !== 'song')
 			input = replaceMentionToken(input, mentionCursorPos, `${cowriterMentionToken(item)} `);
 		if (item.type === 'album') {
@@ -790,26 +782,14 @@
 	}
 
 	function handleComposerKeydown(e: KeyboardEvent): void {
-		if ($showMentions && activeMentionResults.length > 0) {
-			if (e.key === 'ArrowDown') {
-				e.preventDefault();
-				if (activeMentionResults.length === 0) return;
-				selectedMentionIdx = (selectedMentionIdx + 1) % activeMentionResults.length;
-				return;
-			}
-			if (e.key === 'ArrowUp') {
-				e.preventDefault();
-				if (activeMentionResults.length === 0) return;
-				selectedMentionIdx =
-					(selectedMentionIdx - 1 + activeMentionResults.length) % activeMentionResults.length;
-				return;
-			}
-			if ((e.key === 'Enter' || e.key === 'Tab') && activeMentionResults.length > 0) {
-				e.preventDefault();
-				const item = activeMentionResults[selectedMentionIdx];
-				if (item) selectMentionItem(item);
-				return;
-			}
+		const count = activeMentionResults.length;
+		if (!$showMentions || count === 0) return;
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			selectedMentionIdx = (selectedMentionIdx + (e.key === 'ArrowDown' ? 1 : count - 1)) % count;
+		} else if ((e.key === 'Enter' || e.key === 'Tab') && composerPick.active !== undefined) {
+			e.preventDefault();
+			selectMentionKey(composerPick.active);
 		}
 	}
 
@@ -918,10 +898,7 @@
 {/snippet}
 
 {#snippet mentionOption(key: string)}
-	{@const result = mentionResultsByKey.get(key)}
-	{#if result}
-		<MentionOption {result} albumTitle={currentAlbumTitle} />
-	{/if}
+	<MentionOption results={activeMentionResults} {key} albumTitle={currentAlbumTitle} />
 {/snippet}
 
 {#snippet composerTop()}

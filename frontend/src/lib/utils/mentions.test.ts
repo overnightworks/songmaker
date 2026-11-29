@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	filterMentionItems,
 	mentionKey,
+	type MentionItem,
 	mentionQueryAtCursor,
 	replaceMentionToken
 } from './mentions';

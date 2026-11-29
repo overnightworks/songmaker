@@ -8,6 +8,10 @@ export function mentionKey(result: MentionItem): string {
 	return result.type === 'album' ? 'album' : `${result.type}:${result.item.id}`;
 }
 
+export function mentionWithKey(results: MentionItem[], key: string): MentionItem | undefined {
+	return results.find((result) => mentionKey(result) === key);
+}
+
 const VERSION_MENTION_RE = /^v(?:ersion)?\s*(\d*)$/i;
 
 export function mentionQueryAtCursor(

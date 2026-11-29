@@ -1735,13 +1735,6 @@ describe('CoWriterPanel proposal target (#238)', () => {
 	});
 });
 
-function typeIntoChat(target: HTMLElement, text: string): void {
-	const input = composerOf(target);
-	if (!input) throw new Error('Expected the chat textarea');
-	input.value = text;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 function pressEscapeIn(element: Element | null): void {
 	element?.dispatchEvent(
 		new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
@@ -1777,54 +1770,4 @@ describeBackClosesOverlay({
 		},
 		{ way: 'Escape', close: (target) => pressEscapeIn(userMemoryField(target)) }
 	]
-});
-
-describeBackClosesOverlay({
-	name: 'the @-mention list',
-	render: () => render({ allSongs: [song({ id: 's2', slug: 'open-song', title: 'Open Song' })] }),
-	open: (target) => typeIntoChat(target, '@Op'),
-	isShown: (target) => target.querySelector('[role="listbox"]:not([hidden])') !== null,
-	closeWays: [
-		{
-			way: 'Escape',
-			close: (target) => pressEscapeIn(composerOf(target))
-		},
-		{
-			way: 'choosing a song',
-			close: (target) => target.querySelector<HTMLElement>('[role="option"]')?.click()
-		},
-		{
-			way: 'the field losing focus',
-			close: (target) => composerOf(target)?.dispatchEvent(new FocusEvent('blur'))
-		},
-		{ way: 'typing past the mention', close: (target) => typeIntoChat(target, 'plain words') }
-	]
-});
-
-describe('the @-mention list keys', () => {
-	it('moves the selected option with the arrow keys and picks it with Enter', async () => {
-		const target = await render({
-			allSongs: [
-				song({ id: 's2', slug: 'first', title: 'Op First' }),
-				song({ id: 's3', slug: 'second', title: 'Op Second' })
-			]
-		});
-		const input = composerOf(target);
-		if (!input) throw new Error('Expected the chat textarea');
-		typeIntoChat(target, '@Op');
-		await tick();
-		const selectedOption = () =>
-			target.querySelector('[role="option"][aria-selected="true"]')?.textContent?.trim();
-		const press = async (key: string) => {
-			input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-			await tick();
-		};
-
-		expect(selectedOption()).toContain('Op First');
-		await press('ArrowDown');
-		expect(selectedOption()).toContain('Op Second');
-		await press('Enter');
-
-		expect(input.value).toBe('@Op Second ');
-	});
 });

@@ -1,20 +1,22 @@
 <script lang="ts">
 	import { cowriterMentionToken } from '#lib/constants/cowriter.ts';
 	import { pageLanguage } from '#lib/utils/page-language.ts';
-	import type { MentionItem } from '#lib/utils/mentions.ts';
+	import { mentionWithKey, type MentionItem } from '#lib/utils/mentions.ts';
 
 	interface Props {
-		result: MentionItem;
+		results: MentionItem[];
+		key: string;
 		albumTitle: string;
 	}
 
-	let { result, albumTitle }: Props = $props();
+	let { results, key, albumTitle }: Props = $props();
+	const result = $derived(mentionWithKey(results, key));
 </script>
 
-{#if result.type === 'album'}
+{#if result?.type === 'album'}
 	<span class="mention-title">{cowriterMentionToken(result)}</span>
 	<span class="mention-album">{albumTitle}</span>
-{:else if result.type === 'version'}
+{:else if result?.type === 'version'}
 	<span class="mention-title">{cowriterMentionToken(result)}</span>
 	<span class="mention-album">
 		{result.item.created_at
@@ -22,7 +24,7 @@
 			: ''}
 		{result.item.prompt ? `· ${result.item.prompt.slice(0, 40)}` : ''}
 	</span>
-{:else}
+{:else if result}
 	<span class="mention-title">{result.item.title}</span>
 	<span class="mention-album">{result.item.album_title}</span>
 {/if}
