@@ -29,6 +29,7 @@ from starlette.middleware import Middleware
 from webauth.ports import WallClock
 from webauth.web_auth import (
     IssuerCalls,
+    OidcSignIn,
     WebAuth,
     WebAuthSettings,
     WebAuthStores,
@@ -303,9 +304,6 @@ def build_web_auth(
     return WebAuth.build(
         WebAuthSettings(
             config=replace(build_web_auth_config(ctx, settings), wall_clock=wall_clock),
-            client=client,
-            sign_in_paths=SIGN_IN_PATHS,
-            keeps_id_token=True,
             max_sessions=settings.max_concurrent_sessions_per_user,
             security_headers=build_security_headers_policy(script_hashes),
             csrf_origin=build_csrf_origin_policy(),
@@ -316,8 +314,6 @@ def build_web_auth(
             sign_in=DatabaseSignInTransaction(ctx.db),
             sessions=DatabaseSessionTransaction(ctx.db),
         ),
-        groups=build_admission_config(client, realm),
-        pages=sign_in_pages(),
         front=parse_trusted_proxies(settings),
         outside=(
             # The deadline bounds the whole raw exchange of the one SSE path it governs; gzip
@@ -331,7 +327,14 @@ def build_web_auth(
             Middleware(CORSMiddleware, **_cors_middleware_kwargs(settings.cors_origin)),
         ),
         inside=(Middleware(HttpMetricsMiddleware),),
-        issuer_calls=issuer_calls,
+        oidc=OidcSignIn(
+            client=client,
+            sign_in_paths=SIGN_IN_PATHS,
+            keeps_id_token=True,
+            groups=build_admission_config(client, realm),
+            pages=sign_in_pages(),
+            issuer_calls=issuer_calls,
+        ),
     )
 
 
