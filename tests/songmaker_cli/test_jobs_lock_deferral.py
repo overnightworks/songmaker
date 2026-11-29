@@ -29,7 +29,7 @@ from songmaker_cli.messages import message
 def test_a_take_the_worker_refuses_as_held_requeues_the_job_and_fails_nothing(
     seeded_db, generation_worker_peer, completed, locked_ffmpeg,
 ):
-    """A hold or an unsettled Redis restart met at /generate requeues the takes still missing."""
+    """A held answer at /generate requeues the takes still missing."""
     async def exercise():
         held = WorkerReply(409, GPU_HELD_DETAIL)
         scenario = WorkerScenario(
