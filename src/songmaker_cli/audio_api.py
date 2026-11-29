@@ -11,6 +11,7 @@ from webauth.ports import AuthenticatedUser
 
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
 from songmaker_cli.app_context import AppContext, get_app_context
+from songmaker_cli.audio_paths import is_plain_path_component
 from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.constants import AUDIO_FILE_NOT_FOUND
 from songmaker_cli.stored_files import take_response
@@ -31,6 +32,8 @@ def get_audio(
     ctx: Annotated[AppContext, Depends(get_app_context)],
 ) -> Response:
     if user.role != AppRole.ADMIN and owner_id != user.id:
+        raise HTTPException(404, AUDIO_FILE_NOT_FOUND)  # unread: media
+    if not is_plain_path_component(filename):
         raise HTTPException(404, AUDIO_FILE_NOT_FOUND)  # unread: media
 
     return take_response(
