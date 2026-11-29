@@ -32,6 +32,7 @@
 		HelperChat,
 		Marked,
 		type HelperHistory,
+		type HelperPick,
 		type HelperToolCall
 	} from 'overnightworks-design';
 	import { kitWords } from '#lib/utils/kit-words.ts';
@@ -48,6 +49,7 @@
 	} from '#lib/utils/memory-proposals.ts';
 	import {
 		filterMentionItems,
+		mentionKey,
 		mentionQueryAtCursor,
 		replaceMentionToken,
 		type MentionItem
@@ -73,7 +75,7 @@
 	import Icon from './Icon.svelte';
 	import MemoryEditor from './MemoryEditor.svelte';
 	import ConfirmDeleteDialog from './ConfirmDeleteDialog.svelte';
-	import MentionDropdown from './MentionDropdown.svelte';
+	import MentionOption from './MentionOption.svelte';
 
 	interface Props {
 		currentSongId?: string;
@@ -721,6 +723,27 @@
 		})
 	);
 
+	const mentionResultsByKey = $derived(
+		new Map(activeMentionResults.map((result) => [mentionKey(result), result]))
+	);
+
+	const composerPick: HelperPick = $derived.by(() => {
+		const activeResult = activeMentionResults[selectedMentionIdx];
+		return {
+			label: pageText('cowriter.mentionListLabel'),
+			open: $showMentions,
+			keys: [...mentionResultsByKey.keys()],
+			active: activeResult ? mentionKey(activeResult) : undefined,
+			option: mentionOption,
+			empty: pageText('cowriter.noMatches'),
+			onPick: (key) => {
+				const result = mentionResultsByKey.get(key);
+				if (result) selectMentionItem(result);
+			},
+			onDismiss: closeMentionList
+		};
+	});
+
 	const mentionedSongs = $derived(
 		mentionedSongIds
 			.map((id) => allSongs.find((song) => song.id === id))
@@ -758,6 +781,10 @@
 			input = replaceMentionToken(input, mentionCursorPos, `@${item.item.title} `);
 			mentionedSongIds = [...mentionedSongIds, item.item.id];
 		}
+		closeMentionList();
+	}
+
+	function closeMentionList(): void {
 		$showMentions = false;
 		mentionQuery = '';
 	}
@@ -890,14 +917,10 @@
 	{/if}
 {/snippet}
 
-{#snippet composerPopup()}
-	{#if $showMentions}
-		<MentionDropdown
-			items={activeMentionResults}
-			selectedIndex={selectedMentionIdx}
-			albumTitle={currentAlbumTitle}
-			onselect={selectMentionItem}
-		/>
+{#snippet mentionOption(key: string)}
+	{@const result = mentionResultsByKey.get(key)}
+	{#if result}
+		<MentionOption {result} albumTitle={currentAlbumTitle} />
 	{/if}
 {/snippet}
 
@@ -1062,7 +1085,7 @@
 		{problemLine}
 		{toolCallTarget}
 		toolCallTitle={(call) => JSON.stringify(call.input)}
-		{composerPopup}
+		{composerPick}
 		{composerTop}
 		bind:list={container}
 		onListScroll={rememberReadingPlace}

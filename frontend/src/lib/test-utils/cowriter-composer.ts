@@ -25,6 +25,12 @@ export async function sendToCowriter(target: ParentNode, text: string): Promise<
 	sendButtonOf(target)?.click();
 }
 
+/** The chat's thinking line: the last status node, which the mention list's own status precedes. */
+export function thinkingLineOf(target: ParentNode): string {
+	const statuses = target.querySelectorAll('[role="status"]');
+	return statuses[statuses.length - 1]?.textContent ?? '';
+}
+
 export type ChatSpeaker = 'person' | 'helper';
 
 const helperName = () => words['cowriter.title'];

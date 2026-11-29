@@ -3177,6 +3177,10 @@ msgctxt "cowriter.albumFallback"
 msgid "Album"
 msgstr ""
 
+msgctxt "cowriter.mentionListLabel"
+msgid "Mention suggestions"
+msgstr ""
+
 msgctxt "cowriter.noMatches"
 msgid "No matches"
 msgstr ""
