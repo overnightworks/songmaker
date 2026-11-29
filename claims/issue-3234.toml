@@ -1,8 +1,0 @@
-claim_id = "54c24822a5494a0195a1fa5986a95d3e"
-agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
-role = "builder"
-base = "59a463eeac2133db8d041901b601d774fd08f17a"
-branch = "claude/issue-3234-unsettled-gpu-hold-wait-reason"
-scope = ["docs/acestep.md", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/words/de.ts", "frontend/src/lib/words/en.ts", "scripts/stored_message_keys.txt", "src/songmaker_cli/acestep_state.py", "src/songmaker_cli/jobs/generation.py", "src/songmaker_cli/jobs/generation_wait.py", "src/songmaker_cli/scheduler.py", "src/songmaker_cli/words.py", "tests/songmaker_cli/jobs/test_generation_hold_cause.py", "tests/songmaker_cli/jobs/test_lora_training.py", "tests/songmaker_cli/jobs/test_runtime_defer.py", "tests/songmaker_cli/test_acestep_state.py", "tests/songmaker_cli/test_acestep_state_redis.py", "tests/songmaker_cli/test_api_models_jobs.py", "tests/songmaker_cli/test_jobs.py", "tests/songmaker_cli/test_jobs_lock_deferral.py", "tests/support/generation_job_world.py"]
-opened_commit = "b8a55a2f5ad4caba861d935de5edc33361fc9efd"
-whole_reason = "The cause is decided in the scheduler and the hold's state, its wording lives in generated catalogs, and the stored-key list, the docs and the tests that pin the old reason move with it or CI goes red."
