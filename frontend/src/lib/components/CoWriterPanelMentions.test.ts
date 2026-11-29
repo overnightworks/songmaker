@@ -79,17 +79,40 @@ describeBackClosesOverlay({
 });
 
 describe('the @-mention list keys', () => {
-	it('moves the selected option with the arrow keys and picks it with Enter', async () => {
+	it.each([
+		{ behaviour: 'ArrowDown moves to the next option', keys: ['ArrowDown'], selected: 'Op Second' },
+		{
+			behaviour: 'ArrowDown wraps from the last to the first',
+			keys: ['ArrowDown', 'ArrowDown', 'ArrowDown'],
+			selected: 'Op First'
+		},
+		{
+			behaviour: 'ArrowUp wraps from the first to the last',
+			keys: ['ArrowUp'],
+			selected: 'Op Third'
+		},
+		{
+			behaviour: 'ArrowUp moves to the previous option',
+			keys: ['ArrowUp', 'ArrowUp'],
+			selected: 'Op Second'
+		}
+	])('$behaviour', async ({ keys, selected }) => {
+		const target = await renderWithSongs(['Op First', 'Op Second', 'Op Third']);
+		typeIntoCowriter(target, '@Op');
+		await tick();
+		for (const key of keys) await pressKeyInCowriter(target, key);
+
+		expect(target.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain(
+			selected
+		);
+	});
+
+	it.each([{ key: 'Enter' }, { key: 'Tab' }])('$key picks the active option', async ({ key }) => {
 		const target = await renderWithSongs(['Op First', 'Op Second']);
 		typeIntoCowriter(target, '@Op');
 		await tick();
-		const selected = () =>
-			target.querySelector('[role="option"][aria-selected="true"]')?.textContent?.trim();
-
-		expect(selected()).toContain('Op First');
 		await pressKeyInCowriter(target, 'ArrowDown');
-		expect(selected()).toContain('Op Second');
-		await pressKeyInCowriter(target, 'Enter');
+		await pressKeyInCowriter(target, key);
 
 		expect(composerOf(target)?.value).toBe('@Op Second ');
 	});

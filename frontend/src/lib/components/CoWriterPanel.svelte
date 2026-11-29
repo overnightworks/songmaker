@@ -724,11 +724,13 @@
 		})
 	);
 
+	const mentionKeys = $derived(activeMentionResults.map(mentionKey));
+
 	const composerPick: HelperPick = $derived({
 		label: pageText('cowriter.mentionListLabel'),
 		open: $showMentions,
-		keys: activeMentionResults.map(mentionKey),
-		active: activeMentionResults.map(mentionKey)[selectedMentionIdx],
+		keys: mentionKeys,
+		active: mentionKeys[selectedMentionIdx],
 		option: mentionOption,
 		empty: pageText('cowriter.noMatches'),
 		onPick: selectMentionKey,
