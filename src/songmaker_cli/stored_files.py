@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from songmaker_cli.audio_paths import (
     AudioFileNotFoundError,
+    canonical_audio_path,
     require_canonical_audio_filename,
     resolve_audio_path,
 )
@@ -89,18 +90,6 @@ def _audio_media_type(stored_path: str | Path) -> str:
     return AUDIO_MEDIA_TYPES.get(Path(stored_path).suffix, DEFAULT_AUDIO_MEDIA_TYPE)
 
 
-def audio_response(audio_path: Path, cache_control: str) -> FileResponse:
-    return FileResponse(
-        audio_path,
-        media_type=_audio_media_type(audio_path),
-        headers={"Cache-Control": cache_control},
-    )
-
-
-def audio_file_response(audio_path: Path) -> FileResponse:
-    return audio_response(audio_path, AUDIO_FILE_CACHE_CONTROL)
-
-
 def take_response(
     ctx: AppContext, stored_path: str, byte_range: str | None, *, public: bool,
 ) -> Response:
@@ -122,8 +111,23 @@ def take_response(
         return _claim_response(ctx.audio_dir, stored_path, public=public)
 
 
+def _claim_path(audio_dir: Path, stored_path: str, *, public: bool) -> Path:
+    """The claim's file; a public read also refuses a path that is a link to another name."""
+    if not public:
+        return resolve_audio_path(audio_dir, stored_path)
+    audio_path = canonical_audio_path(audio_dir, stored_path)
+    if not audio_path.is_file():
+        raise AudioFileNotFoundError(stored_path)
+    return audio_path
+
+
 def _claim_response(audio_dir: Path, stored_path: str, *, public: bool) -> FileResponse:
     try:
-        return audio_file_response(resolve_audio_path(audio_dir, stored_path))
+        audio_path = _claim_path(audio_dir, stored_path, public=public)
     except AudioFileNotFoundError as exc:
         raise_audio_file_http_error(exc, public=public)
+    return FileResponse(
+        audio_path,
+        media_type=_audio_media_type(audio_path),
+        headers={"Cache-Control": AUDIO_FILE_CACHE_CONTROL},
+    )
