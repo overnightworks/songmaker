@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
 from support.job_owner import an_owner
 
+from songmaker_cli.acestep_state import GpuHoldCause
 from songmaker_cli.db.queries.jobs import (
     claim_next_queued_job,
     create_job,
@@ -99,7 +101,7 @@ def test_a_generation_requeued_after_some_takes_stores_the_takes_it_has_left(
         session.commit()
     request = _request_for(job_id, payload, tmp_path)
 
-    _requeue_generation(request.with_takes_left(2), pg_factory)
+    _requeue_generation(request.with_takes_left(2), pg_factory, GpuHoldCause.LIVE)
 
     with pg_factory() as session:
         stored = get_job(session, job_id).payload
@@ -119,7 +121,7 @@ def test_a_generation_the_gpu_hold_requeued_is_not_claimed_before_its_wait_ends(
         session.commit()
     request = _request_for(job_id, payload, tmp_path)
 
-    _requeue_generation(request, pg_factory)
+    _requeue_generation(request, pg_factory, GpuHoldCause.LIVE)
 
     with pg_factory() as session:
         too_early = claim_next_queued_job(session, WORKER, JobType.GENERATE)
@@ -127,3 +129,30 @@ def test_a_generation_the_gpu_hold_requeued_is_not_claimed_before_its_wait_ends(
         session.flush()
         once_due = claim_next_queued_job(session, WORKER, JobType.GENERATE)
         assert (too_early, once_due.id) == (None, job_id)
+
+
+@pytest.mark.parametrize(
+    ("cause", "reason"),
+    [
+        pytest.param(GpuHoldCause.LIVE, message("jobWait.voiceTraining"), id="live-hold"),
+        pytest.param(
+            GpuHoldCause.UNSETTLED, message("jobWait.gpuStateUnsettled"), id="unsettled-hold",
+        ),
+    ],
+)
+def test_a_requeued_generation_names_the_cause_of_its_wait(
+    pg_factory, tmp_path: Path, cause: GpuHoldCause, reason,
+) -> None:
+    payload = GeneratePayload(
+        song_id="song", version_id="version", count=1, user_id="user",
+        seed=None, target_model="sft", task_params=None,
+    )
+    with pg_factory() as session:
+        job_id = create_job(session, JobType.GENERATE, payload=payload).id
+        claim_next_queued_job(session, WORKER, JobType.GENERATE)
+        session.commit()
+
+    _requeue_generation(_request_for(job_id, payload, tmp_path), pg_factory, cause)
+
+    with pg_factory() as session:
+        assert get_job(session, job_id).queue_reason_message == reason

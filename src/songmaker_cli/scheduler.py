@@ -41,13 +41,14 @@ from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_acestep_engine.thread_handoff import acquire_in_thread
 from songmaker_cli.acestep_state import (
-    admit_generation as admit_generation_occupancy,
-)
-from songmaker_cli.acestep_state import (
-    gpu_hold_is_free,
+    GpuHoldCause,
+    gpu_hold_cause,
     read_queue_depth,
     read_worker_state,
     worker_is_online,
+)
+from songmaker_cli.acestep_state import (
+    admit_generation as admit_generation_occupancy,
 )
 from songmaker_cli.api_models.workers import WorkerEphemeralState
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER, JOB_ERROR_WORKER_STREAM_SILENT
@@ -77,7 +78,14 @@ class NoCapacityError(RuntimeError):
 
 
 class AllWorkersHeld(RuntimeError):
-    """Raised when online workers exist but every one has a LoRA hold."""
+    """Raised when online workers exist but every one has a LoRA hold, or an unsettled one.
+
+    ``cause`` is ``LIVE`` when any hold is live.
+    """
+
+    def __init__(self, detail: str, cause: GpuHoldCause = GpuHoldCause.LIVE) -> None:
+        super().__init__(detail)
+        self.cause = cause
 
 
 class WorkerTaskFailed(RuntimeError):
@@ -225,10 +233,18 @@ async def pick_worker(
     workers = await _list_online_workers(db, redis)
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
-    available = [worker for worker in workers if await gpu_hold_is_free(redis, worker.id)]
+    causes = {worker.id: await gpu_hold_cause(redis, worker.id) for worker in workers}
+    available = [worker for worker in workers if causes[worker.id] is None]
     if not available:
-        raise AllWorkersHeld("All online ACE-Step workers are held for LoRA training")
+        live = GpuHoldCause.LIVE in causes.values()
+        cause = GpuHoldCause.LIVE if live else GpuHoldCause.UNSETTLED
+        raise AllWorkersHeld("All online ACE-Step workers are held for LoRA training", cause)
     return _pick_from(available, target_mode)
+
+
+async def worker_hold_cause(redis: Redis, worker_id: str) -> GpuHoldCause:
+    """Why the worker answered held, read once; a hold gone since the answer counts as live."""
+    return await gpu_hold_cause(redis, worker_id) or GpuHoldCause.LIVE
 
 
 async def pick_any_online_worker(
@@ -729,7 +745,10 @@ async def admit_generation_worker(
     with db_factory() as session:
         worker = await pick_worker(session, redis, target_mode)
     if not await admit_generation_occupancy(redis, worker.id, job_id):
-        raise AllWorkersHeld("ACE-Step worker became held before generation admission")
+        raise AllWorkersHeld(
+            "ACE-Step worker became held before generation admission",
+            await worker_hold_cause(redis, worker.id),
+        )
     return worker
 
 

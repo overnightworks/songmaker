@@ -1233,6 +1233,7 @@ export type Words = {
     readonly "generate.selectModel": string;
     readonly "generate.startFailed": string;
     readonly "jobWait.voiceTraining": string;
+    readonly "jobWait.gpuStateUnsettled": string;
     readonly "jobWait.queuedGenerations": string;
     readonly "jobFailure.audioDownloadFailed": string;
     readonly "jobFailure.serverUnreachable": string;
@@ -2916,6 +2917,7 @@ export const words: Words = {
     "generate.selectModel": "Select a model first",
     "generate.startFailed": "Generation failed",
     "jobWait.voiceTraining": "Waiting for LoRA training on this GPU.",
+    "jobWait.gpuStateUnsettled": "Waiting while the GPU's state is checked after a restart.",
     "jobWait.queuedGenerations": "Waiting for queued generations on this GPU.",
     "jobFailure.audioDownloadFailed": "Failed to download generated audio",
     "jobFailure.serverUnreachable": "ACE-Step server not reachable",

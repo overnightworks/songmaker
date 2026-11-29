@@ -16,7 +16,8 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Any, cast
+from enum import Enum
+from typing import Any, Final, cast
 
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis
@@ -67,10 +68,27 @@ def gpu_hold_locks(pool: Redis) -> Locks:
     )
 
 
-async def gpu_hold_is_free(pool: Redis, worker_id: str) -> bool:
-    """Whether no hold is live and none can have been lost to a Redis restart."""
+class GpuHoldCause(Enum):
+    """Why the GPU of a worker is closed to a generation: what songmaker knows of its hold."""
+
+    LIVE = "live"
+    UNSETTLED = "unsettled"
+
+
+_CAUSE_OF_LIVENESS: Final = {
+    Liveness.ALIVE: GpuHoldCause.LIVE,
+    Liveness.UNKNOWN: GpuHoldCause.UNSETTLED,
+}
+
+
+async def gpu_hold_cause(pool: Redis, worker_id: str) -> GpuHoldCause | None:
+    """Why no generation may run on the worker now, or ``None`` when its hold is gone and settled.
+
+    A hold is unsettled for at most its span after a Redis restart, when a live one may have been
+    lost.
+    """
     state = await gpu_hold_locks(pool).state(worker_id)
-    return state.liveness is Liveness.GONE
+    return _CAUSE_OF_LIVENESS.get(state.liveness)
 
 
 def download_key(mode: str) -> str:
