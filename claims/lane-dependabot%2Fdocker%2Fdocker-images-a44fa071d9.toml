@@ -1,0 +1,8 @@
+claim_id = "009cbc8acba244df9fd250cf47c514e1"
+agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
+role = "builder"
+base = "cc46f11d3434d8520e686566979e5c89010f1b1a"
+branch = "dependabot/docker/docker-images-a44fa071d9"
+scope = ["Dockerfile", "docker/acestep-worker.Dockerfile", "docker/music-worker.Dockerfile", "docker/scoring-worker.Dockerfile"]
+opened_commit = "4b9cdc7f6dd04ea0c93d36b409aa519719af7935"
+whole_reason = "One uv pin is bumped across four image Dockerfiles, and splitting the bump would leave the images on mixed uv versions."
