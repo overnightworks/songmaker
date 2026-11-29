@@ -56,7 +56,7 @@ ROUTES = [pytest.param(route, id=route.name) for route in [SIGNED_IN, *SHARED]]
 SHARED_ROUTES = [pytest.param(route, id=route.name) for route in SHARED]
 
 
-def _seed(mp3_path: str | None):
+def _seed_one_take_of(mp3_path: str | None):
     def seed(session) -> None:
         seed_user(session, "owner", "admin", user_id=OWNER_ID)
         seed_user(session, "other", user_id=OTHER_ID)
@@ -94,7 +94,7 @@ class World:
 def world_of(tmp_path: Path, pg_factory):
     def build(store: ObjectStore, *, mp3_path: str | None = STORED_PATH) -> World:
         owner, _ = make_test_app(
-            tmp_path, seed_db=_seed(mp3_path), factory=pg_factory, object_store=store,
+            tmp_path, seed_db=_seed_one_take_of(mp3_path), factory=pg_factory, object_store=store,
         )
         seed_session(owner, "owner")
         return World(owner, web_client(owner.app, cookies={}), tmp_path / "audio")
