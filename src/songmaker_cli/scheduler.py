@@ -42,13 +42,11 @@ from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_acestep_engine.thread_handoff import acquire_in_thread
 from songmaker_cli.acestep_state import (
     GpuHoldCause,
+    admit_generation,
     gpu_hold_cause,
     read_queue_depth,
     read_worker_state,
     worker_is_online,
-)
-from songmaker_cli.acestep_state import (
-    admit_generation as admit_generation_occupancy,
 )
 from songmaker_cli.api_models.workers import WorkerEphemeralState
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER, JOB_ERROR_WORKER_STREAM_SILENT
@@ -744,11 +742,9 @@ async def admit_generation_worker(
 ) -> _PickedWorker:
     with db_factory() as session:
         worker = await pick_worker(session, redis, target_mode)
-    if not await admit_generation_occupancy(redis, worker.id, job_id):
-        raise AllWorkersHeld(
-            "ACE-Step worker became held before generation admission",
-            await worker_hold_cause(redis, worker.id),
-        )
+    refused_on = await admit_generation(redis, worker.id, job_id)
+    if refused_on is not None:
+        raise AllWorkersHeld("ACE-Step worker became held before generation admission", refused_on)
     return worker
 
 
