@@ -14,6 +14,7 @@ import socketserver
 import threading
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -160,25 +161,17 @@ def call_within_the_stalled_bound[T](call: Callable[[], T]) -> T:
     The call must end within every attempt's read and connect bounds, which is far below
     botocore's own defaults; a call that outlasts them fails here instead of hanging the run.
     """
-    outcome: list[T | Exception] = []
-
-    def run() -> None:
-        try:
-            outcome.append(call())
-        except Exception as exc:  # noqa: BLE001 - re-raised in the caller's thread below
-            outcome.append(exc)
-
     deadline_seconds = object_store_module.TOTAL_ATTEMPTS * (
         object_store_module.READ_TIMEOUT_SECONDS + object_store_module.CONNECT_TIMEOUT_SECONDS
     )
-    thread = threading.Thread(target=run, daemon=True)
-    thread.start()
-    thread.join(timeout=deadline_seconds)
-    assert not thread.is_alive(), "the call outlasted the store's bounds"
-    result = outcome[0]
-    if isinstance(result, Exception):
-        raise result
-    return result
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        future = executor.submit(call)
+        finished, _ = wait([future], timeout=deadline_seconds)
+        assert finished, "the call outlasted the store's bounds"
+        return future.result()
+    finally:
+        executor.shutdown(wait=False)
 
 
 class AgedObjectStore(ObjectStore):
