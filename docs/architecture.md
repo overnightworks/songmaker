@@ -713,12 +713,23 @@ snapshot lives eight hours. The sweep (in the maintenance loop, whose failure sh
 `/health/details`) removes
 the objects of expired or unreadable manifests, then every object under the prefix of no
 live snapshot older than 24 hours, then evicts the oldest snapshots once their audio
-exceeds 1 GiB; a build's own new snapshot is never evicted. The bucket has no backup:
-a snapshot is rebuilt by the next request for its queue.
+exceeds 1 GiB; a build's own new snapshot is never evicted. A lost snapshot is rebuilt
+by the next request for its queue.
 A store that cannot be reached (a refused connection, a timeout, a DNS failure) is
 `ObjectStoreUnavailableError` of `object_store.py`; one handler in `server.py` answers it on
 every route with `503` and `objectStoreRefusal.unavailable`, and the web starts and serves
-everything else meanwhile. Readiness ignores the store, because every pod shares it.
+everything else meanwhile. Readiness ignores the store, because every pod shares it. The client's bounds are named
+constants in `object_store.py`: a short connect and read timeout and two attempts in all, so
+a stalled store costs a request that much and no more; botocore's own default is a minute
+for each.
+
+A take's audio is read from the same bucket first and from the audio directory (the claim)
+when the bucket holds no object of it. `stored_files.py` owns both the key, `files/` plus
+the row's stored relative path, refused unless the path is canonical, and the answer: the
+ownership or presentation check of the route comes first, then the path rule, then the
+bucket, then the claim. The ranged store response is the one queue streams use too. A store
+that cannot be reached is answered `503`, never from the claim, so every audio route is a
+plain `def` that runs in a worker thread and a stalled store holds only that thread.
 `tests/songmaker_cli/test_queue_streams_cache.py` proves each rule against a real
 Garage, as `tests/songmaker_cli/test_object_store.py` does the adapter.
 

@@ -117,9 +117,3 @@ def canonical_audio_path(audio_dir: Path, filename: str) -> Path:
         raise AudioPathRejectedError("audio path is not in canonical form")
     return audio_path
 
-
-def require_existing_audio_path(audio_path: Path) -> Path:
-    """Return ``audio_path`` when its file still exists."""
-    if not audio_path.exists():
-        raise AudioFileNotFoundError(str(audio_path))
-    return audio_path

@@ -29,6 +29,13 @@ if TYPE_CHECKING:
 
 DELETE_OBJECTS_PER_CALL: Final = 1000
 STREAM_CHUNK_BYTES: Final = 64 * 1024
+# botocore waits 60 s for each of connect and read and retries a failed call on its own, so a
+# stalled store would hold a request thread for minutes. A same-host store answers in
+# milliseconds: two seconds to connect, ten to receive the next bytes (per read, so a long
+# object streams on), and one retry for a connection reset in between.
+CONNECT_TIMEOUT_SECONDS: Final = 2
+READ_TIMEOUT_SECONDS: Final = 10
+TOTAL_ATTEMPTS: Final = 2
 _MISSING_KEY_CODES: Final = frozenset({"NoSuchKey", "404"})
 _UNSATISFIABLE_RANGE_CODE: Final = "InvalidRange"
 
@@ -89,7 +96,15 @@ class ObjectStore:
 
     def __init__(self, bucket: str) -> None:
         self._bucket = bucket
-        self._client = boto3.client("s3", config=Config(s3={"addressing_style": "path"}))
+        self._client = boto3.client(
+            "s3",
+            config=Config(
+                s3={"addressing_style": "path"},
+                connect_timeout=CONNECT_TIMEOUT_SECONDS,
+                read_timeout=READ_TIMEOUT_SECONDS,
+                retries={"total_max_attempts": TOTAL_ATTEMPTS, "mode": "standard"},
+            ),
+        )
 
     def put_file(self, key: str, path: Path, *, content_type: str) -> None:
         with _unavailable_as_error():

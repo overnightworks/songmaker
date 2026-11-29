@@ -3,7 +3,7 @@
 CI starts it with platform's garage action, `scripts/test_postgresql.sh` starts one locally; both
 export `AWS_ENDPOINT_URL_S3`, `AWS_DEFAULT_REGION` and `AWS_SHARED_CREDENTIALS_FILE`, which the
 client reads. Every worker and case shares the bucket, so a case that sweeps or fills the
-queue-stream cache names a key prefix of its own first.
+queue-stream cache or stores a file names a key prefix of its own first.
 """
 
 from __future__ import annotations
@@ -15,13 +15,14 @@ import threading
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 import boto3
 import pytest
 
-from songmaker_cli import queue_streams
+from songmaker_cli import object_store as object_store_module
+from songmaker_cli import queue_streams, stored_files
 from songmaker_cli.object_store import ObjectStore, StoredObject
 
 BUCKET_VARIABLE = "TEST_S3_BUCKET"
@@ -77,6 +78,56 @@ def a_store_that_drops_the_connection_mid_body(
             thread.join()
 
 
+@dataclass(frozen=True)
+class StalledStore:
+    store: ObjectStore
+    requested: threading.Event
+    """Set once a request has reached the store, which then holds it unanswered."""
+    released: threading.Event
+    """Set to close every held connection."""
+
+
+class _NeverAnswers(socketserver.StreamRequestHandler):
+    def handle(self) -> None:
+        while self.rfile.readline() not in (b"\r\n", b""):
+            pass
+        assert isinstance(self.server, _StalledServer)
+        self.server.requested.set()
+        self.server.released.wait()
+
+
+class _StalledServer(socketserver.ThreadingTCPServer):
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _NeverAnswers)
+        self.requested = threading.Event()
+        self.released = threading.Event()
+
+
+@contextmanager
+def a_store_that_accepts_and_never_answers(
+    monkeypatch: pytest.MonkeyPatch, *, read_timeout_seconds: float = 0.2,
+) -> Iterator[StalledStore]:
+    """A store that takes every request and holds it, until released or the context ends.
+
+    The client's read bound is shortened to `read_timeout_seconds` so that a case which waits
+    for it stays fast; a case that watches the request while it waits passes a long one.
+    """
+    monkeypatch.setattr(object_store_module, "READ_TIMEOUT_SECONDS", read_timeout_seconds)
+    with _StalledServer() as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield StalledStore(
+                _point_at_loopback_port(monkeypatch, server.server_address[1]),
+                server.requested,
+                server.released,
+            )
+        finally:
+            server.released.set()
+            server.shutdown()
+            thread.join()
+
+
 class AgedObjectStore(ObjectStore):
     """The real store, whose listing shows chosen objects as older than they are.
 
@@ -108,9 +159,16 @@ def isolate_queue_stream_keys(monkeypatch: pytest.MonkeyPatch) -> str:
     return prefix
 
 
+def isolate_stored_file_keys(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Give this case its own stored-file key prefix in the shared bucket."""
+    prefix = f"case-{uuid.uuid4().hex}/{stored_files.STORED_FILE_KEY_PREFIX}"
+    monkeypatch.setattr(stored_files, "STORED_FILE_KEY_PREFIX", prefix)
+    return prefix
+
+
 @pytest.fixture
 def object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
-    """The run's store, with this case's queue-stream keys apart from every other case's."""
+    """The run's store, with this case's queue-stream and file keys apart from the others'."""
     if BUCKET_VARIABLE not in os.environ:
         pytest.fail(
             f"{BUCKET_VARIABLE} is not set: run object store tests through "
@@ -118,4 +176,5 @@ def object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
             pytrace=False,
         )
     isolate_queue_stream_keys(monkeypatch)
+    isolate_stored_file_keys(monkeypatch)
     return an_object_store()
