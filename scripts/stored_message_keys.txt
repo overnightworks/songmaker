@@ -37,6 +37,7 @@ jobFailure.versionNotFound
 jobFailure.voiceUnavailable
 jobFailure.workerReported
 jobRefusal.queueUnavailable
+jobWait.gpuStateUnsettled
 jobWait.queuedGenerations
 jobWait.voiceTraining
 voiceFailure.cancelled

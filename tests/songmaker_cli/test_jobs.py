@@ -15,6 +15,7 @@ from support.generation_job_world import (
     patch_generation_dispatch,
     persist_via_post_process,
     run_async,
+    seed_healthy_worker,
 )
 from support.job_owner import an_owner, given_owner_redis
 from support.score_jobs import ScoringRedis
@@ -65,26 +66,6 @@ from songmaker_cli.scoring.models import (
     TextAccuracyScore,
 )
 from songmaker_cli.timestamps import utcnow
-
-
-async def _seed_healthy_worker(redis, db_factory, worker_id: str = "w1") -> None:
-    from songmaker_cli.acestep_state import worker_state_key
-
-    with db_factory() as session:
-        register_worker(
-            session,
-            worker_id=worker_id,
-            host="worker",
-            port=8001,
-            gpu_id=0,
-            vram_total_gb=24.0,
-        )
-        session.commit()
-    await redis.set(
-        worker_state_key(worker_id),
-        json.dumps({"gpu_healthy": True, "loaded": [{"mode": "sft", "size_gb": 0}]}),
-    )
-
 
 # ── _update_job ─────────────────────────────────────────────────────
 
@@ -335,7 +316,7 @@ def test_generation_reenters_after_an_actual_redis_hold_release(seeded_db, tmp_p
 
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
-        await _seed_healthy_worker(redis, seeded_db)
+        await seed_healthy_worker(redis, seeded_db)
         hold_token = await reserved_gpu_hold(redis, "w1")
 
         dispatch = AsyncMock(return_value=make_generation_dto())
@@ -379,7 +360,7 @@ def test_generation_defers_when_lua_admit_loses_a_hold_race_before_running(
 
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
-        await _seed_healthy_worker(redis, seeded_db)
+        await seed_healthy_worker(redis, seeded_db)
 
         async def pick_then_hold(session, pool, target_mode):
             worker = await pick_worker(session, pool, target_mode)
@@ -525,7 +506,7 @@ def test_generation_count_series_blocks_hold_reservation_until_final_cleanup(
 
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
-        await _seed_healthy_worker(redis, seeded_db)
+        await seed_healthy_worker(redis, seeded_db)
         take_count = 0
 
         async def dispatch(**kwargs):
@@ -577,7 +558,7 @@ def test_generation_series_releases_redis_occupancy_after_every_terminal_outcome
 
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
-        await _seed_healthy_worker(redis, seeded_db)
+        await seed_healthy_worker(redis, seeded_db)
         with (
             patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
             patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
@@ -2381,7 +2362,6 @@ def test_job_duration_stats_no_completed(db_factory) -> None:
 
 
 def _seed_worker_row(factory, worker_id: str = "w1") -> None:
-    from songmaker_cli.db.queries.workers import register_worker
 
     with factory() as session:
         register_worker(
@@ -2541,7 +2521,6 @@ def _seed_online_worker(factory, redis: _FakeRedis, worker_id: str = "w1") -> No
     import json
 
     from songmaker_cli.acestep_state import worker_state_key
-    from songmaker_cli.db.queries.workers import register_worker
 
     with factory() as session:
         register_worker(

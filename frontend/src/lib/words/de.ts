@@ -1506,6 +1506,7 @@ const translated = {
     "generate.selectModel": "Wähl zuerst ein Modell",
     "generate.startFailed": "Generierung fehlgeschlagen",
     "jobWait.voiceTraining": "Wartet auf ein LoRA-Training auf dieser GPU.",
+    "jobWait.gpuStateUnsettled": "Wartet, bis der Zustand der GPU nach einem Neustart geprüft ist.",
     "jobWait.queuedGenerations": "Wartet auf eingereihte Generierungen auf dieser GPU.",
     "jobFailure.audioDownloadFailed": "Das generierte Audio konnte nicht heruntergeladen werden",
     "jobFailure.serverUnreachable": "Der ACE-Step-Server ist nicht erreichbar",
