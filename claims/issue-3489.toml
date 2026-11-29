@@ -1,5 +1,5 @@
 claim_id = "d3576a8081c04d888d6d8a7b6516b4ad"
-agent = "Claude dc8f2010-3db0-49a6-8e62-d9a061a8f699"
+agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
 role = "builder"
 base = "daff072dd38e638ea50fb4e757941ac0daeea426"
 branch = "claude/issue-3489-take-agents-v0-85-0"
