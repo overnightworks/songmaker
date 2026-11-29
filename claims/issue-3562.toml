@@ -1,0 +1,8 @@
+claim_id = "15cf76262f8c4489a38117c2c998a2da"
+agent = "Claude d380134b-8d3d-4836-bd37-5f90116f865e"
+role = "builder"
+base = "d9f0559a90fec7a749e43cf058af35089c5ab6ae"
+branch = "claude/issue-3562-a1-worker-accepts-uploaded-inputs"
+scope = [".aco/ahead-of-caller.toml", "docs/acestep.md", "docs/security.md", "src/songmaker_acestep_worker/__main__.py", "src/songmaker_acestep_worker/models.py", "src/songmaker_acestep_worker/settings.py", "src/songmaker_acestep_worker/task_inputs.py", "src/songmaker_acestep_worker/wrapper.py", "tests/songmaker_acestep_worker/test_main.py", "tests/songmaker_acestep_worker/test_task_inputs.py", "tests/songmaker_acestep_worker/test_wrapper_result_route.py"]
+opened_commit = "b6055cdb0199a6516948831f0b06c25a1628f47b"
+whole_reason = "One owner for the pool, its routes, its bounds and its deletion, with the settings, the start-up emptying, the two tests that build the worker and the two documents that state the trust boundary, move together and do not split."
