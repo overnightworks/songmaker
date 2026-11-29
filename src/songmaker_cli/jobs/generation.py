@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import NOT_STARTED, AceStepPhase
 from songmaker_cli import audio_files, jobs
-from songmaker_cli.acestep_state import GpuHoldCause, release_admission
+from songmaker_cli.acestep_state import release_admission
 from songmaker_cli.api_models import (
     CoverTaskParams,
     RepaintTaskParams,
@@ -49,7 +49,7 @@ from songmaker_cli.invariants import expect_present
 from songmaker_cli.job_payloads import ScorePayload
 from songmaker_cli.job_queue import JobQueue, app_wake_channel, publish_queue_wake
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType, WorkerLivenessSignal
-from songmaker_cli.messages import Key, message
+from songmaker_cli.messages import message
 from songmaker_cli.parser import AlbumMeta, SongMeta
 from songmaker_cli.reference_audio import ReferenceAudioRejected, resolve_linked_reference_audio
 from songmaker_cli.scheduler import (
@@ -70,7 +70,6 @@ from ._runtime import (
     VERSION_NOT_FOUND,
     GenerationSetupError,
     ReferenceDeletedDuringTake,
-    _defer_job,
     _job_is_terminal,
     _sanitize_error,
     _touch_heartbeat,
@@ -83,15 +82,11 @@ from .generation_failure import (
     select_generation_failure,
 )
 from .generation_request import GenerationJobRequest
+from .generation_wait import requeue_generation
 
 log = logging.getLogger(__name__)
 
 GENERATION_JOB_TERMINAL_LOG: Final = "Generation job %s stopping because job is terminal"
-
-_WAIT_REASON_OF_CAUSE: Final[dict[GpuHoldCause, Key]] = {
-    GpuHoldCause.LIVE: "jobWait.voiceTraining",
-    GpuHoldCause.UNSETTLED: "jobWait.gpuStateUnsettled",
-}
 
 _PROGRESS_THROTTLE_SECONDS = 2.0
 
@@ -871,15 +866,8 @@ async def _admit_generation_worker_or_requeue(
             db_factory=db_factory,
         )
     except AllWorkersHeld as held:
-        _requeue_generation(request, db_factory, held.cause)
+        requeue_generation(request, db_factory, held.cause)
         return None
-
-
-def _requeue_generation(
-    request: GenerationJobRequest, db_factory: sessionmaker[Session], cause: GpuHoldCause,
-) -> None:
-    """Put the job back in its queue for one poll of the GPU hold, with the takes still missing."""
-    _defer_job(db_factory, request.job_id, message(_WAIT_REASON_OF_CAUSE[cause]), request.payload())
 
 
 async def _build_generation_job_context(
@@ -960,7 +948,7 @@ async def _generate_variants(
                 index, count, ctx, progress,
             )
         except WorkerHeld:
-            _requeue_generation(
+            requeue_generation(
                 request.with_takes_left(count - completed), db_factory,
                 await worker_hold_cause(redis, admitted_worker.id),
             )
