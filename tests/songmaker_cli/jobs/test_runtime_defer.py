@@ -18,8 +18,8 @@ from songmaker_cli.job_payloads import GeneratePayload
 from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs._runtime import _defer_job
-from songmaker_cli.jobs.generation import _requeue_generation
 from songmaker_cli.jobs.generation_request import GenerationJobRequest
+from songmaker_cli.jobs.generation_wait import requeue_generation
 from songmaker_cli.messages import message
 from songmaker_cli.timestamps import utcnow
 
@@ -101,7 +101,7 @@ def test_a_generation_requeued_after_some_takes_stores_the_takes_it_has_left(
         session.commit()
     request = _request_for(job_id, payload, tmp_path)
 
-    _requeue_generation(request.with_takes_left(2), pg_factory, GpuHoldCause.LIVE)
+    requeue_generation(request.with_takes_left(2), pg_factory, GpuHoldCause.LIVE)
 
     with pg_factory() as session:
         stored = get_job(session, job_id).payload
@@ -121,7 +121,7 @@ def test_a_generation_the_gpu_hold_requeued_is_not_claimed_before_its_wait_ends(
         session.commit()
     request = _request_for(job_id, payload, tmp_path)
 
-    _requeue_generation(request, pg_factory, GpuHoldCause.LIVE)
+    requeue_generation(request, pg_factory, GpuHoldCause.LIVE)
 
     with pg_factory() as session:
         too_early = claim_next_queued_job(session, WORKER, JobType.GENERATE)
@@ -152,7 +152,7 @@ def test_a_requeued_generation_names_the_cause_of_its_wait(
         claim_next_queued_job(session, WORKER, JobType.GENERATE)
         session.commit()
 
-    _requeue_generation(_request_for(job_id, payload, tmp_path), pg_factory, cause)
+    requeue_generation(_request_for(job_id, payload, tmp_path), pg_factory, cause)
 
     with pg_factory() as session:
         assert get_job(session, job_id).queue_reason_message == reason

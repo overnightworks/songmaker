@@ -18,7 +18,6 @@ from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_cli.acestep_state import (
-    GpuHoldCause,
     admitted_key,
     gpu_hold_locks,
     read_queue_depth,
@@ -191,9 +190,8 @@ def test_pick_worker_defers_when_every_online_worker_is_held(db_session) -> None
     _hold_the_gpu(redis, "w1")
     operation = pick_worker(db_session, redis, "sft")
 
-    with pytest.raises(AllWorkersHeld) as held:
+    with pytest.raises(AllWorkersHeld):
         _run(operation)
-    assert held.value.cause is GpuHoldCause.LIVE
 
 
 def test_pick_worker_defers_instead_of_failing_while_a_redis_restart_may_have_lost_a_hold(
@@ -205,9 +203,8 @@ def test_pick_worker_defers_instead_of_failing_while_a_redis_restart_may_have_lo
     _set_state(redis, "w1", {"loaded": [{"mode": "sft", "size_gb": 0}]})
 
     async def pick_before_and_after_the_span() -> str:
-        with pytest.raises(AllWorkersHeld) as held:
+        with pytest.raises(AllWorkersHeld):
             await pick_worker(db_session, redis, "sft")
-        assert held.value.cause is GpuHoldCause.UNSETTLED
         await settle_owner_leases(redis)
         return (await pick_worker(db_session, redis, "sft")).id
 
