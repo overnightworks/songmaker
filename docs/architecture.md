@@ -224,9 +224,11 @@ of albums alone, without Listen
 `kind="playlists"` for a wall of playlists alone), with no filter chips
 (#1102; `1354_rule_7` and `1354_rule_9` in `docs/navigation.md`). The head line reads the page
 name and its count once loaded ("Library · 12"), then one switch, A–Z · Last
-played, and on the desktop the + New menu; an empty wall says so in one line
-that points to Home's + New ("No albums yet. + New on Home makes one.", "No
-playlists yet. + New on Home makes one."), and the rail's groups stay with 0
+played, and on the desktop the + New menu; an empty wall says so in one line:
+on the desktop, where the head carries + New, "No albums yet. + New makes one."
+and "No playlists yet. + New makes one."; on the phone, which has no + New in the
+head, the line points to Home's + New ("No albums yet. + New on Home makes one.",
+"No playlists yet. + New on Home makes one."). The rail's groups stay with 0
 items. A first visit opens in A–Z and the choice is
 remembered on this device (`libraryWallOrder` in `stores/ui.ts`; a stored
 order it does not know, such as an earlier Recent or Added, opens in A–Z).
