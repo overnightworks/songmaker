@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from webauth.ports import AccountEventKind, SignInStores
+from webauth.ports import AccountEventKind, SessionSummary, SignInStores
 from webauth.postgres import database_errors_as_store_errors
 
 from songmaker_cli.api_helpers import end_read_transaction_before_lock
@@ -30,6 +30,7 @@ from songmaker_cli.db.queries.auth import (
     record_audit,
     renew_session,
     replace_session_refresh_token,
+    session_summary_rows,
     set_user_kind,
     set_user_role,
 )
@@ -135,6 +136,18 @@ class DatabaseSessionRecordStore:
 
     def prune_overflow(self, user_id: str, keep_newest: int) -> None:
         prune_overflow_sessions(self.session, user_id, keep_newest)
+
+    def summaries_for_user(self, user_id: str) -> tuple[SessionSummary, ...]:
+        return tuple(
+            SessionSummary(
+                started_at=row.created_at,
+                expires_at=row.expires_at,
+                account_language=row.account_language,
+                holds_refresh_token=row.holds_refresh_token,
+                holds_id_token=row.holds_id_token,
+            )
+            for row in session_summary_rows(self.session, user_id)
+        )
 
 
 @dataclass(frozen=True)

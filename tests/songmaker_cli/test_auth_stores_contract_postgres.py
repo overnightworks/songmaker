@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
-from webauth.store_contract import STORE_CHECKS, StoreAdapter, StoreCheck
+from webauth_testing.store_contract import STORE_CHECKS, StoreAdapter, StoreCheck
 
 from songmaker_cli.auth_stores import DatabaseSignInTransaction
 
