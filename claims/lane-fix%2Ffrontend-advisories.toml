@@ -1,0 +1,7 @@
+claim_id = "e3256875040d4e7f9033c8dc93b313f3"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "96468882175657c6034f219d06e7e58aabcd361d"
+branch = "fix/frontend-advisories"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
+opened_commit = "3729edbd8bd766979bc1f830f39b6e7c0276e223"
