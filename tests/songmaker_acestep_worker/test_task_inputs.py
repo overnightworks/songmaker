@@ -15,9 +15,9 @@ import pytest
 from support.wrapper_deps import INTERNAL_HEADERS, make_deps, run
 
 from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_worker import task_inputs
 from songmaker_acestep_worker.models import GenerationTaskResult
 from songmaker_acestep_worker.settings import DEFAULT_INPUT_MAX_BYTES, DEFAULT_INPUT_POOL_MAX_BYTES
-from songmaker_acestep_worker import task_inputs
 from songmaker_acestep_worker.task_inputs import InputPool, InputRef, InputRole, InputSuffix
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, create_app
