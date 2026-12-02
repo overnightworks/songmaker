@@ -1461,8 +1461,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.47.0"
-source = { git = "https://github.com/overnightworks/webauth?rev=v0.47.0#40201d8cc9ee972a7e0647678e4273d9e60ecdfb" }
+version = "0.48.0"
+source = { git = "https://github.com/overnightworks/webauth?rev=v0.48.0#fafd10a0ea999fab9b55c033ba6df9bd92512aa0" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
@@ -1480,6 +1480,17 @@ postgres = [
 ]
 redis = [
     { name = "redis" },
+]
+
+[[package]]
+name = "overnightworks-webauth-testing"
+version = "0.48.0"
+source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.48.0#fafd10a0ea999fab9b55c033ba6df9bd92512aa0" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "overnightworks-webauth" },
+    { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
 ]
 
 [[package]]
@@ -2263,6 +2274,7 @@ dev = [
     { name = "import-linter" },
     { name = "mypy" },
     { name = "overnightworks-design", extra = ["catalogs"] },
+    { name = "overnightworks-webauth-testing" },
     { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -2341,7 +2353,8 @@ requires-dist = [
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?rev=v0.17.0" },
     { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?rev=v0.17.0" },
-    { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?rev=v0.47.0" },
+    { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?rev=v0.48.0" },
+    { name = "overnightworks-webauth-testing", marker = "extra == 'dev'", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.48.0" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=24.1" },
     { name = "pillow", marker = "extra == 'image'", specifier = ">=13,<14" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'server'", specifier = ">=3.2,<4" },
