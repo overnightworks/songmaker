@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import sys
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -330,6 +332,37 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
     run(go())
 
     assert [pool.contains(_ref(c)) for c in (held, other, newest)] == [True, False, True]
+
+
+def test_a_presence_check_from_another_thread_never_misses_an_input_whose_recency_is_refreshed(
+    tmp_path: Path,
+) -> None:
+    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
+    held = _body_of(b"a")
+    ref = _ref(held)
+    run(pool.store(ref, _chunks([held])))
+    switch_interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    refreshing = threading.Event()
+    refreshing.set()
+    misses: list[bool] = []
+
+    def poll() -> None:
+        while refreshing.is_set():
+            if not pool.contains(ref):
+                misses.append(True)
+
+    poller = threading.Thread(target=poll)
+    poller.start()
+    try:
+        for _ in range(20_000):
+            pool.unpin(pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", "")))
+    finally:
+        refreshing.clear()
+        poller.join()
+        sys.setswitchinterval(switch_interval)
+
+    assert not misses
 
 
 def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_the_pool(

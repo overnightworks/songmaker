@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -94,14 +95,16 @@ class AdmittedInputs:
 class InputPool:
     """Inputs on the container's own disk, bounded in size each and in total.
 
-    Pins and recency live in memory because the directory is emptied at start; the dict's
-    order is the recency, oldest first.
+    Pins and recency live in memory because the directory is emptied at start; the order of
+    `_stored` is the recency, oldest first. A presence check from a worker thread reads
+    `_stored` while the event loop reorders it, so a reorder is one `move_to_end` and a key is
+    never absent in between.
     """
 
     root: Path = Path(DEFAULT_INPUT_POOL_DIR)
     max_input_bytes: int = DEFAULT_INPUT_MAX_BYTES
     max_pool_bytes: int = DEFAULT_INPUT_POOL_MAX_BYTES
-    _stored: dict[InputRef, int] = field(default_factory=dict, init=False)
+    _stored: OrderedDict[InputRef, int] = field(default_factory=OrderedDict, init=False)
     _pins: dict[InputRef, int] = field(default_factory=dict, init=False)
     _in_flight_bytes: int = field(default=0, init=False)
 
@@ -134,8 +137,8 @@ class InputPool:
                     sink.write(chunk)
             self._refuse_mismatch(digest.hexdigest(), ref)
             temporary.replace(self._path(ref))
-            self._stored.pop(ref, None)
             self._stored[ref] = written
+            self._stored.move_to_end(ref)
         finally:
             self._in_flight_bytes -= written
             temporary.unlink(missing_ok=True)
@@ -208,8 +211,8 @@ class InputPool:
             del self._pins[ref]
 
     def _touch(self, ref: InputRef) -> None:
-        """Make a held input the most recently used one: the dict's order is the recency."""
-        self._stored[ref] = self._stored.pop(ref)
+        """Make a held input the most recently used one: the order of `_stored` is the recency."""
+        self._stored.move_to_end(ref)
 
     def _path(self, ref: InputRef) -> Path:
         return self.root / ref.file_name
