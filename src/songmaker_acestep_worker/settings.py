@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from songmaker_acestep_worker.constants import SECRETS_DIRECTORY
@@ -50,8 +50,8 @@ class WorkerSettings(BaseSettings):
     audio_output_dir: str = DEFAULT_AUDIO_OUTPUT_DIR
     shared_audio_root: str = DEFAULT_SHARED_AUDIO_ROOT
     input_pool_dir: str = DEFAULT_INPUT_POOL_DIR
-    input_max_bytes: int = DEFAULT_INPUT_MAX_BYTES
-    input_pool_max_bytes: int = DEFAULT_INPUT_POOL_MAX_BYTES
+    input_max_bytes: int = Field(default=DEFAULT_INPUT_MAX_BYTES, gt=0)
+    input_pool_max_bytes: int = Field(default=DEFAULT_INPUT_POOL_MAX_BYTES, gt=0)
     acestep_training_workspace_dirname: str = DEFAULT_TRAINING_WORKSPACE_DIRNAME
     acestep_inner_port: int = 8101
     control_plane_url: str | None = None

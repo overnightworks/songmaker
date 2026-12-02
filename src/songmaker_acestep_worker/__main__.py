@@ -155,12 +155,12 @@ def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
     )
 
     if settings.control_plane_url:
-        register_with_control_plane(deps, settings, settings.control_plane_url)
+        attach_control_plane_registration(deps, settings, settings.control_plane_url)
 
     return deps
 
 
-def register_with_control_plane(
+def attach_control_plane_registration(
     deps: WorkerDeps, settings: WorkerSettings, control_plane_url: str,
 ) -> None:
     deps.registry_client = RegistryClient(

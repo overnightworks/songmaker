@@ -118,7 +118,7 @@ class InputPool:
                 async for chunk in body:
                     if written + len(chunk) > self.max_input_bytes:
                         raise HTTPException(status_code=413, detail=INPUT_TOO_LARGE_DETAIL)
-                    self._make_room(len(chunk))
+                    self._make_room(ref, len(chunk))
                     self._in_flight_bytes += len(chunk)
                     written += len(chunk)
                     # A chunk is at most one socket read: hashing and writing it takes
@@ -177,9 +177,16 @@ class InputPool:
         except OSError:
             log.exception("Input %s could not be removed; the next start empties the pool", ref)
 
-    def _make_room(self, size: int) -> None:
-        """Evict the least recently used unpinned inputs, or refuse when that is not enough."""
-        overflow = sum(self._stored.values()) + self._in_flight_bytes + size - self.max_pool_bytes
+    def _make_room(self, incoming: InputRef, size: int) -> None:
+        """Evict the least recently used unpinned inputs, or refuse when that is not enough.
+
+        A copy of `incoming` already stored is replaced by the upload, so it does not count.
+        """
+        replaced = self._stored.get(incoming, 0)
+        overflow = (
+            sum(self._stored.values()) - replaced + self._in_flight_bytes + size
+            - self.max_pool_bytes
+        )
         if overflow <= 0:
             return
         victims: list[InputRef] = []
@@ -187,7 +194,7 @@ class InputPool:
         for ref, stored_bytes in self._stored.items():
             if freed >= overflow:
                 break
-            if ref not in self._pins:
+            if ref not in self._pins and ref != incoming:
                 victims.append(ref)
                 freed += stored_bytes
         if freed < overflow:

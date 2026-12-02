@@ -239,6 +239,20 @@ def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path
     assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (oldest, newest))
 
 
+def test_uploading_an_input_the_pool_holds_again_evicts_nothing_else(tmp_path: Path) -> None:
+    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
+    held, other = _body_of(b"a"), _body_of(b"b")
+
+    async def go() -> None:
+        await pool.store(_ref(held), _chunks([held]))
+        await pool.store(_ref(other), _chunks([other]))
+        await pool.store(_ref(held), _chunks([held]))
+
+    run(go())
+
+    assert [pool.contains(_ref(c)) for c in (held, other)] == [True, True]
+
+
 def test_an_upload_the_pool_cannot_fit_without_evicting_a_named_input_is_refused(
     tmp_path: Path,
 ) -> None:
