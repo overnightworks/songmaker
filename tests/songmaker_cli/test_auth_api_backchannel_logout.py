@@ -51,27 +51,33 @@ def _post_as_the_realm(
     return realm.post(path, data=data, headers=sent)
 
 
-def _backchannel(world: World, token: str | None, **headers: str) -> Response:
+def _backchannel(oidc_world: World, token: str | None, **headers: str) -> Response:
     data = None if token is None else {"logout_token": token}
-    return _post_as_the_realm(world.client.app, BACKCHANNEL_PATH, data, **headers)
+    return _post_as_the_realm(oidc_world.client.app, BACKCHANNEL_PATH, data, **headers)
 
 
-def _sign_in_twice(world: World, subject: str = SUBJECT) -> None:
+def _sign_in_twice(oidc_world: World, subject: str = SUBJECT) -> None:
     """Two browsers, so the subject holds two sessions."""
-    world.sign_in(_member(subject))
-    other_browser = World(web_client(world.client.app, cookies={}), world.factory, world.issuer)
+    oidc_world.sign_in(_member(subject))
+    other_browser = World(
+        web_client(oidc_world.client.app, cookies={}),
+        oidc_world.factory,
+        oidc_world.issuer,
+    )
     other_browser.sign_in(_member(subject))
 
 
 @pytest.mark.parametrize("host", POSTED_HOSTS)
-def test_a_valid_logout_token_ends_every_session_of_its_subject(world: World, host: str) -> None:
-    _sign_in_twice(world)
-    _sign_in_twice(world, OTHER_SUBJECT)
+def test_a_valid_logout_token_ends_every_session_of_its_subject(
+    oidc_world: World, host: str,
+) -> None:
+    _sign_in_twice(oidc_world)
+    _sign_in_twice(oidc_world, OTHER_SUBJECT)
 
-    response = _backchannel(world, world.issuer.logout_token(SUBJECT), host=host)
+    response = _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT), host=host)
 
     assert response.status_code == 200
-    with world.factory() as session:
+    with oidc_world.factory() as session:
         remaining = {row.user_id for row in session.query(UserSession).all()}
         audited = session.query(AuditLog).filter_by(resource_id=SUBJECT, action="delete").count()
     assert remaining == {OTHER_SUBJECT}
@@ -79,73 +85,73 @@ def test_a_valid_logout_token_ends_every_session_of_its_subject(world: World, ho
 
 
 def test_a_failing_deleting_transaction_answers_400_and_keeps_the_sessions(
-    world: World, session_commit_failure,
+    oidc_world: World, session_commit_failure,
 ) -> None:
-    _sign_in_twice(world)
+    _sign_in_twice(oidc_world)
 
     def ends_the_sessions(session: Session) -> bool:
         """False for the lock's empty pre-commit, true only in the deleting transaction."""
         return session.query(UserSession).filter_by(user_id=SUBJECT).count() == 0
 
-    with session_commit_failure(world.factory, when=ends_the_sessions):
-        response = _backchannel(world, world.issuer.logout_token(SUBJECT))
+    with session_commit_failure(oidc_world.factory, when=ends_the_sessions):
+        response = _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT))
 
     assert response.status_code == 400
-    assert world.session_count() == 2
-    with world.factory() as session:
+    assert oidc_world.session_count() == 2
+    with oidc_world.factory() as session:
         assert session.query(AuditLog).filter_by(resource_id=SUBJECT, action="delete").count() == 0
 
 
 def test_an_audit_failure_after_the_deletion_answers_400_and_keeps_the_sessions(
-    world: World, monkeypatch: pytest.MonkeyPatch,
+    oidc_world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _sign_in_twice(world)
+    _sign_in_twice(oidc_world)
 
     def fail(*_args, **_kwargs) -> None:
         raise RuntimeError("audit sink failed")
 
     monkeypatch.setattr(DatabaseAuditSink, "account_event", fail)
-    response = _backchannel(world, world.issuer.logout_token(SUBJECT))
+    response = _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT))
 
     assert (response.status_code, response.content) == (400, b"")
-    assert world.session_count() == 2
+    assert oidc_world.session_count() == 2
 
 
 def test_a_failure_to_build_the_database_session_answers_400_and_keeps_the_sessions(
-    world: World, monkeypatch: pytest.MonkeyPatch,
+    oidc_world: World, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _sign_in_twice(world)
-    valid_token = world.issuer.logout_token(SUBJECT)
+    _sign_in_twice(oidc_world)
+    valid_token = oidc_world.issuer.logout_token(SUBJECT)
 
     def fail(*_args, **_kwargs) -> None:
         raise RuntimeError("database session failed")
 
     with monkeypatch.context() as failing:
         failing.setattr(Session, "__init__", fail)
-        response = _backchannel(world, valid_token)
+        response = _backchannel(oidc_world, valid_token)
 
     assert (response.status_code, response.content) == (400, b"")
-    assert world.session_count() == 2
+    assert oidc_world.session_count() == 2
 
 
 def test_a_logout_for_a_subject_without_an_account_is_accepted_and_ends_nothing(
-    world: World,
+    oidc_world: World,
 ) -> None:
-    _sign_in_twice(world)
+    _sign_in_twice(oidc_world)
 
-    response = _backchannel(world, world.issuer.logout_token(OTHER_SUBJECT))
+    response = _backchannel(oidc_world, oidc_world.issuer.logout_token(OTHER_SUBJECT))
 
     assert response.status_code == 200
-    assert world.session_count() == 2
+    assert oidc_world.session_count() == 2
 
 
-def _forged(world: World) -> str:
+def _forged(oidc_world: World) -> str:
     from cryptography.hazmat.primitives.asymmetric import rsa
 
-    return world.issuer.sign(
+    return oidc_world.issuer.sign(
         {
-            "iss": world.issuer.issuer, "aud": world.issuer.client_id, "sub": SUBJECT,
-            "iat": int(world.issuer.now), "exp": int(world.issuer.now) + 60,
+            "iss": oidc_world.issuer.issuer, "aud": oidc_world.issuer.client_id, "sub": SUBJECT,
+            "iat": int(oidc_world.issuer.now), "exp": int(oidc_world.issuer.now) + 60,
             "events": {"http://schemas.openid.net/event/backchannel-logout": {}},
         },
         key=rsa.generate_private_key(65537, 2048),
@@ -183,14 +189,14 @@ def _forged(world: World) -> str:
     ],
 )
 def test_a_refused_logout_token_answers_400_and_ends_nothing(
-    world: World, make_token, headers: dict[str, str],
+    oidc_world: World, make_token, headers: dict[str, str],
 ) -> None:
-    _sign_in_twice(world)
+    _sign_in_twice(oidc_world)
 
-    response = _backchannel(world, make_token(world), **headers)
+    response = _backchannel(oidc_world, make_token(oidc_world), **headers)
 
     assert (response.status_code, response.content) == (400, b"")
-    assert world.session_count() == 2
+    assert oidc_world.session_count() == 2
 
 
 @pytest.mark.parametrize(
@@ -202,18 +208,18 @@ def test_a_refused_logout_token_answers_400_and_ends_nothing(
     ],
 )
 def test_a_body_that_is_not_one_logout_token_form_answers_400(
-    world: World, headers: dict[str, str], body: bytes,
+    oidc_world: World, headers: dict[str, str], body: bytes,
 ) -> None:
-    _sign_in_twice(world)
+    _sign_in_twice(oidc_world)
 
-    response = world.client.post(BACKCHANNEL_PATH, content=body, headers=headers)
+    response = oidc_world.client.post(BACKCHANNEL_PATH, content=body, headers=headers)
 
     assert (response.status_code, response.content) == (400, b"")
-    assert world.session_count() == 2
+    assert oidc_world.session_count() == 2
 
 
-def test_a_body_over_32_kib_gets_413(world: World) -> None:
-    response = world.client.post(
+def test_a_body_over_32_kib_gets_413(oidc_world: World) -> None:
+    response = oidc_world.client.post(
         BACKCHANNEL_PATH,
         content=b"logout_token=" + b"a" * BACKCHANNEL_MAX_BODY_BYTES,
         headers=FORM,
@@ -222,14 +228,14 @@ def test_a_body_over_32_kib_gets_413(world: World) -> None:
     assert response.status_code == 413
 
 
-def test_every_answer_of_the_back_channel_carries_no_store(world: World) -> None:
-    _sign_in_twice(world)
+def test_every_answer_of_the_back_channel_carries_no_store(oidc_world: World) -> None:
+    _sign_in_twice(oidc_world)
     big = b"logout_token=" + b"a" * BACKCHANNEL_MAX_BODY_BYTES
 
     answers = [
-        _backchannel(world, world.issuer.logout_token(SUBJECT)),
-        _backchannel(world, "garbage"),
-        world.client.post(BACKCHANNEL_PATH, content=big, headers=FORM),
+        _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT)),
+        _backchannel(oidc_world, "garbage"),
+        oidc_world.client.post(BACKCHANNEL_PATH, content=big, headers=FORM),
     ]
 
     assert [answer.status_code for answer in answers] == [200, 400, 413]
@@ -237,24 +243,24 @@ def test_every_answer_of_the_back_channel_carries_no_store(world: World) -> None
 
 
 def test_the_back_channel_is_exempt_from_the_origin_check(
-    world: World,
+    oidc_world: World,
 ) -> None:
     """K7, K8."""
-    _sign_in_twice(world)
+    _sign_in_twice(oidc_world)
 
     response = _backchannel(
-        world, world.issuer.logout_token(SUBJECT), origin="https://evil.example",
+        oidc_world, oidc_world.issuer.logout_token(SUBJECT), origin="https://evil.example",
     )
 
     assert response.status_code == 200
-    assert world.session_count() == 0
+    assert oidc_world.session_count() == 0
 
 
 @pytest.mark.parametrize("path", [BACKCHANNEL_PATH + "x", BACKCHANNEL_PATH + "/", "/auth/logout"])
-def test_the_exemptions_are_exact_to_the_back_channel_path(world: World, path: str) -> None:
-    response = world.client.post(
+def test_the_exemptions_are_exact_to_the_back_channel_path(oidc_world: World, path: str) -> None:
+    response = oidc_world.client.post(
         path,
-        data={"logout_token": world.issuer.logout_token(SUBJECT)},
+        data={"logout_token": oidc_world.issuer.logout_token(SUBJECT)},
         headers={"origin": "https://evil.example", **FORM},
     )
 
@@ -288,21 +294,23 @@ def test_the_rate_limit_exemption_is_exact(limits_at_one: FastAPI, path: str) ->
     assert _post_as_the_realm(limits_at_one, path).status_code == 429
 
 
-def test_a_logout_completed_after_the_callback_commit_ends_the_new_session(world: World) -> None:
-    world.sign_in(_member(SUBJECT))
-    assert world.session_count() == 1
+def test_a_logout_completed_after_the_callback_commit_ends_the_new_session(
+    oidc_world: World,
+) -> None:
+    oidc_world.sign_in(_member(SUBJECT))
+    assert oidc_world.session_count() == 1
 
-    assert _backchannel(world, world.issuer.logout_token(SUBJECT)).status_code == 200
+    assert _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT)).status_code == 200
 
-    assert world.session_count() == 0
+    assert oidc_world.session_count() == 0
 
 
 def test_a_logout_that_completed_before_a_later_sign_in_does_not_end_that_session(
-    world: World,
+    oidc_world: World,
 ) -> None:
-    world.seed(SUBJECT, "felix")
-    assert _backchannel(world, world.issuer.logout_token(SUBJECT)).status_code == 200
+    oidc_world.seed(SUBJECT, "felix")
+    assert _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT)).status_code == 200
 
-    world.sign_in(_member(SUBJECT))
+    oidc_world.sign_in(_member(SUBJECT))
 
-    assert world.session_count() == 1
+    assert oidc_world.session_count() == 1

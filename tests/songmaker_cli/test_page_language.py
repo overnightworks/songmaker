@@ -173,9 +173,9 @@ def test_a_built_page_without_one_language_placeholder_stops_the_start(
 
 
 def test_a_failed_sign_in_shows_the_shell_in_the_resolved_language(
-    world: World,
+    oidc_world: World,
 ) -> None:
-    response = world.client.get(
+    response = oidc_world.client.get(
         "/auth/callback", headers={"Accept-Language": "de"}, follow_redirects=False,
     )
 
@@ -191,24 +191,24 @@ def test_a_failed_sign_in_shows_the_shell_in_the_resolved_language(
     ("accept_language", "expected"), [("de", "de"), ("fr", "en"), (None, "en")],
 )
 def test_the_sign_in_start_names_the_resolved_language_to_the_issuer(
-    world: World, accept_language: str | None, expected: str,
+    oidc_world: World, accept_language: str | None, expected: str,
 ) -> None:
     headers = {} if accept_language is None else {"Accept-Language": accept_language}
 
-    response = world.client.get("/login/oidc", headers=headers, follow_redirects=False)
+    response = oidc_world.client.get("/login/oidc", headers=headers, follow_redirects=False)
 
     assert parse_qs(urlsplit(response.headers["location"]).query)["ui_locales"] == [expected]
 
 
 @pytest.mark.parametrize(("accept_language", "expected"), [("de", "de"), (None, SOURCE_LANGUAGE)])
 def test_the_sign_out_page_speaks_the_resolved_language_with_its_catalog_label(
-    world: World, accept_language: str | None, expected: Language,
+    oidc_world: World, accept_language: str | None, expected: Language,
 ) -> None:
-    world.sign_in(Person("6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab", "felix", (MEMBER,)))
+    oidc_world.sign_in(Person("6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab", "felix", (MEMBER,)))
     language_header = {} if accept_language is None else {"Accept-Language": accept_language}
     headers = {"Origin": TEST_ORIGIN} | language_header
 
-    response = world.client.post("/auth/logout", headers=headers)
+    response = oidc_world.client.post("/auth/logout", headers=headers)
 
     assert response.status_code == 200
     assert _lang_of(response.text) == expected

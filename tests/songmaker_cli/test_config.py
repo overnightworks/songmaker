@@ -19,11 +19,6 @@ from songmaker_cli.errors import ValidationError
 from songmaker_cli.parser import SongMeta
 
 
-@pytest.fixture
-def db_factory(tmp_path: Path, pg_factory):
-    return pg_factory
-
-
 def test_build_ace_config_basic() -> None:
     meta = SongMeta(
         prompt="rock anthem",
