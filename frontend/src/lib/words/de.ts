@@ -972,6 +972,7 @@ const translated = {
     "cowriter.deleteFailed": "Gespräch konnte nicht gelöscht werden",
     "cowriter.archivedBanner": ["Archiviert – ", { marker: "link", text: "beginne ein neues Gespräch" }, ", um zu antworten."] as readonly (string | { readonly marker: "link"; readonly text: string })[],
     "cowriter.albumFallback": "Album",
+    "cowriter.mentionListLabel": "Vorschläge für Erwähnungen",
     "cowriter.noMatches": "Keine Treffer",
     "cowriter.memoryUnavailable": "Das Gedächtnis ist nicht verfügbar",
     "cowriter.memorySaveFailed": "Gedächtnis konnte nicht gespeichert werden",
@@ -1702,5 +1703,5 @@ const translated = {
     "logoutPage.logOut": "Abmelden",
 } satisfies Words;
 // A translation that leaves out a gap of its source fails here.
-({} as Words) satisfies typeof translated;
+({}) as Words satisfies typeof translated;
 export const words: Words = translated;

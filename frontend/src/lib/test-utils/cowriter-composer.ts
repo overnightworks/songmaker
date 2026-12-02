@@ -15,14 +15,33 @@ export function sendButtonOf(target: ParentNode): HTMLButtonElement | undefined 
 	);
 }
 
-/** Types `text` into the co-writer's field and presses Send. */
-export async function sendToCowriter(target: ParentNode, text: string): Promise<void> {
+/** Types `text` into the co-writer's field. */
+export function typeIntoCowriter(target: ParentNode, text: string): void {
 	const input = composerOf(target);
 	if (!input) throw new Error('Expected the chat textarea');
 	input.value = text;
 	input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** Types `text` into the co-writer's field and presses Send. */
+export async function sendToCowriter(target: ParentNode, text: string): Promise<void> {
+	typeIntoCowriter(target, text);
 	await tick();
 	sendButtonOf(target)?.click();
+}
+
+/** Presses `key` in the co-writer's field. */
+export async function pressKeyInCowriter(target: ParentNode, key: string): Promise<void> {
+	composerOf(target)?.dispatchEvent(
+		new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+	);
+	await tick();
+}
+
+/** The chat's thinking line: the last status node, which the mention list's own status precedes. */
+export function thinkingLineOf(target: ParentNode): string {
+	const statuses = target.querySelectorAll('[role="status"]');
+	return statuses[statuses.length - 1]?.textContent ?? '';
 }
 
 export type ChatSpeaker = 'person' | 'helper';
