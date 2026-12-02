@@ -23,6 +23,7 @@ from songmaker_acestep_worker.wrapper import WorkerDeps, create_app
 from songmaker_cli.constants import USER_LORA_MAX_SAMPLES, USER_LORA_SAMPLE_MAX_BYTES
 
 _INPUT_BOUND = 64
+_INPUT_POOL_LOGGER = "songmaker_acestep_worker.task_inputs"
 _POOL_BOUND = 160
 
 
@@ -121,7 +122,6 @@ def test_an_upload_is_stored_under_its_digest_and_suffix_and_reported_present(
 @pytest.mark.parametrize(
     ("body", "digest", "suffix", "status"),
     [
-        pytest.param(_body_of(b"a", 65), None, ".wav", 413, id="announced-length-over-the-bound"),
         pytest.param(
             [_body_of(b"a", 40), _body_of(b"a", 40)], None, ".wav", 413,
             id="body-growing-past-the-bound-while-streaming",
@@ -149,9 +149,36 @@ def test_a_refused_upload_leaves_no_file(
     assert _pool_files(deps.input_pool) == []
 
 
-@pytest.mark.parametrize("token", ["wrong-token", None], ids=["wrong-token", "no-token"])
+def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
+    tmp_path: Path,
+) -> None:
+    deps = _pool_deps(tmp_path)
+    content = _body_of(b"a", _INPUT_BOUND + 1)
+    pulled: list[bytes] = []
+
+    async def body() -> AsyncIterator[bytes]:
+        pulled.append(content)
+        yield content
+
+    async def go() -> httpx.Response:
+        async with _serving_pool(deps) as client:
+            return await client.put(
+                f"/inputs/{_ref(content).sha256}",
+                params={"suffix": ".wav"},
+                content=body(),
+                headers={"Content-Length": str(len(content))},
+            )
+
+    assert run(go()).status_code == 413
+    assert pulled == []
+    assert _pool_files(deps.input_pool) == []
+
+
+@pytest.mark.parametrize(
+    ("token", "status"), [("wrong-token", 401), (None, 422)], ids=["wrong-token", "no-token"],
+)
 def test_an_upload_without_the_right_token_stores_nothing(
-    tmp_path: Path, token: str | None,
+    tmp_path: Path, token: str | None, status: int,
 ) -> None:
     deps = _pool_deps(tmp_path)
     content = _body_of(b"a")
@@ -161,7 +188,7 @@ def test_an_upload_without_the_right_token_stores_nothing(
         async with _serving_pool(deps, headers) as client:
             return await _put_input(client, _ref(content), content)
 
-    assert run(go()).status_code in {401, 422}
+    assert run(go()).status_code == status
     assert not deps.input_pool.root.exists()
 
 
@@ -379,4 +406,6 @@ def test_an_input_that_cannot_be_removed_is_logged_and_does_not_stop_the_release
         pool.release(admitted)
 
     assert not pool.contains(ref)
-    assert "could not be removed" in caplog.text
+    assert [
+        record.levelno for record in caplog.records if record.name == _INPUT_POOL_LOGGER
+    ] == [logging.ERROR]
