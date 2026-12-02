@@ -241,8 +241,10 @@ def test_a_body_that_fails_while_streaming_leaves_no_file(tmp_path: Path) -> Non
         yield b"partial"
         raise ConnectionError("client went away")
 
+    storing = pool.store(_ref(b"partial-and-more"), body())
+
     with pytest.raises(ConnectionError):
-        run(pool.store(_ref(b"partial-and-more"), body()))
+        run(storing)
 
     assert _pool_files(pool) == []
 
