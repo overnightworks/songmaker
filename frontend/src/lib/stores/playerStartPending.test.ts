@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { ApiError, NetworkError } from '#lib/api/fetch.ts';
-import { fetchSong } from '#lib/api/client.ts';
+import { fetchSong, fetchSongs } from '#lib/api/client.ts';
 import type { SongItem } from '#lib/api/types.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import { makeSong } from '#lib/test-utils/factories.ts';
@@ -12,6 +12,7 @@ import {
 import { songList } from './libraryData';
 import {
 	collectionTransport,
+	playAlbum,
 	playAlbumSong,
 	playIdleStart,
 	setShuffle,
@@ -160,6 +161,31 @@ describe('a tap on Play that has to fetch its takes first', () => {
 			expect(audioPlayer.current?.songId).toBe('s1');
 		}
 	);
+
+	it('ends in the bar sentence with no toast when the page is online and the album tile cannot list its songs, and Play retries it', async () => {
+		songList.set([]);
+		vi.mocked(fetchSongs).mockRejectedValueOnce(takesUnreachable());
+		vi.mocked(fetchSong).mockResolvedValueOnce(makeSong(queuedSongDefaults()));
+
+		await playAlbum('a1');
+
+		expect({
+			notice: get(playStartNotice),
+			toasts: get(toasts),
+			pending: get(pendingStart)
+		}).toEqual({ notice: 'blocked', toasts: [], pending: null });
+
+		vi.mocked(fetchSongs).mockResolvedValueOnce({
+			items: [makeSong({ ...queuedSongDefaults(), generations: [] })],
+			total: 1,
+			offset: 0,
+			limit: 200,
+			has_more: false
+		});
+		await playIdleStart();
+
+		expect(audioPlayer.current?.songId).toBe('s1');
+	});
 
 	it('replaces the sentence of a blocked start when another start begins', async () => {
 		vi.mocked(fetchSong).mockRejectedValueOnce(takesUnreachable());

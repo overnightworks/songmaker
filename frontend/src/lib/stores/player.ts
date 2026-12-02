@@ -30,6 +30,7 @@ import { openCollection } from '#lib/stores/collection.ts';
 import {
 	albumList,
 	albumSongsErrorMessage,
+	albumSongsLoad,
 	loadSongsForAlbum,
 	songList,
 	upsertSongInList
@@ -1201,6 +1202,10 @@ async function runAlbumStart(
 	if (albumSongsInOrder(albumId).length === 0) {
 		await loadSongsForAlbum(albumId);
 		if (!playStartIsCurrent(seq)) return;
+		if (get(albumSongsLoad)[albumId] === 'unreachable' && !get(offline)) {
+			reportStartBlockedByNetwork(() => playAlbum(albumId, start));
+			return;
+		}
 		nameAlbumStart(albumId, start);
 	}
 	const startTake = await firstPlayableAlbumTake(albumId, seq, start);
