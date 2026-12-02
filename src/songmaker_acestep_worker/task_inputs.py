@@ -20,6 +20,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 from fastapi import Path as PathParameter
 from pydantic import BaseModel, ConfigDict, StringConstraints
+from starlette.requests import ClientDisconnect
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker.settings import (
@@ -250,7 +251,12 @@ def register_input_routes(router: APIRouter, pool: InputPool) -> None:
         announced = request.headers.get("content-length")
         if announced is not None:
             pool.refuse_over_bound(int(announced))
-        await pool.store(InputRef(sha256=sha256, suffix=suffix), request.stream())
+        try:
+            await pool.store(InputRef(sha256=sha256, suffix=suffix), request.stream())
+        except ClientDisconnect:
+            # Nobody is left to answer and the pool removed its temporary file; raising would
+            # only log an unhandled ASGI exception for every aborted upload.
+            return
 
     async def get_input(
         sha256: Sha256Path,

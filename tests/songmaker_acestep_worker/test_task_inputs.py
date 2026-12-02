@@ -198,6 +198,44 @@ def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
     assert _pool_files(deps.input_pool) == []
 
 
+def test_a_client_that_disconnects_mid_upload_leaves_no_file_and_raises_nothing(
+    tmp_path: Path,
+) -> None:
+    deps = _pool_deps(tmp_path)
+    content = b"half-sent upload body"
+    events = iter(
+        [
+            {"type": "http.request", "body": content[:8], "more_body": True},
+            {"type": "http.disconnect"},
+        ]
+    )
+
+    async def receive() -> dict[str, Any]:
+        return next(events)
+
+    async def send(message: dict[str, Any]) -> None:
+        pass
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "PUT",
+        "scheme": "http",
+        "path": f"/inputs/{_ref(content).sha256}",
+        "raw_path": f"/inputs/{_ref(content).sha256}".encode(),
+        "query_string": b"suffix=.wav",
+        "root_path": "",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in INTERNAL_HEADERS.items()],
+        "client": ("testclient", 1),
+        "server": ("worker", 80),
+    }
+
+    run(create_app(deps)(scope, receive, send))
+
+    assert _pool_files(deps.input_pool) == []
+
+
 @pytest.mark.parametrize(
     ("token", "status"), [("wrong-token", 401), (None, 422)], ids=["wrong-token", "no-token"],
 )
