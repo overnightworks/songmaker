@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from songmaker_acestep_worker.constants import SECRETS_DIRECTORY
@@ -16,6 +16,12 @@ from songmaker_acestep_worker.constants import SECRETS_DIRECTORY
 # Container-local, outside the shared audio volume: music fetches a take over HTTP.
 DEFAULT_AUDIO_OUTPUT_DIR = "/app/data/worker_output"
 DEFAULT_SHARED_AUDIO_ROOT = "/app/data/audio"
+# Container-local as well, and apart from the output root, whose emptiness the GPU probe proves.
+DEFAULT_INPUT_POOL_DIR = "/app/data/worker_inputs"
+# The size a take may have, since a generation's source is a take.
+DEFAULT_INPUT_MAX_BYTES = 256 * 1024 * 1024
+# One training's sample set (20 x 50 MB) plus one generation's three inputs.
+DEFAULT_INPUT_POOL_MAX_BYTES = 2 * 1024 * 1024 * 1024
 DEFAULT_TRAINING_WORKSPACE_DIRNAME = "training"
 # The worker accepts control-plane traffic over the container network.
 DEFAULT_CONTAINER_BIND_HOST = "0.0.0.0"  # noqa: S104 - default of the worker_bind_host setting for the container network
@@ -43,6 +49,9 @@ class WorkerSettings(BaseSettings):
     acestep_checkpoint_dir: str = "/opt/acestep"
     audio_output_dir: str = DEFAULT_AUDIO_OUTPUT_DIR
     shared_audio_root: str = DEFAULT_SHARED_AUDIO_ROOT
+    input_pool_dir: str = DEFAULT_INPUT_POOL_DIR
+    input_max_bytes: int = Field(default=DEFAULT_INPUT_MAX_BYTES, gt=0)
+    input_pool_max_bytes: int = Field(default=DEFAULT_INPUT_POOL_MAX_BYTES, gt=0)
     acestep_training_workspace_dirname: str = DEFAULT_TRAINING_WORKSPACE_DIRNAME
     acestep_inner_port: int = 8101
     control_plane_url: str | None = None
