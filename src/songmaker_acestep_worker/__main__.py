@@ -4,7 +4,7 @@ import os
 import shutil
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import uvicorn
@@ -23,6 +23,7 @@ from songmaker_acestep_worker.model_cache import ModelCache
 from songmaker_acestep_worker.registry_client import RegistryClient, WorkerRegistration
 from songmaker_acestep_worker.settings import WorkerSettings, get_worker_settings
 from songmaker_acestep_worker.subprocess_runner import make_acestep_runner
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import (
     WorkerDeps,
@@ -60,21 +61,20 @@ def declared_model_sizes(settings: WorkerSettings) -> dict[str, float]:
     }
 
 
-def prepare_output_root(output_root: Path, shared_audio_root: Path) -> Path:
-    """Return an emptied output root; refuse one that overlaps the shared audio tree."""
-    output, shared = output_root.resolve(), shared_audio_root.resolve()
-    if output.is_relative_to(shared) or shared.is_relative_to(output):
-        raise ValueError(
-            f"audio_output_dir {output_root} must not overlap the shared audio root "
-            f"{shared_audio_root}",
-        )
-    output_root.mkdir(parents=True, exist_ok=True)
-    for entry in output_root.iterdir():
+def prepare_local_root(root: Path, setting: str, apart_from: Mapping[str, Path]) -> Path:
+    """Return an emptied container-local root; refuse one that overlaps a tree it must not touch."""
+    resolved = root.resolve()
+    for description, tree in apart_from.items():
+        other = tree.resolve()
+        if resolved.is_relative_to(other) or other.is_relative_to(resolved):
+            raise ValueError(f"{setting} {root} must not overlap {description} {tree}")
+    root.mkdir(parents=True, exist_ok=True)
+    for entry in root.iterdir():
         if entry.is_dir() and not entry.is_symlink():
             shutil.rmtree(entry)
         else:
             entry.unlink()
-    return output_root
+    return root
 
 
 def create_redis(url: str) -> Redis:
@@ -94,10 +94,19 @@ def create_redis(url: str) -> Redis:
 def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
     settings = settings or get_worker_settings()
     worker_id = settings.worker_id
-    worker_host = settings.worker_host or worker_id
     checkpoint_dir = Path(settings.acestep_checkpoint_dir)
     shared_audio_root = Path(settings.shared_audio_root)
-    audio_dir = prepare_output_root(Path(settings.audio_output_dir), shared_audio_root)
+    shared = {"the shared audio root": shared_audio_root}
+    audio_dir = prepare_local_root(Path(settings.audio_output_dir), "audio_output_dir", shared)
+    input_pool = InputPool(
+        prepare_local_root(
+            Path(settings.input_pool_dir),
+            "input_pool_dir",
+            {**shared, "audio_output_dir": audio_dir},
+        ),
+        settings.input_max_bytes,
+        settings.input_pool_max_bytes,
+    )
 
     redis_client = create_redis(settings.redis_url)
 
@@ -136,6 +145,7 @@ def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
         generate_runner=default_generate_runner,
         train_lora_runner=default_train_lora_runner,
         gpu_health_checker=lambda: check_gpu_health(settings.gpu_id or 0),
+        input_pool=input_pool,
     )
 
     deps.heartbeat = HeartbeatLoop(
@@ -145,19 +155,25 @@ def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
     )
 
     if settings.control_plane_url:
-        deps.registry_client = RegistryClient(
-            control_plane_url=settings.control_plane_url,
-            internal_token=settings.songmaker_internal_token.get_secret_value(),
-        )
-        deps.registration = WorkerRegistration(
-            worker_id=worker_id,
-            host=worker_host,
-            port=settings.worker_port,
-            gpu_id=settings.gpu_id,
-            vram_total_gb=settings.vram_budget_gb,
-        )
+        attach_control_plane_registration(deps, settings, settings.control_plane_url)
 
     return deps
+
+
+def attach_control_plane_registration(
+    deps: WorkerDeps, settings: WorkerSettings, control_plane_url: str,
+) -> None:
+    deps.registry_client = RegistryClient(
+        control_plane_url=control_plane_url,
+        internal_token=settings.songmaker_internal_token.get_secret_value(),
+    )
+    deps.registration = WorkerRegistration(
+        worker_id=settings.worker_id,
+        host=settings.worker_host or settings.worker_id,
+        port=settings.worker_port,
+        gpu_id=settings.gpu_id,
+        vram_total_gb=settings.vram_budget_gb,
+    )
 
 
 def build_app(deps: WorkerDeps) -> FastAPI:

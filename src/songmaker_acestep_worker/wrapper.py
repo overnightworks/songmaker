@@ -76,6 +76,7 @@ from songmaker_acestep_worker.settings import (
     DEFAULT_TRAINING_WORKSPACE_DIRNAME,
 )
 from songmaker_acestep_worker.subprocess_runner import SUBPROCESS_BIND_HOST, SubprocessStartError
+from songmaker_acestep_worker.task_inputs import AdmittedInputs, InputPool, register_input_routes
 from songmaker_acestep_worker.task_results import register_result_routes, write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 
@@ -117,6 +118,7 @@ class WorkerDeps:
     # gpu_util.check_gpu_health in production.
     gpu_health_checker: Callable[[], GpuHealth] = lambda: GpuHealth(GpuHealthStatus.OK)
     download_fn: DownloadFn = hf_snapshot_download
+    input_pool: InputPool = field(default_factory=InputPool)
 
 
 def _format_sse(event: WorkerTaskEvent) -> bytes:
@@ -297,8 +299,8 @@ class _WorkerRoutes:
         return RestartResponse(status="restarting", pid=lm_failure.schedule_sigterm())
 
     async def generate(self, req: GenerateRequest) -> TaskCreatedResponse:
-        task_id, loaded = await _reserve_generation_task(self._deps, req)
-        runner = _run_generation_with_release(self._deps, req, task_id, loaded)
+        task_id, loaded, admitted = await _reserve_generation_task(self._deps, req)
+        runner = _run_generation_with_release(self._deps, req, task_id, loaded, admitted)
         spawn_background(runner)
         return TaskCreatedResponse(task_id=task_id)
 
@@ -331,12 +333,8 @@ class _WorkerRoutes:
         validated_request = _validated_train_lora_request(req, self._deps.shared_audio_root)
         runner = _configured_train_lora_runner(self._deps)
         resources = await _acquire_train_lora_resources(self._deps, req)
-        _spawn_train_lora_runner(
-            self._deps,
-            req,
-            validated_request,
-            runner,
-            resources,
+        spawn_background(
+            _run_train_lora_with_cleanup(self._deps, req, validated_request, runner, resources),
         )
         return TaskCreatedResponse(task_id=resources.task_id)
 
@@ -365,19 +363,26 @@ class _WorkerRoutes:
         )
 
 
-async def _reserve_generation_task(deps: WorkerDeps, req: GenerateRequest) -> tuple[str, Any]:
-    async with deps.gpu_hold_admission_lock:
-        if await gpu_hold_blocks_generation(deps.redis, deps.worker_id):
-            raise HTTPException(status_code=409, detail=GPU_HELD_DETAIL)
-        loaded = await deps.cache.acquire_for_use(req.mode)
-        if loaded is None:
-            raise HTTPException(
-                status_code=409,
-                detail=MODE_NOT_LOADED_DETAIL.format(mode=req.mode),
-            )
-        task_id = await deps.task_store.create("generate", phase=NOT_STARTED.phase)
-        deps.gpu_hold_generation_tasks.add(task_id)
-        return task_id, loaded
+async def _reserve_generation_task(
+    deps: WorkerDeps, req: GenerateRequest,
+) -> tuple[str, Any, AdmittedInputs]:
+    admitted = deps.input_pool.admit(req.inputs, req.config)
+    try:
+        async with deps.gpu_hold_admission_lock:
+            if await gpu_hold_blocks_generation(deps.redis, deps.worker_id):
+                raise HTTPException(status_code=409, detail=GPU_HELD_DETAIL)
+            loaded = await deps.cache.acquire_for_use(req.mode)
+            if loaded is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=MODE_NOT_LOADED_DETAIL.format(mode=req.mode),
+                )
+            task_id = await deps.task_store.create("generate", phase=NOT_STARTED.phase)
+            deps.gpu_hold_generation_tasks.add(task_id)
+            return task_id, loaded, admitted
+    except BaseException:
+        deps.input_pool.unpin(admitted)
+        raise
 
 
 async def _run_generation_with_release(
@@ -385,13 +390,14 @@ async def _run_generation_with_release(
     req: GenerateRequest,
     task_id: str,
     loaded: Any,
+    admitted: AdmittedInputs,
 ) -> None:
     try:
         await deps.generate_runner(
             deps.task_store,
             task_id,
             mode=req.mode,
-            config=req.config,
+            config=admitted.config,
             port=loaded.port,
             audio_output_dir=deps.audio_output_dir,
         )
@@ -399,6 +405,7 @@ async def _run_generation_with_release(
         if snapshot is not None and snapshot.state == "error" and snapshot.error is not None:
             deps.last_error = LastError(snapshot.error, snapshot.updated_at)
     finally:
+        deps.input_pool.release(admitted)
         await _release_generation_task(deps, req.mode, task_id)
 
 
@@ -493,23 +500,6 @@ async def _clean_up_train_lora_setup(
             await _release_gpu_hold_handover(deps, request.hold_token)
 
 
-def _spawn_train_lora_runner(
-    deps: WorkerDeps,
-    request: TrainLoraRequest,
-    validated_request: TrainLoraRequest,
-    runner: TrainLoraRunner,
-    resources: _TrainLoraResources,
-) -> None:
-    background_runner = _run_train_lora_with_cleanup(
-        deps,
-        request,
-        validated_request,
-        runner,
-        resources,
-    )
-    spawn_background(background_runner)
-
-
 async def _run_train_lora_with_cleanup(
     deps: WorkerDeps,
     request: TrainLoraRequest,
@@ -588,6 +578,7 @@ def build_router(deps: WorkerDeps) -> APIRouter:
     router = APIRouter(dependencies=[Depends(routes.verify_internal_token)])
     _register_protected_routes(router, routes)
     register_result_routes(router, deps.task_store)
+    register_input_routes(router, deps.input_pool)
     return router
 
 

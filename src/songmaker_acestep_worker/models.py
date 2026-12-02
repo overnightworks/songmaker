@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
+from songmaker_acestep_worker.task_inputs import InputRef, InputRole
 
 TaskKind = Literal["generate", "download", "train_lora"]
 TaskState = Literal["pending", "running", "done", "error"]
@@ -65,6 +66,7 @@ class GenerateRequest(BaseModel):
 
     mode: str
     config: AceStepConfig
+    inputs: dict[InputRole, InputRef] = Field(default_factory=dict)
 
 
 class DownloadModelRequest(BaseModel):
