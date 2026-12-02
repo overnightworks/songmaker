@@ -258,7 +258,7 @@ def register_input_routes(router: APIRouter, pool: InputPool) -> None:
             # only log an unhandled ASGI exception for every aborted upload.
             return
 
-    async def get_input(
+    def get_input(
         sha256: Sha256Path,
         suffix: InputSuffix,
     ) -> InputPresence:
