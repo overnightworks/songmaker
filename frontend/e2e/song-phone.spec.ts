@@ -475,7 +475,7 @@ test.describe('song page at phone width', () => {
 						songPhoneAlbumId,
 						`QA ${runMarker().slice(-8)}`
 					);
-					const title = await songHeading.innerText();
+					const title = (await songHeading.textContent()) ?? '';
 					await lyrics.fill(savedLyrics);
 					const bar = page.locator('.mobile-strip');
 					const albumResponse = await page.request.get(`/api/albums/${songPhoneAlbumId}`);

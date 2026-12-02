@@ -3177,6 +3177,10 @@ msgctxt "cowriter.albumFallback"
 msgid "Album"
 msgstr ""
 
+msgctxt "cowriter.mentionListLabel"
+msgid "Mention suggestions"
+msgstr ""
+
 msgctxt "cowriter.noMatches"
 msgid "No matches"
 msgstr ""
@@ -5071,6 +5075,10 @@ msgstr ""
 
 msgctxt "jobWait.voiceTraining"
 msgid "Waiting for LoRA training on this GPU."
+msgstr ""
+
+msgctxt "jobWait.gpuStateUnsettled"
+msgid "Waiting while the GPU's state is checked after a restart."
 msgstr ""
 
 msgctxt "jobWait.queuedGenerations"

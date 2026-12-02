@@ -58,6 +58,7 @@ from songmaker_cli.scheduler import (
     NoCapacityError,
     WorkerHeld,
     WorkerTaskFailed,
+    worker_hold_cause,
 )
 from songmaker_cli.worker_liveness import JobOwner, kind_has_a_live_holder, worker_kind_leases
 
@@ -69,7 +70,6 @@ from ._runtime import (
     VERSION_NOT_FOUND,
     GenerationSetupError,
     ReferenceDeletedDuringTake,
-    _defer_job,
     _job_is_terminal,
     _sanitize_error,
     _touch_heartbeat,
@@ -82,6 +82,7 @@ from .generation_failure import (
     select_generation_failure,
 )
 from .generation_request import GenerationJobRequest
+from .generation_wait import requeue_generation
 
 log = logging.getLogger(__name__)
 
@@ -864,16 +865,9 @@ async def _admit_generation_worker_or_requeue(
             redis=redis,
             db_factory=db_factory,
         )
-    except AllWorkersHeld:
-        _requeue_generation(request, db_factory)
+    except AllWorkersHeld as held:
+        requeue_generation(request, db_factory, held.cause)
         return None
-
-
-def _requeue_generation(request: GenerationJobRequest, db_factory: sessionmaker[Session]) -> None:
-    """Put the job back in its queue for one poll of the GPU hold, with the takes still missing."""
-    _defer_job(
-        db_factory, request.job_id, message("jobWait.voiceTraining"), request.payload(),
-    )
 
 
 async def _build_generation_job_context(
@@ -954,7 +948,10 @@ async def _generate_variants(
                 index, count, ctx, progress,
             )
         except WorkerHeld:
-            _requeue_generation(request.with_takes_left(count - completed), db_factory)
+            requeue_generation(
+                request.with_takes_left(count - completed), db_factory,
+                await worker_hold_cause(redis, admitted_worker.id),
+            )
             return
         if error is not None:
             progress.record_failure(error)

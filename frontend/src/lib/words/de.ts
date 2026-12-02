@@ -972,6 +972,7 @@ const translated = {
     "cowriter.deleteFailed": "Gespräch konnte nicht gelöscht werden",
     "cowriter.archivedBanner": ["Archiviert – ", { marker: "link", text: "beginne ein neues Gespräch" }, ", um zu antworten."] as readonly (string | { readonly marker: "link"; readonly text: string })[],
     "cowriter.albumFallback": "Album",
+    "cowriter.mentionListLabel": "Vorschläge für Erwähnungen",
     "cowriter.noMatches": "Keine Treffer",
     "cowriter.memoryUnavailable": "Das Gedächtnis ist nicht verfügbar",
     "cowriter.memorySaveFailed": "Gedächtnis konnte nicht gespeichert werden",
@@ -1506,6 +1507,7 @@ const translated = {
     "generate.selectModel": "Wähl zuerst ein Modell",
     "generate.startFailed": "Generierung fehlgeschlagen",
     "jobWait.voiceTraining": "Wartet auf ein LoRA-Training auf dieser GPU.",
+    "jobWait.gpuStateUnsettled": "Wartet, bis der Zustand der GPU nach einem Neustart geprüft ist.",
     "jobWait.queuedGenerations": "Wartet auf eingereihte Generierungen auf dieser GPU.",
     "jobFailure.audioDownloadFailed": "Das generierte Audio konnte nicht heruntergeladen werden",
     "jobFailure.serverUnreachable": "Der ACE-Step-Server ist nicht erreichbar",
@@ -1701,5 +1703,5 @@ const translated = {
     "logoutPage.logOut": "Abmelden",
 } satisfies Words;
 // A translation that leaves out a gap of its source fails here.
-({} as Words) satisfies typeof translated;
+({}) as Words satisfies typeof translated;
 export const words: Words = translated;

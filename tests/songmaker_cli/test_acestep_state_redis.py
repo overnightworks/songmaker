@@ -21,10 +21,11 @@ from songmaker_acestep_worker.heartbeat import reserve_gpu_hold
 from songmaker_cli.acestep_state import (
     DownloadAlreadyRunning,
     DownloadLockLost,
+    GpuHoldCause,
     admit_generation,
     download_key,
     download_locks,
-    gpu_hold_is_free,
+    gpu_hold_cause,
     read_download_in_progress,
     read_queue_depth,
     remove_admissions_of_ended_jobs,
@@ -90,7 +91,7 @@ def test_the_worker_reserve_and_the_web_admission_cannot_both_win(redis_url: str
 
     async def scenario(worker, web) -> tuple[bool, bool, int]:
         reserved = await reserve_gpu_hold(worker, WORKER) is not None
-        admitted = await admit_generation(web, WORKER, "job-1")
+        admitted = await admit_generation(web, WORKER, "job-1") is None
         return reserved, admitted, await read_queue_depth(web, WORKER)
 
     assert _in_two_processes(redis_url, scenario) == (True, False, 0)
@@ -100,7 +101,7 @@ def test_the_web_admission_wins_against_a_later_worker_reserve(redis_url: str) -
     settle_the_real_servers_epoch(redis_url)
 
     async def scenario(worker, web) -> tuple[bool, bool, int]:
-        admitted = await admit_generation(web, WORKER, "job-1")
+        admitted = await admit_generation(web, WORKER, "job-1") is None
         reserved = await reserve_gpu_hold(worker, WORKER) is not None
         return admitted, reserved, await read_queue_depth(web, WORKER)
 
@@ -114,7 +115,7 @@ def test_the_hold_is_reserved_once_the_admission_of_an_ended_job_is_removed(
     reaper_side = redis.Redis.from_url(redis_url, decode_responses=True)
 
     async def scenario(worker, web) -> tuple[bool, bool, bool]:
-        admitted = await admit_generation(web, WORKER, "job-1")
+        admitted = await admit_generation(web, WORKER, "job-1") is None
         refused = await reserve_gpu_hold(worker, WORKER) is None
         remove_admissions_of_ended_jobs(reaper_side, WORKER, lambda ids: ids)
         return admitted, refused, await reserve_gpu_hold(worker, WORKER) is not None
@@ -129,21 +130,22 @@ def test_the_gpu_is_refused_to_both_sides_until_a_restart_is_settled(redis_url: 
     settle_the_real_servers_epoch(redis_url)
     lose_everything(redis_url)
 
-    async def scenario(worker, web) -> tuple[bool, bool, bool]:
+    async def scenario(worker, web) -> tuple[GpuHoldCause | None, bool, bool]:
         return (
-            await gpu_hold_is_free(web, WORKER),
-            await admit_generation(web, WORKER, "job-1"),
+            await gpu_hold_cause(web, WORKER),
+            await admit_generation(web, WORKER, "job-1") is None,
             await reserve_gpu_hold(worker, WORKER) is not None,
         )
 
-    assert _in_two_processes(redis_url, scenario) == (False, False, False)
+    assert _in_two_processes(redis_url, scenario) == (GpuHoldCause.UNSETTLED, False, False)
 
     settle_the_real_servers_epoch(redis_url)
 
-    async def after_the_span(worker, web) -> tuple[bool, bool]:
-        return await gpu_hold_is_free(web, WORKER), await admit_generation(web, WORKER, "job-1")
+    async def after_the_span(worker, web) -> tuple[GpuHoldCause | None, bool]:
+        admitted = await admit_generation(web, WORKER, "job-1") is None
+        return await gpu_hold_cause(web, WORKER), admitted
 
-    assert _in_two_processes(redis_url, after_the_span) == (True, True)
+    assert _in_two_processes(redis_url, after_the_span) == (None, True)
 
 
 def test_a_label_whose_lock_is_free_reads_as_no_download_in_progress(redis_url: str) -> None:
