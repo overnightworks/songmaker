@@ -183,7 +183,7 @@
 	}
 
 	$effect(() => {
-		if (!shownTake) closeNowPlaying();
+		if (!current) closeNowPlaying();
 	});
 
 	// A start paused from the lock screen stays there, paused, as a take would.
