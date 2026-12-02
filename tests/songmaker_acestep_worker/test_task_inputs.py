@@ -239,18 +239,44 @@ def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path
     assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (oldest, newest))
 
 
-def test_uploading_an_input_the_pool_holds_again_evicts_nothing_else(tmp_path: Path) -> None:
+def test_uploading_an_input_the_pool_holds_again_reads_nothing_and_evicts_nothing(
+    tmp_path: Path,
+) -> None:
     pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
-    held, other = _body_of(b"a"), _body_of(b"b")
+    other, held = _body_of(b"b"), _body_of(b"a")
+    pulled: list[bytes] = []
+
+    async def repeated_body() -> AsyncIterator[bytes]:
+        pulled.append(held)
+        yield held
+
+    async def go() -> None:
+        await pool.store(_ref(other), _chunks([other]))
+        await pool.store(_ref(held), _chunks([held]))
+        await pool.store(_ref(held), repeated_body())
+
+    run(go())
+
+    assert pulled == []
+    assert [pool.contains(_ref(c)) for c in (held, other)] == [True, True]
+    assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (held, other))
+
+
+def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used(
+    tmp_path: Path,
+) -> None:
+    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
+    held, other, newest = (_body_of(fill) for fill in (b"a", b"b", b"c"))
 
     async def go() -> None:
         await pool.store(_ref(held), _chunks([held]))
         await pool.store(_ref(other), _chunks([other]))
         await pool.store(_ref(held), _chunks([held]))
+        await pool.store(_ref(newest), _chunks([newest]))
 
     run(go())
 
-    assert [pool.contains(_ref(c)) for c in (held, other)] == [True, True]
+    assert [pool.contains(_ref(c)) for c in (held, other, newest)] == [True, False, True]
 
 
 def test_an_upload_the_pool_cannot_fit_without_evicting_a_named_input_is_refused(
