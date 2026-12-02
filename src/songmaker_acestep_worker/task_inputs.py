@@ -110,10 +110,11 @@ class InputPool:
     async def store(self, ref: InputRef, body: AsyncIterator[bytes]) -> None:
         """Hash a body into a temporary file and rename it to `ref` only when the digest matches.
 
-        An input the pool already holds was verified when it came, so its body stays unread.
+        A body for an input the pool already holds is hashed without being written, so it is
+        verified like any other, takes no room and evicts nothing.
         """
         if ref in self._stored:
-            self._stored[ref] = self._stored.pop(ref)
+            await self._verify_held(ref, body)
             return
         self.root.mkdir(parents=True, exist_ok=True)
         temporary = self.root / f"{uuid4().hex}{_TEMPORARY_SUFFIX}"
@@ -122,8 +123,7 @@ class InputPool:
         try:
             with temporary.open("xb") as sink:
                 async for chunk in body:
-                    if written + len(chunk) > self.max_input_bytes:
-                        raise HTTPException(status_code=413, detail=INPUT_TOO_LARGE_DETAIL)
+                    self._refuse_over_bound(written + len(chunk))
                     self._make_room(len(chunk))
                     self._in_flight_bytes += len(chunk)
                     written += len(chunk)
@@ -131,14 +131,41 @@ class InputPool:
                     # microseconds, so the event loop and the heartbeat keep running.
                     digest.update(chunk)
                     sink.write(chunk)
-            if digest.hexdigest() != ref.sha256:
-                raise HTTPException(status_code=422, detail=DIGEST_MISMATCH_DETAIL)
+            self._refuse_mismatch(digest.hexdigest(), ref)
             temporary.replace(self._path(ref))
             self._stored.pop(ref, None)
             self._stored[ref] = written
         finally:
             self._in_flight_bytes -= written
             temporary.unlink(missing_ok=True)
+
+    async def _verify_held(self, ref: InputRef, body: AsyncIterator[bytes]) -> None:
+        """Hash a body for an input the pool holds and make that input the most recent.
+
+        The input is pinned while the body streams, so no eviction or release removes it
+        between the check and the answer.
+        """
+        digest = hashlib.sha256()
+        read = 0
+        self._pin(ref)
+        try:
+            async for chunk in body:
+                self._refuse_over_bound(read + len(chunk))
+                read += len(chunk)
+                digest.update(chunk)
+            self._refuse_mismatch(digest.hexdigest(), ref)
+            self._touch(ref)
+        finally:
+            self._unpin(ref)
+
+    def _refuse_over_bound(self, size: int) -> None:
+        if size > self.max_input_bytes:
+            raise HTTPException(status_code=413, detail=INPUT_TOO_LARGE_DETAIL)
+
+    @staticmethod
+    def _refuse_mismatch(actual_sha256: str, ref: InputRef) -> None:
+        if actual_sha256 != ref.sha256:
+            raise HTTPException(status_code=422, detail=DIGEST_MISMATCH_DETAIL)
 
     def admit(self, inputs: Mapping[InputRole, InputRef], config: AceStepConfig) -> AdmittedInputs:
         """Pin the named inputs and fill the config's path fields; refuse what cannot run."""
@@ -154,17 +181,15 @@ class InputPool:
                 detail={"absent": [ref.model_dump(mode="json") for ref in absent]},
             )
         for ref in inputs.values():
-            self._pins[ref] = self._pins.get(ref, 0) + 1
-            self._stored[ref] = self._stored.pop(ref)
+            self._pin(ref)
+            self._touch(ref)
         paths = {_CONFIG_PATH_FIELDS[role]: str(self._path(ref)) for role, ref in inputs.items()}
         return AdmittedInputs(replace(config, **paths), tuple(inputs.items()))
 
     def unpin(self, admitted: AdmittedInputs) -> None:
         """Let go of what a refused task named; the inputs stay for the retry."""
         for _, ref in admitted.named:
-            self._pins[ref] -= 1
-            if not self._pins[ref]:
-                del self._pins[ref]
+            self._unpin(ref)
 
     def release(self, admitted: AdmittedInputs) -> None:
         """Unpin a finished task's inputs; delete its source and reference no other task names."""
@@ -172,6 +197,18 @@ class InputPool:
         for role, ref in admitted.named:
             if role not in _CACHED_ROLES and ref not in self._pins:
                 self._remove(ref)
+
+    def _pin(self, ref: InputRef) -> None:
+        self._pins[ref] = self._pins.get(ref, 0) + 1
+
+    def _unpin(self, ref: InputRef) -> None:
+        self._pins[ref] -= 1
+        if not self._pins[ref]:
+            del self._pins[ref]
+
+    def _touch(self, ref: InputRef) -> None:
+        """Make a held input the most recently used one: the dict's order is the recency."""
+        self._stored[ref] = self._stored.pop(ref)
 
     def _path(self, ref: InputRef) -> Path:
         return self.root / ref.file_name

@@ -119,26 +119,50 @@ def test_an_upload_is_stored_under_its_digest_and_suffix_and_reported_present(
     assert (deps.input_pool.root / f"{ref.sha256}.flac").read_bytes() == content
 
 
+_HELD = _body_of(b"h", 10)
+
+
 @pytest.mark.parametrize(
-    ("body", "digest", "suffix", "status"),
+    ("body", "digest", "suffix", "status", "held"),
     [
         pytest.param(
-            [_body_of(b"a", 40), _body_of(b"a", 40)], None, ".wav", 413,
+            [_body_of(b"a", 40), _body_of(b"a", 40)], None, ".wav", 413, None,
             id="body-growing-past-the-bound-while-streaming",
         ),
-        pytest.param(_body_of(b"a"), _ref(b"other").sha256, ".wav", 422, id="digest-mismatch"),
-        pytest.param(_body_of(b"a"), None, ".exe", 422, id="suffix-outside-the-closed-list"),
-        pytest.param(_body_of(b"a"), "not-a-digest", ".wav", 422, id="digest-that-is-no-sha256"),
+        pytest.param(
+            [_body_of(b"a", 40), _body_of(b"a", 40)], _ref(_HELD).sha256, ".wav", 413, _HELD,
+            id="body-growing-past-the-bound-under-a-held-digest",
+        ),
+        pytest.param(
+            _body_of(b"a"), _ref(b"other").sha256, ".wav", 422, None, id="digest-mismatch",
+        ),
+        pytest.param(
+            _body_of(b"a"), _ref(_HELD).sha256, ".wav", 422, _HELD,
+            id="digest-mismatch-under-a-held-digest",
+        ),
+        pytest.param(
+            _body_of(b"a"), None, ".exe", 422, None, id="suffix-outside-the-closed-list",
+        ),
+        pytest.param(
+            _body_of(b"a"), "not-a-digest", ".wav", 422, None, id="digest-that-is-no-sha256",
+        ),
     ],
 )
 def test_a_refused_upload_leaves_no_file(
-    tmp_path: Path, body: bytes | list[bytes], digest: str | None, suffix: str, status: int,
+    tmp_path: Path,
+    body: bytes | list[bytes],
+    digest: str | None,
+    suffix: str,
+    status: int,
+    held: bytes | None,
 ) -> None:
     deps = _pool_deps(tmp_path)
     announced = digest or _ref(body if isinstance(body, bytes) else b"".join(body)).sha256
 
     async def go() -> httpx.Response:
         async with _serving_pool(deps) as client:
+            if held is not None:
+                await _put_input(client, _ref(held), held)
             return await client.put(
                 f"/inputs/{announced}",
                 params={"suffix": suffix},
@@ -146,7 +170,7 @@ def test_a_refused_upload_leaves_no_file(
             )
 
     assert run(go()).status_code == status
-    assert _pool_files(deps.input_pool) == []
+    assert _pool_files(deps.input_pool) == ([f"{_ref(held).sha256}.wav"] if held else [])
 
 
 def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
@@ -239,7 +263,7 @@ def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path
     assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (oldest, newest))
 
 
-def test_uploading_an_input_the_pool_holds_again_reads_nothing_and_evicts_nothing(
+def test_uploading_an_input_the_pool_holds_again_verifies_the_body_and_evicts_nothing(
     tmp_path: Path,
 ) -> None:
     pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
@@ -257,7 +281,7 @@ def test_uploading_an_input_the_pool_holds_again_reads_nothing_and_evicts_nothin
 
     run(go())
 
-    assert pulled == []
+    assert pulled == [held]
     assert [pool.contains(_ref(c)) for c in (held, other)] == [True, True]
     assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (held, other))
 
@@ -277,6 +301,30 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
     run(go())
 
     assert [pool.contains(_ref(c)) for c in (held, other, newest)] == [True, False, True]
+
+
+def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_the_pool(
+    tmp_path: Path,
+) -> None:
+    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
+    held = _body_of(b"a")
+    ref = _ref(held)
+
+    async def go() -> None:
+        await pool.store(ref, _chunks([held]))
+        admitted = pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", ""))
+
+        async def body() -> AsyncIterator[bytes]:
+            yield held[:20]
+            pool.release(admitted)
+            yield held[20:]
+
+        await pool.store(ref, body())
+
+    run(go())
+
+    assert pool.contains(ref)
+    assert _pool_files(pool) == [ref.file_name]
 
 
 def test_an_upload_the_pool_cannot_fit_without_evicting_a_named_input_is_refused(
