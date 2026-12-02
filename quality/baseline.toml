@@ -23,7 +23,7 @@
 "frontend/e2e/seed.ts" = 1173
 "frontend/e2e/song-versions.spec.ts" = 837
 "frontend/src/lib/components/CoWriterPanel.svelte" = 1310
-"frontend/src/lib/components/CoWriterPanel.test.ts" = 1799
+"frontend/src/lib/components/CoWriterPanel.test.ts" = 1772
 "frontend/src/lib/components/LibraryWall.test.ts" = 925
 "frontend/src/lib/components/LoraDetail.svelte" = 952
 "frontend/src/lib/components/NowPlaying.test.ts" = 1010
@@ -49,7 +49,7 @@
 "frontend/src/routes/layout.test.ts" = 1395
 "frontend/src/routes/settings/users/+page.svelte" = 918
 "src/songmaker_acestep_worker/wrapper.py" = 1057
-"src/songmaker_cli/jobs/generation.py" = 1036
+"src/songmaker_cli/jobs/generation.py" = 1033
 "src/songmaker_cli/jobs/lora_training.py" = 1449
 "src/songmaker_cli/queue_streams.py" = 825
 "tests/songmaker_acestep_engine/test_client.py" = 818
@@ -60,7 +60,7 @@
 "tests/songmaker_cli/test_api.py" = 4343
 "tests/songmaker_cli/test_db.py" = 2404
 "tests/songmaker_cli/test_db_postgresql.py" = 831
-"tests/songmaker_cli/test_jobs.py" = 3023
+"tests/songmaker_cli/test_jobs.py" = 3002
 "tests/songmaker_cli/test_library_api.py" = 1621
 "tests/songmaker_cli/test_lora_api.py" = 1138
 "tests/songmaker_cli/test_playlist_api.py" = 1059

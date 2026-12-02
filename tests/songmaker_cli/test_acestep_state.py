@@ -19,10 +19,11 @@ from songmaker_cli.acestep_state import (
     LM_FAILURE_KEY_PREFIX,
     WORKER_KEY_PREFIX,
     DownloadAlreadyRunning,
+    GpuHoldCause,
     admit_generation,
     admitted_key,
     download_key,
-    gpu_hold_is_free,
+    gpu_hold_cause,
     gpu_hold_locks,
     lm_failure_key,
     read_download_in_progress,
@@ -194,12 +195,12 @@ def test_admitted_key_format() -> None:
 def test_reserve_wins_against_a_later_generation_admit(settled_redis, event_loop) -> None:
     assert event_loop.run_until_complete(reserve_gpu_hold(settled_redis, "w1"))
 
-    assert not event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1"))
+    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1")) is not None
     assert event_loop.run_until_complete(read_queue_depth(settled_redis, "w1")) == 0
 
 
 def test_generation_admit_wins_against_a_later_hold_reserve(settled_redis, event_loop) -> None:
-    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1"))
+    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1")) is None
 
     assert not event_loop.run_until_complete(reserve_gpu_hold(settled_redis, "w1"))
     assert event_loop.run_until_complete(read_queue_depth(settled_redis, "w1")) == 1
@@ -236,9 +237,9 @@ def test_a_reserve_that_finds_a_generation_admitted_in_between_releases_its_hold
 
     async def scenario() -> tuple[str | None, bool]:
         generation = await reserve_gpu_hold(reserving, "w1")
-        return generation, await gpu_hold_is_free(settled_redis, "w1")
+        return generation, await gpu_hold_cause(settled_redis, "w1")
 
-    assert event_loop.run_until_complete(scenario()) == (None, True)
+    assert event_loop.run_until_complete(scenario()) == (None, None)
     assert event_loop.run_until_complete(read_queue_depth(settled_redis, "w1")) == 1
 
 
@@ -261,25 +262,25 @@ def test_the_generation_controls_renew_and_release(settled_redis, event_loop) ->
     assert not event_loop.run_until_complete(release_gpu_hold(settled_redis, "w1", "wrong"))
     assert event_loop.run_until_complete(renew_gpu_hold(settled_redis, "w1", generation))
     assert event_loop.run_until_complete(release_gpu_hold(settled_redis, "w1", generation))
-    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1"))
+    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1")) is None
 
 
-def test_a_hold_is_free_only_while_none_is_live(settled_redis, event_loop) -> None:
-    assert event_loop.run_until_complete(gpu_hold_is_free(settled_redis, "w1"))
+def test_a_hold_names_its_cause_only_while_one_is_live(settled_redis, event_loop) -> None:
+    assert event_loop.run_until_complete(gpu_hold_cause(settled_redis, "w1")) is None
     generation = event_loop.run_until_complete(reserve_gpu_hold(settled_redis, "w1"))
-    assert not event_loop.run_until_complete(gpu_hold_is_free(settled_redis, "w1"))
+    assert event_loop.run_until_complete(gpu_hold_cause(settled_redis, "w1")) is GpuHoldCause.LIVE
     event_loop.run_until_complete(release_gpu_hold(settled_redis, "w1", generation))
-    assert event_loop.run_until_complete(gpu_hold_is_free(settled_redis, "w1"))
+    assert event_loop.run_until_complete(gpu_hold_cause(settled_redis, "w1")) is None
 
 
 def test_a_live_hold_keeps_every_reader_off_the_worker(settled_redis, event_loop) -> None:
-    async def scenario() -> tuple[bool, bool, int]:
+    async def scenario() -> tuple[GpuHoldCause | None, GpuHoldCause | None, int]:
         assert await reserve_gpu_hold(settled_redis, "w1")
-        free = await gpu_hold_is_free(settled_redis, "w1")
-        admitted = await admit_generation(settled_redis, "w1", "job-1")
-        return free, admitted, await read_queue_depth(settled_redis, "w1")
+        cause = await gpu_hold_cause(settled_redis, "w1")
+        refused_on = await admit_generation(settled_redis, "w1", "job-1")
+        return cause, refused_on, await read_queue_depth(settled_redis, "w1")
 
-    assert event_loop.run_until_complete(scenario()) == (False, False, 0)
+    assert event_loop.run_until_complete(scenario()) == (GpuHoldCause.LIVE, GpuHoldCause.LIVE, 0)
 
 
 def test_a_hold_and_an_admission_wait_out_a_redis_restart_without_failing(
@@ -288,18 +289,20 @@ def test_a_hold_and_an_admission_wait_out_a_redis_restart_without_failing(
     """After a restart the hold may have been lost: nothing is admitted or reserved until a
     span passed, and every refusal is the ordinary busy answer."""
 
-    async def scenario() -> tuple[bool, bool, str | None, int]:
+    async def scenario() -> tuple[GpuHoldCause | None, GpuHoldCause | None, str | None, int]:
         await settled_redis.flushall()
-        free = await gpu_hold_is_free(settled_redis, "w1")
-        admitted = await admit_generation(settled_redis, "w1", "job-1")
+        cause = await gpu_hold_cause(settled_redis, "w1")
+        refused_on = await admit_generation(settled_redis, "w1", "job-1")
         reserved = await reserve_gpu_hold(settled_redis, "w1")
-        return free, admitted, reserved, await read_queue_depth(settled_redis, "w1")
+        return cause, refused_on, reserved, await read_queue_depth(settled_redis, "w1")
 
-    assert event_loop.run_until_complete(scenario()) == (False, False, None, 0)
+    assert event_loop.run_until_complete(scenario()) == (
+        GpuHoldCause.UNSETTLED, GpuHoldCause.UNSETTLED, None, 0,
+    )
 
     event_loop.run_until_complete(settled_redis.set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX)))
 
-    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1"))
+    assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1")) is None
 
 
 def test_read_worker_state_missing(redis, event_loop) -> None:

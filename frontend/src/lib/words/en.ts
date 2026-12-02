@@ -769,6 +769,7 @@ export type Words = {
     readonly "cowriter.deleteFailed": string;
     readonly "cowriter.archivedBanner": readonly (string | { readonly marker: "link"; readonly text: string })[];
     readonly "cowriter.albumFallback": string;
+    readonly "cowriter.mentionListLabel": string;
     readonly "cowriter.noMatches": string;
     readonly "cowriter.memoryUnavailable": string;
     readonly "cowriter.memorySaveFailed": string;
@@ -1233,6 +1234,7 @@ export type Words = {
     readonly "generate.selectModel": string;
     readonly "generate.startFailed": string;
     readonly "jobWait.voiceTraining": string;
+    readonly "jobWait.gpuStateUnsettled": string;
     readonly "jobWait.queuedGenerations": string;
     readonly "jobFailure.audioDownloadFailed": string;
     readonly "jobFailure.serverUnreachable": string;
@@ -2382,6 +2384,7 @@ export const words: Words = {
     "cowriter.deleteFailed": "Failed to delete conversation",
     "cowriter.archivedBanner": ["Archived — ", { marker: "link", text: "start a new conversation" }, " to reply."] as readonly (string | { readonly marker: "link"; readonly text: string })[],
     "cowriter.albumFallback": "Album",
+    "cowriter.mentionListLabel": "Mention suggestions",
     "cowriter.noMatches": "No matches",
     "cowriter.memoryUnavailable": "Memory unavailable",
     "cowriter.memorySaveFailed": "Failed to save memory",
@@ -2916,6 +2919,7 @@ export const words: Words = {
     "generate.selectModel": "Select a model first",
     "generate.startFailed": "Generation failed",
     "jobWait.voiceTraining": "Waiting for LoRA training on this GPU.",
+    "jobWait.gpuStateUnsettled": "Waiting while the GPU's state is checked after a restart.",
     "jobWait.queuedGenerations": "Waiting for queued generations on this GPU.",
     "jobFailure.audioDownloadFailed": "Failed to download generated audio",
     "jobFailure.serverUnreachable": "ACE-Step server not reachable",

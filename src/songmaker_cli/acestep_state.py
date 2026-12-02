@@ -16,7 +16,8 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Any, cast
+from enum import Enum
+from typing import Any, Final, cast
 
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis
@@ -38,13 +39,17 @@ DOWNLOAD_LOCK_EXTEND_EVERY = timedelta(seconds=5)
 DOWNLOAD_LOCK_POLL_SECONDS = 1.0
 
 # KEYS: the admitted job ids, then the GPU holds' epoch, expiry and generation keys; ARGV: the lock
-# span in ms, the worker id and the job id. A hold, or a restart that may have lost one, refuses
-# the admission.
+# span in ms, the worker id and the job id. It answers 0 when it admitted the job, 1 when a live
+# hold refused it and 2 when a restart that may have lost a hold refused it.
 ADMIT_GENERATION_SCRIPT = """
 local keys = {epoch = KEYS[2], expiry = KEYS[3], generation = KEYS[4]}
-if tandem.lock_state(keys, ARGV[2], ARGV[1]) then return 0 end
+local state = tandem.lock_state(keys, ARGV[2], ARGV[1])
+if state then
+  if state[1] == 'held' then return 1 end
+  return 2
+end
 redis.call('SADD', KEYS[1], ARGV[3])
-return 1
+return 0
 """
 
 
@@ -67,10 +72,30 @@ def gpu_hold_locks(pool: Redis) -> Locks:
     )
 
 
-async def gpu_hold_is_free(pool: Redis, worker_id: str) -> bool:
-    """Whether no hold is live and none can have been lost to a Redis restart."""
+class GpuHoldCause(Enum):
+    """Why the GPU of a worker is closed to a generation: what songmaker knows of its hold."""
+
+    LIVE = "live"
+    UNSETTLED = "unsettled"
+
+
+_CAUSE_OF_LIVENESS: Final = {
+    Liveness.ALIVE: GpuHoldCause.LIVE,
+    Liveness.UNKNOWN: GpuHoldCause.UNSETTLED,
+}
+
+
+_CAUSE_OF_REFUSAL: Final = {1: GpuHoldCause.LIVE, 2: GpuHoldCause.UNSETTLED}
+
+
+async def gpu_hold_cause(pool: Redis, worker_id: str) -> GpuHoldCause | None:
+    """Why no generation may run on the worker now, or ``None`` when its hold is gone and settled.
+
+    A hold is unsettled for at most its span after a Redis restart, when a live one may have been
+    lost.
+    """
     state = await gpu_hold_locks(pool).state(worker_id)
-    return state.liveness is Liveness.GONE
+    return _CAUSE_OF_LIVENESS.get(state.liveness)
 
 
 def download_key(mode: str) -> str:
@@ -150,7 +175,10 @@ def remove_admissions_of_ended_jobs(
     return len(ended)
 
 
-async def admit_generation(pool: Redis, worker_id: str, job_id: str) -> bool:
+async def admit_generation(
+    pool: Redis, worker_id: str, job_id: str,
+) -> GpuHoldCause | None:
+    """Admit the job on the worker, or name the hold state the admission refused on."""
     locks = gpu_hold_locks(pool)
     result = await Script(pool, ADMIT_GENERATION_SCRIPT).run(
         [
@@ -161,7 +189,7 @@ async def admit_generation(pool: Redis, worker_id: str, job_id: str) -> bool:
         ],
         [int(locks.lasts.total_seconds() * 1000), worker_id, job_id],
     )
-    return bool(result)
+    return _CAUSE_OF_REFUSAL.get(cast("int", result))
 
 
 def download_locks(pool: Redis) -> Locks:

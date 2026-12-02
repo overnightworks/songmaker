@@ -51,7 +51,7 @@ def test_suggest_answers_401_when_the_session_ends_during_the_request(
     with factory() as session:
         [live_session_id] = [row.id for row in session.query(UserSession)]
 
-    def logout_after_the_click_check(*_args, **_kwargs) -> None:
+    async def logout_after_the_click_check(*_args, **_kwargs) -> None:
         with factory() as other:
             other.query(UserSession).filter_by(id=live_session_id).delete()
             other.commit()

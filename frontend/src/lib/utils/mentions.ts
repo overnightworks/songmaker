@@ -3,6 +3,15 @@ import type { SongItem, VersionItem } from '#lib/api/types.ts';
 export type MentionItem =
 	{ type: 'album' } | { type: 'version'; item: VersionItem } | { type: 'song'; item: SongItem };
 
+/** Names a result by a key that stays the same while the list filters; keys are unique among results. */
+export function mentionKey(result: MentionItem): string {
+	return result.type === 'album' ? 'album' : `${result.type}:${result.item.id}`;
+}
+
+export function mentionWithKey(results: MentionItem[], key: string): MentionItem | undefined {
+	return results.find((result) => mentionKey(result) === key);
+}
+
 const VERSION_MENTION_RE = /^v(?:ersion)?\s*(\d*)$/i;
 
 export function mentionQueryAtCursor(

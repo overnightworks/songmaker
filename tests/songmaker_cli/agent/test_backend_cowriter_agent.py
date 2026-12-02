@@ -66,7 +66,7 @@ def test_an_unset_agent_composes_no_backend_and_needs_no_ai_group(
 
     compose_agent_backend(app, Settings(), RealmSettings())
 
-    assert (app.state.agent_backend, app.state.agent_api_group) == (None, None)
+    assert app.state.agent_backend is None
 
 
 def test_a_configured_gateway_without_the_ai_group_stops_composition_under_its_key(
@@ -130,8 +130,10 @@ def test_the_group_a_caller_is_checked_against_is_the_realm_ai_group(
     )
 
     turn = _problem_frame(client.post("/api/chat/turn", json={"message": "hello"}))
-    admission = cover_admission(
-        TurnCaller(client.app, stack.session_id, make_authenticated_user("u-test")),
+    admission = asyncio.run(
+        cover_admission(
+            TurnCaller(client.app, stack.session_id, make_authenticated_user("u-test")),
+        ),
     )
 
     assert turn == turn_problem

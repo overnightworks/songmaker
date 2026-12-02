@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.exc import IntegrityError
@@ -497,7 +498,8 @@ def api_create_cover_suggestions(
     session_id = session_id_from_request(request, installed_web_auth_config(request.app))
     if session_id is None:
         raise Refusal(403, "coverSuggestionRefusal.browserLogin")
-    refusal = cover_admission(TurnCaller(request.app, session_id, user))
+    # The route is sync, so its database work stays off the event loop; the library's call is async.
+    refusal = from_thread.run(cover_admission, TurnCaller(request.app, session_id, user))
     if refusal is not None:
         raise HTTPException(  # unread: token
             503 if refusal.problem is AgentProblem.UNAVAILABLE else 403,
