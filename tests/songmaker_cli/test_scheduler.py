@@ -76,11 +76,6 @@ _InMemoryRedis = SettledFakeAsyncRedis
 
 
 @pytest.fixture
-def db_factory(pg_factory):
-    return pg_factory
-
-
-@pytest.fixture
 def db_session(db_factory):
     session = db_factory()
     yield session

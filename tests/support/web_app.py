@@ -429,3 +429,12 @@ def seed_session(client, username: str) -> None:
         session_id = record.id
     for name, value in issued_cookies(session_id, config).items():
         client.cookies.set(name, value)
+
+
+def authed_test_app(
+    tmp_path: Path, factory: sessionmaker[Session], username: str, seed_db: Callable,
+) -> tuple[TestClient, sessionmaker[Session]]:
+    """A test app seeded by ``seed_db`` with an open session for ``username``."""
+    client, factory = make_test_app(tmp_path, seed_db=seed_db, factory=factory)
+    seed_session(client, username)
+    return client, factory
