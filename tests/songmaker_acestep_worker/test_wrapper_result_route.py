@@ -499,10 +499,13 @@ def test_a_done_snapshot_names_no_worker_path(tmp_path: Path) -> None:
     run(go())
 
 
-def _settings_with_roots(output_dir: Path, shared_root: Path) -> WorkerSettings:
+def _settings_with_roots(
+    output_dir: Path, shared_root: Path, pool_dir: Path | None = None,
+) -> WorkerSettings:
     return WorkerSettings(
         worker_id="acestep-worker-0", redis_url="redis://fake", songmaker_internal_token="secret",
         audio_output_dir=str(output_dir), shared_audio_root=str(shared_root),
+        input_pool_dir=str(pool_dir or output_dir.parent / "local-inputs"),
     )
 
 
@@ -545,5 +548,41 @@ def test_a_worker_start_refuses_an_output_root_on_the_shared_volume(
 
     with pytest.raises(ValueError, match="shared"):
         _build(settings)
+
+    assert (shared / "kept.mp3").read_bytes() == b"kept"
+
+
+def test_a_worker_start_empties_its_input_pool(tmp_path: Path) -> None:
+    pool = tmp_path / "pool"
+    (pool / "nested").mkdir(parents=True)
+    (pool / f"{'0' * 64}.wav").write_bytes(b"stale")
+    (pool / "half.part").write_bytes(b"stale")
+
+    _build(_settings_with_roots(tmp_path / "out", tmp_path / "shared", pool))
+
+    assert pool.is_dir()
+    assert list(pool.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "pool_relative",
+    ["shared/inputs", "shared", "out/inputs", ""],
+    ids=["inside-shared", "around-shared", "inside-output-root", "around-output-root"],
+)
+def test_a_worker_start_refuses_a_pool_that_overlaps_the_shared_volume_or_the_output_root(
+    tmp_path: Path, pool_relative: str,
+) -> None:
+    output, shared = tmp_path / "pool" / "out", tmp_path / "shared"
+    shared.mkdir()
+    (shared / "kept.mp3").write_bytes(b"kept")
+    pool = {
+        "shared/inputs": shared / "inputs",
+        "shared": shared,
+        "out/inputs": output / "inputs",
+        "": tmp_path / "pool",
+    }[pool_relative]
+
+    with pytest.raises(ValueError, match="input_pool_dir"):
+        _build(_settings_with_roots(output, shared, pool))
 
     assert (shared / "kept.mp3").read_bytes() == b"kept"

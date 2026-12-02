@@ -15,7 +15,9 @@ an LRU cache of loaded models and exposes:
 | POST | `/pin_model` | Mark a loaded model as exempt from LRU eviction |
 | POST | `/unpin_model` | Remove a model from the pinned set |
 | POST | `/restart` | Ask the worker process to terminate so the platform restarts it |
-| POST | `/generate` | Submit generation, returns `{task_id}` |
+| POST | `/generate` | Submit generation, returns `{task_id}`; the optional `inputs` name a source, reference and adapter by role (see below) |
+| PUT | `/inputs/{sha256}?suffix=` | Store an input from the raw request body under its SHA-256 and a suffix of `.mp3`, `.wav`, `.flac`, `.ogg` or `.safetensors` |
+| GET | `/inputs/{sha256}?suffix=` | `{"present": bool}`: whether the pool holds that digest |
 | POST | `/gpu_hold/reserve` | Reserve an idle worker for LoRA training; the answer's token is the generation of the worker's GPU lock |
 | POST | `/gpu_hold/renew` | Renew the hold of a token |
 | POST | `/gpu_hold/release` | Release the hold of a token |
@@ -26,6 +28,8 @@ an LRU cache of loaded models and exposes:
 | GET | `/tasks/{id}/stream` | SSE: `progress`/`done`/`error` events; a generate task's `progress` event also carries its `phase` (`writing`/`rendering`), and `progress` is the fraction within that phase |
 | GET | `/loaded_models` | Loaded models, pinned set and available modes (no in-tree caller; the heartbeat is published by the worker itself) |
 | GET | `/health` | Liveness (the only route without the internal token) |
+
+A generation's inputs enter the worker as uploads into a container-local pool, never as paths on a shared volume. The body is hashed while it streams into a temporary name in the pool and renamed to `<sha256><suffix>` only when the digest matches, so no reader sees a partial input and no client string reaches a path. A body over `INPUT_MAX_BYTES`, announced or grown while streaming, answers 413 and leaves no file; a mismatch answers 422; an upload that does not fit `INPUT_POOL_MAX_BYTES` after evicting the least recently used inputs no running task names answers 507. `/generate` takes `inputs`, a map from the role `source`, `reference` or `adapter` to `{sha256, suffix}`, and fills the config's `src_audio_path`, `reference_audio_path` and `lora_path` from the pool. A named input that is absent answers 424 with `{"absent": [{sha256, suffix}]}`, distinct from the 409 answers (GPU held, mode not loaded), so the caller uploads and retries; a role that names an input and also a path in the config answers 422. A task pins what it names from admission until it ends, so eviction cannot remove an input between the check and the run; at the end the worker deletes the task's source and reference unless another running task names them, and keeps the adapter as a cache. Pins and recency live in memory, because the pool is emptied at every start. A path in the config still runs unchanged.
 
 Every route except `GET /health` needs the `X-Internal-Token` header: a missing header answers 422, a wrong or empty token 401. The routes sit on one router that carries the token check, so a new route is protected by default. `/health` stays open because the container healthcheck calls it headerless; the FastAPI `/docs`, `/redoc` and `/openapi.json` routes are switched off.
 
@@ -444,6 +448,9 @@ These are set on the worker's container in the platform's `apps/songmaker/aceste
 | `NVIDIA_VISIBLE_DEVICES` | `0` on the test stack | Host GPU exposed to the worker by the explicit NVIDIA container runtime |
 | `ACESTEP_CHECKPOINT_DIR` | `/opt/acestep` | Where ACE-Step model weights live |
 | `AUDIO_OUTPUT_DIR` | `/app/data/worker_output` | The worker's container-local output root for generated WAVs. The worker empties it at every start and refuses one that overlaps its shared audio root. Music fetches each take from it with `GET /tasks/{task_id}/result`, then frees it with `DELETE` of the same path; the task store's expiry sweep removes a file left behind together with its task record. The `done` payload carries no path |
+| `INPUT_POOL_DIR` | `/app/data/worker_inputs` | The worker's container-local pool of uploaded inputs. The worker empties it at every start and refuses one that overlaps its shared audio root or its output root (the output root's emptiness is the GPU probe's proof; the pool's is not) |
+| `INPUT_MAX_BYTES` | 268435456 (256 MiB) | The most bytes one input may have, the size `GENERATION_RESULT_MAX_BYTES` admits for a take |
+| `INPUT_POOL_MAX_BYTES` | 2147483648 (2 GiB) | The most bytes the pool holds: one training's samples (20 x 50 MB) plus one generation's three inputs at the per-input bound |
 | `ACESTEP_INNER_PORT` | 8101 | Base port for ACE-Step subprocesses (inside the container). Each loaded model mode gets `base_port + offset`, offset taken from the mode's position in `MODEL_CONFIG_PATHS` (`subprocess_runner.MODEL_INNER_PORT_OFFSETS`) — this keeps two simultaneously loaded modes from colliding on one port, which used to make the second mode's health check see the first mode's still-running server and falsely report ready |
 | `ACESTEP_STARTUP_TIMEOUT_SECONDS` | 540 | Max seconds to wait for the subprocess to become healthy, which now includes the eager DiT and LM init. Cold xl-turbo + vLLM cold-init can take 5–8 min on the very first load after a container start (page cache and torch JIT cache are empty). Once warm, subsequent loads are <30 s. On timeout, the last 2 KB of the merged log is included in the `SubprocessStartError` and surfaces in the admin job error. |
 | `ACESTEP_SHUTDOWN_GRACE_SECONDS` | 15 | SIGTERM grace period before SIGKILL |

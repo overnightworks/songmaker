@@ -34,8 +34,9 @@ from songmaker_cli.scheduler import worker_request_headers
 
 
 @pytest.fixture(autouse=True)
-def _local_output_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _local_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AUDIO_OUTPUT_DIR", str(tmp_path / "worker-output"))
+    monkeypatch.setenv("INPUT_POOL_DIR", str(tmp_path / "worker-inputs"))
 
 
 def test_worker_settings_default_to_container_network_bind_host() -> None:
