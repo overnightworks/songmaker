@@ -664,24 +664,14 @@ export function toggleOrStartCollection(
 	else if (onstart) onstart();
 }
 
-// The bar's and the header's press withdraw a waiting start altogether.
-function stopStartAwaitingNetwork(): boolean {
-	if (!pauseStartAwaitingNetwork()) return false;
-	dropPendingStart();
-	return true;
-}
-
-// A press while the takes of a named start load withdraws it as well.
-function stopStartLoading(): boolean {
+// The bar's and the header's press withdraw a waiting start altogether: a
+// start that waits for the network, or whose takes still load.
+function stopWaitingStart(): boolean {
 	if (waitingStartOf(get(playStartNotice), get(pendingStart)) === null) return false;
 	cancelPlayStart();
 	playStartNotice.set('idle');
 	dropPendingStart();
 	return true;
-}
-
-function stopWaitingStart(): boolean {
-	return stopStartAwaitingNetwork() || stopStartLoading();
 }
 
 // The network stopped a start while the device counts as online: the bar says

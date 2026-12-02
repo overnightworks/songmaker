@@ -69,7 +69,7 @@ export function transportOfTheStart(
 	pending: PendingStart | null = null
 ): TransportState {
 	if (!current && notice === 'restoring') return 'loading';
-	if (notice === 'building' && pending) return 'loading';
+	if (waitingStartOf(notice, pending) && !startAwaitsNetwork(notice)) return 'loading';
 	if (!startAwaitsNetwork(notice)) return transport;
 	return notice === 'gave-up-on-network' ? 'waiting-for-network' : 'recovering';
 }
