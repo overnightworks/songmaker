@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Row, select, update
 from sqlalchemy.orm import Session, joinedload
@@ -181,7 +181,9 @@ def delete_user_sessions(session: Session, user_id: str) -> int:
     return count
 
 
-def session_summary_rows(session: Session, user_id: str) -> list[Row[tuple[Any, ...]]]:
+def session_summary_rows(
+    session: Session, user_id: str
+) -> list[Row[tuple[datetime, datetime, str | None, bool, bool]]]:
     """The user's sessions, oldest first: the two instants, the language and which tokens are held.
 
     The token columns are read only as ``IS NOT NULL``, so no token value leaves the database.
