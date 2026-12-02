@@ -17,7 +17,7 @@ an LRU cache of loaded models and exposes:
 | POST | `/restart` | Ask the worker process to terminate so the platform restarts it |
 | POST | `/generate` | Submit generation, returns `{task_id}`; the optional `inputs` name a source, reference and adapter by role (see below) |
 | PUT | `/inputs/{sha256}?suffix=` | Store an input from the raw request body under its SHA-256 and a suffix of `.mp3`, `.wav`, `.flac`, `.ogg` or `.safetensors` |
-| GET | `/inputs/{sha256}?suffix=` | `{"present": bool}`: whether the pool holds that digest |
+| GET | `/inputs/{sha256}?suffix=` | `{"present": bool}`: whether the pool holds that digest under that suffix |
 | POST | `/gpu_hold/reserve` | Reserve an idle worker for LoRA training; the answer's token is the generation of the worker's GPU lock |
 | POST | `/gpu_hold/renew` | Renew the hold of a token |
 | POST | `/gpu_hold/release` | Release the hold of a token |

@@ -123,7 +123,7 @@ class InputPool:
         try:
             with temporary.open("xb") as sink:
                 async for chunk in body:
-                    self._refuse_over_bound(written + len(chunk))
+                    self.refuse_over_bound(written + len(chunk))
                     self._make_room(len(chunk))
                     self._in_flight_bytes += len(chunk)
                     written += len(chunk)
@@ -150,7 +150,7 @@ class InputPool:
         self._pin(ref)
         try:
             async for chunk in body:
-                self._refuse_over_bound(read + len(chunk))
+                self.refuse_over_bound(read + len(chunk))
                 read += len(chunk)
                 digest.update(chunk)
             self._refuse_mismatch(digest.hexdigest(), ref)
@@ -158,7 +158,7 @@ class InputPool:
         finally:
             self._unpin(ref)
 
-    def _refuse_over_bound(self, size: int) -> None:
+    def refuse_over_bound(self, size: int) -> None:
         if size > self.max_input_bytes:
             raise HTTPException(status_code=413, detail=INPUT_TOO_LARGE_DETAIL)
 
@@ -248,8 +248,8 @@ def register_input_routes(router: APIRouter, pool: InputPool) -> None:
         suffix: InputSuffix,
     ) -> None:
         announced = request.headers.get("content-length")
-        if announced is not None and int(announced) > pool.max_input_bytes:
-            raise HTTPException(status_code=413, detail=INPUT_TOO_LARGE_DETAIL)
+        if announced is not None:
+            pool.refuse_over_bound(int(announced))
         await pool.store(InputRef(sha256=sha256, suffix=suffix), request.stream())
 
     async def get_input(
