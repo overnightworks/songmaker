@@ -1,0 +1,8 @@
+claim_id = "a8fa96331dd5486d98c8a0750b481871"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "04acc2928513840c0e88c0e54033c70d50ea7bfb"
+branch = "claude/issue-3583-test-setup-copies"
+scope = ["tests/songmaker_cli/db/queries/test_resource_events.py", "tests/songmaker_cli/jobs/test_lora_training.py", "tests/songmaker_cli/test_auth_api_backchannel_logout.py", "tests/songmaker_cli/test_auth_api_sessions.py", "tests/songmaker_cli/test_auth_api_sign_in.py", "tests/songmaker_cli/test_config.py", "tests/songmaker_cli/test_covers_album.py", "tests/songmaker_cli/test_covers_song.py", "tests/songmaker_cli/test_playlist_api.py", "tests/songmaker_cli/test_scheduler.py", "tests/support/oidc_world.py", "tests/support/web_app.py"]
+opened_commit = "b1434faed87b415c43508836d7e624b29692a975"
+whole_reason = "One fixture-wiring cleanup across the test modules that share the same setup copies; split per file, each slice would be a few lines with the same review."
