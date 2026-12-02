@@ -3,6 +3,6 @@ agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
 role = "builder"
 base = "9a94621c354dd7f61c0e1bfa06f4998569e28319"
 branch = "claude/issue-3558-b1-takes-from-the-bucket"
-scope = ["README.md", "docs/architecture.md", "docs/security.md", "docs/testing.md", "scripts/dead-symbols.allow", "src/songmaker_cli/api_helpers.py", "src/songmaker_cli/audio_api.py", "src/songmaker_cli/object_store.py", "src/songmaker_cli/shared_views_api.py", "src/songmaker_cli/sharing_api.py", "src/songmaker_cli/stored_files.py", "tests/songmaker_cli/test_object_store.py", "tests/songmaker_cli/test_stored_files.py", "tests/support/object_store.py"]
+scope = [".importlinter", "README.md", "docs/architecture.md", "docs/security.md", "docs/testing.md", "scripts/dead-symbols.allow", "src/songmaker_cli/api_helpers.py", "src/songmaker_cli/audio_api.py", "src/songmaker_cli/audio_paths.py", "src/songmaker_cli/object_store.py", "src/songmaker_cli/shared_views_api.py", "src/songmaker_cli/sharing_api.py", "src/songmaker_cli/stored_files.py", "tests/songmaker_cli/test_object_store.py", "tests/songmaker_cli/test_stored_files.py", "tests/support/object_store.py"]
 opened_commit = "56831213afbaf157fac6367f0329d418ac7d2a46"
 whole_reason = "One owner for a take's response, the store bounds it needs and the docs and tests that pin them move together and do not split."
