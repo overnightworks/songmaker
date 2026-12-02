@@ -77,6 +77,7 @@
 			loadingKey: 'libraryWall.libraryLoading',
 			failedKey: 'libraryWall.libraryFailed',
 			emptyKey: 'libraryWall.libraryEmpty',
+			emptyNarrowKey: 'libraryWall.libraryEmptyNarrow',
 			emptyIcon: 'library'
 		},
 		playlists: {
@@ -85,11 +86,15 @@
 			loadingKey: 'libraryWall.playlistsLoading',
 			failedKey: 'libraryWall.playlistsFailed',
 			emptyKey: 'libraryWall.playlistsEmpty',
+			emptyNarrowKey: 'libraryWall.playlistsEmptyNarrow',
 			emptyIcon: 'playlists'
 		}
 	} as const satisfies Record<
 		WallKind,
-		Record<'pageKey' | 'sortKey' | 'loadingKey' | 'failedKey' | 'emptyKey', Key> & {
+		Record<
+			'pageKey' | 'sortKey' | 'loadingKey' | 'failedKey' | 'emptyKey' | 'emptyNarrowKey',
+			Key
+		> & {
 			emptyIcon: string;
 		}
 	>;
@@ -364,7 +369,9 @@
 		{:else}
 			<EmptyState
 				icon={copy.emptyIcon}
-				text={pageText(copy.emptyKey, { home: pageText('places.home') })}
+				text={narrow
+					? pageText(copy.emptyNarrowKey, { home: pageText('places.home') })
+					: pageText(copy.emptyKey)}
 			/>
 		{/if}
 	</div>
