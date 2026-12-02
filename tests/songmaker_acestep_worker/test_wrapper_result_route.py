@@ -582,7 +582,9 @@ def test_a_worker_start_refuses_a_pool_that_overlaps_the_shared_volume_or_the_ou
         "": tmp_path / "pool",
     }[pool_relative]
 
+    settings = _settings_with_roots(output, shared, pool)
+
     with pytest.raises(ValueError, match="input_pool_dir"):
-        _build(_settings_with_roots(output, shared, pool))
+        _build(settings)
 
     assert (shared / "kept.mp3").read_bytes() == b"kept"
