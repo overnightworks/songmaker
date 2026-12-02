@@ -769,6 +769,7 @@ export type Words = {
     readonly "cowriter.deleteFailed": string;
     readonly "cowriter.archivedBanner": readonly (string | { readonly marker: "link"; readonly text: string })[];
     readonly "cowriter.albumFallback": string;
+    readonly "cowriter.mentionListLabel": string;
     readonly "cowriter.noMatches": string;
     readonly "cowriter.memoryUnavailable": string;
     readonly "cowriter.memorySaveFailed": string;
@@ -2383,6 +2384,7 @@ export const words: Words = {
     "cowriter.deleteFailed": "Failed to delete conversation",
     "cowriter.archivedBanner": ["Archived — ", { marker: "link", text: "start a new conversation" }, " to reply."] as readonly (string | { readonly marker: "link"; readonly text: string })[],
     "cowriter.albumFallback": "Album",
+    "cowriter.mentionListLabel": "Mention suggestions",
     "cowriter.noMatches": "No matches",
     "cowriter.memoryUnavailable": "Memory unavailable",
     "cowriter.memorySaveFailed": "Failed to save memory",

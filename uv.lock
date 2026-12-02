@@ -1433,8 +1433,8 @@ mcp-server = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.33.1"
-source = { git = "https://github.com/overnightworks/design?rev=v0.33.1#0e0561ab8f59ab7f5b06353606dcc53f1e7c5ad0" }
+version = "0.43.1"
+source = { git = "https://github.com/overnightworks/design?rev=v0.43.1#a7fb454cc2c8291696f65eb7a99c61a92ada2456" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -2348,7 +2348,7 @@ requires-dist = [
     { name = "nvidia-ml-py3", marker = "extra == 'acestep-worker'", specifier = ">=7.352,<8" },
     { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?rev=v0.85.0" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?rev=v0.85.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?rev=v0.33.1" },
+    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?rev=v0.43.1" },
     { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?rev=v0.17.0" },

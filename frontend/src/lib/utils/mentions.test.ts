@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { filterMentionItems, mentionQueryAtCursor, replaceMentionToken } from './mentions';
+import {
+	filterMentionItems,
+	mentionKey,
+	type MentionItem,
+	mentionQueryAtCursor,
+	replaceMentionToken
+} from './mentions';
 import type { SongItem, VersionItem } from '#lib/api/types.ts';
 
 const songs = [
@@ -67,5 +73,14 @@ describe('mention picker', () => {
 			mentionedVersionIds: []
 		});
 		expect(items).toEqual([]);
+	});
+
+	it('keys every result by its identity, never its position', () => {
+		const results: MentionItem[] = [
+			{ type: 'album' },
+			{ type: 'version', item: versions[0] },
+			{ type: 'song', item: songs[1] }
+		];
+		expect(results.map(mentionKey)).toEqual(['album', 'version:v1', 'song:s2']);
 	});
 });
