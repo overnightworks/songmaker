@@ -1,0 +1,8 @@
+claim_id = "67474007652c4cb2ad974ffd037cab98"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "d9f0559a90fec7a749e43cf058af35089c5ab6ae"
+branch = "claude/issue-3565-take-webauth-0-48-0"
+scope = ["docs/testing.md", "pyproject.toml", "src/songmaker_cli/auth_stores.py", "src/songmaker_cli/db/queries/auth.py", "tests/songmaker_cli/test_auth_stores_contract_postgres.py", "uv.lock"]
+opened_commit = "0a9cd719489d38c62a1cc64105345e68696cb7ec"
+whole_reason = "One version step: the pin and the call sites it breaks land together or CI is red."
