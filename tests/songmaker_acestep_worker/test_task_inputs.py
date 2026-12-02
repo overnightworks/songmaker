@@ -12,7 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
-from support.wrapper_deps import INTERNAL_HEADERS, make_deps, run
+from support.wrapper_deps import INTERNAL_HEADERS, http_scope, make_deps, run
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker import task_inputs
@@ -216,20 +216,9 @@ def test_a_client_that_disconnects_mid_upload_leaves_no_file_and_raises_nothing(
     async def send(message: dict[str, Any]) -> None:
         pass
 
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": "PUT",
-        "scheme": "http",
-        "path": f"/inputs/{_ref(content).sha256}",
-        "raw_path": f"/inputs/{_ref(content).sha256}".encode(),
-        "query_string": b"suffix=.wav",
-        "root_path": "",
-        "headers": [(k.lower().encode(), v.encode()) for k, v in INTERNAL_HEADERS.items()],
-        "client": ("testclient", 1),
-        "server": ("worker", 80),
-    }
+    scope = http_scope(
+        f"/inputs/{_ref(content).sha256}", method="PUT", query_string=b"suffix=.wav",
+    )
 
     run(create_app(deps)(scope, receive, send))
 

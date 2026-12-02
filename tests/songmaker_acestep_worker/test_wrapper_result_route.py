@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
-from support.wrapper_deps import INTERNAL_HEADERS, make_deps, run
+from support.wrapper_deps import INTERNAL_HEADERS, http_scope, make_deps, run
 
 from songmaker_acestep_worker.__main__ import build_deps
 from songmaker_acestep_worker.clock import utcnow
@@ -142,23 +142,11 @@ def test_the_expiry_sweep_removes_the_take_with_its_record(
     run(go())
 
 
-def _get_scope(path: str, spec_version: str = "2.0") -> dict:
-    return {
-        "type": "http", "asgi": {"version": "3.0", "spec_version": spec_version},
-        "http_version": "1.1", "method": "GET",
-        "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
-        "root_path": "", "server": ("worker", 80), "client": ("music", 1),
-        "headers": [(b"host", b"worker"), *(
-            (name.lower().encode(), value.encode()) for name, value in INTERNAL_HEADERS.items()
-        )],
-    }
-
-
 async def _get_releasing_after_the_start(
     app, path: str, release: Callable[[], Awaitable[None]],
 ) -> tuple[int, bytes]:
     """GET over raw ASGI: ``release`` runs once the headers left, before any body byte."""
-    scope = _get_scope(path)
+    scope = http_scope(path)
     requested = False
     status, body = 0, bytearray()
 
@@ -258,7 +246,7 @@ async def _get_interrupted(app, path: str, interruption: str) -> None:
 
     spec_version = "2.4" if interruption == "send-error-mid-stream" else "2.0"
     try:
-        await app(_get_scope(path, spec_version), receive, send)
+        await app(http_scope(path, spec_version=spec_version), receive, send)
     except Exception:
         if interruption != "send-error-mid-stream":
             raise
@@ -352,7 +340,7 @@ def test_a_result_response_cancelled_during_its_cleanup_still_closes_its_take(
                 executor.hold()
 
         delivery = asyncio.create_task(create_app(deps)(
-            _get_scope(f"/tasks/{task_id}/result", "2.4"), receive, send,
+            http_scope(f"/tasks/{task_id}/result", spec_version="2.4"), receive, send,
         ))
         queued = asyncio.create_task(executor.queued.wait())
         await asyncio.wait([delivery, queued], return_when=asyncio.FIRST_COMPLETED)
