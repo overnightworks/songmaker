@@ -8,26 +8,28 @@
 		albumSongsLoad
 	} from '#lib/stores/libraryData.ts';
 	import {
+		pendingStart,
+		playStartNotice,
+		transportOfTheStart,
+		waitingStartOf
+	} from '#lib/stores/playStartState.ts';
+	import { idlePlayTarget } from '#lib/stores/idlePlayTarget.ts';
+	import {
 		closeNowPlaying,
 		ensureGenerationsLoaded,
-		idlePlayTarget,
 		nowPlayingOpen,
 		nowPlayingSurface,
 		openNowPlaying,
-		pendingStart,
 		playIdleStart,
 		playNextSong,
 		playPrevSong,
 		canPlayPrevSong,
 		canPlayNextSong,
-		playStartNotice,
 		registerNowPlayingTrigger,
 		retryLastPlayIntent,
 		shuffleEnabled,
 		shuffleLabel,
-		transportOfTheStart,
-		toggleShuffle,
-		waitingStartOf
+		toggleShuffle
 	} from '#lib/stores/player.ts';
 	import { buildQueueViewModel, playbackSource, queueContext } from '#lib/stores/queue.ts';
 	import { openAlbum } from '#lib/stores/navigation.ts';

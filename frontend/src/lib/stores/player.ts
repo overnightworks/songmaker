@@ -4,12 +4,10 @@ import { fetchLibraryPoolQueue, fetchSong } from '#lib/api/client.ts';
 import { recordSongListen } from '#lib/api/songs.ts';
 import { bestTake, songHasPlayableTake, songTakesLoaded } from '#lib/utils/playable.ts';
 import type {
-	AlbumItem,
 	GenerationItem,
 	LibraryPoolTakeItem,
 	PlaylistDetailItem,
 	PlaylistEntryItem,
-	PlaylistItem,
 	QueueStreamSkipItem,
 	SongItem
 } from '#lib/api/types.ts';
@@ -28,7 +26,7 @@ import {
 	updateMediaSessionMetadata,
 	updateMediaSessionPlaybackState
 } from '#lib/services/mediaSession.ts';
-import { type OpenCollection, openCollection } from '#lib/stores/collection.ts';
+import { openCollection } from '#lib/stores/collection.ts';
 import {
 	albumList,
 	albumSongsErrorMessage,
@@ -66,7 +64,6 @@ import { type NowPlayingSurfaceKind, type PlaybackSource } from '#lib/constants/
 import {
 	adjacentQueueTake,
 	albumQueueTake,
-	albumTitle,
 	currentPlaylistIndex,
 	followPicksAheadInAlbumQueue,
 	holdsEntryTake,
@@ -87,6 +84,17 @@ import {
 	type SongQueue
 } from '#lib/stores/queue.ts';
 import { isEmptyPoolError, libraryStreamFailureToast } from '#lib/stores/libraryQueueFailure.ts';
+import {
+	pendingStart,
+	playStartNotice,
+	setPendingStart,
+	startAwaitsNetwork,
+	transportOfTheStart,
+	waitingStartOf,
+	type PendingStart,
+	type PlayStartNotice
+} from '#lib/stores/playStartState.ts';
+import { idlePlayTarget } from '#lib/stores/idlePlayTarget.ts';
 import { shuffled } from '#lib/utils/shuffle.ts';
 import { readStorage, writeStorage } from '#lib/utils/storage.ts';
 
@@ -175,23 +183,6 @@ export const shuffleLabel = derived([shuffleEnabled, queueContext], ([$enabled, 
 	pageText(SHUFFLE_LABEL_KEYS[$ctx.type][$enabled ? 'on' : 'off'])
 );
 
-// 'awaiting-network': a start that could not read its takes offline waits
-// for the network, with nothing playing yet (#1288). 'gave-up-on-network':
-// it waited as long as a stalled take does and now waits calmly, as a given-up
-// take does, until the network's return runs it again (#1312). 'restoring':
-// Play was pressed while the take a reload restores is still on its way
-// (#1330). 'blocked': the network stopped a start while the device counts as
-// online; the bar says so once and its Play runs the start again.
-type PlayStartNotice =
-	| 'idle'
-	| 'building'
-	| 'awaiting-network'
-	| 'gave-up-on-network'
-	| 'restoring'
-	| 'blocked'
-	| 'empty'
-	| 'error';
-export const playStartNotice = writable<PlayStartNotice>('idle');
 export const libraryQueueSkipped = writable<QueueStreamSkipItem[]>([]);
 export const windowEnded = writable(false);
 
@@ -306,22 +297,6 @@ function retryOnceBackOnline(
 	return true;
 }
 
-// An album start that could not read its takes offline, held until a take of
-// it plays: the bar and the lock screen, the only surface with the screen
-// off, name the song it will play (#1312, #1330). A start paused from the
-// lock screen stays named there, paused, until its Play runs it again.
-interface PendingStart {
-	albumId: string;
-	songId: string | null;
-	song: LockScreenTitle;
-}
-const pendingStartState = writable<PendingStart | null>(null);
-export const pendingStart = readonly(pendingStartState);
-
-// Component tests hold a waiting start as this store would (#1330).
-export function setPendingStartForTests(start: PendingStart | null): void {
-	pendingStartState.set(start);
-}
 let runPendingStartAgain: ((playStart: PlayStart) => Promise<void>) | null = null;
 let pendingStartGiveUp: ReturnType<typeof setTimeout> | undefined;
 
@@ -348,7 +323,7 @@ function noticeStartAwaitingNetwork(
 // have to be fetched: the bar, the song's row and the lock screen show it
 // loading, and the take loaded before falls silent rather than play on under it.
 function holdPendingStart(start: PendingStart): void {
-	pendingStartState.set(start);
+	setPendingStart(start);
 	if (audioPlayer.current) audioPlayer.pause();
 	updateMediaSessionMetadata(start.song);
 }
@@ -361,7 +336,7 @@ function stopPendingStartWait(): void {
 function dropPendingStart(): void {
 	stopPendingStartWait();
 	if (get(pendingStart) === null) return;
-	pendingStartState.set(null);
+	setPendingStart(null);
 	runPendingStartAgain = null;
 	updateMediaSessionMetadata(audioPlayer.current);
 }
@@ -628,52 +603,6 @@ async function playLibrary(opts: QueueStart = {}): Promise<void> {
 	playNativeLibraryTakes(queue.takes.map(poolTakeToPlaybackInfo), 0, opts);
 }
 
-type IdlePlayTarget =
-	| { type: 'playlist'; label: string; playlistId: string }
-	| { type: 'album'; label: string; albumId: string }
-	| { type: 'library'; label: string };
-
-// The idle target follows the single navigation collection (stores/collection.ts)
-// rather than the album/song selection tuple it used to: a song open inside an
-// album keeps that album as the idle target instead of falling back to the
-// library pool, because the open collection stays the album the whole time a
-// song within it is open (see navigation.ts's ensureCollectionMatchesSong).
-export function idlePlayTarget(input: {
-	collection: OpenCollection | null;
-	playlist: PlaylistDetailItem | null;
-	listedPlaylist: PlaylistItem | null;
-	playlistLoading: boolean;
-	albums: AlbumItem[];
-}): IdlePlayTarget {
-	if (input.collection?.kind === 'playlist') {
-		const playlistId = input.collection.id;
-		if (input.playlist?.id === playlistId) {
-			return { type: 'playlist', label: input.playlist.title, playlistId };
-		}
-		// The listener opened this playlist: while its detail is still on the
-		// way, Play means this playlist and waits for it -- never the library,
-		// never the list they just left.
-		if (input.playlistLoading) {
-			return {
-				type: 'playlist',
-				label: input.listedPlaylist?.title ?? pageText('player.playlistLoading'),
-				playlistId
-			};
-		}
-		// A detail that failed to load has nothing to natively play -- fall
-		// back to the named library target instead of a dead Play button.
-		return { type: 'library', label: pageText('places.library') };
-	}
-	if (input.collection?.kind === 'album') {
-		return {
-			type: 'album',
-			label: albumTitle(input.albums, input.collection.id),
-			albumId: input.collection.id
-		};
-	}
-	return { type: 'library', label: pageText('places.library') };
-}
-
 // The transport with no take: a start that waits for the network is what the
 // listener asked for, so a press stops it rather than starting another.
 export async function playIdleStart(): Promise<void> {
@@ -696,45 +625,6 @@ export async function playIdleStart(): Promise<void> {
 		return;
 	}
 	await playLibrary();
-}
-
-// The bar and the lock screen show a start that waits for the network as the
-// transport's own wait, whatever take is loaded, and their presses stop it
-// (#1288, #1330).
-function startAwaitsNetwork(notice: PlayStartNotice): boolean {
-	return notice === 'awaiting-network' || notice === 'gave-up-on-network';
-}
-
-// The start the bar, the album header and the song's row show as waiting,
-// naming its song and its album, as the lock screen does (#1330): while its
-// takes load and while it waits for the network.
-export function waitingStartOf(
-	notice: PlayStartNotice,
-	pending: PendingStart | null
-): PendingStart | null {
-	return startAwaitsNetwork(notice) || notice === 'building' ? pending : null;
-}
-
-// The song whose Play was tapped and is not playing yet, for its row.
-export const startingSongId = derived(
-	[playStartNotice, pendingStart],
-	([$notice, $pending]) => waitingStartOf($notice, $pending)?.songId ?? null
-);
-
-// A start that waits for the network shows the transport a take waiting for
-// it shows: recovering at first, then given up after the same deadline
-// (#1312). A Play pressed before a restored take arrived shows it loading,
-// as a press on the take itself would (#1330).
-export function transportOfTheStart(
-	current: PlaybackInfo | null,
-	notice: PlayStartNotice,
-	transport: TransportState,
-	pending: PendingStart | null
-): TransportState {
-	if (!current && notice === 'restoring') return 'loading';
-	if (notice === 'building' && pending) return 'loading';
-	if (!startAwaitsNetwork(notice)) return transport;
-	return notice === 'gave-up-on-network' ? 'waiting-for-network' : 'recovering';
 }
 
 interface CollectionTransport {

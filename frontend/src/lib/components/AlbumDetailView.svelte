@@ -25,13 +25,8 @@
 		removeSongsForAlbum,
 		updateAlbumInList
 	} from '#lib/stores/libraryData.ts';
-	import {
-		isSongCurrent,
-		playAlbum,
-		playAlbumSong,
-		selectedAlbumId,
-		startingSongId
-	} from '#lib/stores/player.ts';
+	import { startingSongId } from '#lib/stores/playStartState.ts';
+	import { isSongCurrent, playAlbum, playAlbumSong, selectedAlbumId } from '#lib/stores/player.ts';
 	import { selectSong } from '#lib/stores/navigation.ts';
 	import { historyLayerState, holdOpenWhile } from '#lib/stores/layers.ts';
 	import { setOpenCollection } from '#lib/stores/collection.ts';

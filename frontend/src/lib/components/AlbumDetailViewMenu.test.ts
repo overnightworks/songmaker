@@ -17,6 +17,7 @@ import { coverSuggestions } from '#lib/test-utils/album-cover-editor.ts';
 import { clearHitboxStyles, clearPointer } from '#lib/test-utils/hitbox.ts';
 import { clearComponentStyles } from '#lib/test-utils/component-styles.ts';
 import { albumList, resetLibraryDataForTests, songList } from '#lib/stores/libraryData.ts';
+import { playStartNotice, setPendingStart } from '#lib/stores/playStartState.ts';
 import { nowPlayingSurface, selectedAlbumId } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';
 import { openCollection } from '#lib/stores/collection.ts';
@@ -87,8 +88,6 @@ import {
 	ensureGenerationsLoaded,
 	playAlbum,
 	playAlbumSong,
-	playStartNotice,
-	setPendingStartForTests,
 	setShuffle
 } from '#lib/stores/player.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
@@ -128,7 +127,7 @@ afterEach(async () => {
 	audioPlayer.current = null;
 	audioPlayer.status = 'idle';
 	playStartNotice.set('idle');
-	setPendingStartForTests(null);
+	setPendingStart(null);
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 	resetConnectivityForTests();

@@ -55,12 +55,11 @@ import { resetLibraryOrderForTests } from '#lib/stores/libraryOrder.ts';
 import { playlistList, playlistLoad, resetPlaylistsForTests } from '#lib/stores/playlists.ts';
 import { getByRoleButton, queryButtonByLabel } from '#lib/test-utils/accessible-name.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
+import { pendingStart, playStartNotice } from '#lib/stores/playStartState.ts';
 import {
 	playAlbum,
 	setShuffle,
 	shuffleEnabled,
-	pendingStart,
-	playStartNotice,
 	toggleOrStartCollection
 } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';

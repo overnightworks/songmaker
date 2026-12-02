@@ -10,12 +10,11 @@ import {
 	resetConnectivityForTests
 } from '#lib/stores/connectivity.ts';
 import { albumList, songList } from '#lib/stores/libraryData.ts';
+import { pendingStart, playStartNotice } from '#lib/stores/playStartState.ts';
 import {
 	setShuffle,
 	shuffleEnabled,
 	playAlbum,
-	playStartNotice,
-	pendingStart,
 	toggleOrStartCollection
 } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';

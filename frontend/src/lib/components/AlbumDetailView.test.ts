@@ -45,6 +45,7 @@ import {
 	songList
 } from '#lib/stores/libraryData.ts';
 import { fetchSongs } from '#lib/api/songs.ts';
+import { pendingStart, playStartNotice, setPendingStart } from '#lib/stores/playStartState.ts';
 import { nowPlayingSurface, selectedAlbumId } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';
 import { openCollection } from '#lib/stores/collection.ts';
@@ -113,11 +114,8 @@ import songRowSource from './SongRow.svelte?raw';
 import { selectSong } from '#lib/stores/navigation.ts';
 import {
 	ensureGenerationsLoaded,
-	pendingStart,
 	playAlbum,
 	playAlbumSong,
-	playStartNotice,
-	setPendingStartForTests,
 	setShuffle,
 	shuffleEnabled
 } from '#lib/stores/player.ts';
@@ -174,7 +172,7 @@ afterEach(async () => {
 	audioPlayer.current = null;
 	audioPlayer.status = 'idle';
 	playStartNotice.set('idle');
-	setPendingStartForTests(null);
+	setPendingStart(null);
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 	resetConnectivityForTests();
@@ -351,7 +349,7 @@ describe('AlbumDetailView header', () => {
 			'with $loaded loaded, a header start waiting for the network reads Pause with its spinner, and a tap withdraws it',
 			async ({ load }) => {
 				load();
-				setPendingStartForTests({
+				setPendingStart({
 					albumId: 'a-local',
 					songId: null,
 					song: { songTitle: 'Song', artist: 'Artist', albumTitle: 'Night Drive' }
