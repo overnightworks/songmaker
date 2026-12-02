@@ -181,10 +181,12 @@ const WAITING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 
 
 // An album header start that could not read its takes offline, as the player
 // store holds it: the bar names its song, and the lock screen does too.
-function holdAlbumStart(notice: 'awaiting-network' | 'gave-up-on-network' | 'idle'): void {
+function holdAlbumStart(
+	notice: 'building' | 'awaiting-network' | 'gave-up-on-network' | 'idle'
+): void {
 	openCollection.set({ kind: 'album', id: 'a1' });
 	albumList.set([albumItem({ share_slug: null, cover: null })]);
-	setPendingStartForTests({ albumId: 'a1', song: WAITING_SONG });
+	setPendingStartForTests({ albumId: 'a1', songId: null, song: WAITING_SONG });
 	playStartNotice.set(notice);
 }
 
@@ -304,6 +306,54 @@ describe('PlayerBar stream boundaries', () => {
 				main: words['transport.pause'],
 				timeReadouts: 0
 			});
+		}
+	);
+
+	it.each([
+		{ loaded: 'no take', load: () => {} },
+		{ loaded: 'a paused take', load: loadPausedTake }
+	])(
+		'while the takes of a tapped song load with $loaded loaded, the bar names the song with Loading and Pause',
+		async ({ load }) => {
+			useDesktopLayout();
+			load();
+			holdAlbumStart('building');
+			await mountPlayerBar();
+
+			expect({
+				title: target.querySelector('.track-title')?.textContent,
+				detail: target.querySelector('.track-detail')?.textContent?.trim(),
+				main: playButton().getAttribute('aria-label'),
+				spinner: playButton().querySelector('.spinner') !== null
+			}).toEqual({
+				title: WAITING_SONG.songTitle,
+				detail: words['player.loading'],
+				main: words['transport.pause'],
+				spinner: true
+			});
+		}
+	);
+
+	it.each([
+		{ loaded: 'no take', load: () => {} },
+		{ loaded: 'a paused take', load: loadPausedTake }
+	])(
+		'when the network blocked a start with $loaded loaded, the bar shows the one sentence and its Play runs the start again',
+		async ({ load }) => {
+			useDesktopLayout();
+			load();
+			playStartNotice.set('blocked');
+			const playIdleStart = vi.spyOn(playerStore, 'playIdleStart').mockResolvedValue();
+			await mountPlayerBar();
+
+			expect({
+				sentences: [...target.querySelectorAll('.track-title, .track-detail')].map((line) =>
+					line.textContent?.trim()
+				),
+				main: playButton().getAttribute('aria-label')
+			}).toEqual({ sentences: [words['player.startBlocked']], main: words['transport.play'] });
+			playButton().click();
+			expect(playIdleStart).toHaveBeenCalledOnce();
 		}
 	);
 

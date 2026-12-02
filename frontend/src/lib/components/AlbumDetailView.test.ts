@@ -353,6 +353,7 @@ describe('AlbumDetailView header', () => {
 				load();
 				setPendingStartForTests({
 					albumId: 'a-local',
+					songId: null,
 					song: { songTitle: 'Song', artist: 'Artist', albumTitle: 'Night Drive' }
 				});
 				playStartNotice.set('awaiting-network');

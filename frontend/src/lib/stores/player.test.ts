@@ -133,6 +133,7 @@ import {
 	transportOfTheStart,
 	waitingStartOf,
 	pendingStart,
+	startingSongId,
 	windowEnded
 } from './player';
 import { buildQueueViewModel, libraryQueueSkippedComplete, queueContext } from './queue';
@@ -2633,7 +2634,8 @@ describe('playAlbum start track', () => {
 					transport: transportOfTheStart(
 						audioPlayer.current,
 						get(playStartNotice),
-						audioPlayer.transport
+						audioPlayer.transport,
+						get(pendingStart)
 					),
 					bar: waitingStartOf(get(playStartNotice), get(pendingStart))?.song.songTitle,
 					lockScreen: lockScreen.metadata
@@ -2694,7 +2696,12 @@ describe('playAlbum start track', () => {
 			await playAlbum('a1');
 			const lockScreenOffersPause: boolean[] = [];
 			const stopWatching = playStartNotice.subscribe((notice) => {
-				const transport = transportOfTheStart(audioPlayer.current, notice, audioPlayer.transport);
+				const transport = transportOfTheStart(
+					audioPlayer.current,
+					notice,
+					audioPlayer.transport,
+					get(pendingStart)
+				);
 				lockScreenOffersPause.push(transportOffersPause(transport));
 			});
 
@@ -2755,7 +2762,12 @@ describe('playAlbum start track', () => {
 			vi.mocked(fetchSong).mockResolvedValueOnce(makeSong(queuedSongDefaults()));
 			await playAlbum('a1');
 			const transport = () =>
-				transportOfTheStart(audioPlayer.current, get(playStartNotice), audioPlayer.transport);
+				transportOfTheStart(
+					audioPlayer.current,
+					get(playStartNotice),
+					audioPlayer.transport,
+					get(pendingStart)
+				);
 			await vi.advanceTimersByTimeAsync(RECOVERY_DEADLINE_MS - 1);
 			const beforeTheDeadline = transport();
 			await vi.advanceTimersByTimeAsync(1);
@@ -2828,6 +2840,152 @@ describe('playAlbum start track', () => {
 			expect.objectContaining({ generation: expect.objectContaining({ id: 'g2' }) }),
 			{ restart: true }
 		);
+	});
+});
+
+describe('a tap on Play that has to fetch its takes first', () => {
+	const TAPPED_TITLE = 'Tapped Song';
+	const LOADED_TAKE_TITLE = 'Earlier Song';
+
+	function loadPausedTakeOfAnotherAlbum(): void {
+		const song = makeSong({
+			...queuedSongDefaults(),
+			id: 's9',
+			album_id: 'a9',
+			title: LOADED_TAKE_TITLE
+		});
+		audioPlayer.current = makePlayback(makeGen({ ...genDefaults, id: 'g9', song_id: 's9' }), song);
+		audioPlayer.status = 'paused';
+		onTestFinished(() => {
+			audioPlayer.status = 'idle';
+		});
+	}
+
+	function seedUnreadTappedSong(): void {
+		songList.set([makeSong({ ...queuedSongDefaults(), title: TAPPED_TITLE, generations: [] })]);
+	}
+
+	// A takes response that has not come yet; it settles when the test ends so
+	// no later test joins a fetch that never answers.
+	function slowTakesResponse(): PromiseWithResolvers<SongItem> {
+		const takes = Promise.withResolvers<SongItem>();
+		vi.mocked(fetchSong).mockReturnValueOnce(takes.promise);
+		onTestFinished(async () => {
+			takes.resolve(makeSong(queuedSongDefaults()));
+			await takes.promise;
+		});
+		return takes;
+	}
+
+	beforeEach(() => {
+		toasts.set([]);
+		loadPausedTakeOfAnotherAlbum();
+		seedUnreadTappedSong();
+	});
+
+	afterEach(() => {
+		const waiting = get(pendingStart);
+		if (waiting) toggleOrStartCollection('album', waiting.albumId, null);
+		playStartNotice.set('idle');
+	});
+
+	it('names the song loading on the control and the bar at once and silences the take before', async () => {
+		const pause = vi.spyOn(audioPlayer, 'pause');
+		const takes = slowTakesResponse();
+
+		const start = playAlbumSong('a1', 's1');
+
+		expect({
+			notice: get(playStartNotice),
+			named: waitingStartOf(get(playStartNotice), get(pendingStart))?.song.songTitle,
+			songRow: get(startingSongId),
+			header: get(collectionTransport)('album', 'a1'),
+			paused: pause.mock.calls.length
+		}).toEqual({
+			notice: 'building',
+			named: TAPPED_TITLE,
+			songRow: 's1',
+			header: { current: false, waiting: true, transport: 'loading' },
+			paused: 1
+		});
+
+		takes.resolve(makeSong(queuedSongDefaults()));
+		await start;
+
+		expect(get(startingSongId)).toBeNull();
+		expect(get(playStartNotice)).toBe('idle');
+		expect(audioPlayer.current?.songId).toBe('s1');
+	});
+
+	it('withdraws the start when its pending control is pressed again', async () => {
+		slowTakesResponse();
+		void playAlbumSong('a1', 's1');
+
+		toggleOrStartCollection('album', 'a1', null);
+
+		expect({ notice: get(playStartNotice), pending: get(pendingStart) }).toEqual({
+			notice: 'idle',
+			pending: null
+		});
+	});
+
+	it.each([
+		{
+			failure: 'times out',
+			error: () => new NetworkError('/api/songs/s1', new Error('t'), 'timeout')
+		},
+		{ failure: 'is unreachable', error: () => networkLost('/api/songs/s1') }
+	])(
+		'ends in one bar sentence with no toast when the page is online and the start $failure, and Play retries it',
+		async ({ error }) => {
+			vi.mocked(fetchSong)
+				.mockRejectedValueOnce(error())
+				.mockResolvedValueOnce(makeSong(queuedSongDefaults()));
+
+			await playAlbumSong('a1', 's1');
+
+			expect({
+				notice: get(playStartNotice),
+				toasts: get(toasts),
+				pending: get(pendingStart)
+			}).toEqual({ notice: 'blocked', toasts: [], pending: null });
+
+			await playIdleStart();
+
+			expect(get(playStartNotice)).toBe('idle');
+			expect(audioPlayer.current?.songId).toBe('s1');
+		}
+	);
+
+	it('replaces the sentence of a blocked start when another start begins', async () => {
+		vi.mocked(fetchSong).mockRejectedValueOnce(networkLost('/api/songs/s1'));
+		await playAlbumSong('a1', 's1');
+
+		slowTakesResponse();
+		void playAlbumSong('a1', 's1');
+
+		expect(get(playStartNotice)).toBe('building');
+	});
+
+	it('leaves the first take playing and rejects nothing when gathering the rest of the album fails', async () => {
+		const second = makeSong({
+			...queuedSongDefaults(),
+			id: 's2',
+			track_number: 2,
+			generations: [],
+			generation_count: 1
+		});
+		songList.update((list) => [...list, second]);
+		vi.mocked(fetchSong)
+			.mockResolvedValueOnce(makeSong(queuedSongDefaults()))
+			.mockRejectedValueOnce(new ApiError(500, 'Server error', '/api/songs/s2'));
+
+		await expect(playAlbumSong('a1', 's1')).resolves.toBeUndefined();
+
+		expect({ toasts: get(toasts), playing: audioPlayer.current?.songId }).toEqual({
+			toasts: [],
+			playing: 's1'
+		});
 	});
 });
 

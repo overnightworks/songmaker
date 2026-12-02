@@ -77,11 +77,13 @@
 	const startNotice = $derived($playStartNotice);
 	// A start that waits for the network shows as the transport's own wait, here
 	// and on the lock screen, which is the only surface with the screen off.
-	const barTransport = $derived(transportOfTheStart(current, startNotice, transport));
+	const barTransport = $derived(
+		transportOfTheStart(current, startNotice, transport, $pendingStart)
+	);
 	const waitingSong = $derived(waitingStartOf(startNotice, $pendingStart)?.song ?? null);
 	// While a start waits, the bar names it in place of any take still loaded,
 	// so the take it shows, and a press acts on, is none (#1330).
-	const shownTake = $derived(waitingSong ? null : current);
+	const shownTake = $derived(waitingSong || startNotice === 'blocked' ? null : current);
 	// A waiting start has no position yet, so the timeline shows none rather
 	// than where the take it replaced was paused.
 	const shownTime = $derived(shownTake ? currentTime : 0);
@@ -179,7 +181,7 @@
 	}
 
 	$effect(() => {
-		if (!current) closeNowPlaying();
+		if (!shownTake) closeNowPlaying();
 	});
 
 	// A start paused from the lock screen stays there, paused, as a take would.
@@ -265,7 +267,11 @@
 			</span>
 		{:else if waitingSong}
 			<span class="track-title">{waitingSong.songTitle}</span>
-			<span class="track-detail">{waitingSong.albumTitle}</span>
+			<span class="track-detail">
+				{startNotice === 'building' ? pageText('player.loading') : waitingSong.albumTitle}
+			</span>
+		{:else if startNotice === 'blocked'}
+			<span class="track-title">{pageText('player.startBlocked')}</span>
 		{:else if startNotice === 'building' || startNotice === 'restoring'}
 			<span class="track-title">{pageText('player.loading')}</span>
 			<span class="track-detail">{idleTarget.label}</span>
