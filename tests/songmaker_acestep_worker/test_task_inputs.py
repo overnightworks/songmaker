@@ -7,8 +7,8 @@ import hashlib
 import logging
 import sys
 import threading
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -334,6 +334,33 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
     assert [pool.contains(_ref(c)) for c in (held, other, newest)] == [True, False, True]
 
 
+@contextmanager
+def _presence_polled(
+    current: list[InputPool], ref: InputRef, armed: threading.Event,
+) -> Iterator[list[bool]]:
+    """Poll `contains` from another thread while the event loop works; yield each miss."""
+    switch_interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    polling = threading.Event()
+    polling.set()
+    misses: list[bool] = []
+
+    def poll() -> None:
+        while polling.is_set():
+            pool = current[0]
+            if armed.is_set() and not pool.contains(ref):
+                misses.append(True)
+
+    poller = threading.Thread(target=poll)
+    poller.start()
+    try:
+        yield misses
+    finally:
+        polling.clear()
+        poller.join()
+        sys.setswitchinterval(switch_interval)
+
+
 def test_a_presence_check_from_another_thread_never_misses_an_input_whose_recency_is_refreshed(
     tmp_path: Path,
 ) -> None:
@@ -341,26 +368,44 @@ def test_a_presence_check_from_another_thread_never_misses_an_input_whose_recenc
     held = _body_of(b"a")
     ref = _ref(held)
     run(pool.store(ref, _chunks([held])))
-    switch_interval = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)
-    refreshing = threading.Event()
-    refreshing.set()
-    misses: list[bool] = []
+    armed = threading.Event()
+    armed.set()
 
-    def poll() -> None:
-        while refreshing.is_set():
-            if not pool.contains(ref):
-                misses.append(True)
-
-    poller = threading.Thread(target=poll)
-    poller.start()
-    try:
+    with _presence_polled([pool], ref, armed) as misses:
         for _ in range(20_000):
             pool.unpin(pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", "")))
-    finally:
-        refreshing.clear()
-        poller.join()
-        sys.setswitchinterval(switch_interval)
+
+    assert not misses
+
+
+def test_a_presence_check_from_another_thread_never_misses_an_input_stored_by_overlapping_uploads(
+    tmp_path: Path,
+) -> None:
+    held = _body_of(b"a")
+    ref = _ref(held)
+    current = [InputPool(tmp_path / "pool-unused", _INPUT_BOUND, 100)]
+    armed = threading.Event()
+
+    async def overlapping_uploads() -> None:
+        for attempt in range(6_000):
+            armed.clear()
+            current[0] = pool = InputPool(tmp_path / f"pool-{attempt}", _INPUT_BOUND, 100)
+            first_may_finish = asyncio.Event()
+
+            async def paused_body() -> AsyncIterator[bytes]:
+                yield held[:20]
+                await first_may_finish.wait()
+                yield held[20:]
+
+            first = asyncio.create_task(pool.store(ref, paused_body()))
+            await asyncio.sleep(0)
+            await pool.store(ref, _chunks([held]))
+            armed.set()
+            first_may_finish.set()
+            await first
+
+    with _presence_polled(current, ref, armed) as misses:
+        run(overlapping_uploads())
 
     assert not misses
 
