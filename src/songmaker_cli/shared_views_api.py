@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 import songmaker_cli.constants as _consts
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
-from songmaker_cli.api_helpers import raise_audio_file_http_error
 from songmaker_cli.api_models import (
     QueueStreamManifestResponse,
     SharedAlbumResponse,
@@ -62,6 +61,7 @@ from songmaker_cli.shared_access import (
     get_shared_limiter,
     shared_audio_url_for_take,
 )
+from songmaker_cli.stored_files import raise_audio_file_http_error
 
 router = APIRouter()
 
