@@ -353,7 +353,7 @@ def test_training_progress_keeps_a_long_running_lora_alive(
 
     with (
         patch_worker_calls(str(output_dir), events=progress_for_long_training),
-        patch("songmaker_cli.jobs.lora_training._touch_heartbeat", touch_heartbeat),
+        patch("songmaker_cli.jobs.lora_training.touch_heartbeat", touch_heartbeat),
     ):
         _run(run_lora_training_job(
             "job-1", seeded["lora_id"], seeded["user_id"],
@@ -1113,7 +1113,7 @@ def test_lora_starts_hold_renewal_before_marking_the_job_running(seeded, db_fact
 
     from songmaker_cli.jobs import lora_training
 
-    update_job = lora_training._update_job
+    update_job = lora_training.update_job
 
     def checked_update_job(*args, **kwargs) -> None:
         if kwargs.get("owner") is not None:
@@ -1126,7 +1126,7 @@ def test_lora_starts_hold_renewal_before_marking_the_job_running(seeded, db_fact
             AsyncMock(return_value=(FakeWorker(), "hold-token")),
         ),
         patch("songmaker_cli.jobs.lora_training._renew_lora_hold", renewal),
-        patch("songmaker_cli.jobs.lora_training._update_job", checked_update_job),
+        patch("songmaker_cli.jobs.lora_training.update_job", checked_update_job),
         patch(
             "songmaker_cli.jobs.lora_training._materialize_dataset",
             side_effect=RuntimeError("dataset setup failed"),
@@ -1156,7 +1156,7 @@ def test_running_update_failure_releases_the_new_lora_hold(seeded, db_factory) -
 
     from songmaker_cli.jobs import lora_training
 
-    update_job = lora_training._update_job
+    update_job = lora_training.update_job
 
     def fail_first_running_update(*args, **kwargs) -> None:
         if kwargs.get("owner") is not None:
@@ -1170,7 +1170,7 @@ def test_running_update_failure_releases_the_new_lora_hold(seeded, db_factory) -
             AsyncMock(return_value=(FakeWorker(), "hold-token")),
         ),
         patch("songmaker_cli.jobs.lora_training._start_lora_hold_renewal", start_renewal),
-        patch("songmaker_cli.jobs.lora_training._update_job", fail_first_running_update),
+        patch("songmaker_cli.jobs.lora_training.update_job", fail_first_running_update),
         patch("songmaker_cli.jobs.lora_training._release_lora_hold", release),
     ):
         _run(
@@ -1307,7 +1307,7 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
 
     from songmaker_cli.jobs import lora_training
 
-    update_job = lora_training._update_job
+    update_job = lora_training.update_job
 
     def refuse_running(*args, **kwargs) -> bool:
         if kwargs.get("owner") is not None:
@@ -1322,7 +1322,7 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
             AsyncMock(return_value=(FakeWorker(), "hold-token")),
         ),
         patch("songmaker_cli.jobs.lora_training._start_lora_hold_renewal", start_renewal),
-        patch("songmaker_cli.jobs.lora_training._update_job", refuse_running),
+        patch("songmaker_cli.jobs.lora_training.update_job", refuse_running),
         patch("songmaker_cli.jobs.lora_training._release_lora_hold", release),
         patch("songmaker_cli.jobs.lora_training._materialize_dataset", materialize),
     ):

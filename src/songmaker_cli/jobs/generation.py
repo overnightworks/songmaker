@@ -70,10 +70,10 @@ from ._runtime import (
     VERSION_NOT_FOUND,
     GenerationSetupError,
     ReferenceDeletedDuringTake,
-    _job_is_terminal,
-    _sanitize_error,
-    _touch_heartbeat,
-    _update_job,
+    job_is_terminal,
+    sanitize_error,
+    touch_heartbeat,
+    update_job,
 )
 from .generation_failure import (
     GenerationFailure,
@@ -190,7 +190,7 @@ class GenerationProgressTracker:
 
     def _write(self, **fields: Any) -> None:
         error, error_type = running_failure_pair(self.failure)
-        _update_job(
+        update_job(
             self.db_factory,
             self.job_id,
             JobStatus.RUNNING,
@@ -581,14 +581,14 @@ def _finalize_generation_job(
     failure: GenerationFailure | None,
 ) -> None:
     """Set final job status based on how many generations succeeded."""
-    if _job_is_terminal(db_factory, job_id):
+    if job_is_terminal(db_factory, job_id):
         return
     if completed == count:
-        _update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)
+        update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)
         return
     failure = expect_present(failure, f"Job {job_id}: {completed}/{count} done, no failure")
     if completed > 0:
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.PARTIAL,
@@ -598,7 +598,7 @@ def _finalize_generation_job(
             completed_takes=completed, take_count=count,
         )
     else:
-        _update_job(
+        update_job(
             db_factory, job_id, JobStatus.FAILED,
             error_message=failure.message, error_type=failure.error_type,
         )
@@ -682,7 +682,7 @@ def _make_heartbeat_callback(
     job_id: str,
 ) -> Callable[[], None]:
     def _on_heartbeat() -> None:
-        _touch_heartbeat(db_factory, job_id)
+        touch_heartbeat(db_factory, job_id)
 
     return _on_heartbeat
 
@@ -816,7 +816,7 @@ async def run_generation_job(
 
         progress = GenerationProgressTracker(db_factory, job_id, count, owner)
         progress.mark_running()
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
             return
 
@@ -828,7 +828,7 @@ async def run_generation_job(
 
     except asyncio.CancelledError:
         log.warning("Generation job %s cancelled (job timeout or worker shutdown)", job_id)
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
@@ -839,7 +839,7 @@ async def run_generation_job(
     except Exception as exc:
         log.exception("Generation job failed: %s", exc)
         failure = generation_failure(exc, job_id)
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
@@ -856,7 +856,7 @@ async def _admit_generation_worker_or_requeue(
     redis: Redis,
     db_factory: sessionmaker[Session],
 ):
-    if _job_is_terminal(db_factory, request.job_id):
+    if job_is_terminal(db_factory, request.job_id):
         log.info(GENERATION_JOB_TERMINAL_LOG, request.job_id)
         return None
     try:
@@ -892,11 +892,11 @@ async def _build_generation_job_context(
             request.cover_params,
         )
     except GenerationSetupError as exc:
-        _update_job(
+        update_job(
             db_factory,
             request.job_id,
             JobStatus.FAILED,
-            error_message=_sanitize_error(exc, request.job_id),
+            error_message=sanitize_error(exc, request.job_id),
             error_type="setup_error",
         )
         return None
@@ -939,7 +939,7 @@ async def _generate_variants(
     job_id, count = request.job_id, request.count
     completed = 0
     for index in range(count):
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
             return
         try:
@@ -984,7 +984,7 @@ async def _generate_variant(
         )
         handed_to_post_process = False
         try:
-            if _job_is_terminal(db_factory, job_id):
+            if job_is_terminal(db_factory, job_id):
                 log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
                 return None, None
             progress.start_saving_take()

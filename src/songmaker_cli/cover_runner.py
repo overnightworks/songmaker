@@ -45,7 +45,7 @@ from songmaker_cli.db.queries.songs import list_songs
 from songmaker_cli.health_types import BackgroundLoopName, BackgroundLoopRegistry
 from songmaker_cli.job_timing import JOB_HEARTBEAT_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus
-from songmaker_cli.jobs._runtime import _touch_heartbeat, _update_job
+from songmaker_cli.jobs._runtime import touch_heartbeat, update_job
 from songmaker_cli.messages import Message, message
 from songmaker_cli.worker_liveness import JobOwner
 
@@ -194,7 +194,7 @@ async def run_claimed_cover_suggestion_job(app, job_id: str) -> None:
     """
     db_factory = app.state.ctx.db
     audio_dir = app.state.ctx.audio_dir
-    await asyncio.to_thread(_touch_heartbeat, db_factory, job_id)
+    await asyncio.to_thread(touch_heartbeat, db_factory, job_id)
     heartbeat_task = asyncio.create_task(_keep_heartbeats(db_factory, job_id))
     staging_dir: Path | None = None
     try:
@@ -209,7 +209,7 @@ async def run_claimed_cover_suggestion_job(app, job_id: str) -> None:
         suggestion_id = str(uuid.uuid4())
         staging_dir = await asyncio.to_thread(_staging_directory, audio_dir, job_id)
         await asyncio.to_thread(_write_staged_png, staging_dir, suggestion_id, image)
-        await asyncio.to_thread(_touch_heartbeat, db_factory, job_id)
+        await asyncio.to_thread(touch_heartbeat, db_factory, job_id)
 
         publication = asyncio.create_task(asyncio.to_thread(
             _publish_suggestion,
@@ -327,7 +327,7 @@ def _checked_picture(drawn: bytes | TurnProblem) -> Image.Image | TurnProblem:
 
 def _end_with_problem(db_factory, job_id: str, problem: TurnProblem) -> None:
     log.warning("Cover job %s ended %s: %s", job_id, problem.problem.value, problem.detail)
-    _update_job(
+    update_job(
         db_factory,
         job_id,
         JobStatus.FAILED,
@@ -464,7 +464,7 @@ def _remove_staging_directory(staging_dir: Path | None) -> None:
 async def _keep_heartbeats(db_factory, job_id: str) -> None:
     while True:
         await asyncio.sleep(JOB_HEARTBEAT_INTERVAL_SECONDS)
-        await asyncio.to_thread(_touch_heartbeat, db_factory, job_id)
+        await asyncio.to_thread(touch_heartbeat, db_factory, job_id)
 
 
 async def _await_thread_completion[T](task: asyncio.Task[T]) -> T:
