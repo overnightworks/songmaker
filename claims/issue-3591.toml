@@ -1,0 +1,8 @@
+claim_id = "69ae49d62f4c4a3294f3fc73f00e7332"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "8e2966ce0345f62e588e87a2bebff93ddf359826"
+branch = "claude/issue-3591-production-reaches-no-other-private-name"
+scope = ["docs/acestep.md", "docs/architecture.md", "scripts/check_type_findings.txt", "src/songmaker_cli/api_models", "src/songmaker_cli/db/queries", "src/songmaker_cli/generate.py", "src/songmaker_cli/jobs", "src/songmaker_cli/lifecycle.py", "src/songmaker_cli/scheduler.py", "tests/songmaker_cli", "tests/support"]
+opened_commit = "d23f492689d4c65d9ffc24f5c8afc6e2d681d58f"
+whole_reason = "Several small owners, each a rename whose importers and tests must change in the same commit; split further only if the lane exceeds the slice budget."
