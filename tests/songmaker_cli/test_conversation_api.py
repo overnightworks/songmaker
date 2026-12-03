@@ -9,7 +9,7 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
-from support.conversation_world import stream_events
+from support.conversation_world import seed_thunder_album, stream_events
 from support.cowriter_gateway import (
     CowriterStack,
     attach_cowriter_gateway,
@@ -26,34 +26,19 @@ from support.web_app import (
 
 from songmaker_cli.constants import CURRENT_SONG_FRESHNESS_NOTE
 from songmaker_cli.db.models import (
-    Album,
-    AvailableModel,
     ChatMessage,
     Conversation,
     Generation,
     Job,
     Song,
     User,
-    Version,
 )
 
 # ── fixtures ──────────────────────────────────────────────────────────
 
 
 def _seed_owned(session, user_id: str) -> None:
-    session.add(User(
-        id=user_id, username=f"user-{user_id}", role="user",
-    ))
-    session.flush()
-    session.add(Album(id="alb1", title="Rock", artist="B", created_by=user_id))
-    session.add(Song(id="s1", title="Thunder", album_id="alb1", track_number=1))
-    session.add(Version(
-        id="v1", song_id="s1", version_number=1,
-        lyrics="verse", prompt="rock", bpm=120, key_scale="Am", audio_duration=180,
-    ))
-    session.query(AvailableModel).filter(
-        AvailableModel.id.in_(["turbo", "sft"]),
-    ).update({"is_active": True}, synchronize_session=False)
+    seed_thunder_album(session, user_id, thunder_lyrics="verse")
     session.commit()
 
 

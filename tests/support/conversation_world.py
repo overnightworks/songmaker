@@ -31,31 +31,36 @@ def stream_events(response) -> list[dict]:
     return events
 
 
-def seed_rock_album(
-    session: Session, user_id: str, *, thunder_lyrics: str, rain_lyrics: str,
-) -> None:
-    """Write the user, their album "Rock" with songs "Thunder" and "Rain", one version each,
-    and the active models, then commit."""
+def seed_thunder_album(session: Session, user_id: str, *, thunder_lyrics: str) -> None:
+    """Add the user, their album "Rock" with song "Thunder" and one version, and the active
+    models; the caller commits."""
     session.add(User(id=user_id, username=f"user-{user_id}", role="user"))
     session.flush()
     session.add(Album(id="alb1", title="Rock", artist="B", created_by=user_id))
     session.add(
         Song(id="s1", title="Thunder", album_id="alb1", track_number=1, slug="thunder"),
     )
-    session.add(
-        Song(id="s2", title="Rain", album_id="alb1", track_number=2, slug="rain"),
-    )
     session.add(Version(
         id="v1", song_id="s1", version_number=1,
         lyrics=thunder_lyrics, prompt="rock", bpm=120, key_scale="Am", audio_duration=180,
     ))
+    session.query(AvailableModel).filter(
+        AvailableModel.id.in_(["turbo", "sft"]),
+    ).update({"is_active": True}, synchronize_session=False)
+
+
+def seed_rock_album(
+    session: Session, user_id: str, *, thunder_lyrics: str, rain_lyrics: str,
+) -> None:
+    """Write the album "Rock" with songs "Thunder" and "Rain", one version each, then commit."""
+    seed_thunder_album(session, user_id, thunder_lyrics=thunder_lyrics)
+    session.add(
+        Song(id="s2", title="Rain", album_id="alb1", track_number=2, slug="rain"),
+    )
     session.add(Version(
         id="v2", song_id="s2", version_number=1,
         lyrics=rain_lyrics, prompt="ballad", bpm=80, key_scale="C", audio_duration=200,
     ))
-    session.query(AvailableModel).filter(
-        AvailableModel.id.in_(["turbo", "sft"]),
-    ).update({"is_active": True}, synchronize_session=False)
     session.commit()
 
 
