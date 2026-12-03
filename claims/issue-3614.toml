@@ -1,8 +1,0 @@
-claim_id = "835f5b2ed8a245b5bebcb9709c1bcc1a"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "9867c985118519224feb822e7407c63d4fe4dd4d"
-branch = "claude/issue-3614-claimed-job-rows-through-runtime-owners"
-scope = ["src/songmaker_cli/jobs/_runtime.py", "src/songmaker_cli/jobs/generation.py", "src/songmaker_cli/jobs/scoring.py", "src/songmaker_cli/worker_base.py"]
-opened_commit = "0882cd9ab09951e2365f35b9eda0346a74e73d4b"
-whole_reason = "Two entries of one ownership concept: every claimed-row write goes through the jobs runtime's owners."
