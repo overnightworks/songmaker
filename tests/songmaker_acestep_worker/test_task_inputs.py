@@ -334,7 +334,7 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
 
 
 class _PresenceWatchedStore(OrderedDict[InputRef, int]):
-    """The pool's store, which asks the pool whether a held input is present after each step."""
+    """The pool's held inputs, asking the pool whether a held input is present after each step."""
 
     def __init__(self, pool_of: Callable[[], InputPool], watched: InputRef) -> None:
         super().__init__()
@@ -342,36 +342,33 @@ class _PresenceWatchedStore(OrderedDict[InputRef, int]):
         self._watched = watched
         self.misses = 0
 
-    def _after(self, was_held: bool) -> None:
-        if was_held and not self._pool_of().contains(self._watched):
-            self.misses += 1
+    def _watch(self, step: str) -> Callable[..., Any]:
+        unwatched = getattr(super(), step)
+
+        def watched_step(*arguments: Any) -> Any:
+            was_held = self._watched in self
+            result = unwatched(*arguments)
+            if was_held and not self._pool_of().contains(self._watched):
+                self.misses += 1
+            return result
+
+        return watched_step
 
     def __setitem__(self, key: InputRef, value: int) -> None:
-        was_held = self._watched in self
-        super().__setitem__(key, value)
-        self._after(was_held)
+        self._watch("__setitem__")(key, value)
 
     def __delitem__(self, key: InputRef) -> None:
-        was_held = self._watched in self
-        super().__delitem__(key)
-        self._after(was_held)
-
-    def pop(self, key: InputRef, *default: int) -> int:
-        was_held = self._watched in self
-        value = super().pop(key, *default)
-        self._after(was_held)
-        return value
+        self._watch("__delitem__")(key)
 
     def move_to_end(self, key: InputRef, last: bool = True) -> None:
-        was_held = self._watched in self
-        super().move_to_end(key, last)
-        self._after(was_held)
+        self._watch("move_to_end")(key, last)
 
 
 def _watched_pool(tmp_path: Path, ref: InputRef) -> tuple[InputPool, _PresenceWatchedStore]:
-    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
-    watched = _PresenceWatchedStore(lambda: pool, ref)
-    pool._stored = watched
+    holder: list[InputPool] = []
+    watched = _PresenceWatchedStore(lambda: holder[0], ref)
+    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100, watched)
+    holder.append(pool)
     return pool, watched
 
 
