@@ -572,6 +572,39 @@ describe('AlbumDetailView song row', () => {
 		return requireElement<HTMLButtonElement>(rowOf(target, title), '.song-row-body');
 	}
 
+	it('a start waiting for another song moves the playing mark off the loaded song and back when it ends', async () => {
+		queueContext.set({ type: 'album', albumId: 'a-local' });
+		audioPlayer.current = {
+			songId: 's-tide',
+			generation: generation({ song_id: 's-tide' })
+		} as unknown as typeof audioPlayer.current;
+		audioPlayer.status = 'playing';
+		const target = await renderSongs();
+		const marks = () => ({
+			tide: rowOf(target, 'Tide').classList.contains('current'),
+			ebbPending: boxOf(target, 'Ebb').getAttribute('aria-busy')
+		});
+		const beforeTheTap = marks();
+
+		setPendingStart({
+			albumId: 'a-local',
+			songId: 's-ebb',
+			song: { songTitle: 'Ebb', artist: 'Artist', albumTitle: 'Night Drive' }
+		});
+		playStartNotice.set('building');
+		await tick();
+		const whileLoading = marks();
+
+		playStartNotice.set('idle');
+		await tick();
+
+		expect({ beforeTheTap, whileLoading, afterwards: marks() }).toEqual({
+			beforeTheTap: { tide: true, ebbPending: null },
+			whileLoading: { tide: false, ebbPending: 'true' },
+			afterwards: { tide: true, ebbPending: null }
+		});
+	});
+
 	it('counts takes, not gens, on a song row', async () => {
 		const target = await renderSongs();
 		expect(rowOf(target, 'Tide').querySelector('.song-row-meta')?.textContent?.trim()).toBe(
