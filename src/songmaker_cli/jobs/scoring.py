@@ -60,7 +60,7 @@ def run_scoring_job(
             log.info(SCORING_JOB_TERMINAL_LOG, job_id)
             return
 
-        scoring_input = _load_scoring_input(db_factory, job_id, gen_id)
+        scoring_input = load_scoring_input(db_factory, job_id, gen_id)
         if scoring_input is None:
             return
         mp3_full = audio_dir / scoring_input.mp3_path_rel
@@ -140,7 +140,7 @@ def _pipeline_config(device: str) -> PipelineConfig:
     )
 
 
-def _load_scoring_input(
+def load_scoring_input(
     db_factory: sessionmaker[Session],
     job_id: str,
     gen_id: str,
