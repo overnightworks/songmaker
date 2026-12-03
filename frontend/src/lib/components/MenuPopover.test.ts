@@ -310,7 +310,11 @@ describe('MenuPopover keyboard', () => {
 
 	it('arrow keys leave a panel without items alone', async () => {
 		await openPopover('<p>Nothing to choose</p>');
-		const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+		const event = new KeyboardEvent('keydown', {
+			key: 'ArrowDown',
+			bubbles: true,
+			cancelable: true
+		});
 
 		window.dispatchEvent(event);
 
