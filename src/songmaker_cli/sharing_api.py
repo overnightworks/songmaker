@@ -95,7 +95,7 @@ def _shared_cover_response(
     return cover_file_response(resolve_file, audio_dir, entity, variant, version)
 
 
-def _validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -> None:
+def validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -> None:
     scope = manifest.scope
     slug = manifest.scope_id
     tracks = manifest.tracks
@@ -341,7 +341,7 @@ def get_shared_queue_stream_audio(
 ) -> StreamingResponse:
     check_shared_rate_limit(request)
     manifest = load_queue_stream_manifest(ctx, snapshot_id)
-    _validate_shared_queue_manifest(manifest, db)
+    validate_shared_queue_manifest(manifest, db)
     return _queue_stream_audio_response(ctx, snapshot_id, request.headers.get("range"))
 
 

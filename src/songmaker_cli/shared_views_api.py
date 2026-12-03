@@ -66,7 +66,7 @@ from songmaker_cli.stored_files import raise_audio_file_http_error
 router = APIRouter()
 
 
-def _check_shared_stream_rate_limit(request: Request) -> None:
+def check_shared_stream_rate_limit(request: Request) -> None:
     check_rate_limit(
         request,
         get_shared_limiter(request, stream=True),
@@ -165,7 +165,7 @@ def get_shared_album_stream(
     ctx: AppContext = Depends(get_app_context),
 ) -> QueueStreamManifestResponse:
     check_shared_rate_limit(request)
-    _check_shared_stream_rate_limit(request)
+    check_shared_stream_rate_limit(request)
     album = get_album_by_slug(db, slug)
     if not album:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
@@ -353,7 +353,7 @@ def get_shared_playlist_stream(
     ctx: AppContext = Depends(get_app_context),
 ) -> QueueStreamManifestResponse:
     check_shared_rate_limit(request)
-    _check_shared_stream_rate_limit(request)
+    check_shared_stream_rate_limit(request)
     playlist = get_playlist_by_slug(db, slug)
     if not playlist:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share

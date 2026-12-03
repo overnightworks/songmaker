@@ -1317,12 +1317,12 @@ On SIGTERM `run_server`'s `_DrainingServer` first sets the shutting-down state o
 `ctx.background_loops` and then runs uvicorn's own shutdown, whose
 `timeout_graceful_shutdown` is `WEB_DRAIN_SECONDS` (default 20, below the platform's
 30 s grace with the teardown after it). The job and resource-event streams end at once and
-reconnect from the store; the co-writer reply stays open. `server._lifespan` then gives the
+reconnect from the store; the co-writer reply stays open. `server.lifespan` then gives the
 running co-writer turns what is left of the bound, counted from the signal, and cancels the
 rest: such a turn is stored as failed with `chatFailure.serverRestarted`, not
 `chatFailure.clientCancelled`.
 
-After stopping its background loops, `server._lifespan` awaits
+After stopping its background loops, `server.lifespan` awaits
 `ctx.slot_releases.drain()` so pending stream-slot releases finish before
 the event loop closes.
 
@@ -1801,7 +1801,7 @@ generations were stored has an owner without a generation and is judged by its o
 built by `worker_liveness.owner_leases` for every process from the same spans: a lease lasts
 `OWNER_LEASE_TTL_SECONDS` (15 s) and is renewed every `OWNER_LEASE_REFRESH_SECONDS` (5 s) by
 `worker_liveness.keep_owner_lease` (`Leases.kept`), in a web process from the end of start-up to
-the end of `_lifespan`, in a worker from after its database has opened to its `stop()`. A
+the end of `lifespan`, in a worker from after its database has opened to its `stop()`. A
 web process holds one bounded asyncio client (`AppContext.async_redis`), which serves the leases,
 the wake publishing, the tick locks, the stream slots and every Redis read of the web (the GPU
 workers' heartbeats, queue depths and failure markers, the score backfill's attempt counters), so

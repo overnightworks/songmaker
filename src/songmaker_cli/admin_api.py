@@ -82,7 +82,7 @@ def list_voices_endpoint(
     ]
 
 
-def _derive_worker_status(state: WorkerEphemeralState | None) -> str:
+def derive_worker_status(state: WorkerEphemeralState | None) -> str:
     if state is None or state.gpu_healthy is not True:
         return "offline"
     if state.target_loading:
@@ -94,7 +94,7 @@ def _loaded_modes(state: WorkerEphemeralState) -> list[str]:
     return [detail.mode for detail in state.loaded]
 
 
-def _state_from_dict(
+def state_from_dict(
     state: dict | None,
     queue_depth: int = 0,
     worker_id: str | None = None,
@@ -132,12 +132,12 @@ async def list_workers_endpoint(
     for w in workers:
         state = await read_worker_state(ctx.async_redis, w.id)
         queue_depth = await read_queue_depth(ctx.async_redis, w.id)
-        parsed_state = _state_from_dict(state, queue_depth, worker_id=w.id)
+        parsed_state = state_from_dict(state, queue_depth, worker_id=w.id)
         infos.append(
             WorkerInfo(
                 identity=WorkerIdentity.from_orm(w),
                 state=parsed_state,
-                status=_derive_worker_status(parsed_state),
+                status=derive_worker_status(parsed_state),
             ),
         )
     return WorkerPoolResponse(workers=infos)
@@ -159,7 +159,7 @@ async def _registry_worker_states(
     workers: list,
 ) -> dict[str, WorkerEphemeralState | None]:
     return {
-        worker.id: _state_from_dict(
+        worker.id: state_from_dict(
             await read_worker_state(redis, worker.id), worker_id=worker.id,
         )
         for worker in workers
@@ -169,7 +169,7 @@ async def _registry_worker_states(
 def _registry_models(
     states: dict[str, WorkerEphemeralState | None],
 ) -> list[RegistryModelResponse]:
-    any_worker_online = any(_derive_worker_status(state) != "offline" for state in states.values())
+    any_worker_online = any(derive_worker_status(state) != "offline" for state in states.values())
     downloaded_modes = {
         mode for state in states.values() if state is not None for mode in state.available_modes
     }

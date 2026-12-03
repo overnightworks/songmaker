@@ -436,7 +436,7 @@ class Settings(BaseSettings):
     # the lease is acquired or the StreamingResponse exists (see
     # api_stream_job, which follows resource_event_api.py's
     # api_stream_resource_events exactly); every poll does the same (see
-    # _fetch_job_response). So no single job stream pins a pool connection
+    # fetch_job_response). So no single job stream pins a pool connection
     # for its lifetime, and this lease is NOT a share of
     # database_pool_size/max_overflow the way the resource-event lease is;
     # it is a flat, hard concurrency cap against a runaway client (bug or

@@ -115,7 +115,7 @@ def _qvalue(param: str) -> float:
         return _REJECTED_QVALUE
 
 
-def _accepts_gzip(accept_encoding: str) -> bool:
+def header_accepts_gzip(accept_encoding: str) -> bool:
     """RFC 9110 `Accept-Encoding` negotiation for the `gzip` coding.
 
     A coding is usable unless its q-value is explicitly 0 -- `gzip;q=0`
@@ -157,7 +157,7 @@ class SelectiveGZipMiddleware:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        accepts_gzip = _accepts_gzip(Headers(scope=scope).get("accept-encoding", ""))
+        accepts_gzip = header_accepts_gzip(Headers(scope=scope).get("accept-encoding", ""))
         responder = _CompressionResponder(
             self.app, self.minimum_size, self.compresslevel, accepts_gzip=accepts_gzip,
         )
