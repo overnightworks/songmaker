@@ -2,54 +2,28 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from support.conversation_world import seed_rock_album, stream_events
 from support.cowriter_gateway import CowriterStack, attach_cowriter_gateway
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli.db.models import (
-    Album,
-    AvailableModel,
     Generation,
     Job,
     Score,
-    Song,
     User,
-    Version,
 )
 from songmaker_cli.job_types import JobType
 
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
-def _stream_events(response) -> list[dict]:
-    events: list[dict] = []
-    for line in response.iter_lines():
-        if not line:
-            continue
-        if line.startswith("data: "):
-            events.append(json.loads(line[len("data: "):]))
-    return events
-
-
 def _seed(session, user_id: str) -> None:
-    session.add(User(
-        id=user_id, username=f"user-{user_id}", role="user",
-    ))
-    session.flush()
-    session.add(Album(id="alb1", title="Rock", artist="B", created_by=user_id))
-    session.add(
-        Song(id="s1", title="Thunder", album_id="alb1", track_number=1, slug="thunder"),
-    )
-    session.add(
-        Song(id="s2", title="Rain", album_id="alb1", track_number=2, slug="rain"),
-    )
-    session.add(Version(id="v1", song_id="s1", version_number=1, lyrics="written"))
-    session.add(Version(id="v2", song_id="s2", version_number=1, lyrics="rain"))
+    seed_rock_album(session, user_id, thunder_lyrics="written", rain_lyrics="rain")
     session.add(Generation(
         id="gA", song_id="s1", version_id="v1", generation_number=1,
         mp3_path="u/gA.mp3", is_picked=True, is_kept=True,
@@ -77,21 +51,12 @@ def _seed(session, user_id: str) -> None:
         id="scA", generation_id="gA", scorer="batch",
         value={"text_accuracy": 81.0, "lyrical_coherence": 8, "bpm_detected": 96.0},
     ))
-    session.query(AvailableModel).filter(
-        AvailableModel.id.in_(["turbo", "sft"]),
-    ).update({"is_active": True}, synchronize_session=False)
     session.commit()
 
 
 @pytest.fixture
-def client(tmp_path: Path, pg_factory):
-    with pg_factory() as session:
-        _seed(session, "u-test")
-    app = make_router_app(
-        make_router_ctx(tmp_path, db=pg_factory),
-        user=make_authenticated_user("u-test", username="u-u-test"),
-    )
-    return web_client(app), pg_factory
+def conversation_seed():
+    return _seed
 
 
 @pytest.fixture
@@ -133,7 +98,7 @@ def test_playing_take_wins_over_pick(client, service):
         "current_generation_id": "gB",
     })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     body = _content(service)
     assert "<current_take>" in body
     assert "generation_id: gB" in body
@@ -148,7 +113,7 @@ def test_without_player_uses_playable_pick(client, service):
     c, _ = client
     resp = _turn(c, {"message": "x", "current_song_id": "s1"})
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     body = _content(service)
     assert "generation_id: gA" in body
     assert "whisper_text:\nsung A" in body
@@ -166,7 +131,7 @@ def test_without_pick_uses_newest_playable(client, service):
         session.query(Generation).filter_by(id="gA").update({"is_picked": False})
         session.commit()
     resp = _turn(c, {"message": "x", "current_song_id": "s1"})
-    _stream_events(resp)
+    stream_events(resp)
     assert "generation_id: gEmpty" in _content(service)
 
 
@@ -179,7 +144,7 @@ def test_no_playable_take_is_named_empty_state(client, service):
         })
         session.commit()
     resp = _turn(c, {"message": "x", "current_song_id": "s1"})
-    _stream_events(resp)
+    stream_events(resp)
     body = _content(service)
     assert "<no_take>" in body
     assert "no playable take" in body
@@ -194,7 +159,7 @@ def test_missing_whisper_and_scores_stay_empty(client, service):
         "current_song_id": "s1",
         "current_generation_id": "gEmpty",
     })
-    _stream_events(resp)
+    stream_events(resp)
     take = _content(service).split("<current_take>")[1]
     assert "whisper_text:\n" in take
     assert "sung" not in take.split("whisper_text:")[1].split("is_picked")[0]
@@ -255,7 +220,7 @@ def test_chat_turn_does_not_enqueue_scoring(client, service):
             "current_generation_id": "gB",
         })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     score_ep.assert_not_called()
     pipeline.assert_not_called()
     with factory() as session:

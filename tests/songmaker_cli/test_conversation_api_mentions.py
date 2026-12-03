@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from support.conversation_world import seed_rock_album, stream_events
 from support.cowriter_gateway import CowriterStack, attach_cowriter_gateway
 from support.web_app import (
     make_authenticated_user,
@@ -19,53 +19,20 @@ from support.web_app import (
 )
 
 from songmaker_cli.api_models import ChatTurnV2Request
-from songmaker_cli.db.models import Album, AvailableModel, Song, User, Version
-
-
-def _stream_events(response) -> list[dict]:
-    events: list[dict] = []
-    for line in response.iter_lines():
-        if not line:
-            continue
-        if line.startswith("data: "):
-            events.append(json.loads(line[len("data: "):]))
-    return events
+from songmaker_cli.db.models import Album, Song, User, Version
 
 
 def _seed(session, user_id: str) -> None:
-    session.add(User(
-        id=user_id, username=f"user-{user_id}", role="user",
-    ))
-    session.flush()
-    session.add(Album(id="alb1", title="Rock", artist="B", created_by=user_id))
-    session.add(
-        Song(id="s1", title="Thunder", album_id="alb1", track_number=1, slug="thunder"),
-    )
-    session.add(
-        Song(id="s2", title="Rain", album_id="alb1", track_number=2, slug="rain"),
-    )
-    session.add(Version(
-        id="v1", song_id="s1", version_number=1,
-        lyrics="thunder lyrics", prompt="rock", bpm=120, key_scale="Am",
-        audio_duration=180,
-    ))
+    seed_rock_album(session, user_id, thunder_lyrics="thunder lyrics", rain_lyrics="rain lyrics")
     session.add(Version(
         id="v1b", song_id="s1", version_number=2,
         lyrics="thunder v2 lyrics", prompt="rocker", bpm=130, key_scale="Em",
         audio_duration=190,
     ))
-    session.add(Version(
-        id="v2", song_id="s2", version_number=1,
-        lyrics="rain lyrics", prompt="ballad", bpm=80, key_scale="C",
-        audio_duration=200,
-    ))
     session.add(User(id="u-other", username="other", role="user"))
     session.flush()
     session.add(Album(id="alb-foreign", title="Elsewhere", artist="C", created_by="u-other"))
     session.add(Song(id="s-foreign", title="Offshore", album_id="alb-foreign", track_number=1))
-    session.query(AvailableModel).filter(
-        AvailableModel.id.in_(["turbo", "sft"]),
-    ).update({"is_active": True}, synchronize_session=False)
     session.commit()
 
 
@@ -124,7 +91,7 @@ def test_mentioned_song_snapshot_is_server_loaded(client):
         "mentioned_song_ids": ["s2"],
     })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     content = client.content
     assert "<mentioned_songs>" in content
     assert content.count("title: Rain") == 1
@@ -141,7 +108,7 @@ def test_album_mention_loads_tracks_from_album_id_only(client):
         "mentioned_album_id": "alb1",
     })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     content = client.content
     assert "<mentioned_album>" in content
     assert "title: Rock" in content
@@ -158,7 +125,7 @@ def test_version_mention_uses_the_selected_version(client):
         "mentioned_version_ids": ["v1"],
     })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     content = client.content
     assert "<mentioned_versions>" in content
     assert "version_number: 1" in content
@@ -182,7 +149,7 @@ def test_at_text_without_a_confirmed_id_stays_message_text(client):
     stays in the message."""
     resp = client.turn({"message": "make it like @Rain", "current_song_id": "s1"})
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     content = client.content
     assert "make it like @Rain" in content
     assert "<mentioned_songs>" not in content
@@ -196,7 +163,7 @@ def test_duplicate_song_ids_emit_one_block(client):
         "mentioned_song_ids": ["s2", "s2"],
     })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     content = client.content
     assert content.count("<mentioned_songs>") == 1
     assert content.count("title: Rain") == 1
@@ -268,7 +235,7 @@ def test_schema_accepts_current_generation_id_field(client):
         "current_generation_id": None,
     })
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     assert client.run_started
 
 

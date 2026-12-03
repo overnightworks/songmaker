@@ -230,8 +230,6 @@ test_soft_delete_album_cascades_to_live_songs = [["tests/songmaker_cli/test_db.p
 test_soft_delete_song_hides_single_song = [["tests/songmaker_cli/test_db.py", "test_delete_album"]]
 
 [clones."tests/songmaker_cli/test_album_api.py"]
-_count_queries = [["tests/songmaker_cli/test_song_api.py", "_count_queries"]]
-"_count_queries._record" = [["tests/songmaker_cli/test_song_api.py", "_count_queries._record"]]
 "test_archive_other_users_album_is_404._seed" = [["tests/songmaker_cli/test_request_policies_upload_limits.py", "_seed_owner"]]
 test_list_albums_picked_count_counts_n_picked_songs = [["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_archived_take"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_n_takes"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_one_take"]]
 test_list_albums_picked_count_counts_one_picked_song = [["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_archived_take"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_n_takes"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_one_take"]]
@@ -254,27 +252,12 @@ test_rename_album_strips_whitespace = [["tests/songmaker_cli/test_lora_api.py", 
 test_song_detail_response_uncompressed_without_client_support = [["tests/songmaker_cli/test_server_middleware.py", "test_tiny_json_response_is_not_gzip_compressed"]]
 
 [clones."tests/songmaker_cli/test_conversation_api.py"]
-_seed_owned = [["tests/songmaker_cli/test_conversation_api_memory.py", "_seed"], ["tests/songmaker_cli/test_conversation_api_mentions.py", "_seed"]]
-client = [["tests/songmaker_cli/test_conversation_api_memory.py", "client"], ["tests/songmaker_cli/test_conversation_api_takes.py", "client"]]
 stranger_client = [["tests/songmaker_cli/test_conversation_api_memory.py", "stranger_client"]]
-
-[clones."tests/songmaker_cli/test_conversation_api_memory.py"]
-_seed = [["tests/songmaker_cli/test_conversation_api_mentions.py", "_seed"]]
-_stream_events = [["tests/songmaker_cli/test_conversation_api_mentions.py", "_stream_events"], ["tests/songmaker_cli/test_conversation_api_takes.py", "_stream_events"], ["tests/songmaker_cli/test_cowriter_settings_api.py", "_stream_events"]]
-client = [["tests/songmaker_cli/test_conversation_api_takes.py", "client"]]
-
-[clones."tests/songmaker_cli/test_conversation_api_mentions.py"]
-_stream_events = [["tests/songmaker_cli/test_conversation_api_takes.py", "_stream_events"], ["tests/songmaker_cli/test_cowriter_settings_api.py", "_stream_events"]]
-
-[clones."tests/songmaker_cli/test_conversation_api_takes.py"]
-_stream_events = [["tests/songmaker_cli/test_cowriter_settings_api.py", "_stream_events"]]
 
 [clones."tests/songmaker_cli/test_cover_runner.py"]
 _png_bytes = [["tests/songmaker_cli/test_playlist_api.py", "_png_bytes"]]
 
 [clones."tests/songmaker_cli/test_covers_album.py"]
-_jpeg_bytes = [["tests/songmaker_cli/test_covers_song.py", "_jpeg_bytes"]]
-_png_bytes = [["tests/songmaker_cli/test_covers_song.py", "_png_bytes"]]
 "_png_header.chunk" = [["tests/songmaker_cli/test_covers_song.py", "_png_header.chunk"]]
 test_foreign_album_cover_is_404 = [["tests/songmaker_cli/test_covers_song.py", "test_foreign_song_cover_is_404"]]
 test_remove_album_cover_files_does_not_rmtree_audio_dir = [["tests/songmaker_cli/test_covers_song.py", "test_remove_song_cover_files_does_not_rmtree_audio_dir"]]
@@ -288,9 +271,3 @@ test_write_album_cover_replaces_when_leftover_old_exists = [["tests/songmaker_cl
 test_write_album_cover_restores_live_dir_if_publish_rename_fails = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_live_dir_if_publish_rename_fails"]]
 "test_write_album_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish" = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish"]]
 test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_orphaned_old_before_replace"]]
-
-[clones."tests/songmaker_cli/test_lifecycle_job_reaper.py"]
-ctx = [["tests/songmaker_cli/test_lifecycle_queue_stream_cleanup.py", "ctx"], ["tests/songmaker_cli/test_lifecycle_reconciliation.py", "ctx"]]
-
-[clones."tests/songmaker_cli/test_lifecycle_queue_stream_cleanup.py"]
-ctx = [["tests/songmaker_cli/test_lifecycle_reconciliation.py", "ctx"]]

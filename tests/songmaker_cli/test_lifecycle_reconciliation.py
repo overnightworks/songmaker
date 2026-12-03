@@ -6,12 +6,9 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
 from support.job_owner import an_owner, create_job_of_owner
 from support.web_app import (
-    make_app_context,
     make_fake_async_redis,
-    make_fake_redis,
     settle_owner_leases,
 )
 
@@ -29,18 +26,6 @@ from songmaker_cli.lifecycle import (
 )
 from songmaker_cli.messages import message
 from songmaker_cli.worker_liveness import owner_leases
-
-
-@pytest.fixture
-def ctx(tmp_path: Path, pg_factory) -> AppContext:
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir()
-    return make_app_context(
-        db=pg_factory,
-        audio_dir=audio_dir,
-        data_dir=tmp_path / "data",
-        redis=make_fake_redis(),
-    )
 
 
 def _create_stuck_lora(
