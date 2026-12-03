@@ -15,6 +15,7 @@ from anyio import from_thread
 from fastapi import HTTPException, Request
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from tandem import Slots
+from webauth.rate_limit import RedisRateLimitBackend
 
 from songmaker_cli.constants import (
     REDIS_KEY_PREFIX,
@@ -160,6 +161,16 @@ def get_cached_limiter[LimiterT](
         limiter = build()
         setattr(request.app.state, state_attr, limiter)
     return limiter
+
+
+def get_cached_redis_limiter(
+    request: Request, state_attr: str, key_prefix: str,
+) -> RedisRateLimitBackend:
+    """The app's Redis rate limiter under ``key_prefix``, cached like ``get_cached_limiter``."""
+    return get_cached_limiter(
+        request, state_attr,
+        lambda: RedisRateLimitBackend(request.app.state.ctx.redis, key_prefix),
+    )
 
 
 STREAM_SLOT_RETRY_AFTER_SECONDS = "5"

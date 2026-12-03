@@ -56,7 +56,7 @@ from songmaker_cli.db.models import Generation, Song
 from songmaker_cli.db.queries.songs import list_songs
 from songmaker_cli.object_store import ObjectMissingError, StoredObject
 from songmaker_cli.queue_stream_build_lock import build_lock as _build_lock
-from songmaker_cli.redis_client import get_cached_limiter
+from songmaker_cli.redis_client import get_cached_redis_limiter
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.timestamps import utcnow
 
@@ -583,14 +583,7 @@ _QUEUE_STREAM_LIMITER_FAILURE_POLICY = LimiterFailurePolicy.FAIL_CLOSED
 
 
 def get_queue_stream_limiter(request: Request) -> RedisRateLimitBackend:
-    def _build() -> RedisRateLimitBackend:
-        ctx: AppContext = request.app.state.ctx
-        return RedisRateLimitBackend(
-            ctx.redis,
-            REDIS_RL_QUEUE_STREAM_PREFIX,
-        )
-
-    return get_cached_limiter(request, "_queue_stream_limiter", _build)
+    return get_cached_redis_limiter(request, "_queue_stream_limiter", REDIS_RL_QUEUE_STREAM_PREFIX)
 
 
 def check_queue_stream_rate_limit(request: Request, user: AuthenticatedUser) -> None:

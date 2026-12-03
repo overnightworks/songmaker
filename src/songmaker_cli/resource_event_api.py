@@ -41,7 +41,7 @@ from songmaker_cli.db.queries.resource_events import (
 )
 from songmaker_cli.redis_client import (
     StreamSlotFamily,
-    get_cached_limiter,
+    get_cached_redis_limiter,
     hold_stream_slot,
     open_stream_slot,
 )
@@ -341,14 +341,9 @@ async def wait_for_next_resource_poll(deadline: float) -> None:
 
 
 def _get_open_limiter(request: Request) -> RedisRateLimitBackend:
-    def _build() -> RedisRateLimitBackend:
-        ctx: AppContext = request.app.state.ctx
-        return RedisRateLimitBackend(
-            ctx.redis,
-            REDIS_RL_RESOURCE_STREAM_PREFIX,
-        )
-
-    return get_cached_limiter(request, "_resource_stream_open_limiter", _build)
+    return get_cached_redis_limiter(
+        request, "_resource_stream_open_limiter", REDIS_RL_RESOURCE_STREAM_PREFIX,
+    )
 
 
 def _resource_stream_caps() -> tuple[int, int]:
