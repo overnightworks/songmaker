@@ -1,8 +1,0 @@
-claim_id = "9f9bdb4d437f40928d7492db5d51e677"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "bb61e0cb11f0230e9f7f330b1d06101e0f12713b"
-branch = "claude/issue-3607-album-cover-archive-cleanup-hang"
-scope = ["frontend/e2e/album-cover.spec.ts", "frontend/e2e/seed.ts", "src/songmaker_cli/album_api.py", "src/songmaker_cli/db/queries/albums.py"]
-opened_commit = "2c797128299d4368be8564fb7722169ac217fc7e"
-whole_reason = "The spec, its seed helper and the archive route and query it waits on are one cause to trace; split, the hang has no owner"
