@@ -238,23 +238,54 @@ describe('MenuPopover keyboard', () => {
 		expect(document.activeElement?.textContent).toBe(to);
 	});
 
+	const ITEMS_WITH_DISABLED =
+		'<div><button>Rename</button><button disabled>Share</button><button>Delete</button></div>';
+
 	it.each([
-		{ case: 'ArrowDown moves to the next item', key: 'ArrowDown', from: 'Rename', to: 'Share' },
-		{ case: 'ArrowUp moves to the previous item', key: 'ArrowUp', from: 'Share', to: 'Rename' },
+		{
+			case: 'ArrowDown moves to the next item',
+			items: THREE_ITEMS,
+			key: 'ArrowDown',
+			from: 'Rename',
+			to: 'Share'
+		},
+		{
+			case: 'ArrowUp moves to the previous item',
+			items: THREE_ITEMS,
+			key: 'ArrowUp',
+			from: 'Share',
+			to: 'Rename'
+		},
 		{
 			case: 'ArrowDown on the last item wraps to the first',
+			items: THREE_ITEMS,
 			key: 'ArrowDown',
 			from: 'Delete',
 			to: 'Rename'
 		},
 		{
 			case: 'ArrowUp on the first item wraps to the last',
+			items: THREE_ITEMS,
 			key: 'ArrowUp',
 			from: 'Rename',
 			to: 'Delete'
+		},
+		{
+			case: 'ArrowDown skips a disabled item',
+			items: ITEMS_WITH_DISABLED,
+			key: 'ArrowDown',
+			from: 'Rename',
+			to: 'Delete'
+		},
+		{
+			case: 'ArrowUp skips a disabled item',
+			items: ITEMS_WITH_DISABLED,
+			key: 'ArrowUp',
+			from: 'Delete',
+			to: 'Rename'
 		}
-	])('arrow keys move focus between items: $case', async ({ key, from, to }) => {
-		const panel = await openPopover(THREE_ITEMS);
+	])('arrow keys move focus between items: $case', async ({ items, key, from, to }) => {
+		const panel = await openPopover(items);
 		[...panel.querySelectorAll('button')].find((item) => item.textContent === from)?.focus();
 
 		pressOnWindow(key);
