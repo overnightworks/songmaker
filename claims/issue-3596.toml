@@ -1,8 +1,0 @@
-claim_id = "9af3a26938214ae99c22193c9dc8e928"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "875886476e897107d95b9df7e18968bddd84e8c9"
-branch = "claude/issue-3596-tests-reach-the-api-modules-and-middlewa"
-scope = ["src/songmaker_cli/admin_api.py", "src/songmaker_cli/conversation_api.py", "src/songmaker_cli/health_api.py", "src/songmaker_cli/jobs_api.py", "src/songmaker_cli/middleware/gzip.py", "src/songmaker_cli/middleware/resource_stream_deadline.py", "src/songmaker_cli/queue_streams.py", "src/songmaker_cli/resource_event_api.py", "src/songmaker_cli/server.py", "src/songmaker_cli/settings_api.py", "src/songmaker_cli/shared_views_api.py", "src/songmaker_cli/sharing_api.py", "tests/songmaker_cli/test_acestep_state.py", "tests/songmaker_cli/test_api.py", "tests/songmaker_cli/test_conversation_api_stream_frames.py", "tests/songmaker_cli/test_health_api.py", "tests/songmaker_cli/test_object_store.py", "tests/songmaker_cli/test_queue_streams.py", "tests/songmaker_cli/test_queue_streams_library_pool_candidates.py", "tests/songmaker_cli/test_redis_client_stream_slots.py", "tests/songmaker_cli/test_resource_event_api.py", "tests/songmaker_cli/test_resource_event_api_stream_bounds.py", "tests/songmaker_cli/test_server.py", "tests/songmaker_cli/test_server_middleware.py", "tests/songmaker_cli/test_sharing_api.py"]
-opened_commit = "3bbe5cc570e360555e14b44c4121e33417636de7"
-whole_reason = "One owner group: each private name, its owner and every test that reaches it change together, or a test patches a name that no longer exists."
