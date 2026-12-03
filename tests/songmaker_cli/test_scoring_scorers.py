@@ -13,19 +13,19 @@ librosa = pytest.importorskip("librosa")
 from support.wav_files import write_wav
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.bpm_accuracy import (
-    _closest_octave_match,
-    _detect_bpm,
+    closest_octave_match,
+    detect_bpm,
     score_bpm,
 )
 from songmaker_cli.scoring.emotional_dynamics import (
-    _normalize_contrast,
-    _normalize_cv,
-    _rms_contrast_ratio,
-    _safe_cv,
-    _split_into_sections,
+    normalize_contrast,
+    normalize_cv,
+    rms_contrast_ratio,
+    safe_cv,
+    split_into_sections,
     score_emotional_dynamics,
 )
-from songmaker_cli.scoring.silence_detection import _find_gaps, score_silence
+from songmaker_cli.scoring.silence_detection import find_gaps, score_silence
 
 SR = 22050
 
@@ -105,7 +105,7 @@ class TestSilenceDetection:
         assert result.gap_count == 0
 
     def test_find_gaps_no_intervals(self) -> None:
-        gaps = _find_gaps(np.array([]).reshape(0, 2), 44100, 44100)
+        gaps = find_gaps(np.array([]).reshape(0, 2), 44100, 44100)
         assert len(gaps) == 1
         assert gaps[0][1] == 1.0
 
@@ -122,18 +122,18 @@ class TestBpmAccuracy:
         assert result.deviation_percent < 10.0
 
     def test_octave_correction_exact_half(self) -> None:
-        best, corrected = _closest_octave_match(60.0, 120)
+        best, corrected = closest_octave_match(60.0, 120)
         assert best == 120.0
         assert corrected is True
 
     def test_octave_correction_double_closer(self) -> None:
         """When detected is 65 and requested is 120, double (130) is closer than raw (65)."""
-        best, corrected = _closest_octave_match(65.0, 120)
+        best, corrected = closest_octave_match(65.0, 120)
         assert best == 130.0
         assert corrected is True
 
     def test_no_octave_correction_when_close(self) -> None:
-        best, corrected = _closest_octave_match(118.0, 120)
+        best, corrected = closest_octave_match(118.0, 120)
         assert best == 118.0
         assert corrected is False
 
@@ -152,7 +152,7 @@ class TestBpmAccuracy:
 
     def test_detect_bpm_returns_float(self) -> None:
         audio = _click_track(100, 10.0)
-        result = _detect_bpm(audio, SR)
+        result = detect_bpm(audio, SR)
         assert isinstance(result, float)
         assert result > 0
 
@@ -185,13 +185,13 @@ class TestEmotionalDynamics:
 
     def test_split_into_sections_even(self) -> None:
         audio = np.arange(120, dtype=np.float32)
-        sections = _split_into_sections(audio, 6)
+        sections = split_into_sections(audio, 6)
         assert len(sections) == 6
         assert len(sections[0]) == 20
 
     def test_split_into_sections_trailing_samples(self) -> None:
         audio = np.arange(125, dtype=np.float32)
-        sections = _split_into_sections(audio, 6)
+        sections = split_into_sections(audio, 6)
         assert len(sections) == 6
         total_samples = sum(len(s) for s in sections)
         assert total_samples == 125
@@ -199,42 +199,42 @@ class TestEmotionalDynamics:
 
     def test_rms_contrast_identical(self) -> None:
         sections = [np.ones(100) * 0.5, np.ones(100) * 0.5]
-        ratio = _rms_contrast_ratio(sections)
+        ratio = rms_contrast_ratio(sections)
         assert ratio == pytest.approx(1.0, abs=0.01)
 
     def test_rms_contrast_varied(self) -> None:
         sections = [np.ones(100) * 0.1, np.ones(100) * 0.9]
-        ratio = _rms_contrast_ratio(sections)
+        ratio = rms_contrast_ratio(sections)
         assert ratio == pytest.approx(9.0, abs=0.1)
 
     def test_safe_cv_empty(self) -> None:
-        assert _safe_cv([]) == 0.0
+        assert safe_cv([]) == 0.0
 
     def test_safe_cv_single(self) -> None:
-        assert _safe_cv([5.0]) == 0.0
+        assert safe_cv([5.0]) == 0.0
 
     def test_safe_cv_normal(self) -> None:
-        cv = _safe_cv([10.0, 20.0, 30.0])
+        cv = safe_cv([10.0, 20.0, 30.0])
         assert cv > 0
         assert cv < 1
 
     def test_normalize_cv_at_ceiling(self) -> None:
-        assert _normalize_cv(0.5, max_cv=0.5) == 1.0
+        assert normalize_cv(0.5, max_cv=0.5) == 1.0
 
     def test_normalize_cv_above_ceiling(self) -> None:
-        assert _normalize_cv(1.0, max_cv=0.5) == 1.0
+        assert normalize_cv(1.0, max_cv=0.5) == 1.0
 
     def test_normalize_cv_half(self) -> None:
-        assert _normalize_cv(0.25, max_cv=0.5) == pytest.approx(0.5)
+        assert normalize_cv(0.25, max_cv=0.5) == pytest.approx(0.5)
 
     def test_normalize_contrast_no_contrast(self) -> None:
-        assert _normalize_contrast(1.0, max_contrast=3.0) == 0.0
+        assert normalize_contrast(1.0, max_contrast=3.0) == 0.0
 
     def test_normalize_contrast_at_ceiling(self) -> None:
-        assert _normalize_contrast(3.0, max_contrast=3.0) == 1.0
+        assert normalize_contrast(3.0, max_contrast=3.0) == 1.0
 
     def test_normalize_contrast_midpoint(self) -> None:
-        assert _normalize_contrast(2.0, max_contrast=3.0) == pytest.approx(0.5)
+        assert normalize_contrast(2.0, max_contrast=3.0) == pytest.approx(0.5)
 
     def test_parallel_pyin_path(self, wav_file: Callable[..., Path]) -> None:
         """Exercise the ProcessPoolExecutor path (>5s per section)."""

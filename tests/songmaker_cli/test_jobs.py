@@ -2180,7 +2180,7 @@ def test_scoring_job_cancelled_after_loading_input_does_not_score_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs.scoring import _load_scoring_input as load_scoring_input
+    from songmaker_cli.jobs.scoring import load_scoring_input
 
     _seed_generation(seeded_db)
     audio_dir = _audio_dir_with_mp3(tmp_path)
@@ -2194,7 +2194,7 @@ def test_scoring_job_cancelled_after_loading_input_does_not_score_or_persist(
     with (
         patch("songmaker_cli.jobs.get_scorer_process", return_value=scorer),
         patch(
-            "songmaker_cli.jobs.scoring._load_scoring_input",
+            "songmaker_cli.jobs.scoring.load_scoring_input",
             side_effect=cancel_after_loading_input,
         ),
     ):

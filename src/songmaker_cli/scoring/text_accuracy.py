@@ -49,7 +49,7 @@ def score_text_accuracy(
     model_dir = effective_config.whisper_model_path()
     device = effective_config.whisper_device or effective_config.device
     language = (meta.vocal_language or None) if meta else None
-    model = _get_whisper_model(model_dir, device=device)
+    model = get_whisper_model(model_dir, device=device)
 
     lyrics_text = meta.lyrics if meta else ""
     intended_lines = tuple(
@@ -59,7 +59,7 @@ def score_text_accuracy(
     )
 
     initial_prompt = " ".join(intended_lines) if intended_lines else None
-    _, cues, detected_language = _transcribe(
+    _, cues, detected_language = transcribe(
         mp3_path,
         language,
         model,
@@ -67,7 +67,7 @@ def score_text_accuracy(
     )
 
     trans_lines = tuple(cue.text for cue in cues)
-    ratio = _word_level_accuracy(intended_lines, trans_lines) if intended_lines else 0.0
+    ratio = word_level_accuracy(intended_lines, trans_lines) if intended_lines else 0.0
 
     log.info(
         "Text accuracy: %.0f%% (%d intended, %d transcribed)",
@@ -76,7 +76,7 @@ def score_text_accuracy(
         len(trans_lines),
     )
 
-    if _is_hallucination(trans_lines):
+    if is_hallucination(trans_lines):
         log.warning("Whisper hallucination detected — no real vocals in %s", mp3_path.name)
         trans_lines = ()
         cues = []
@@ -102,13 +102,13 @@ def _is_vocalization_word(word: str) -> bool:
     )
 
 
-def _is_vocalization(line: str) -> bool:
+def is_vocalization(line: str) -> bool:
     """Check if a line is only non-lyric vocalizations (oh, ah, la la, etc.)."""
     words = clean_lyrics(line).split()
     return all(_is_vocalization_word(word) for word in words) if words else True
 
 
-def _word_level_accuracy(
+def word_level_accuracy(
     intended: tuple[str, ...],
     transcribed: tuple[str, ...],
 ) -> float:
@@ -123,9 +123,9 @@ def _word_level_accuracy(
         return 0.0
 
     intended_words = " ".join(
-        clean_lyrics(line) for line in intended if not _is_vocalization(line)
+        clean_lyrics(line) for line in intended if not is_vocalization(line)
     ).split()
-    trans_words = " ".join(clean_lyrics(t) for t in transcribed if not _is_vocalization(t)).split()
+    trans_words = " ".join(clean_lyrics(t) for t in transcribed if not is_vocalization(t)).split()
 
     if not intended_words:
         return 0.0
@@ -156,7 +156,7 @@ _HALLUCINATION_PHRASES = frozenset(
 )
 
 
-def _is_hallucination(lines: tuple[str, ...]) -> bool:
+def is_hallucination(lines: tuple[str, ...]) -> bool:
     """Detect Whisper hallucinations — repeated filler phrases with no real content."""
     if len(lines) < 3:
         return False
@@ -198,7 +198,7 @@ def clean_lyrics(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _get_whisper_model(
+def get_whisper_model(
     model_dir: Path,
     device: str = "cpu",
 ) -> object:
@@ -271,7 +271,7 @@ def _cue_from_whisper_segment(segment: object) -> WhisperCue | None:
     )
 
 
-def _transcribe(
+def transcribe(
     mp3_path: Path,
     language: str | None,
     model: object,

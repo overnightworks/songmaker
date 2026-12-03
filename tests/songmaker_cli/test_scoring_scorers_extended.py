@@ -78,10 +78,10 @@ def test_spectral_quality_noisy_audio(tmp_path: Path) -> None:
 
 
 def test_force_cpu_env_context_manager() -> None:
-    from songmaker_cli.scoring.audiobox_aesthetics import _force_cpu_env
+    from songmaker_cli.scoring.audiobox_aesthetics import force_cpu_env
 
     original = os.environ.get("CUDA_VISIBLE_DEVICES")
-    with _force_cpu_env():
+    with force_cpu_env():
         assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
     if original is None:
         assert "CUDA_VISIBLE_DEVICES" not in os.environ
@@ -90,10 +90,10 @@ def test_force_cpu_env_context_manager() -> None:
 
 
 def test_force_cpu_env_restores_existing(monkeypatch) -> None:
-    from songmaker_cli.scoring.audiobox_aesthetics import _force_cpu_env
+    from songmaker_cli.scoring.audiobox_aesthetics import force_cpu_env
 
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
-    with _force_cpu_env():
+    with force_cpu_env():
         assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
     assert os.environ["CUDA_VISIBLE_DEVICES"] == "0,1"
 
@@ -109,10 +109,10 @@ def aes_predictor_class(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
 
 
 def test_get_predictor_caches(tmp_path: Path, aes_predictor_class: MagicMock) -> None:
-    from songmaker_cli.scoring.audiobox_aesthetics import _get_predictor
+    from songmaker_cli.scoring.audiobox_aesthetics import get_predictor
 
-    p1 = _get_predictor(tmp_path / "checkpoint.pt", device="cpu")
-    p2 = _get_predictor(tmp_path / "checkpoint.pt", device="cpu")
+    p1 = get_predictor(tmp_path / "checkpoint.pt", device="cpu")
+    p2 = get_predictor(tmp_path / "checkpoint.pt", device="cpu")
 
     assert p1 is p2
     assert aes_predictor_class.call_count == 1
@@ -122,9 +122,9 @@ def test_get_predictor_caches(tmp_path: Path, aes_predictor_class: MagicMock) ->
 def test_get_predictor_builds_one_predictor_per_device(
     tmp_path: Path, aes_predictor_class: MagicMock, device: str,
 ) -> None:
-    from songmaker_cli.scoring.audiobox_aesthetics import _get_predictor
+    from songmaker_cli.scoring.audiobox_aesthetics import get_predictor
 
-    result = _get_predictor(tmp_path / "checkpoint.pt", device=device)
+    result = get_predictor(tmp_path / "checkpoint.pt", device=device)
 
     aes_predictor_class.assert_called_once()
     assert result is aes_predictor_class.return_value
@@ -140,7 +140,7 @@ def test_score_audiobox(tmp_path: Path) -> None:
     checkpoint.write_bytes(b"weights")
     config = PipelineConfig(device="cpu", audiobox_checkpoint=checkpoint)
 
-    target = "songmaker_cli.scoring.audiobox_aesthetics._get_predictor"
+    target = "songmaker_cli.scoring.audiobox_aesthetics.get_predictor"
     with patch(target, return_value=mock_predictor):
         result = score_audiobox(tmp_path / "test.mp3", config=config)
 
@@ -171,74 +171,74 @@ def test_clean_lyrics() -> None:
     ),
 )
 def test_is_vocalization_recognizes_supported_vocalizations(line: str) -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_vocalization
+    from songmaker_cli.scoring.text_accuracy import is_vocalization
 
-    assert _is_vocalization(line) is True
+    assert is_vocalization(line) is True
 
 
 @pytest.mark.parametrize("line", ("o", "h", "m", "who", "hello world"))
 def test_is_vocalization_rejects_lyrics_and_partial_vocalizations(line: str) -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_vocalization
+    from songmaker_cli.scoring.text_accuracy import is_vocalization
 
-    assert _is_vocalization(line) is False
+    assert is_vocalization(line) is False
 
 
 def test_is_vocalization_accepts_an_empty_line() -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_vocalization
+    from songmaker_cli.scoring.text_accuracy import is_vocalization
 
-    assert _is_vocalization("") is True
+    assert is_vocalization("") is True
 
 
 def test_is_hallucination_short() -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_hallucination
+    from songmaker_cli.scoring.text_accuracy import is_hallucination
 
-    assert _is_hallucination(("hello",)) is False
-    assert _is_hallucination(("a", "b")) is False
+    assert is_hallucination(("hello",)) is False
+    assert is_hallucination(("a", "b")) is False
 
 
 def test_is_hallucination_repeated() -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_hallucination
+    from songmaker_cli.scoring.text_accuracy import is_hallucination
 
     lines = tuple(["thank you"] * 6)
-    assert _is_hallucination(lines) is True
+    assert is_hallucination(lines) is True
 
 
 def test_is_hallucination_varied() -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_hallucination
+    from songmaker_cli.scoring.text_accuracy import is_hallucination
 
     lines = ("hello world", "goodbye moon", "sunny day", "rainy night", "happy times")
-    assert _is_hallucination(lines) is False
+    assert is_hallucination(lines) is False
 
 
 def test_is_hallucination_known_phrases() -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_hallucination
+    from songmaker_cli.scoring.text_accuracy import is_hallucination
 
     lines = ("thank you", "music", "applause", "thank you", "music", "laughter")
-    assert _is_hallucination(lines) is True
+    assert is_hallucination(lines) is True
 
 
 def test_word_level_accuracy() -> None:
-    from songmaker_cli.scoring.text_accuracy import _word_level_accuracy
+    from songmaker_cli.scoring.text_accuracy import word_level_accuracy
 
     intended = ("hello world", "goodbye moon")
     transcribed = ("hello world", "goodbye moon")
-    assert _word_level_accuracy(intended, transcribed) == pytest.approx(1.0)
+    assert word_level_accuracy(intended, transcribed) == pytest.approx(1.0)
 
 
 def test_word_level_accuracy_partial() -> None:
-    from songmaker_cli.scoring.text_accuracy import _word_level_accuracy
+    from songmaker_cli.scoring.text_accuracy import word_level_accuracy
 
     intended = ("hello world foo bar",)
     transcribed = ("hello world",)
-    ratio = _word_level_accuracy(intended, transcribed)
+    ratio = word_level_accuracy(intended, transcribed)
     assert 0.0 < ratio < 1.0
 
 
 def test_word_level_accuracy_empty() -> None:
-    from songmaker_cli.scoring.text_accuracy import _word_level_accuracy
+    from songmaker_cli.scoring.text_accuracy import word_level_accuracy
 
-    assert _word_level_accuracy((), ("hello",)) == 0.0
-    assert _word_level_accuracy(("hello",), ()) == 0.0
+    assert word_level_accuracy((), ("hello",)) == 0.0
+    assert word_level_accuracy(("hello",), ()) == 0.0
 
 
 
@@ -261,19 +261,19 @@ def whisper_model_class(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
 
 
 def test_get_whisper_model_caches(tmp_path: Path, whisper_model_class: MagicMock) -> None:
-    from songmaker_cli.scoring.text_accuracy import _get_whisper_model
+    from songmaker_cli.scoring.text_accuracy import get_whisper_model
 
-    m1 = _get_whisper_model(_whisper_model_dir(tmp_path), device="cpu")
-    m2 = _get_whisper_model(_whisper_model_dir(tmp_path), device="cpu")
+    m1 = get_whisper_model(_whisper_model_dir(tmp_path), device="cpu")
+    m2 = get_whisper_model(_whisper_model_dir(tmp_path), device="cpu")
 
     assert m1 is m2
     assert whisper_model_class.call_count == 1
 
 
 def test_get_whisper_model_default_cache(tmp_path: Path, whisper_model_class: MagicMock) -> None:
-    from songmaker_cli.scoring.text_accuracy import _get_whisper_model
+    from songmaker_cli.scoring.text_accuracy import get_whisper_model
 
-    result = _get_whisper_model(_whisper_model_dir(tmp_path), device="cpu")
+    result = get_whisper_model(_whisper_model_dir(tmp_path), device="cpu")
 
     assert result is whisper_model_class.return_value
 
@@ -298,14 +298,14 @@ def _whisper_segment(
 
 
 def test_transcribe() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_segment = _whisper_segment("hello world", 0.0, 1.25)
     mock_info = MagicMock()
     mock_info.language = "en"
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (iter([mock_segment]), mock_info)
-    text, segments, detected_lang = _transcribe(Path("test.mp3"), "en", mock_model, "hint")
+    text, segments, detected_lang = transcribe(Path("test.mp3"), "en", mock_model, "hint")
     assert text == "hello world"
     assert len(segments) == 1
     assert segments[0] == WhisperCue(start=0.0, end=1.25, text="hello world")
@@ -314,7 +314,7 @@ def test_transcribe() -> None:
 
 
 def test_transcribe_keeps_segment_start_end() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -324,7 +324,7 @@ def test_transcribe_keeps_segment_start_end() -> None:
         ]),
         MagicMock(language="en"),
     )
-    _text, cues, _lang = _transcribe(Path("test.mp3"), "en", mock_model)
+    _text, cues, _lang = transcribe(Path("test.mp3"), "en", mock_model)
     assert cues == [
         WhisperCue(start=0.12, end=0.80, text="hello"),
         WhisperCue(start=0.80, end=1.64, text="world"),
@@ -332,18 +332,18 @@ def test_transcribe_keeps_segment_start_end() -> None:
 
 
 def test_transcribe_asks_whisper_for_word_timestamps() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (iter([]), MagicMock(language="en"))
 
-    _transcribe(Path("test.mp3"), "en", mock_model)
+    transcribe(Path("test.mp3"), "en", mock_model)
 
     assert mock_model.transcribe.call_args.kwargs["word_timestamps"] is True
 
 
 def test_transcribe_keeps_the_word_timestamps_of_a_segment() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -354,7 +354,7 @@ def test_transcribe_keeps_the_word_timestamps_of_a_segment() -> None:
         MagicMock(language="en"),
     )
 
-    _text, cues, _lang = _transcribe(Path("test.mp3"), "en", mock_model)
+    _text, cues, _lang = transcribe(Path("test.mp3"), "en", mock_model)
 
     assert cues == [WhisperCue(start=0.0, end=1.25, text="hello world", words=[
         WhisperWordCue(start=0.0, end=0.6, text="hello"),
@@ -363,7 +363,7 @@ def test_transcribe_keeps_the_word_timestamps_of_a_segment() -> None:
 
 
 def test_transcribe_leaves_a_segment_without_word_timestamps_wordless() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -371,13 +371,13 @@ def test_transcribe_leaves_a_segment_without_word_timestamps_wordless() -> None:
         MagicMock(language="en"),
     )
 
-    _text, cues, _lang = _transcribe(Path("test.mp3"), "en", mock_model)
+    _text, cues, _lang = transcribe(Path("test.mp3"), "en", mock_model)
 
     assert cues[0].words is None
 
 
 def test_transcribe_drops_blank_words_and_keeps_the_rest() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -388,13 +388,13 @@ def test_transcribe_drops_blank_words_and_keeps_the_rest() -> None:
         MagicMock(language="en"),
     )
 
-    _text, cues, _lang = _transcribe(Path("test.mp3"), "en", mock_model)
+    _text, cues, _lang = transcribe(Path("test.mp3"), "en", mock_model)
 
     assert cues[0].words == [WhisperWordCue(start=0.2, end=1.0, text="hello")]
 
 
 def test_transcribe_leaves_a_segment_of_only_blank_words_wordless() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -402,13 +402,13 @@ def test_transcribe_leaves_a_segment_of_only_blank_words_wordless() -> None:
         MagicMock(language="en"),
     )
 
-    _text, cues, _lang = _transcribe(Path("test.mp3"), "en", mock_model)
+    _text, cues, _lang = transcribe(Path("test.mp3"), "en", mock_model)
 
     assert cues[0].words is None
 
 
 def test_transcribe_missing_word_timing_is_rejected() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     word = _whisper_word(" hello", 0.0, 1.0)
     word.end = None
@@ -419,11 +419,11 @@ def test_transcribe_missing_word_timing_is_rejected() -> None:
     )
 
     with pytest.raises(ValueError, match="Whisper word is missing start or end"):
-        _transcribe(Path("test.mp3"), "en", mock_model)
+        transcribe(Path("test.mp3"), "en", mock_model)
 
 
 def test_transcribe_skips_empty_text_segments() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -433,13 +433,13 @@ def test_transcribe_skips_empty_text_segments() -> None:
         ]),
         MagicMock(language="en"),
     )
-    text, cues, _lang = _transcribe(Path("test.mp3"), "en", mock_model)
+    text, cues, _lang = transcribe(Path("test.mp3"), "en", mock_model)
     assert text == "hello"
     assert cues == [WhisperCue(start=0.4, end=1.1, text="hello")]
 
 
 def test_transcribe_missing_timing_is_rejected() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     seg = MagicMock()
     seg.text = "hello"
@@ -448,13 +448,13 @@ def test_transcribe_missing_timing_is_rejected() -> None:
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (iter([seg]), MagicMock(language="en"))
     with pytest.raises(ValueError, match="missing start or end"):
-        _transcribe(Path("test.mp3"), "en", mock_model)
+        transcribe(Path("test.mp3"), "en", mock_model)
 
 
 def test_transcribe_rejects_backward_range() -> None:
     from pydantic import ValidationError
 
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (
@@ -462,18 +462,18 @@ def test_transcribe_rejects_backward_range() -> None:
         MagicMock(language="en"),
     )
     with pytest.raises(ValidationError, match="end must not be before start"):
-        _transcribe(Path("test.mp3"), "en", mock_model)
+        transcribe(Path("test.mp3"), "en", mock_model)
 
 
 def test_transcribe_auto_detect_language() -> None:
-    from songmaker_cli.scoring.text_accuracy import _transcribe
+    from songmaker_cli.scoring.text_accuracy import transcribe
 
     mock_segment = _whisper_segment("hallo welt", 0.0, 0.9)
     mock_info = MagicMock()
     mock_info.language = "de"
     mock_model = MagicMock()
     mock_model.transcribe.return_value = (iter([mock_segment]), mock_info)
-    text, segments, detected_lang = _transcribe(Path("test.mp3"), None, mock_model, "hint")
+    text, segments, detected_lang = transcribe(Path("test.mp3"), None, mock_model, "hint")
     assert text == "hallo welt"
     assert detected_lang == "de"
     call_kwargs = mock_model.transcribe.call_args[1]
@@ -498,7 +498,7 @@ def test_score_text_accuracy_full(tmp_path: Path) -> None:
     )
     config = PipelineConfig(device="cpu", whisper_model_dir=_whisper_model_dir(tmp_path))
 
-    with patch("songmaker_cli.scoring.text_accuracy._get_whisper_model", return_value=mock_model):
+    with patch("songmaker_cli.scoring.text_accuracy.get_whisper_model", return_value=mock_model):
         result = score_text_accuracy(tmp_path / "test.mp3", meta=meta, config=config)
 
     assert isinstance(result, TextAccuracyScore)
@@ -524,7 +524,7 @@ def test_score_text_accuracy_no_meta(tmp_path: Path) -> None:
     config = PipelineConfig(device="cpu", whisper_model_dir=_whisper_model_dir(tmp_path))
 
     with patch(
-        "songmaker_cli.scoring.text_accuracy._get_whisper_model",
+        "songmaker_cli.scoring.text_accuracy.get_whisper_model",
         return_value=mock_model,
     ):
         result = score_text_accuracy(tmp_path / "test.mp3", meta=None, config=config)
@@ -607,7 +607,7 @@ def test_score_text_accuracy_hallucination(tmp_path: Path) -> None:
     mock_model.transcribe.return_value = (iter(mock_segments), mock_info)
     config = PipelineConfig(device="cpu", whisper_model_dir=_whisper_model_dir(tmp_path))
 
-    with patch("songmaker_cli.scoring.text_accuracy._get_whisper_model", return_value=mock_model):
+    with patch("songmaker_cli.scoring.text_accuracy.get_whisper_model", return_value=mock_model):
         result = score_text_accuracy(tmp_path / "test.mp3", meta=meta, config=config)
 
     assert result.transcribed_line_texts == ()
@@ -615,22 +615,22 @@ def test_score_text_accuracy_hallucination(tmp_path: Path) -> None:
 
 
 def test_word_level_accuracy_all_vocalizations() -> None:
-    from songmaker_cli.scoring.text_accuracy import _word_level_accuracy
+    from songmaker_cli.scoring.text_accuracy import word_level_accuracy
 
-    assert _word_level_accuracy(("oh oh oh",), ("hello",)) == 0.0
+    assert word_level_accuracy(("oh oh oh",), ("hello",)) == 0.0
 
 
 def test_word_level_accuracy_transcribed_all_vocalizations() -> None:
-    from songmaker_cli.scoring.text_accuracy import _word_level_accuracy
+    from songmaker_cli.scoring.text_accuracy import word_level_accuracy
 
-    assert _word_level_accuracy(("hello world",), ("oh oh",)) == 0.0
+    assert word_level_accuracy(("hello world",), ("oh oh",)) == 0.0
 
 
 def test_is_hallucination_all_empty_after_clean() -> None:
-    from songmaker_cli.scoring.text_accuracy import _is_hallucination
+    from songmaker_cli.scoring.text_accuracy import is_hallucination
 
     lines = ("...", "!!!", "???", "---")
-    assert _is_hallucination(lines) is True
+    assert is_hallucination(lines) is True
 
 
 
@@ -652,40 +652,40 @@ def test_silence_detection_very_short_audio() -> None:
 
 
 def test_emotional_dynamics_safe_cv_zero_mean() -> None:
-    from songmaker_cli.scoring.emotional_dynamics import _safe_cv
+    from songmaker_cli.scoring.emotional_dynamics import safe_cv
 
-    assert _safe_cv([0.0, 0.0, 0.0]) == 0.0
+    assert safe_cv([0.0, 0.0, 0.0]) == 0.0
 
 
 def test_emotional_dynamics_no_voiced_pitch() -> None:
-    from songmaker_cli.scoring.emotional_dynamics import _section_median_pitch
+    from songmaker_cli.scoring.emotional_dynamics import section_median_pitch
 
     silent = np.zeros(SR, dtype=np.float32)
-    result = _section_median_pitch(silent, SR)
+    result = section_median_pitch(silent, SR)
     assert result is None
 
 
 def test_emotional_dynamics_short_section() -> None:
-    from songmaker_cli.scoring.emotional_dynamics import _onset_rate_coefficient_of_variation
+    from songmaker_cli.scoring.emotional_dynamics import onset_rate_coefficient_of_variation
 
     short = np.zeros(int(SR * 0.05), dtype=np.float32)
-    result = _onset_rate_coefficient_of_variation([short], SR)
+    result = onset_rate_coefficient_of_variation([short], SR)
     assert result == 0.0
 
 
 def test_bpm_detect_extracts_first_element() -> None:
-    from songmaker_cli.scoring.bpm_accuracy import _detect_bpm
+    from songmaker_cli.scoring.bpm_accuracy import detect_bpm
 
     with patch("librosa.feature.tempo", return_value=np.array([120.0])):
-        bpm = _detect_bpm(np.zeros(SR), SR)
+        bpm = detect_bpm(np.zeros(SR), SR)
     assert bpm == 120.0
 
 
 def test_bpm_detect_multi_element_array() -> None:
-    from songmaker_cli.scoring.bpm_accuracy import _detect_bpm
+    from songmaker_cli.scoring.bpm_accuracy import detect_bpm
 
     with patch("librosa.feature.tempo", return_value=np.array([130.0, 65.0])):
-        bpm = _detect_bpm(np.zeros(SR), SR)
+        bpm = detect_bpm(np.zeros(SR), SR)
     assert bpm == 130.0
 
 
@@ -737,17 +737,17 @@ def test_available_scorers() -> None:
 def test_scorer_timeout() -> None:
     import time
 
-    from songmaker_cli.scoring.pipeline import _call_with_timeout, _ScorerTimeout
+    from songmaker_cli.scoring.pipeline import call_with_timeout, ScorerTimeout
 
     def slow_fn() -> None:
         time.sleep(5)
 
-    with pytest.raises(_ScorerTimeout):
-        _call_with_timeout(slow_fn, timeout=1, name="slow")
+    with pytest.raises(ScorerTimeout):
+        call_with_timeout(slow_fn, timeout=1, name="slow")
 
 
 def test_scorer_no_timeout() -> None:
-    from songmaker_cli.scoring.pipeline import _call_with_timeout
+    from songmaker_cli.scoring.pipeline import call_with_timeout
 
-    result = _call_with_timeout(lambda: "result", timeout=0, name="fast")
+    result = call_with_timeout(lambda: "result", timeout=0, name="fast")
     assert result == "result"
