@@ -79,11 +79,6 @@ def test_worker_training_started_at_rejects_invalid_worker_values(value: object)
         _worker_training_started_at(value)
 
 
-@pytest.fixture
-def db_factory(pg_factory):
-    return pg_factory
-
-
 def test_lora_progress_throttles_until_interval_or_epoch_or_start_changes(
     seeded, db_factory,
 ) -> None:

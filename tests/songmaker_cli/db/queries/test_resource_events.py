@@ -36,11 +36,6 @@ from songmaker_cli.lifecycle import (
 )
 
 
-@pytest.fixture
-def db_factory(pg_factory):
-    return pg_factory
-
-
 def _add_user(session: Session, user_id: str, username: str) -> None:
     session.add(User(id=user_id, username=username, role="user"))
     session.flush()

@@ -177,19 +177,25 @@ test('1354_rule_14 + New makes a named playlist from the Home head and opens it'
 const LIST_PAGES = [
 	{
 		address: LIBRARY_PATH,
-		emptyLine: words['libraryWall.libraryEmpty']({ home: words['places.home'] }),
+		emptyLine: {
+			mobile: words['libraryWall.libraryEmptyNarrow']({ home: words['places.home'] }),
+			desktop: words['libraryWall.libraryEmpty']
+		},
 		order: words['libraryWall.sortAlbums']
 	},
 	{
 		address: '/playlists',
-		emptyLine: words['libraryWall.playlistsEmpty']({ home: words['places.home'] }),
+		emptyLine: {
+			mobile: words['libraryWall.playlistsEmptyNarrow']({ home: words['places.home'] }),
+			desktop: words['libraryWall.playlistsEmpty']
+		},
 		order: words['libraryWall.sortPlaylists']
 	}
 ];
 
 for (const shell of ['mobile', 'desktop'] as const) {
 	test(
-		`1354_rule_9 an empty ${shell} account reads one line on Library and Playlists${shell === 'desktop' ? ', keeps both rail groups,' : ''} and points to + New on Home`,
+		`1354_rule_9 an empty ${shell} account reads one line on Library and Playlists${shell === 'desktop' ? ', keeps both rail groups,' : ''} and names where + New is`,
 		{ tag: ONLY_IN_SHELL[shell] },
 		async ({ page }) => {
 			await answerTheLibraryEmpty(page);
@@ -197,7 +203,7 @@ for (const shell of ['mobile', 'desktop'] as const) {
 			for (const { address, emptyLine } of LIST_PAGES) {
 				await page.goto(address);
 
-				await expect(workspace(page).locator('.wall-body .empty')).toHaveText(emptyLine);
+				await expect(workspace(page).locator('.wall-body .empty')).toHaveText(emptyLine[shell]);
 				if (shell === 'desktop') await expectBothRailGroups(await openRailNav(page, shell));
 			}
 

@@ -17,13 +17,16 @@ from logline import unit_trace
 from logline.testing import configured
 from pydantic import ValidationError
 from support.object_store import (
+    a_store_that_accepts_and_never_answers,
     a_store_that_drops_the_connection_mid_body,
     an_unreachable_object_store,
+    call_within_the_stalled_bound,
 )
 
 from songmaker_cli import object_store as object_store_module
 from songmaker_cli import server
 from songmaker_cli.object_store import (
+    TOTAL_ATTEMPTS,
     ObjectMissingError,
     ObjectRangeError,
     ObjectStore,
@@ -244,6 +247,16 @@ def test_a_connection_that_drops_while_the_body_is_read_is_named_unavailable(
 
         with pytest.raises(ObjectStoreUnavailableError):
             body.read()
+
+
+def test_a_store_that_accepts_a_call_and_never_answers_is_named_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with a_store_that_accepts_and_never_answers(monkeypatch) as stalled:
+        with pytest.raises(ObjectStoreUnavailableError):
+            call_within_the_stalled_bound(lambda: stalled.store.open("k"))
+
+        assert stalled.request_count() == TOTAL_ATTEMPTS
 
 
 def test_missing_credentials_reach_the_caller_unchanged(

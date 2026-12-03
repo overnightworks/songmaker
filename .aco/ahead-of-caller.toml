@@ -1,0 +1,4 @@
+[[code]]
+path = "src/songmaker_acestep_worker/task_inputs.py"
+item = "#3540"
+reason = "The input pool and its routes are called first by A2, the music worker's uploads, which waits for this slice to be live."

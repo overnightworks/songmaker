@@ -78,11 +78,6 @@ def _create_playlist(session: Session, title: str, user_id: str = _DEFAULT_USER_
 # ── Fixtures ──────────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def db_factory(pg_factory):
-    return pg_factory
-
-
 def _seed_test_data(session: Session) -> None:
     session.add(User(id=_DEFAULT_USER_ID, username="test", role="user"))
     session.flush()

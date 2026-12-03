@@ -22,7 +22,7 @@ from support.cover_refusals import (
     COVER_UNSUPPORTED_TYPE,
     COVER_VARIANT_UNKNOWN,
 )
-from support.web_app import make_test_app, seed_session, seed_user, web_client
+from support.web_app import authed_test_app, seed_user, web_client
 
 from songmaker_cli.cleanup import run_cleanup_expired
 from songmaker_cli.constants import (
@@ -54,12 +54,7 @@ from songmaker_cli.db.queries.albums import get_album, soft_delete_album
 from songmaker_cli.request_policies import build_body_size_policy
 from songmaker_cli.settings import get_settings
 
-ALICE_PASSWORD = "alicepass1"
-
 UNSAFE_COVER_ALBUM_IDS = ("", ".", "..", SIBLING_DIRECTORY, "a/b")
-
-
-BOB_PASSWORD = "bobpass12"
 
 
 def _jpeg_bytes(
@@ -106,15 +101,9 @@ def _seed_owners(session) -> None:
     session.add(Album(id="bob-album", title="Bob Album", artist="Bob", created_by=bob.id))
 
 
-def _authed_app(tmp_path: Path, factory, username: str, password: str) -> tuple[TestClient, object]:
-    client, factory = make_test_app(tmp_path, seed_db=_seed_owners, factory=factory)
-    seed_session(client, username)
-    return client, factory
-
-
 @pytest.fixture
 def alice_app(tmp_path: Path, pg_factory) -> tuple[TestClient, object]:
-    return _authed_app(tmp_path, pg_factory, "alice", ALICE_PASSWORD)
+    return authed_test_app(tmp_path, pg_factory, "alice", _seed_owners)
 
 
 def test_only_the_album_cover_post_route_gets_the_cover_budget() -> None:
@@ -282,7 +271,7 @@ def test_upload_rejects_oversize_file(alice_app: tuple[TestClient, object]) -> N
 
 
 def test_foreign_album_cover_is_404(tmp_path: Path, pg_factory) -> None:
-    client, _ = _authed_app(tmp_path, pg_factory, "bob", BOB_PASSWORD)
+    client, _ = authed_test_app(tmp_path, pg_factory, "bob", _seed_owners)
     jpeg = _jpeg_bytes()
     for method, path in (
         ("GET", "/api/albums/alice-album/cover"),

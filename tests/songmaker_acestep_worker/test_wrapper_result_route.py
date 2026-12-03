@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
-from support.wrapper_deps import INTERNAL_HEADERS, make_deps, run
+from support.wrapper_deps import INTERNAL_HEADERS, http_scope, make_deps, run
 
 from songmaker_acestep_worker.__main__ import build_deps
 from songmaker_acestep_worker.clock import utcnow
@@ -142,23 +142,11 @@ def test_the_expiry_sweep_removes_the_take_with_its_record(
     run(go())
 
 
-def _get_scope(path: str, spec_version: str = "2.0") -> dict:
-    return {
-        "type": "http", "asgi": {"version": "3.0", "spec_version": spec_version},
-        "http_version": "1.1", "method": "GET",
-        "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": b"",
-        "root_path": "", "server": ("worker", 80), "client": ("music", 1),
-        "headers": [(b"host", b"worker"), *(
-            (name.lower().encode(), value.encode()) for name, value in INTERNAL_HEADERS.items()
-        )],
-    }
-
-
 async def _get_releasing_after_the_start(
     app, path: str, release: Callable[[], Awaitable[None]],
 ) -> tuple[int, bytes]:
     """GET over raw ASGI: ``release`` runs once the headers left, before any body byte."""
-    scope = _get_scope(path)
+    scope = http_scope(path)
     requested = False
     status, body = 0, bytearray()
 
@@ -258,7 +246,7 @@ async def _get_interrupted(app, path: str, interruption: str) -> None:
 
     spec_version = "2.4" if interruption == "send-error-mid-stream" else "2.0"
     try:
-        await app(_get_scope(path, spec_version), receive, send)
+        await app(http_scope(path, spec_version=spec_version), receive, send)
     except Exception:
         if interruption != "send-error-mid-stream":
             raise
@@ -352,7 +340,7 @@ def test_a_result_response_cancelled_during_its_cleanup_still_closes_its_take(
                 executor.hold()
 
         delivery = asyncio.create_task(create_app(deps)(
-            _get_scope(f"/tasks/{task_id}/result", "2.4"), receive, send,
+            http_scope(f"/tasks/{task_id}/result", spec_version="2.4"), receive, send,
         ))
         queued = asyncio.create_task(executor.queued.wait())
         await asyncio.wait([delivery, queued], return_when=asyncio.FIRST_COMPLETED)
@@ -499,10 +487,13 @@ def test_a_done_snapshot_names_no_worker_path(tmp_path: Path) -> None:
     run(go())
 
 
-def _settings_with_roots(output_dir: Path, shared_root: Path) -> WorkerSettings:
+def _settings_with_roots(
+    output_dir: Path, shared_root: Path, pool_dir: Path | None = None,
+) -> WorkerSettings:
     return WorkerSettings(
         worker_id="acestep-worker-0", redis_url="redis://fake", songmaker_internal_token="secret",
         audio_output_dir=str(output_dir), shared_audio_root=str(shared_root),
+        input_pool_dir=str(pool_dir or output_dir.parent / "local-inputs"),
     )
 
 
@@ -544,6 +535,44 @@ def test_a_worker_start_refuses_an_output_root_on_the_shared_volume(
     settings = _settings_with_roots(root, shared)
 
     with pytest.raises(ValueError, match="shared"):
+        _build(settings)
+
+    assert (shared / "kept.mp3").read_bytes() == b"kept"
+
+
+def test_a_worker_start_empties_its_input_pool(tmp_path: Path) -> None:
+    pool = tmp_path / "pool"
+    (pool / "nested").mkdir(parents=True)
+    (pool / f"{'0' * 64}.wav").write_bytes(b"stale")
+    (pool / "half.part").write_bytes(b"stale")
+
+    _build(_settings_with_roots(tmp_path / "out", tmp_path / "shared", pool))
+
+    assert pool.is_dir()
+    assert list(pool.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "pool_relative",
+    ["shared/inputs", "shared", "out/inputs", ""],
+    ids=["inside-shared", "around-shared", "inside-output-root", "around-output-root"],
+)
+def test_a_worker_start_refuses_a_pool_that_overlaps_the_shared_volume_or_the_output_root(
+    tmp_path: Path, pool_relative: str,
+) -> None:
+    output, shared = tmp_path / "pool" / "out", tmp_path / "shared"
+    shared.mkdir()
+    (shared / "kept.mp3").write_bytes(b"kept")
+    pool = {
+        "shared/inputs": shared / "inputs",
+        "shared": shared,
+        "out/inputs": output / "inputs",
+        "": tmp_path / "pool",
+    }[pool_relative]
+
+    settings = _settings_with_roots(output, shared, pool)
+
+    with pytest.raises(ValueError, match="input_pool_dir"):
         _build(settings)
 
     assert (shared / "kept.mp3").read_bytes() == b"kept"

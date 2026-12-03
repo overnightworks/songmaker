@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final, NoReturn, Protocol
+from typing import TYPE_CHECKING, Annotated, NoReturn, Protocol
 
 from fastapi import Depends, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -19,12 +19,8 @@ from webauth.admission import AppRole
 from webauth.ports import AuthenticatedUser
 from webauth.rate_limit import RedisRateLimitBackend
 
-from songmaker_cli.audio_paths import AudioFileNotFoundError
 from songmaker_cli.constants import (
-    AUDIO_FILE_NOT_FOUND,
-    AUDIO_MEDIA_TYPES,
     COVER_NOT_FOUND,
-    HTTP_NOT_FOUND,
     PAGE_DEFAULT_LIMIT,
     PAGE_MAX_LIMIT,
     RATE_LIMIT_WINDOW_SECONDS,
@@ -91,40 +87,12 @@ if TYPE_CHECKING:
 
     from songmaker_cli.settings import Settings
 
-DEFAULT_AUDIO_MEDIA_TYPE: Final = "application/octet-stream"
-# A take's file is written once under its name and never changes, so a browser
-# may keep it for good; "private" forbids any shared cache (CDN, proxy) from
-# holding one.
-AUDIO_FILE_CACHE_CONTROL: Final = "private, max-age=31536000, immutable"
-
 _UNBOUNDED_SLUG_LENGTH = 0
 _SLUG_COUNTER_SUFFIX_BUDGET = 20
 _SONG_SLUG_BASE_MAX_LENGTH = SONG_SLUG_MAX_LENGTH - _SLUG_COUNTER_SUFFIX_BUDGET
 _PLAYLIST_SLUG_BASE_MAX_LENGTH = PLAYLIST_SLUG_MAX_LENGTH - _SLUG_COUNTER_SUFFIX_BUDGET
 _ALBUM_SLUG_BASE_MAX_LENGTH = ALBUM_SLUG_MAX_LENGTH - _SLUG_COUNTER_SUFFIX_BUDGET
 _LORA_SLUG_BASE_MAX_LENGTH = LORA_SLUG_MAX_LENGTH - _SLUG_COUNTER_SUFFIX_BUDGET
-
-
-def raise_audio_file_http_error(
-    error: AudioFileNotFoundError,
-    *,
-    public: bool,
-) -> NoReturn:
-    """Map a missing stored audio file at the caller's HTTP boundary."""
-    detail = HTTP_NOT_FOUND if public else AUDIO_FILE_NOT_FOUND
-    raise HTTPException(404, detail) from error  # unread: media
-
-
-def audio_response(audio_path: Path, cache_control: str) -> FileResponse:
-    return FileResponse(
-        audio_path,
-        media_type=AUDIO_MEDIA_TYPES.get(audio_path.suffix, DEFAULT_AUDIO_MEDIA_TYPE),
-        headers={"Cache-Control": cache_control},
-    )
-
-
-def audio_file_response(audio_path: Path) -> FileResponse:
-    return audio_response(audio_path, AUDIO_FILE_CACHE_CONTROL)
 
 
 def raise_cover_refusal(exc: CoverRejectedError) -> NoReturn:

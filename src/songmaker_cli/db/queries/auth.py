@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import select, update
+from sqlalchemy import Row, select, update
 from sqlalchemy.orm import Session, joinedload
 
 from songmaker_cli.db.models import (
@@ -179,6 +179,28 @@ def delete_user_sessions(session: Session, user_id: str) -> int:
     count = session.query(UserSession).filter_by(user_id=user_id).delete()
     session.flush()
     return count
+
+
+def session_summary_rows(
+    session: Session, user_id: str
+) -> list[Row[tuple[datetime, datetime, str | None, bool, bool]]]:
+    """The user's sessions, oldest first: the two instants, the language and which tokens are held.
+
+    The token columns are read only as ``IS NOT NULL``, so no token value leaves the database.
+    """
+    return list(
+        session.execute(
+            select(
+                UserSession.created_at,
+                UserSession.expires_at,
+                UserSession.account_language,
+                UserSession.stored_refresh_token.is_not(None).label("holds_refresh_token"),
+                UserSession.stored_id_token.is_not(None).label("holds_id_token"),
+            )
+            .where(UserSession.user_id == user_id)
+            .order_by(UserSession.created_at, UserSession.id),
+        ),
+    )
 
 
 def delete_expired_sessions(session: Session) -> int:

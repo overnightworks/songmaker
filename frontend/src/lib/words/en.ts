@@ -100,10 +100,12 @@ export type Words = {
     readonly "libraryWall.orderPlayed": string;
     readonly "libraryWall.libraryLoading": string;
     readonly "libraryWall.libraryFailed": string;
-    readonly "libraryWall.libraryEmpty": (gaps: { readonly home: string }) => string;
+    readonly "libraryWall.libraryEmpty": string;
+    readonly "libraryWall.libraryEmptyNarrow": (gaps: { readonly home: string }) => string;
     readonly "libraryWall.playlistsLoading": string;
     readonly "libraryWall.playlistsFailed": string;
-    readonly "libraryWall.playlistsEmpty": (gaps: { readonly home: string }) => string;
+    readonly "libraryWall.playlistsEmpty": string;
+    readonly "libraryWall.playlistsEmptyNarrow": (gaps: { readonly home: string }) => string;
     readonly "libraryWall.retry": string;
     readonly "libraryWall.openAlbum": (gaps: { readonly title: string }) => string;
     readonly "libraryWall.openPlaylist": (gaps: { readonly title: string }) => string;
@@ -1534,10 +1536,12 @@ export const words: Words = {
     "libraryWall.orderPlayed": "Last played",
     "libraryWall.libraryLoading": "Loading library…",
     "libraryWall.libraryFailed": "Could not load library.",
-    "libraryWall.libraryEmpty": (gaps: { readonly home: string }) => "No albums yet. + New on " + gaps.home + " makes one.",
+    "libraryWall.libraryEmpty": "No albums yet. + New makes one.",
+    "libraryWall.libraryEmptyNarrow": (gaps: { readonly home: string }) => "No albums yet. + New on " + gaps.home + " makes one.",
     "libraryWall.playlistsLoading": "Loading playlists…",
     "libraryWall.playlistsFailed": "Failed to load playlists",
-    "libraryWall.playlistsEmpty": (gaps: { readonly home: string }) => "No playlists yet. + New on " + gaps.home + " makes one.",
+    "libraryWall.playlistsEmpty": "No playlists yet. + New makes one.",
+    "libraryWall.playlistsEmptyNarrow": (gaps: { readonly home: string }) => "No playlists yet. + New on " + gaps.home + " makes one.",
     "libraryWall.retry": "Retry",
     "libraryWall.openAlbum": (gaps: { readonly title: string }) => "Open album " + gaps.title,
     "libraryWall.openPlaylist": (gaps: { readonly title: string }) => "Open playlist " + gaps.title,
