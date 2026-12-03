@@ -3,5 +3,6 @@ agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
 role = "builder"
 base = "62d341e65f5f2bfb9c15588a783f8f48693a57a7"
 branch = "claude/issue-3620-menupopover-arrow-keys"
-scope = ["frontend/src/lib/components/MenuPopover.svelte", "frontend/src/lib/components/MenuPopover.test.ts"]
+scope = ["frontend/src/lib/components/MenuPopover.svelte", "frontend/src/lib/components/MenuPopover.test.ts", "frontend/src/lib/stores/ui.ts", "frontend/src/lib/utils/focus-trap.ts", "frontend/src/lib/utils/text-entry.ts"]
 opened_commit = "fefa1f9c5ad4b3ba36cb4003e9e3397c17772409"
+whole_reason = "One keyboard behaviour: MenuPopover shares the focusable list of focus-trap and the arrow-key owner of text-entry with the phone bar check in ui.ts, so the deciders stay one."
