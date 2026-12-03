@@ -262,18 +262,31 @@ describe('MenuPopover keyboard', () => {
 		expect(document.activeElement?.textContent).toBe(to);
 	});
 
-	it.each(['ArrowDown', 'ArrowUp'])(
-		'%s typed in a text field keeps its normal behaviour',
-		async (key) => {
-			const panel = await openPopover('<div><button>Rename</button><input type="text" /></div>');
-			const field = panel.querySelector('input');
+	it.each([
+		{ case: 'a text input', control: '<input type="text" />', keepsKey: true },
+		{ case: 'a textarea', control: '<textarea></textarea>', keepsKey: true },
+		{
+			case: 'a select',
+			control: '<select><option>One</option><option>Two</option></select>',
+			keepsKey: true
+		},
+		{ case: 'a checkbox', control: '<input type="checkbox" />', keepsKey: false }
+	])(
+		'ArrowDown on $case keeps its key only when it is text entry',
+		async ({ control, keepsKey }) => {
+			const panel = await openPopover(`<div><button>Rename</button>${control}</div>`);
+			const field = panel.querySelector<HTMLElement>('input, textarea, select');
 			field?.focus();
-			const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+			const event = new KeyboardEvent('keydown', {
+				key: 'ArrowDown',
+				bubbles: true,
+				cancelable: true
+			});
 
 			field?.dispatchEvent(event);
 
-			expect(event.defaultPrevented).toBe(false);
-			expect(document.activeElement).toBe(field);
+			expect(event.defaultPrevented).toBe(!keepsKey);
+			expect(document.activeElement === field).toBe(keepsKey);
 		}
 	);
 

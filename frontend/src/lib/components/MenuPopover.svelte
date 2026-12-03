@@ -130,11 +130,7 @@
 	function isTextEntry(target: EventTarget | null): boolean {
 		if (!(target instanceof HTMLElement)) return false;
 		if (target instanceof HTMLInputElement) return !BUTTON_LIKE_INPUT_TYPES.has(target.type);
-		return (
-			target instanceof HTMLTextAreaElement ||
-			target instanceof HTMLSelectElement ||
-			target.isContentEditable
-		);
+		return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 	}
 
 	function moveFocusWithArrow(menu: HTMLElement, event: KeyboardEvent): void {
