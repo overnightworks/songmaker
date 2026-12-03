@@ -380,10 +380,10 @@ All responses include:
 
 ## Error Handling
 
-- **Generation, scoring, and LoRA job errors**: `_sanitize_error` maps known worker and setup doses to fixed musician-facing messages and logs raw failures with the job ID only on the server; generation, scoring, and LoRA store that returned message as the token `jobs.error_message` (`jobs/_runtime.py`; `jobs/generation.py`; `jobs/scoring.py`; `jobs/lora_training.py`). A raw Generate cause is never stored; the raw text of an admin model job is the `cause` of `jobFailure.workerReported`, shown to admins only. Raw reasons live in the service's JSON container log, retained as five rotated 10 MB files.
+- **Generation, scoring, and LoRA job errors**: `sanitize_error` maps known worker and setup doses to fixed musician-facing messages and logs raw failures with the job ID only on the server; generation, scoring, and LoRA store that returned message as the token `jobs.error_message` (`jobs/_runtime.py`; `jobs/generation.py`; `jobs/scoring.py`; `jobs/lora_training.py`). A raw Generate cause is never stored; the raw text of an admin model job is the `cause` of `jobFailure.workerReported`, shown to admins only. Raw reasons live in the service's JSON container log, retained as five rotated 10 MB files.
 - **API errors**: HTTPException messages on ordinary validation paths are human-readable strings with no internal paths or stack traces (`settings_api.py`).
 - **Validation errors**: The custom `RequestValidationError` handler returns only affected field names, not full Pydantic error details (constraints, expected types, internal schema) (`server.py:273-290`).
-- **ACE-Step errors**: Worker failures map through `_sanitize_error` to a fixed message before the generation job persists `jobs.error_message`; only the silent-stream dose stays distinct (`jobs/_runtime.py:38-45,62-78`; `jobs/generation.py:469-480`).
+- **ACE-Step errors**: Worker failures map through `sanitize_error` to a fixed message before the generation job persists `jobs.error_message`; only the silent-stream dose stays distinct (`jobs/_runtime.py:38-45,62-78`; `jobs/generation.py:469-480`).
 - **Co-writer errors**: A co-writer turn the agent did not run ends with an SSE error frame on an otherwise HTTP 200 response: `status` (503, 429, 403 or 401), the named `problem` (`unavailable`, `busy`, `budget_spent`, `not_enabled`, `sign_in_again`) and, for `busy`, `retry_after_seconds`. The frame carries no gateway or provider detail; the reason is logged server side.
 - **OpenAPI/docs**: Disabled (`server.py:167`).
 

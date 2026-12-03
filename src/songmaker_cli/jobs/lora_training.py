@@ -65,7 +65,7 @@ from songmaker_cli.settings import LoraTrainingJobConfig
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwner
 
-from ._runtime import _defer_job, _sanitize_error, _touch_heartbeat, _update_job, _write_if_active
+from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, write_if_active
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ def _sanitize_training_error(exc: Exception, job_id: str) -> Message:
     """Keep a worker failure truthful to the training task the musician started."""
     if isinstance(exc, LoraTrainingModelModeError):
         return exc.failure
-    return _sanitize_error(exc, job_id, reported=message("voiceFailure.workerTrainingFailed"))
+    return sanitize_error(exc, job_id, reported=message("voiceFailure.workerTrainingFailed"))
 
 
 WORKER_PROGRESS_INVALID_TRAINING_START_DETAIL: Final = (
@@ -120,12 +120,12 @@ class _LoraProgressThrottle:
             new_status = LoraStatus.EXPORTING
         elif fraction >= 0.20:
             new_status = LoraStatus.TRAINING
-        if new_status != self.last_status_name and _write_if_active(
+        if new_status != self.last_status_name and write_if_active(
             self.db_factory, self.job_id,
             lambda session: update_user_lora(session, self.lora_id, status=new_status),
         ):
             self.last_status_name = new_status
-        _update_job(
+        update_job(
             self.db_factory,
             self.job_id,
             JobStatus.RUNNING,
@@ -682,7 +682,7 @@ async def _prepare_and_submit_lora(
     handover = _LoraHoldHandover()
     try:
         renew_task = await _start_lora_hold_renewal(worker, hold_token)
-        if not _update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):
+        if not update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):
             return None
         dataset_dir = await _race_with_renewal(
             asyncio.to_thread(
@@ -694,12 +694,12 @@ async def _prepare_and_submit_lora(
             ),
             renew_task,
         )
-        if not _write_if_active(
+        if not write_if_active(
             db_factory, job_id, lambda session: update_user_lora(
                 session, lora_id, status=LoraStatus.PREPROCESSING, clear_error=True),
         ):
             return None
-        _update_job(db_factory, job_id, JobStatus.RUNNING, progress=0.05)
+        update_job(db_factory, job_id, JobStatus.RUNNING, progress=0.05)
 
         output_dir = _output_dir(audio_dir, user_id, lora_id)
         output_dir.parent.mkdir(parents=True, exist_ok=True)
@@ -710,7 +710,7 @@ async def _prepare_and_submit_lora(
         progress = _LoraProgressThrottle(db_factory, job_id, lora_id)
 
         def on_heartbeat() -> None:
-            _touch_heartbeat(db_factory, job_id)
+            touch_heartbeat(db_factory, job_id)
 
         request_payload = {
             "mode": target_mode,
@@ -867,7 +867,7 @@ def cleanup_failed_lora_with_factory(
         )
         update_job_status(session, job_id, failed)
 
-    if not _write_if_active(db_factory, job_id, fail_voice_and_job):
+    if not write_if_active(db_factory, job_id, fail_voice_and_job):
         return
 
     if not _cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
@@ -1173,7 +1173,7 @@ def _load_lora_training_samples(
     with db_factory() as session:
         lora = get_user_lora(session, lora_id, include_deleted_rows=True)
         if lora is None:
-            _update_job(
+            update_job(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
@@ -1182,7 +1182,7 @@ def _load_lora_training_samples(
             )
             return None
         if lora.deleted_at is not None:
-            _update_job(
+            update_job(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
@@ -1215,7 +1215,7 @@ def _defer_lora_training_for_generation(
             error_type="generation_queue_timeout",
         )
         return
-    _defer_job(db_factory, job_id, message("jobWait.queuedGenerations"))
+    defer_job(db_factory, job_id, message("jobWait.queuedGenerations"))
 
 
 def _lora_queue_wait_seconds(
@@ -1426,7 +1426,7 @@ def _keep_restored_lora_adapter(
         )
         update_job_status(session, job_id, failed)
 
-    _write_if_active(db_factory, job_id, keep_previous_adapter)
+    write_if_active(db_factory, job_id, keep_previous_adapter)
 
 
 def _fail_lora_training(

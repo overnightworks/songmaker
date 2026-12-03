@@ -274,7 +274,7 @@ def test_chat_turn_completes_when_its_heartbeat_task_fails(client, service):
     async def _failed_heartbeat(*_args, **_kwargs) -> None:
         raise RuntimeError("database unavailable")
 
-    with patch("songmaker_cli.jobs._runtime._keep_chat_job_heartbeat", _failed_heartbeat):
+    with patch("songmaker_cli.jobs._runtime.keep_chat_job_heartbeat", _failed_heartbeat):
         response = c.post("/api/chat/turn", json={"message": "hey"})
 
     assert response.status_code == 200

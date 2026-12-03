@@ -106,8 +106,8 @@ class ChatTurnLifecycle:
 
     async def finish(self, *, cancelled: bool) -> None:
         from songmaker_cli.jobs._runtime import (
-            _cancel_chat_job,
-            _stop_chat_job_heartbeat,
+            cancel_chat_job,
+            stop_chat_job_heartbeat,
         )
 
         if cancelled:
@@ -116,11 +116,11 @@ class ChatTurnLifecycle:
                 failure, error_type = message("chatFailure.serverRestarted"), "server_restarted"
             else:
                 failure, error_type = message("chatFailure.clientCancelled"), "cancelled"
-            await _cancel_chat_job(
+            await cancel_chat_job(
                 self.session, self.heartbeat_task, self.job_id, failure, error_type,
             )
             return
-        await _stop_chat_job_heartbeat(self.heartbeat_task, self.job_id)
+        await stop_chat_job_heartbeat(self.heartbeat_task, self.job_id)
 
 
 class ChatTurnFrames:
@@ -209,14 +209,14 @@ async def _stream_chat_turn(
     prepared: PreparedChatTurn,
     frames: ChatTurnFrames,
 ) -> None:
-    from songmaker_cli.jobs._runtime import _keep_chat_job_heartbeat
+    from songmaker_cli.jobs._runtime import keep_chat_job_heartbeat
 
     db_factory: sessionmaker[Session] = caller.app.state.ctx.db
     with bound_to_turn(CallingTurn(caller.session_id, prepared.job_id)), db_factory() as session:
         lifecycle = ChatTurnLifecycle(
             session,
             prepared.job_id,
-            asyncio.create_task(_keep_chat_job_heartbeat(db_factory, prepared.job_id)),
+            asyncio.create_task(keep_chat_job_heartbeat(db_factory, prepared.job_id)),
             caller.app.state.ctx.background_loops,
         )
         async for frame in _chat_event_generator(req, caller, session, prepared, lifecycle):
@@ -305,7 +305,7 @@ def _prepare_chat_messages(
     envelope: TurnContextEnvelope,
     job_id: str,
 ) -> PreparedChatTurn:
-    from songmaker_cli.jobs._runtime import _fail_chat_job
+    from songmaker_cli.jobs._runtime import fail_chat_job
 
     try:
         conversation = get_or_create_active_conversation(session, user.id)
@@ -335,11 +335,11 @@ def _prepare_chat_messages(
         )
         session.commit()
     except asyncio.CancelledError:
-        _fail_chat_job(session, job_id, message("chatFailure.requestCancelled"), "cancelled")
+        fail_chat_job(session, job_id, message("chatFailure.requestCancelled"), "cancelled")
         raise
     except Exception:
         log.exception("Co-writer chat setup failed")
-        _fail_chat_job(session, job_id, message("chatFailure.setupFailed"), "setup_error")
+        fail_chat_job(session, job_id, message("chatFailure.setupFailed"), "setup_error")
         raise
     return PreparedChatTurn(
         messages,
@@ -449,11 +449,11 @@ def _log_chat_turn(prepared: PreparedChatTurn, started: float) -> None:
 
 
 def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem) -> str:
-    from songmaker_cli.jobs._runtime import _fail_chat_job
+    from songmaker_cli.jobs._runtime import fail_chat_job
 
     problem = turn_problem.problem
     log.warning("Co-writer turn did not run (%s): %s", problem.value, turn_problem.detail)
-    _fail_chat_job(
+    fail_chat_job(
         session,
         job_id,
         message("chatFailure.problem", problem=problem.value, detail=turn_problem.detail),
@@ -474,9 +474,9 @@ def _chat_failure_event(session: Session, job_id: str, exc: Exception) -> str:
 
 
 def _fail_turn_event(session: Session, job_id: str, failure: Message, error_type: str) -> str:
-    from songmaker_cli.jobs._runtime import _fail_chat_job
+    from songmaker_cli.jobs._runtime import fail_chat_job
 
-    _fail_chat_job(session, job_id, failure, error_type)
+    fail_chat_job(session, job_id, failure, error_type)
     return _sse_format(
         ChatTurnFailureFrame(status=_TURN_FAILED_STATUS, message=failure.sentence()),
     )

@@ -61,7 +61,7 @@ class ReferenceDeletedDuringTake(GenerationSetupError):
     """The take's reference row was gone when the take reached persistence; it ends the job."""
 
 
-def _sanitize_error(
+def sanitize_error(
     exc: Exception, job_id: str, *, reported: Message | None = None,
 ) -> Message:
     """Log the raw failure in full; return the catalog message that words it for the musician.
@@ -82,13 +82,13 @@ def _sanitize_error(
     return _UNEXPECTED_FAILURE
 
 
-def _job_is_terminal(factory, job_id: str) -> bool:
+def job_is_terminal(factory, job_id: str) -> bool:
     with factory() as session:
         job = get_job(session, job_id)
         return job is None or job.status in JOB_TERMINAL_STATUSES
 
 
-def _update_job(factory, job_id: str, status: JobStatus, **fields: Any) -> bool:
+def update_job(factory, job_id: str, status: JobStatus, **fields: Any) -> bool:
     update = JobStatusUpdate(status, **fields)
     last_exc: Exception | None = None
     for attempt in range(2):
@@ -107,7 +107,7 @@ def _update_job(factory, job_id: str, status: JobStatus, **fields: Any) -> bool:
     ) from last_exc
 
 
-def _write_if_active(
+def write_if_active(
     factory, job_id: str, write: Callable[[Session], object],
 ) -> bool:
     """Commit ``write`` under one lock of the job's row; a row that has ended writes nothing."""
@@ -120,7 +120,7 @@ def _write_if_active(
     return True
 
 
-def _defer_job(
+def defer_job(
     factory, job_id: str, reason: Message, payload: JobPayload | None = None,
 ) -> bool:
     """Put the job back in the queue for one poll of the GPU hold, saying why it waits.
@@ -128,14 +128,14 @@ def _defer_job(
     A job that comes back with fewer arguments than it left with passes them as ``payload``; the
     row is the only copy of the work, since a requeue sends no queue message.
     """
-    return _update_job(
+    return update_job(
         factory, job_id, JobStatus.QUEUED, queue_reason_message=reason,
         payload=unset_if_none(payload),
         run_after=utcnow() + timedelta(seconds=GPU_HOLD_POLL_INTERVAL_SECONDS),
     )
 
 
-def _touch_heartbeat(factory, job_id: str) -> None:
+def touch_heartbeat(factory, job_id: str) -> None:
     try:
         with factory() as session:
             update_job_heartbeat(session, job_id)
@@ -154,7 +154,7 @@ def _write_chat_job_heartbeat(db_factory, job_id: str) -> None:
         session.commit()
 
 
-async def _keep_chat_job_heartbeat(
+async def keep_chat_job_heartbeat(
     db_factory,
     job_id: str,
     *,
@@ -169,7 +169,7 @@ async def _keep_chat_job_heartbeat(
             log.warning("Chat heartbeat update failed for job %s", job_id, exc_info=True)
 
 
-async def _stop_chat_job_heartbeat(task: asyncio.Task[None], job_id: str) -> None:
+async def stop_chat_job_heartbeat(task: asyncio.Task[None], job_id: str) -> None:
     task.cancel()
     with suppress(asyncio.CancelledError):
         try:
@@ -178,7 +178,7 @@ async def _stop_chat_job_heartbeat(task: asyncio.Task[None], job_id: str) -> Non
             log.warning("Chat heartbeat task failed for job %s", job_id, exc_info=True)
 
 
-async def _cancel_chat_job(
+async def cancel_chat_job(
     session: Session,
     heartbeat_task: asyncio.Task[None],
     job_id: str,
@@ -186,12 +186,12 @@ async def _cancel_chat_job(
     error_type: str,
 ) -> None:
     try:
-        _fail_chat_job(session, job_id, failure, error_type)
+        fail_chat_job(session, job_id, failure, error_type)
     finally:
-        await _stop_chat_job_heartbeat(heartbeat_task, job_id)
+        await stop_chat_job_heartbeat(heartbeat_task, job_id)
 
 
-def _fail_chat_job(
+def fail_chat_job(
     session: Session, job_id: str, error_message: Message, error_type: str,
 ) -> None:
     session.rollback()

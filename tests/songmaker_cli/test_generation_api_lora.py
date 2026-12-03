@@ -16,7 +16,7 @@ from songmaker_cli.generation_params import (
 from songmaker_cli.jobs._runtime import (
     USER_LORA_UNAVAILABLE,
     GenerationSetupError,
-    _sanitize_error,
+    sanitize_error,
 )
 from songmaker_cli.jobs.generation import (
     _apply_user_lora_path,
@@ -225,7 +225,7 @@ def test_apply_user_lora_path_rejects_another_users_voice(db_factory, tmp_path) 
 def test_unavailable_voice_setup_error_is_exposed_to_the_job() -> None:
     error = GenerationSetupError(USER_LORA_UNAVAILABLE)
 
-    assert _sanitize_error(error, "job-1").sentence() == USER_LORA_UNAVAILABLE.sentence()
+    assert sanitize_error(error, "job-1").sentence() == USER_LORA_UNAVAILABLE.sentence()
 
 
 def test_apply_user_lora_path_noop_when_none(db_factory, tmp_path) -> None:
