@@ -115,17 +115,7 @@
 		else void openMenu();
 	}
 
-	const BUTTON_LIKE_INPUT_TYPES = new Set([
-		'button',
-		'submit',
-		'reset',
-		'checkbox',
-		'radio',
-		'image',
-		'file',
-		'color',
-		'range'
-	]);
+	const BUTTON_LIKE_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'checkbox']);
 
 	function isTextEntry(target: EventTarget | null): boolean {
 		if (!(target instanceof HTMLElement)) return false;
