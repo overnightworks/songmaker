@@ -1,7 +1,0 @@
-claim_id = "9280540fd84949aa8faac3b18d450c04"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "1d01b8604994931475e25b4e3589afb6b08f9fe5"
-branch = "claude/issue-3618-music-admission-tail"
-scope = ["src/songmaker_cli/generation_api.py"]
-opened_commit = "93f661b689139000bef27e122f191ea8f913bd65"
