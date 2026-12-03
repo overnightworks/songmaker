@@ -103,8 +103,6 @@ _GENERATION_FILE_SUFFIXES: Final = (
     ".mp3",
     ".wav",
     ".raw.wav",
-    ".pre-remaster.wav",
-    ".pre-remaster.mp3",
     ".md",
     ".whisper",
 )

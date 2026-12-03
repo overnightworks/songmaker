@@ -132,6 +132,16 @@ class ObjectStore:
             raise _store_error(exc) from exc
         return ObjectBody(answer["Body"], answer["ContentLength"], answer.get("ContentRange"))
 
+    def exists(self, key: str) -> bool:
+        try:
+            with _unavailable_as_error():
+                self._client.head_object(Bucket=self._bucket, Key=key)
+        except ClientError as exc:
+            if isinstance(_store_error(exc), ObjectMissingError):
+                return False
+            raise
+        return True
+
     def delete(self, keys: list[str]) -> None:
         for batch in batched(keys, DELETE_OBJECTS_PER_CALL):
             with _unavailable_as_error():

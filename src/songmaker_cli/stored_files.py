@@ -1,13 +1,15 @@
-"""Stored audio files: a row's path as a bucket key, and the answer that serves a take.
+"""Stored audio files: a row's path as a bucket key, and what the web does with a take's files.
 
 A take is read from the bucket first and from the claim (the audio directory) when the bucket
 holds no object of it. An unreachable bucket is never answered from the claim: it surfaces as
-`ObjectStoreUnavailableError`, which the server answers 503. Calls block, so every route that
-serves a take is a plain `def` that runs in a worker thread.
+`ObjectStoreUnavailableError`, which the server answers 503. Deleting a take removes its files
+from both places. Calls block, so every route that serves, checks or deletes a take is a plain
+`def` that runs in a worker thread.
 """
 
 from __future__ import annotations
 
+import logging
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn
@@ -17,16 +19,20 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from songmaker_cli.audio_paths import (
     AudioFileNotFoundError,
+    AudioPathRejectedError,
     canonical_audio_path,
     require_canonical_audio_filename,
     resolve_audio_path,
 )
 from songmaker_cli.constants import AUDIO_FILE_NOT_FOUND, AUDIO_MEDIA_TYPES, HTTP_NOT_FOUND
+from songmaker_cli.db.queries.generations import delete_generation_files, generation_file_set
 from songmaker_cli.object_store import ObjectMissingError, ObjectRangeError
 
 if TYPE_CHECKING:
     from songmaker_cli.app_context import AppContext
     from songmaker_cli.object_store import ObjectStore
+
+log = logging.getLogger(__name__)
 
 STORED_FILE_KEY_PREFIX: Final = "files/"
 DEFAULT_AUDIO_MEDIA_TYPE: Final = "application/octet-stream"
@@ -131,3 +137,47 @@ def _claim_response(audio_dir: Path, stored_path: str, *, public: bool) -> FileR
         media_type=_audio_media_type(audio_path),
         headers={"Cache-Control": AUDIO_FILE_CACHE_CONTROL},
     )
+
+
+def take_is_present(ctx: AppContext, stored_path: str) -> bool:
+    """Whether the bucket or the claim holds the take's file.
+
+    An unreachable bucket raises `ObjectStoreUnavailableError` and is never answered from the
+    claim.
+    """
+    try:
+        if ctx.object_store.exists(stored_file_key(stored_path)):
+            return True
+        resolve_audio_path(ctx.audio_dir, stored_path)
+    except (AudioPathRejectedError, OSError):
+        return False
+    return True
+
+
+def delete_take_files(audio_dir: Path, paths: list[str], *, store: ObjectStore | None) -> None:
+    """Remove every file of each take from the claim and, given a store, from the bucket.
+
+    The caller has committed the deletion of the rows first, so a file that cannot be removed
+    stays as an orphan the log names; no row is left naming a file that is gone. `store=None`
+    removes the claim files only, for a process that holds no store.
+    """
+    for relative_path in paths:
+        try:
+            delete_generation_files(audio_dir, relative_path)
+        except Exception:
+            log.warning("Orphaned file after delete: %s", relative_path)
+    if store is not None:
+        _delete_take_objects(store, paths)
+
+
+def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
+    keys: list[str] = []
+    for relative_path in paths:
+        try:
+            keys.extend(stored_file_key(name) for name in generation_file_set(relative_path))
+        except AudioPathRejectedError:
+            log.warning("Path blocked in object delete: %s", relative_path)
+    try:
+        store.delete(keys)
+    except Exception:
+        log.warning("Orphaned objects after delete: %s", keys, exc_info=True)

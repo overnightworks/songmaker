@@ -1,13 +1,18 @@
-"""A take is served from the bucket, else from the claim, after the checks that come first."""
+"""A take is served, checked and deleted in both places: the bucket and the claim."""
 
 from __future__ import annotations
 
+import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
+from sqlalchemy.orm import Session, sessionmaker
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.object_store import (
     StalledStore,
@@ -17,13 +22,19 @@ from support.object_store import (
 )
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
-from songmaker_cli.db.models import Playlist, PlaylistEntry
+from songmaker_cli.cleanup import run_generation_retention
+from songmaker_cli.db.models import Generation, Playlist, PlaylistEntry
 from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
 from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL, stored_file_key
 
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"
 STORED_PATH = f"{OWNER_ID}/g1.mp3"
+TAKE_FILE_NAMES = ("g1.mp3", "g1.wav")
+CLAIM = "claim"
+BUCKET = "bucket"
+AUDIO_TYPE = "audio/mpeg"
+LONG_AGO = timedelta(days=3650)
 CLAIM_BYTES = b"claim" * 40
 BUCKET_BYTES = bytes(range(200))
 
@@ -67,6 +78,7 @@ def _seed_one_take_of(mp3_path: str | None):
         a_take(session, "g1", "s1", owner=OWNER_ID, version_id="v1", mp3_path=mp3_path,
                is_picked=True)
         session.add(Playlist(id="pl1", title="Playlist"))
+        session.add(Playlist(id="pl2", title="Empty playlist", slug="empty", created_by=OWNER_ID))
         session.add(PlaylistEntry(id="pe1", playlist_id="pl1", generation_id="g1", position=1))
 
     return seed
@@ -77,11 +89,41 @@ class World:
     owner: TestClient
     app_client: TestClient
     audio_dir: Path
+    factory: sessionmaker[Session]
 
-    def put_claim_file(self) -> None:
-        claim_file = self.audio_dir / STORED_PATH
+    def put_claim_file(self, name: str = TAKE_FILE_NAMES[0]) -> None:
+        claim_file = self.audio_dir / OWNER_ID / name
         claim_file.parent.mkdir(parents=True, exist_ok=True)
         claim_file.write_bytes(CLAIM_BYTES)
+
+    def hold_take_files(self, store: ObjectStore, places: tuple[str, ...]) -> None:
+        for name in TAKE_FILE_NAMES:
+            if CLAIM in places:
+                self.put_claim_file(name)
+            if BUCKET in places:
+                store.put_bytes(
+                    stored_file_key(f"{OWNER_ID}/{name}"), BUCKET_BYTES, content_type=AUDIO_TYPE,
+                )
+
+    def files_left(self, store: ObjectStore) -> list[str]:
+        """Every file of the take either place still holds."""
+        names = [f"{OWNER_ID}/{name}" for name in TAKE_FILE_NAMES]
+        in_claim = [name for name in names if (self.audio_dir / name).exists()]
+        in_bucket = [name for name in names if store.exists(stored_file_key(name))]
+        return in_claim + in_bucket
+
+    def take_row_exists(self) -> bool:
+        with self.factory() as session:
+            return session.get(Generation, "g1") is not None
+
+    def age_take_into_final_deletion(self) -> None:
+        with self.factory() as session:
+            take = session.get(Generation, "g1")
+            take.is_picked = False
+            take.is_archived = True
+            take.archived_at = datetime.now(timezone.utc) - LONG_AGO
+            take.created_at = take.archived_at
+            session.commit()
 
     def listener_to(self, route: TakeRoute) -> tuple[TestClient, str]:
         """Who reads the route, and its audio URL, sharing the take first when it is shared."""
@@ -98,13 +140,13 @@ def world_of(tmp_path: Path, pg_factory):
             tmp_path, seed_db=_seed_one_take_of(mp3_path), factory=pg_factory, object_store=store,
         )
         seed_session(owner, "owner")
-        return World(owner, web_client(owner.app, cookies={}), tmp_path / "audio")
+        return World(owner, web_client(owner.app, cookies={}), tmp_path / "audio", pg_factory)
 
     return build
 
 
 def _put_bucket_object(store: ObjectStore) -> None:
-    store.put_bytes(stored_file_key(STORED_PATH), BUCKET_BYTES, content_type="audio/mpeg")
+    store.put_bytes(stored_file_key(STORED_PATH), BUCKET_BYTES, content_type=AUDIO_TYPE)
 
 
 @pytest.mark.parametrize("route", ROUTES)
@@ -276,3 +318,139 @@ def test_a_stored_path_that_is_not_canonical_is_answered_404_before_the_store_is
     client, url = world.listener_to(route)
 
     assert client.get(url).status_code == 404
+
+
+HELD_IN = [
+    pytest.param((CLAIM,), True, id="claim"),
+    pytest.param((BUCKET,), True, id="bucket"),
+    pytest.param((CLAIM, BUCKET), True, id="both"),
+    pytest.param((), False, id="neither"),
+]
+
+
+@pytest.mark.parametrize(("places", "is_playable"), HELD_IN)
+def test_a_song_joins_a_playlist_when_its_take_is_held_in_either_place(
+    places: tuple[str, ...], is_playable: bool, world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.hold_take_files(object_store, places)
+
+    response = world.owner.post("/api/playlists/pl2/entries/song", json={"song_id": "s1"})
+
+    assert response.status_code == (200 if is_playable else 400)
+
+
+@pytest.mark.parametrize(("places", "is_playable"), HELD_IN)
+def test_an_album_adds_the_takes_held_in_either_place_to_a_playlist(
+    places: tuple[str, ...], is_playable: bool, world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.hold_take_files(object_store, places)
+
+    response = world.owner.post("/api/playlists/pl2/entries/album", json={"album_id": "album"})
+
+    assert response.json()["added_count"] == int(is_playable)
+
+
+def test_a_playlist_check_is_answered_503_not_from_the_claim_when_the_store_is_unreachable(
+    world_of, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = world_of(an_unreachable_object_store(monkeypatch))
+    world.put_claim_file()
+
+    response = world.owner.post("/api/playlists/pl2/entries/song", json={"song_id": "s1"})
+
+    assert response.status_code == 503
+
+
+def _delete_take(client: TestClient) -> Response:
+    return client.delete("/api/generations/g1")
+
+
+def _bulk_delete_takes(client: TestClient) -> Response:
+    return client.post("/api/generations/bulk-delete", json={"generation_ids": ["g1"]})
+
+
+def _delete_version_with_takes(client: TestClient) -> Response:
+    return client.delete("/api/versions/v1", params={"delete_generations": "true"})
+
+
+def _run_retention(client: TestClient) -> Response:
+    return client.post("/api/admin/generation-retention/run")
+
+
+DELETE_ROUTES = [
+    pytest.param(_delete_take, id="take"),
+    pytest.param(_bulk_delete_takes, id="bulk-take"),
+    pytest.param(_delete_version_with_takes, id="version-with-takes"),
+    pytest.param(_run_retention, id="admin-retention-run"),
+]
+
+
+@pytest.mark.parametrize("delete", DELETE_ROUTES)
+@pytest.mark.parametrize("places", [(CLAIM,), (BUCKET,), (CLAIM, BUCKET)])
+def test_deleting_a_take_removes_its_files_from_every_place_that_holds_them(
+    delete: Callable[[TestClient], Response],
+    places: tuple[str, ...],
+    world_of,
+    object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.hold_take_files(object_store, places)
+    world.age_take_into_final_deletion()
+
+    response = delete(world.owner)
+
+    assert response.status_code == 200
+    assert not world.take_row_exists()
+    assert world.files_left(object_store) == []
+
+
+def test_the_retention_preview_deletes_no_file_in_either_place(
+    world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.hold_take_files(object_store, (CLAIM, BUCKET))
+    world.age_take_into_final_deletion()
+
+    preview = world.owner.get("/api/admin/generation-retention/preview")
+
+    assert preview.json()["deleted_ids"] == ["g1"]
+    assert world.take_row_exists()
+    assert len(world.files_left(object_store)) == 2 * len(TAKE_FILE_NAMES)
+
+
+def test_a_retention_run_without_a_store_removes_the_claim_files_only(
+    world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.hold_take_files(object_store, (CLAIM, BUCKET))
+    world.age_take_into_final_deletion()
+
+    report = run_generation_retention(world.factory, world.audio_dir, store=None)
+
+    assert report.deleted_ids == ["g1"]
+    assert not world.take_row_exists()
+    assert world.files_left(object_store) == [
+        f"{OWNER_ID}/{name}" for name in TAKE_FILE_NAMES
+    ]
+
+
+@pytest.mark.parametrize("delete", DELETE_ROUTES)
+def test_a_store_that_cannot_be_reached_leaves_the_claim_clean_and_the_orphan_logged(
+    delete: Callable[[TestClient], Response],
+    world_of,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world = world_of(an_unreachable_object_store(monkeypatch))
+    world.put_claim_file()
+    world.age_take_into_final_deletion()
+
+    with caplog.at_level(logging.WARNING):
+        response = delete(world.owner)
+
+    assert response.status_code == 200
+    assert not world.take_row_exists()
+    assert not (world.audio_dir / STORED_PATH).exists()
+    assert any(record.levelno == logging.WARNING for record in caplog.records)

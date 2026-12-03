@@ -43,7 +43,6 @@ from songmaker_cli.api_models import (
 from songmaker_cli.api_models.playlists import AlbumReach, reached_entries
 from songmaker_cli.api_models.songs import ShareKind, public_share_url
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
-from songmaker_cli.audio_paths import AudioPathRejectedError, resolve_audio_path
 from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.constants import (
     COVER_MAX_BYTES,
@@ -80,6 +79,7 @@ from songmaker_cli.db.queries.playlists import (
 )
 from songmaker_cli.db.queries.sharing import presented_take
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.stored_files import take_is_present
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 log = logging.getLogger(__name__)
@@ -91,14 +91,10 @@ def _albums_reached_by(user: AuthenticatedUser) -> AlbumReach:
 
 
 def _audio_reader(ctx: AppContext) -> Callable[[Generation], bool]:
-    """Whether a take's audio file resolves inside the audio root."""
+    """Whether the bucket or the claim holds a take's audio file."""
 
     def readable(generation: Generation) -> bool:
-        try:
-            resolve_audio_path(ctx.audio_dir, generation.mp3_path)
-        except (AudioPathRejectedError, OSError):
-            return False
-        return True
+        return take_is_present(ctx, generation.mp3_path)
 
     return readable
 
@@ -337,9 +333,7 @@ def api_add_song_to_playlist(
     playable = presented_take(song.generations)
     if playable is None:
         raise Refusal(400, "playlistRefusal.songNotPlayable")
-    try:
-        resolve_audio_path(ctx.audio_dir, playable.mp3_path)
-    except (AudioPathRejectedError, OSError):
+    if not take_is_present(ctx, playable.mp3_path):
         raise Refusal(400, "playlistRefusal.songNotPlayable")
     try:
         add_song_to_playlist(session, playlist_id, req.song_id)
