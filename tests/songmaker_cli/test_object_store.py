@@ -19,6 +19,8 @@ from pydantic import ValidationError
 from support.object_store import (
     a_store_that_accepts_and_never_answers,
     a_store_that_drops_the_connection_mid_body,
+    a_store_that_refuses_every_call,
+    a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
     call_within_the_stalled_bound,
 )
@@ -299,3 +301,20 @@ def test_deleting_more_keys_than_one_call_takes_removes_them_all(
     object_store.delete(keys)
 
     assert [entry.key for entry in object_store.list(prefix)] == []
+
+
+def test_keys_the_store_refuses_inside_an_answered_delete_are_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with a_store_that_refuses_keys_inside_an_answered_delete(monkeypatch, ["b"]) as store:
+        assert store.delete(["a", "b"]) == ["b"]
+
+
+def test_a_delete_the_store_refuses_whole_reaches_the_caller(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with a_store_that_refuses_every_call(monkeypatch) as store:
+        with pytest.raises(ClientError) as raised:
+            store.delete(["a"])
+
+    assert raised.value.response["Error"]["Code"] == "AccessDenied"

@@ -178,6 +178,9 @@ def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
         except AudioPathRejectedError:
             log.warning("Path blocked in object delete: %s", relative_path)
     try:
-        store.delete(keys)
+        refused = store.delete(keys)
     except Exception:
         log.warning("Orphaned objects after delete: %s", keys, exc_info=True)
+        return
+    if refused:
+        log.warning("Orphaned objects after delete: %s", refused)

@@ -142,13 +142,20 @@ class ObjectStore:
             raise
         return True
 
-    def delete(self, keys: list[str]) -> None:
+    def delete(self, keys: list[str]) -> list[str]:
+        """Remove the keys and return those the store refused inside an otherwise answered call.
+
+        A call the store refuses whole raises. An absent key is not refused.
+        """
+        refused: list[str] = []
         for batch in batched(keys, DELETE_OBJECTS_PER_CALL):
             with _unavailable_as_error():
-                self._client.delete_objects(
+                answer = self._client.delete_objects(
                     Bucket=self._bucket,
                     Delete={"Objects": [{"Key": key} for key in batch], "Quiet": True},
                 )
+            refused.extend(entry["Key"] for entry in answer.get("Errors", []))
+        return refused
 
     def list(self, prefix: str) -> Iterator[StoredObject]:
         pages = self._client.get_paginator("list_objects_v2").paginate(

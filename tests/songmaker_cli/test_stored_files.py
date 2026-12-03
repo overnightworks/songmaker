@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -17,6 +18,8 @@ from support.library_rows import a_song, a_take, a_version, an_album
 from support.object_store import (
     StalledStore,
     a_store_that_accepts_and_never_answers,
+    a_store_that_refuses_every_call,
+    a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
     call_within_the_stalled_bound,
 )
@@ -454,3 +457,36 @@ def test_a_store_that_cannot_be_reached_leaves_the_claim_clean_and_the_orphan_lo
     assert not world.take_row_exists()
     assert not (world.audio_dir / STORED_PATH).exists()
     assert any(record.levelno == logging.WARNING for record in caplog.records)
+
+
+REFUSING_STORES = [
+    pytest.param(lambda monkeypatch, keys: a_store_that_refuses_every_call(monkeypatch),
+                 id="call-refused-whole"),
+    pytest.param(a_store_that_refuses_keys_inside_an_answered_delete,
+                 id="keys-refused-inside-an-answered-call"),
+]
+
+
+@pytest.mark.parametrize("delete", DELETE_ROUTES)
+@pytest.mark.parametrize("refusing_store", REFUSING_STORES)
+def test_a_store_that_refuses_the_delete_leaves_the_claim_clean_and_every_orphan_logged(
+    delete: Callable[[TestClient], Response],
+    refusing_store: Callable[[pytest.MonkeyPatch, list[str]], AbstractContextManager[ObjectStore]],
+    world_of,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    keys = [stored_file_key(f"{OWNER_ID}/{name}") for name in TAKE_FILE_NAMES]
+    with refusing_store(monkeypatch, keys) as store:
+        world = world_of(store)
+        world.hold_take_files(store, (CLAIM,))
+        world.age_take_into_final_deletion()
+
+        with caplog.at_level(logging.WARNING):
+            response = delete(world.owner)
+
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert response.status_code == 200
+    assert not world.take_row_exists()
+    assert not (world.audio_dir / STORED_PATH).exists()
+    assert all(key in logged for key in keys)
