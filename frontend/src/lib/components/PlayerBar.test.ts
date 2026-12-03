@@ -18,14 +18,13 @@ import {
 } from '#lib/services/audioPlayer.svelte.ts';
 import type { PlaylistDetailItem } from '#lib/api/types.ts';
 import { albumList, songList } from '#lib/stores/libraryData.ts';
+import { playStartNotice, setPendingStart } from '#lib/stores/playStartState.ts';
 import {
 	closeNowPlaying,
 	nowPlayingDockable,
 	nowPlayingSurface,
-	playStartNotice,
 	selectedAlbumId,
 	selectedSongId,
-	setPendingStartForTests,
 	setShuffle,
 	shuffleEnabled
 } from '#lib/stores/player.ts';
@@ -184,7 +183,7 @@ const WAITING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 
 function holdAlbumStart(notice: 'awaiting-network' | 'gave-up-on-network' | 'idle'): void {
 	openCollection.set({ kind: 'album', id: 'a1' });
 	albumList.set([albumItem({ share_slug: null, cover: null })]);
-	setPendingStartForTests({ albumId: 'a1', song: WAITING_SONG });
+	setPendingStart({ albumId: 'a1', songId: null, song: WAITING_SONG });
 	playStartNotice.set(notice);
 }
 
@@ -232,7 +231,7 @@ beforeEach(() => {
 	selectedPlaylistDetail.set(null);
 	openCollection.set(null);
 	playStartNotice.set('idle');
-	setPendingStartForTests(null);
+	setPendingStart(null);
 	nowPlayingSurface.set('closed');
 	nowPlayingDockable.set(false);
 	setShuffle(false);
@@ -339,7 +338,7 @@ describe('PlayerBar stream boundaries', () => {
 		await mountPlayerBar();
 
 		playStartNotice.set('idle');
-		setPendingStartForTests(null);
+		setPendingStart(null);
 		await tick();
 
 		expect({

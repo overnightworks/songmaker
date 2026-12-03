@@ -1602,6 +1602,7 @@ const translated = {
     "player.nothingToPlay": "Noch nichts zum Abspielen",
     "player.startFailed": (gaps: { readonly source: string }) => gaps.source + " fehlgeschlagen",
     "player.pressPlayToRetry": "Drück auf Abspielen, um es noch einmal zu versuchen",
+    "player.startBlocked": "Die Verbindung ist zu schwach.",
     "player.play": "Abspielen",
     "player.playlistLoading": "Playlist wird geladen…",
     "player.picksQueueFailed": "Warteschlange der Album-Takes fehlgeschlagen. Drück auf Abspielen, um es noch einmal zu versuchen.",
