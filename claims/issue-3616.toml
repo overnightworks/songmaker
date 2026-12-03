@@ -1,8 +1,0 @@
-claim_id = "e277fb17e7444425b00ad9429ce1e8b1"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "c3a1f55ae031bf16907dbb5bdf8b4b7ea7416c9b"
-branch = "claude/issue-3616-shared-test-arrangement"
-scope = ["scripts/test_helper_ratchet.txt", "tests/songmaker_cli/test_album_api.py", "tests/songmaker_cli/test_conversation_api.py", "tests/songmaker_cli/test_conversation_api_memory.py", "tests/songmaker_cli/test_conversation_api_mentions.py", "tests/songmaker_cli/test_conversation_api_takes.py", "tests/songmaker_cli/test_covers_album.py", "tests/songmaker_cli/test_covers_song.py", "tests/songmaker_cli/test_cowriter_settings_api.py", "tests/songmaker_cli/test_lifecycle_job_reaper.py", "tests/songmaker_cli/test_lifecycle_queue_stream_cleanup.py", "tests/songmaker_cli/test_lifecycle_reconciliation.py", "tests/songmaker_cli/test_song_api.py", "tests/support"]
-opened_commit = "72b97b746d26af4fb339d2eb51127378e76b57f0"
-whole_reason = "One test-duplication entry: copies of the same helpers across twelve modules move to their shared owners in one pass."
