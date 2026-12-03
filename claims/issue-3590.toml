@@ -1,0 +1,8 @@
+claim_id = "9f3f805b7a9642059f5a85795be2371e"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "b81e8793f48ddd0223c378743f32422b351e02fa"
+branch = "claude/issue-3590-the-jobs-runtime-s-shared-helpers-are-pu"
+scope = ["docs/acestep.md", "docs/security.md", "src/songmaker_cli/conversation_api.py", "src/songmaker_cli/cover_runner.py", "src/songmaker_cli/jobs", "tests/songmaker_cli", "tests/support"]
+opened_commit = "1287f462dcb3aa3e6c9c94fb3e2d275ed990feab"
+whole_reason = "One rename at one owner: every importer and test of the ten names must change in the same commit or the imports break."
