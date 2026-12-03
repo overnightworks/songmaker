@@ -1230,7 +1230,7 @@ client of a preflight CORS answers itself, as it does that of every other reques
 `ALLOWED_HOSTS` is the Origin allowlist only, so a foreign Host is decided like a listed one. Library refusals carry security
 headers; CORS preflights remain outside the library stack.
 
-A setting the composition call hands webauth and webauth refuses stops `create_app` with one sentence, `<SETTING> is refused: <rule>`, that names songmaker's own setting and webauth's rule, never the value (`app_context.naming_refused_webauth_setting`, whose map is the one owner of which setting supplies which webauth field). A field with no songmaker setting reads `webauth refused <field>: <rule>`.
+A setting `create_app` hands webauth (the composition call, the protected resource, the install) and webauth refuses stops `create_app` with one sentence, `<SETTING> is refused: <rule>`, that names songmaker's own setting and webauth's rule, never the value (`app_context.naming_refused_webauth_setting`, whose map is the one owner of which setting supplies which webauth field). A field with no songmaker setting reads `webauth refused <field>: <rule>`.
 
 The gateway turn's tools are hand tools (`agent/tools.py`), one per `COWRITER_TOOLS` entry; each acts only for the turn's principal. No co-writer turn or cover runs on a Claude CLI, so no song content reaches one. Trust and the named gaps: [Co-writer turn through the gateway](security.md#co-writer-turn-through-the-gateway).
 

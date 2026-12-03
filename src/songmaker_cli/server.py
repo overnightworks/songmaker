@@ -285,7 +285,6 @@ def _install_pwa_assets(app: FastAPI, sveltekit_dir: Path) -> frozenset[str]:
     return exact_paths
 
 
-@naming_refused_webauth_setting()
 def build_web_auth(
     ctx: AppContext,
     settings: Settings,
@@ -353,6 +352,7 @@ def _report_the_full_route(request: Request) -> None:
     set_route(request.scope, prefix + route.path)
 
 
+@naming_refused_webauth_setting()
 def create_app(
     audio_dir: Path,
     data_dir: Path,

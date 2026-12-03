@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from httpx import Response
 from support.fake_oidc_issuer import Person
+from support.mcp_world import MCP_ENVIRONMENT
 from support.oidc_client import TEST_CLIENT_SECRET
 from support.oidc_world import World
 from support.realm import REALM_ENVIRONMENT
@@ -620,6 +621,18 @@ def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_
     sentence = str(stopped.value)
     assert sentence.startswith(f"{setting} is refused: ")
     assert offending_text not in sentence
+
+
+def test_a_protected_resource_webauth_refuses_stops_the_web_app_naming_the_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory, fresh_settings,
+) -> None:
+    for name, value in {**MCP_ENVIRONMENT, "REALM_MCP_SCOPE": "songmaker mcp"}.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match="^webauth refused scope: ") as stopped:
+        make_test_app(tmp_path, factory=pg_factory)
+
+    assert "songmaker mcp" not in str(stopped.value)
 
 
 def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secret_file(
