@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -11,7 +12,7 @@ from fastapi import Request
 from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 from tandem import WakeChannel
-from webauth.config import SessionLifetime, WebAuthConfig
+from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
 from webauth.proxies import TrustedProxies
 from webauth.rate_limit import RedisRateLimitBackend
 
@@ -72,22 +73,50 @@ class AppContext:
         self.following_wake_channel = app_wake_channel(self.wake_redis)
 
 
+# The setting that supplies each webauth field songmaker's start path can have refused; a field
+# absent here (the realm's client id, the signing key) has no songmaker setting of its own.
+SETTING_OF_REFUSED_WEBAUTH_FIELD = {
+    "redirect_uri": "PUBLIC_BASE_URL",
+    "post_logout_redirect_uri": "PUBLIC_BASE_URL",
+    "issuer": "OIDC_ISSUER",
+    "authorization_endpoint": "OIDC_ISSUER",
+    "token_endpoint": "OIDC_ISSUER",
+    "jwks_url": "OIDC_ISSUER",
+    "end_session_endpoint": "OIDC_ISSUER",
+    "client_secret": "OIDC_CLIENT_SECRET_FILE",
+    "idle_seconds": "SESSION_IDLE_SECONDS",
+    "absolute_max_age_seconds": "SESSION_ABSOLUTE_MAX_AGE",
+    "allowed_hosts_exact": "ALLOWED_HOSTS",
+    "cookie_secure": "COOKIE_SECURE",
+    "raw": "TRUSTED_PROXIES",
+}
+REFUSED_SETTING_SENTENCE = "{setting} is refused: {rule}"
+REFUSED_FIELD_SENTENCE = "webauth refused {field}: {rule}"
+
+
+@contextmanager
+def naming_refused_webauth_setting() -> Iterator[None]:
+    """Stop with one sentence that names the setting webauth refused and its rule, never the
+    value, in place of webauth's own parameter name."""
+    try:
+        yield
+    except WebAuthSettingError as refusal:
+        setting = SETTING_OF_REFUSED_WEBAUTH_FIELD.get(refusal.field)
+        if setting is None:
+            sentence = REFUSED_FIELD_SENTENCE.format(field=refusal.field, rule=refusal.rule)
+        else:
+            sentence = REFUSED_SETTING_SENTENCE.format(setting=setting, rule=refusal.rule)
+        raise ValueError(sentence) from None
+
+
 def parse_trusted_proxies(settings: Settings) -> TrustedProxies:
     """Read TRUSTED_PROXIES. Raises at startup on an unparsable entry."""
-    try:
-        return TrustedProxies.parse(settings.trusted_proxies)
-    except ValueError as exc:
-        raise ValueError(f"TRUSTED_PROXIES is invalid: {exc}") from exc
+    return TrustedProxies.parse(settings.trusted_proxies)
 
 
 def allowed_hosts(settings: Settings) -> tuple[str, ...]:
-    """ALLOWED_HOSTS entries: exact host names, the Origin allowlist. A `*` entry raises at
-    startup."""
-    hosts = tuple(entry.strip() for entry in settings.allowed_hosts.split(",") if entry.strip())
-    for host in hosts:
-        if "*" in host:
-            raise ValueError(f"ALLOWED_HOSTS takes exact host names only, not {host!r}")
-    return hosts
+    """ALLOWED_HOSTS entries: exact host names, the Origin allowlist."""
+    return tuple(entry.strip() for entry in settings.allowed_hosts.split(",") if entry.strip())
 
 
 def build_web_auth_config(ctx: AppContext, settings: Settings) -> WebAuthConfig:

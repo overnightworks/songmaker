@@ -574,6 +574,54 @@ def test_a_missing_sign_in_setting_stops_the_web_app_but_not_the_settings(
         make_test_app(tmp_path, factory=pg_factory)
 
 
+@pytest.mark.parametrize(
+    ("variables", "setting", "offending_text"),
+    [
+        pytest.param(
+            {"PUBLIC_BASE_URL": "http://songmaker.example"},
+            "PUBLIC_BASE_URL", "songmaker.example", id="public-base-url",
+        ),
+        pytest.param(
+            {"OIDC_ISSUER": "http://issuer.example/realms/test"},
+            "OIDC_ISSUER", "issuer.example", id="issuer",
+        ),
+        pytest.param(
+            {"SESSION_IDLE_SECONDS": "7200", "SESSION_ABSOLUTE_MAX_AGE": "3600"},
+            "SESSION_IDLE_SECONDS", "7200", id="session-lifetime",
+        ),
+        pytest.param(
+            {"ALLOWED_HOSTS": "Songmaker.Example"},
+            "ALLOWED_HOSTS", "Songmaker.Example", id="allowed-hosts-upper-case",
+        ),
+        pytest.param(
+            {"ALLOWED_HOSTS": "localhost,*.example.org"},
+            "ALLOWED_HOSTS", "example.org", id="allowed-hosts-wildcard",
+        ),
+        pytest.param(
+            {"ALLOWED_HOSTS": " , "},
+            "ALLOWED_HOSTS", " , ", id="allowed-hosts-empty",
+        ),
+        pytest.param(
+            {"TRUSTED_PROXIES": "10.0.0.1,not-an-ip"},
+            "TRUSTED_PROXIES", "not-an-ip", id="trusted-proxies",
+        ),
+    ],
+)
+def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variables: dict[str, str], setting: str,
+    offending_text: str, pg_factory, fresh_settings,
+) -> None:
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError) as stopped:
+        make_test_app(tmp_path, factory=pg_factory)
+
+    sentence = str(stopped.value)
+    assert sentence.startswith(f"{setting} is refused: ")
+    assert offending_text not in sentence
+
+
 def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secret_file(
     monkeypatch: pytest.MonkeyPatch, fresh_settings,
 ) -> None:

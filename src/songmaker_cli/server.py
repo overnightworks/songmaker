@@ -44,6 +44,7 @@ from songmaker_cli.agent.mcp import (
 from songmaker_cli.app_context import (
     AppContext,
     build_web_auth_config,
+    naming_refused_webauth_setting,
     parse_trusted_proxies,
 )
 from songmaker_cli.audio_paths import AudioPathRejectedError
@@ -284,6 +285,7 @@ def _install_pwa_assets(app: FastAPI, sveltekit_dir: Path) -> frozenset[str]:
     return exact_paths
 
 
+@naming_refused_webauth_setting()
 def build_web_auth(
     ctx: AppContext,
     settings: Settings,

@@ -7,12 +7,14 @@ from pathlib import Path
 import pytest
 from support.object_store import an_object_store
 from support.web_app import TEST_SECRET, make_fake_async_redis, make_fake_redis
+from webauth.config import WebAuthSettingError
 from webauth.proxies import TrustedProxies
 
 from songmaker_cli.app_context import (
     AppContext,
     allowed_hosts,
     build_web_auth_config,
+    naming_refused_webauth_setting,
     parse_trusted_proxies,
 )
 from songmaker_cli.constants import (
@@ -58,17 +60,6 @@ def test_the_allowed_hosts_are_the_origin_allowlist(
     )
 
 
-def test_a_wildcard_allowed_host_stops_startup_naming_the_entry(
-    monkeypatch: pytest.MonkeyPatch, fresh_settings,
-) -> None:
-    """defect:#1891 -- a wildcard entry stops startup instead of being matched."""
-    monkeypatch.setenv("ALLOWED_HOSTS", "a.example, *.trycloudflare.com")
-    settings = get_settings()
-
-    with pytest.raises(ValueError, match=r"\*\.trycloudflare\.com"):
-        allowed_hosts(settings)
-
-
 def test_the_rate_backend_spends_the_budget_in_songmakers_redis(ctx: AppContext) -> None:
     config = build_web_auth_config(ctx, get_settings())
 
@@ -108,14 +99,25 @@ def test_no_configured_proxy_trusts_nobody(monkeypatch: pytest.MonkeyPatch) -> N
     assert "172.18.0.1" not in proxies
 
 
-@pytest.mark.parametrize("entry", ["not-an-ip", "10.0.0.0/33", "fe80::1%eth0"])
-def test_an_unusable_entry_names_the_variable_that_carries_it(
-    monkeypatch: pytest.MonkeyPatch, entry: str,
+@pytest.mark.parametrize(
+    ("field", "setting"),
+    [
+        pytest.param("client_secret", "OIDC_CLIENT_SECRET_FILE", id="client-secret-file"),
+        pytest.param("cookie_secure", "COOKIE_SECURE", id="cookie-secure"),
+        pytest.param("authorization_endpoint", "OIDC_ISSUER", id="issuer-endpoint"),
+        pytest.param("post_logout_redirect_uri", "PUBLIC_BASE_URL", id="logout-redirect"),
+        pytest.param("absolute_max_age_seconds", "SESSION_ABSOLUTE_MAX_AGE", id="session-age"),
+    ],
+)
+def test_a_refused_field_with_no_startup_trigger_is_named_by_its_setting(
+    field: str, setting: str,
 ) -> None:
-    """The operator has to find the wrong line in .env, so the failure says
-    which variable it came from, not only which value was unusable."""
-    monkeypatch.setenv("TRUSTED_PROXIES", entry)
-    settings = get_settings()
+    with pytest.raises(ValueError, match=f"^{setting} is refused: must be sound$"):
+        with naming_refused_webauth_setting():
+            raise WebAuthSettingError(field, "must be sound")
 
-    with pytest.raises(ValueError, match="TRUSTED_PROXIES"):
-        parse_trusted_proxies(settings)
+
+def test_a_refused_field_without_a_setting_is_named_as_webauths() -> None:
+    with pytest.raises(ValueError, match="^webauth refused session_secret: must be sound$"):
+        with naming_refused_webauth_setting():
+            raise WebAuthSettingError("session_secret", "must be sound")
