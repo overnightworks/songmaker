@@ -49,7 +49,7 @@ from songmaker_cli.worker_liveness import read_worker_liveness as read_liveness_
 log = logging.getLogger(__name__)
 
 QUEUE_STREAM_CLEANUP_INTERVAL_SECONDS: Final = 4 * 60 * 60
-_QUEUE_STREAM_CLEANUP_EVERY_N_TICKS: Final = max(
+QUEUE_STREAM_CLEANUP_EVERY_N_TICKS: Final = max(
     1, QUEUE_STREAM_CLEANUP_INTERVAL_SECONDS // RESOURCE_EVENT_CLEANUP_INTERVAL_SECONDS
 )
 # The web process owns stale-job recovery for every job type.
@@ -89,7 +89,7 @@ async def resource_event_cleanup_loop(app: FastAPI) -> None:
     """Run periodic background maintenance for the server lifetime.
 
     Sweeps expired resource-event history every tick and the queue-stream
-    snapshot cache every ``_QUEUE_STREAM_CLEANUP_EVERY_N_TICKS`` ticks. The
+    snapshot cache every ``QUEUE_STREAM_CLEANUP_EVERY_N_TICKS`` ticks. The
     queue-stream sweep used to run inline on every snapshot request, holding
     that request's DB session for the duration; it now runs here instead so
     request latency is decoupled from cache-directory size.
@@ -108,7 +108,7 @@ async def resource_event_cleanup_loop(app: FastAPI) -> None:
         except Exception as exc:
             error = exc
             log.exception("Resource event cleanup failed")
-        if tick % _QUEUE_STREAM_CLEANUP_EVERY_N_TICKS == 0:
+        if tick % QUEUE_STREAM_CLEANUP_EVERY_N_TICKS == 0:
             try:
                 await asyncio.to_thread(cleanup_expired_queue_streams, ctx)
             except Exception as exc:
@@ -121,7 +121,7 @@ async def resource_event_cleanup_loop(app: FastAPI) -> None:
             registry.record_failure(BackgroundLoopName.RESOURCE_EVENT_CLEANUP, error)
 
 
-def _pick_unscored_generations(session: Session, limit: int) -> list[tuple[str, str]]:
+def pick_unscored_generations(session: Session, limit: int) -> list[tuple[str, str]]:
     """Return (generation_id, song_id) for up to ``limit`` scoreless generations.
 
     Oldest first, so a long-standing backlog (issue #222: generations that
@@ -137,7 +137,7 @@ def _backfill_attempt_key(gen_id: str) -> str:
     return f"{SCORE_BACKFILL_ATTEMPTS_KEY_PREFIX}:{gen_id}"
 
 
-async def _record_backfill_attempt(redis: AsyncRedis, gen_id: str) -> None:
+async def record_backfill_attempt(redis: AsyncRedis, gen_id: str) -> None:
     """Bump ``gen_id``'s backfill attempt counter and refresh its TTL.
 
     Tracking only covers attempts the backfill loop itself makes — the
@@ -154,7 +154,7 @@ async def _record_backfill_attempt(redis: AsyncRedis, gen_id: str) -> None:
     await redis.sadd(SCORE_BACKFILL_TRACKED_SET_KEY, gen_id)
 
 
-async def _exhausted_backfill_ids(redis: AsyncRedis, gen_ids: list[str]) -> set[str]:
+async def exhausted_backfill_ids(redis: AsyncRedis, gen_ids: list[str]) -> set[str]:
     """Ids that already hit ``SCORE_BACKFILL_MAX_ATTEMPTS``.
 
     These are skipped until their attempt counter's TTL lapses, so a
@@ -174,7 +174,7 @@ async def _exhausted_backfill_ids(redis: AsyncRedis, gen_ids: list[str]) -> set[
     }
 
 
-async def _clear_resolved_backfill_attempts(ctx: AppContext, redis: AsyncRedis) -> None:
+async def clear_resolved_backfill_attempts(ctx: AppContext, redis: AsyncRedis) -> None:
     """Drop attempt-tracking for a tracked generation that now has a score.
 
     Covers both a backfill dispatch that eventually succeeded and a
@@ -223,12 +223,12 @@ async def backfill_unscored_generations(
     )
     from songmaker_cli.jobs.generation import auto_score_generation
 
-    await _clear_resolved_backfill_attempts(ctx, redis)
+    await clear_resolved_backfill_attempts(ctx, redis)
 
     with ctx.db() as session:
-        candidates = _pick_unscored_generations(session, SCORE_BACKFILL_CANDIDATE_POOL_SIZE)
+        candidates = pick_unscored_generations(session, SCORE_BACKFILL_CANDIDATE_POOL_SIZE)
 
-    exhausted = await _exhausted_backfill_ids(redis, [gen_id for gen_id, _song_id in candidates])
+    exhausted = await exhausted_backfill_ids(redis, [gen_id for gen_id, _song_id in candidates])
     eligible = [
         (gen_id, song_id) for gen_id, song_id in candidates if gen_id not in exhausted
     ][:SCORE_BACKFILL_BATCH_SIZE]
@@ -237,7 +237,7 @@ async def backfill_unscored_generations(
     first_error: Exception | None = None
     for gen_id, song_id in eligible:
         try:
-            await _record_backfill_attempt(redis, gen_id)
+            await record_backfill_attempt(redis, gen_id)
             await auto_score_generation(redis, ctx.db, gen_id, song_id)
             dispatched += 1
         except Exception as exc:
@@ -375,7 +375,7 @@ def reconcile_crashed_loras(ctx: AppContext) -> int:
     return reconciled
 
 
-def _run_stale_job_reaper_tick(
+def run_stale_job_reaper_tick(
     ctx: AppContext,
     *,
     now: datetime | None = None,
@@ -408,7 +408,7 @@ async def stale_job_reaper_loop(app: FastAPI) -> None:
                 registry.record_success(BackgroundLoopName.STALE_JOB_REAPER)
                 continue
             rosters = await read_kind_rosters(ctx.kind_leases)
-            await asyncio.to_thread(_run_stale_job_reaper_tick, ctx, rosters=rosters)
+            await asyncio.to_thread(run_stale_job_reaper_tick, ctx, rosters=rosters)
         except Exception as exc:
             registry.record_failure(BackgroundLoopName.STALE_JOB_REAPER, exc)
             log.exception("Stale job reaper tick failed")
@@ -536,7 +536,7 @@ async def owner_gone_reaper_loop(app: FastAPI) -> None:
             registry.record_success(BackgroundLoopName.OWNER_GONE_REAPER)
 
 
-def _cleanup_sessions(ctx: AppContext) -> int:
+def cleanup_sessions(ctx: AppContext) -> int:
     """Commit expired-session removal without changing surviving sessions."""
     from songmaker_cli.db.queries.auth import delete_expired_sessions
 
@@ -557,7 +557,7 @@ async def session_cleanup_loop(
     while True:
         await wait(SESSION_CLEANUP_INTERVAL_SECONDS)
         try:
-            purged = await asyncio.to_thread(_cleanup_sessions, ctx)
+            purged = await asyncio.to_thread(cleanup_sessions, ctx)
             if purged:
                 log.info("Session cleanup: purged %d expired sessions from DB", purged)
         except Exception as exc:

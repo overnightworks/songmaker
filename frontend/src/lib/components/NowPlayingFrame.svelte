@@ -47,6 +47,7 @@
 		shuffle = false,
 		shuffleLabel,
 		onToggleShuffle,
+		transportOverride = null,
 		onTogglePlay = () => audioPlayer.toggle(),
 		onSeek = (seconds) => audioPlayer.seek(seconds),
 		ended = false,
@@ -105,6 +106,7 @@
 		// Play and the slider act on the audioPlayer unless the caller owns
 		// what they mean: a share page starts its first track before anything
 		// is loaded, and starts again once it played to its end.
+		transportOverride?: typeof audioPlayer.transport | null;
 		onTogglePlay?: () => void;
 		onSeek?: (seconds: number) => void;
 		// The caller's playback ran out with nothing after it: Play becomes
@@ -149,7 +151,6 @@
 	const albumLine = $derived(
 		[info.albumTitle, info.artist].filter((part) => part.length > 0).join(' · ')
 	);
-	const noticeLead = $derived(albumLine);
 	// Before the player holds a take, the slider shows where it would start
 	// and how long it runs.
 	const duration = $derived(
@@ -159,9 +160,8 @@
 	// The words follow the take the player holds; no line is sung before it
 	// holds one or once playback ended (the player stands back at 0:00 then).
 	const sungAt = $derived(ended || audioPlayer.current === null ? null : audioPlayer.currentTime);
-	const transport = $derived(audioPlayer.transport);
+	const transport = $derived(transportOverride ?? audioPlayer.transport);
 	const notice = $derived(unplayableNotice ?? transportWaitingNotice(transport));
-	const hasSideControls = $derived(Boolean(onToggleShuffle || onprev || onnext));
 
 	$effect(() => {
 		return subscribeCompactLayout((value) => {
@@ -229,7 +229,7 @@
 			{@render takeMenu?.()}
 		</div>
 		{@render subtitle?.()}
-		{#if !subtitle}<span class="cover-line"><AiNotice look="badge" lead={noticeLead} /></span>{/if}
+		{#if !subtitle}<span class="cover-line"><AiNotice look="badge" lead={albumLine} /></span>{/if}
 	</div>
 {/snippet}
 
@@ -280,7 +280,7 @@
 	right one closed by an empty square where no repeat control is. With no
 	control beside it, Play stands alone. -->
 {#snippet transportControls()}
-	{#if hasSideControls}
+	{#if onToggleShuffle || onprev || onnext}
 		<div class="transport" bind:this={transportElement}>
 			<div class="transport-side before">
 				{#if onToggleShuffle}

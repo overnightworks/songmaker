@@ -8,26 +8,28 @@
 		albumSongsLoad
 	} from '#lib/stores/libraryData.ts';
 	import {
+		pendingStart,
+		playStartNotice,
+		transportOfTheStart,
+		waitingStartOf
+	} from '#lib/stores/playStartState.ts';
+	import { idlePlayTarget } from '#lib/stores/idlePlayTarget.ts';
+	import {
 		closeNowPlaying,
 		ensureGenerationsLoaded,
-		idlePlayTarget,
 		nowPlayingOpen,
 		nowPlayingSurface,
 		openNowPlaying,
-		pendingStart,
 		playIdleStart,
 		playNextSong,
 		playPrevSong,
 		canPlayPrevSong,
 		canPlayNextSong,
-		playStartNotice,
 		registerNowPlayingTrigger,
 		retryLastPlayIntent,
 		shuffleEnabled,
 		shuffleLabel,
-		transportOfTheStart,
-		toggleShuffle,
-		waitingStartOf
+		toggleShuffle
 	} from '#lib/stores/player.ts';
 	import { buildQueueViewModel, playbackSource, queueContext } from '#lib/stores/queue.ts';
 	import { openAlbum } from '#lib/stores/navigation.ts';
@@ -77,11 +79,13 @@
 	const startNotice = $derived($playStartNotice);
 	// A start that waits for the network shows as the transport's own wait, here
 	// and on the lock screen, which is the only surface with the screen off.
-	const barTransport = $derived(transportOfTheStart(current, startNotice, transport));
+	const barTransport = $derived(
+		transportOfTheStart(current, startNotice, transport, $pendingStart)
+	);
 	const waitingSong = $derived(waitingStartOf(startNotice, $pendingStart)?.song ?? null);
 	// While a start waits, the bar names it in place of any take still loaded,
 	// so the take it shows, and a press acts on, is none (#1330).
-	const shownTake = $derived(waitingSong ? null : current);
+	const shownTake = $derived(waitingSong || startNotice === 'blocked' ? null : current);
 	// A waiting start has no position yet, so the timeline shows none rather
 	// than where the take it replaced was paused.
 	const shownTime = $derived(shownTake ? currentTime : 0);
@@ -265,7 +269,13 @@
 			</span>
 		{:else if waitingSong}
 			<span class="track-title">{waitingSong.songTitle}</span>
-			<span class="track-detail">{waitingSong.albumTitle}</span>
+			<span class="track-detail">
+				{startNotice === 'building' ? pageText('player.loading') : waitingSong.albumTitle}
+			</span>
+		{:else if startNotice === 'blocked'}
+			<span class="track-title track-sentence" title={pageText('player.startBlocked')}>
+				{pageText('player.startBlocked')}
+			</span>
 		{:else if startNotice === 'building' || startNotice === 'restoring'}
 			<span class="track-title">{pageText('player.loading')}</span>
 			<span class="track-detail">{idleTarget.label}</span>
@@ -349,6 +359,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		transition: text-shadow 0.3s;
+	}
+	.track-title.track-sentence {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		white-space: normal;
+		letter-spacing: 0.5px;
+		line-height: 1.2;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.track-title.glowing {

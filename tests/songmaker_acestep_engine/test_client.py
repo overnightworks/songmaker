@@ -13,10 +13,10 @@ from support.acestep_http import acestep_http
 from support.acestep_http import mock_http_response as _mock_response
 
 from songmaker_acestep_engine.client import (
-    _AUDIO_UPLOAD_FIELDS,
-    _MAX_CAUSE_CHARS,
+    AUDIO_UPLOAD_FIELDS,
+    MAX_CAUSE_CHARS,
     AceStepClient,
-    _build_submit_payload,
+    build_submit_payload,
     validate_audio_path,
 )
 from songmaker_acestep_engine.errors import (
@@ -289,7 +289,7 @@ def test_poll_result_failure_caps_the_cause_and_logs_it_in_full(
         excinfo = _failed_generation(_failed_cache_entry(error=detail), error_type)
 
     message = str(excinfo.value)
-    assert len(message) == _MAX_CAUSE_CHARS
+    assert len(message) == MAX_CAUSE_CHARS
     assert message.startswith("RuntimeError: x")
     assert message.endswith("\u2026")
     assert any(detail in record.getMessage() for record in caplog.records)
@@ -493,7 +493,7 @@ def test_submit_task_with_lm_negative_prompt() -> None:
 
 
 def test_repaint_payload_omits_protocol_defaults_and_forwards_explicit_values() -> None:
-    default_payload = _build_submit_payload(AceStepConfig(
+    default_payload = build_submit_payload(AceStepConfig(
         prompt="test",
         lyrics="la la",
         task_type="repaint",
@@ -502,7 +502,7 @@ def test_repaint_payload_omits_protocol_defaults_and_forwards_explicit_values() 
     assert "repaint_mode" not in default_payload
     assert "repaint_strength" not in default_payload
 
-    explicit_payload = _build_submit_payload(AceStepConfig(
+    explicit_payload = build_submit_payload(AceStepConfig(
         prompt="test",
         lyrics="la la",
         task_type="repaint",
@@ -535,7 +535,7 @@ def test_submit_task_repaint_uploads_source_audio(tmp_path) -> None:
 
     request = mock_urlopen.call_args.args[0]
     body = request.data.decode()
-    audio_form_names = dict(_AUDIO_UPLOAD_FIELDS)
+    audio_form_names = dict(AUDIO_UPLOAD_FIELDS)
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
     assert f'name="{audio_form_names["src_audio_path"]}"; filename="source.wav"' in body
     assert 'name="src_audio_path"' not in body
@@ -565,7 +565,7 @@ def test_submit_task_uploads_reference_audio(tmp_path) -> None:
 
     request = mock_urlopen.call_args.args[0]
     body = request.data.decode()
-    audio_form_names = dict(_AUDIO_UPLOAD_FIELDS)
+    audio_form_names = dict(AUDIO_UPLOAD_FIELDS)
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
     assert (
         f'name="{audio_form_names["reference_audio_path"]}"; '

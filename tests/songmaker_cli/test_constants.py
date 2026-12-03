@@ -48,13 +48,13 @@ def test_lora_training_model_modes_are_available() -> None:
 def test_builtin_defaults_keys_match_available_modes() -> None:
     from songmaker_cli.acestep_capabilities import ACESTEP_PROFILES
     from songmaker_cli.config import (
-        _BUILTIN_DEFAULTS,
-        _MODEL_NAME_TO_MODE,
+        BUILTIN_DEFAULTS,
+        MODEL_NAME_TO_MODE,
     )
 
-    assert set(_BUILTIN_DEFAULTS.keys()) == MODEL_AVAILABLE_MODES
+    assert set(BUILTIN_DEFAULTS.keys()) == MODEL_AVAILABLE_MODES
     assert set(ACESTEP_PROFILES.keys()) == MODEL_AVAILABLE_MODES
-    assert set(_MODEL_NAME_TO_MODE.values()) <= MODEL_AVAILABLE_MODES
+    assert set(MODEL_NAME_TO_MODE.values()) <= MODEL_AVAILABLE_MODES
 
 
 def test_acestep_worker_size_dicts_cover_available_modes() -> None:

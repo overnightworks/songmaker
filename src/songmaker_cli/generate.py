@@ -83,7 +83,7 @@ def write_output(
         raise GenerationError(str(exc)) from exc
 
 
-def _read_source_wav(path: str) -> DecodedAudio:
+def read_source_wav(path: str) -> DecodedAudio:
     try:
         left, right, sample_rate = read_wav_bytes(Path(path).read_bytes())
     except AudioDecodeError as exc:
@@ -96,7 +96,7 @@ def _read_source_wav(path: str) -> DecodedAudio:
 def splice_repaint_raw(
     repainted: DecodedAudio, ace_config: AceStepConfig, src_path: str,
 ) -> DecodedAudio:
-    source = _read_source_wav(src_path)
+    source = read_source_wav(src_path)
     sr = repainted.sample_rate
 
     start = int(ace_config.repainting_start * sr)

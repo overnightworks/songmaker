@@ -3711,7 +3711,7 @@ def test_list_active_models(client: TestClient) -> None:
 
 def test_build_model_response_raises_on_unregistered_model() -> None:
     """If a row in available_models has an id that's not in
-    _BUILTIN_DEFAULTS / ACESTEP_PROFILES, that's a registration bug —
+    BUILTIN_DEFAULTS / ACESTEP_PROFILES, that's a registration bug —
     fail loudly instead of silently returning empty defaults."""
     from types import SimpleNamespace
 

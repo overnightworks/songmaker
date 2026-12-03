@@ -357,11 +357,11 @@ def test_measure_lufs_neg_inf_fallback() -> None:
 
 
 def test_extract_band_degenerate_range() -> None:
-    """Verify _extract_band returns zeros when low >= high after normalization."""
-    from songmaker_audio_engine.mastering import _extract_band
+    """Verify extract_band returns zeros when low >= high after normalization."""
+    from songmaker_audio_engine.mastering import extract_band
 
     signal = _generate_sine(440.0, 0.5, 1.0)
-    left, right = _extract_band(signal, signal.copy(), 20000.0, 100.0, SAMPLE_RATE / 2.0)
+    left, right = extract_band(signal, signal.copy(), 20000.0, 100.0, SAMPLE_RATE / 2.0)
     assert np.all(left == 0.0)
     assert np.all(right == 0.0)
 
@@ -421,12 +421,12 @@ def test_parametric_eq_zero_gain_identity() -> None:
 
 
 def test_extract_band_highpass() -> None:
-    """Verify _extract_band handles the highpass branch (high_hz near nyquist)."""
-    from songmaker_audio_engine.mastering import _extract_band
+    """Verify extract_band handles the highpass branch (high_hz near nyquist)."""
+    from songmaker_audio_engine.mastering import extract_band
 
     signal = _generate_multiband_signal(1.0)
     nyquist = SAMPLE_RATE / 2.0
-    left, right = _extract_band(signal, signal.copy(), 4000.0, nyquist * 0.96, nyquist)
+    left, right = extract_band(signal, signal.copy(), 4000.0, nyquist * 0.96, nyquist)
     assert len(left) == len(signal)
     assert not np.all(left == 0.0)
 

@@ -54,7 +54,7 @@ def test_a_reaper_that_loses_its_race_leaves_the_competitors_row_and_session(
                 update_job_heartbeat(other, job_id)
                 other.commit()
 
-    monkeypatch.setattr(job_queries, "_before_stale_job_recovery_update", competing_heartbeat)
+    monkeypatch.setattr(job_queries, "before_stale_job_recovery_update", competing_heartbeat)
 
     with pg_factory() as session:
         assert recover_stale_jobs_by_age_and_type(session, now=now) == {}

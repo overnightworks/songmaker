@@ -5641,6 +5641,10 @@ msgctxt "player.pressPlayToRetry"
 msgid "Press play to retry"
 msgstr "Drück auf Abspielen, um es noch einmal zu versuchen"
 
+msgctxt "player.startBlocked"
+msgid "The connection is too weak."
+msgstr "Die Verbindung ist zu schwach."
+
 msgctxt "player.play"
 msgid "Play"
 msgstr "Abspielen"

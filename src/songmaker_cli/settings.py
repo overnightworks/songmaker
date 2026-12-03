@@ -116,7 +116,7 @@ SECRETS_DIRECTORY: Final[Path] = Path("/run/secrets")
 DATABASE_PASSWORD_SECRET_FILE: Final[str] = "postgres_password"  # noqa: S105 - a file name and no secret
 
 
-def _find_env_file() -> Path | None:
+def find_env_file() -> Path | None:
     """Walk up from CWD to find .env at the project root.
 
     Honors ``SONGMAKER_SKIP_ENV_FILE`` (any value) to bypass loading
@@ -211,7 +211,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=_find_env_file(),
+        env_file=find_env_file(),
         env_file_encoding="utf-8",
         extra="forbid",
         case_sensitive=False,

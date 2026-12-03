@@ -4,6 +4,7 @@
 	import EditableTitle from './EditableTitle.svelte';
 	import Icon from './Icon.svelte';
 	import PlayingMark from './PlayingMark.svelte';
+	import TransportButtonIcon from './TransportButtonIcon.svelte';
 
 	interface Props {
 		title: string;
@@ -17,6 +18,8 @@
 		noPick?: boolean;
 		/** Whether the transport holds this song: the box turns violet and carries the playing mark. */
 		current: boolean;
+		/** Whether the song's Play was tapped and its take is not playing yet: a spinner stands where the take count is. */
+		pending?: boolean;
 		/** What a tap anywhere on the box does. */
 		onclick: () => void;
 		/** Gives the box its ✎, which opens the song editor; a surface without the editor passes none. */
@@ -34,6 +37,7 @@
 		picked = false,
 		noPick = false,
 		current,
+		pending = false,
 		onclick,
 		onedit,
 		renaming,
@@ -75,7 +79,11 @@
 		</span>
 		{#if detail}<span class="song-row-detail">{detail}</span>{/if}
 	</span>
-	{#if meta}<span class="song-row-meta">{meta}</span>{/if}
+	{#if pending}
+		<span class="song-row-meta"><TransportButtonIcon face="spinner" size={16} /></span>
+	{:else if meta}
+		<span class="song-row-meta">{meta}</span>
+	{/if}
 {/snippet}
 
 <!-- The box and its controls share the box's one grid cell (#1053): the box's
@@ -86,7 +94,13 @@
 	{#if renaming}
 		<div class="song-row-body">{@render face()}</div>
 	{:else}
-		<button type="button" class="song-row-body" data-hitbox="text" {onclick}>
+		<button
+			type="button"
+			class="song-row-body"
+			data-hitbox="text"
+			aria-busy={pending || undefined}
+			{onclick}
+		>
 			{@render face()}
 		</button>
 	{/if}

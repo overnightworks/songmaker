@@ -1329,6 +1329,7 @@ export type Words = {
     readonly "player.nothingToPlay": string;
     readonly "player.startFailed": (gaps: { readonly source: string }) => string;
     readonly "player.pressPlayToRetry": string;
+    readonly "player.startBlocked": string;
     readonly "player.play": string;
     readonly "player.playlistLoading": string;
     readonly "player.picksQueueFailed": string;
@@ -3016,6 +3017,7 @@ export const words: Words = {
     "player.nothingToPlay": "Nothing to play yet",
     "player.startFailed": (gaps: { readonly source: string }) => gaps.source + " failed",
     "player.pressPlayToRetry": "Press play to retry",
+    "player.startBlocked": "The connection is too weak.",
     "player.play": "Play",
     "player.playlistLoading": "Loading playlist…",
     "player.picksQueueFailed": "Picks queue failed. Press play to retry.",

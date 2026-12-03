@@ -159,7 +159,7 @@ def build_ffmpeg_cmd(
     return cmd
 
 
-def _normalize_dtype(raw: np.ndarray) -> NDArray[np.float64] | None:
+def normalize_dtype(raw: np.ndarray) -> NDArray[np.float64] | None:
     """Convert WAV sample array to float64 in [-1.0, 1.0]. Returns None on unsupported dtype."""
     if raw.dtype == np.int16:
         return raw.astype(np.float64) / INT16_MAX
@@ -191,7 +191,7 @@ def read_wav_bytes(
     except (ValueError, struct.error) as exc:
         raise AudioDecodeError(f"Failed to parse WAV data: {exc}") from exc
 
-    samples = _normalize_dtype(raw)
+    samples = normalize_dtype(raw)
     if samples is None:
         raise AudioDecodeError(f"Unsupported WAV dtype: {raw.dtype}")
 

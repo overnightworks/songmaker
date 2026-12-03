@@ -24,9 +24,9 @@ import pytest
 from support.acestep_http import mock_http_response as _mock_response
 
 from songmaker_acestep_engine.client import (
-    _AUDIO_UPLOAD_FIELDS,
+    AUDIO_UPLOAD_FIELDS,
     AceStepClient,
-    _build_submit_payload,
+    build_submit_payload,
 )
 
 _VENDORED_ACESTEP_PATH = (
@@ -192,7 +192,7 @@ def test_submit_task_matches_fork_multipart_audio_contract(tmp_path) -> None:
         request.data,
         request.headers["Content-type"],
     )
-    audio_form_names = dict(_AUDIO_UPLOAD_FIELDS)
+    audio_form_names = dict(AUDIO_UPLOAD_FIELDS)
 
     assert audio_form_names == _FORK_MULTIPART_AUDIO_FIELDS
     assert multipart_parts[audio_form_names["src_audio_path"]] == b"source audio"
@@ -206,7 +206,7 @@ def test_submit_task_matches_fork_multipart_audio_contract(tmp_path) -> None:
     assert set(multipart_values) <= set(GenerateMusicRequest.model_fields)
     assert "prompt" in multipart_values
 
-    json_payload = _build_submit_payload(config)
+    json_payload = build_submit_payload(config)
     json_payload.pop("src_audio_path")
     json_payload.pop("reference_audio_path")
     assert multipart_values == {
