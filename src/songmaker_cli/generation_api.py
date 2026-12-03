@@ -307,14 +307,9 @@ async def api_generate_song(
         session, user.id, AuditAction.GENERATE, ResourceType.SONG,
         song_id, f"count={req.count}",
     )
-    rejection = _commit_job_or_fail_it(session, job, shortfall)
     log.info("Generate: song=%s, count=%d, job=%s, model=%s",
              song.id, req.count, job.id, active_model_id)
-    if rejection is not None:
-        return rejection
-
-    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
-    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
+    return await _finish_music_admission(session, ctx, job, shortfall)
 
 
 @router.get(
@@ -438,13 +433,8 @@ async def api_repaint_generation(
         session, user.id, AuditAction.REPAINT, ResourceType.GENERATION, gen_id,
         f"range={req.repainting_start:.2f}-{req.repainting_end:.2f}",
     )
-    rejection = _commit_job_or_fail_it(session, job, shortfall)
     log.info("Repaint generation job enqueued")
-    if rejection is not None:
-        return rejection
-
-    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
-    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
+    return await _finish_music_admission(session, ctx, job, shortfall)
 
 
 _COVER_TAKE_DESCRIPTION = (
@@ -507,13 +497,8 @@ async def api_cover_generation(
         session, user.id, AuditAction.COVER, ResourceType.GENERATION, gen_id,
         f"strength={req.audio_cover_strength:.2f}",
     )
-    rejection = _commit_job_or_fail_it(session, job, shortfall)
     log.info("Cover generation job enqueued")
-    if rejection is not None:
-        return rejection
-
-    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
-    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
+    return await _finish_music_admission(session, ctx, job, shortfall)
 
 
 _SCORE_TAKE_DESCRIPTION = (
@@ -625,6 +610,17 @@ async def _capacity_shortfall(session: Session, ctx: AppContext) -> NoCapacityEr
     if not await _has_online_acestep_worker(session, ctx.async_redis):
         return NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
     return None
+
+
+async def _finish_music_admission(
+    session: Session, ctx: AppContext, job: Job, shortfall: NoCapacityError | None,
+) -> JobResponse | JSONResponse:
+    """End a music job's admission: commit or fail it with 503, else wake the queue and answer."""
+    rejection = _commit_job_or_fail_it(session, job, shortfall)
+    if rejection is not None:
+        return rejection
+    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
+    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
 
 
 def _commit_job_or_fail_it(
