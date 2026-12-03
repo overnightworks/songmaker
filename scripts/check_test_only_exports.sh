@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Reports test-only exports in the frontend that no production file imports.
+# Reports test-only exports in the frontend that no production file imports, and
+# frontend/e2e exports that no other e2e file uses.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
