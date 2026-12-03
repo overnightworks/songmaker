@@ -599,10 +599,6 @@ def test_a_missing_sign_in_setting_stops_the_web_app_but_not_the_settings(
             "ALLOWED_HOSTS", "example.org", id="allowed-hosts-wildcard",
         ),
         pytest.param(
-            {"ALLOWED_HOSTS": " , "},
-            "ALLOWED_HOSTS", " , ", id="allowed-hosts-empty",
-        ),
-        pytest.param(
             {"TRUSTED_PROXIES": "10.0.0.1,not-an-ip"},
             "TRUSTED_PROXIES", "not-an-ip", id="trusted-proxies",
         ),
@@ -621,6 +617,15 @@ def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_
     sentence = str(stopped.value)
     assert sentence.startswith(f"{setting} is refused: ")
     assert offending_text not in sentence
+
+
+def test_an_empty_allowed_hosts_list_stops_the_web_app_naming_the_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory, fresh_settings,
+) -> None:
+    monkeypatch.setenv("ALLOWED_HOSTS", " , ")
+
+    with pytest.raises(ValueError, match="^ALLOWED_HOSTS is refused: is empty"):
+        make_test_app(tmp_path, factory=pg_factory)
 
 
 def test_a_protected_resource_webauth_refuses_stops_the_web_app_naming_the_field(
