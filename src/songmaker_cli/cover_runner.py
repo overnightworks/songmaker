@@ -71,7 +71,7 @@ _CANCEL_CHANNEL_READY_WITHIN: Final = timedelta(seconds=5)
 
 
 @dataclass(frozen=True)
-class _CoverStart:
+class CoverStart:
     """What a claimed job needs before its picture: read once, in one short DB session."""
 
     album_id: str
@@ -279,7 +279,7 @@ async def _run_until_heard(
     return task
 
 
-async def _draw(app, job_id: str, start: _CoverStart) -> bytes | TurnProblem | None:
+async def _draw(app, job_id: str, start: CoverStart) -> bytes | TurnProblem | None:
     """The picture for ``start``, why there is none, or ``None`` after an explicit cancel.
 
     The picture runs as its own task so a cancel stops it without cancelling this runner.
@@ -370,7 +370,7 @@ def _claim_next_cover_job(db_factory, owner: JobOwner) -> str | None:
         return None if job is None else job.id
 
 
-def load_cover_start(db_factory, job_id: str) -> _CoverStart:
+def load_cover_start(db_factory, job_id: str) -> CoverStart:
     # Closed before the picture: its group read renews the session and needs no open
     # transaction on that row.
     with db_factory() as session:
@@ -380,7 +380,7 @@ def load_cover_start(db_factory, job_id: str) -> _CoverStart:
         album = get_album(session, job.album_id)
         if album is None:
             raise CoverSuggestionJobError()
-        return _CoverStart(
+        return CoverStart(
             album_id=album.id,
             album_data=build_cover_prompt(album, list_songs(session, album_id=album.id)),
             user=_user_or_none(session, job.user_id),
