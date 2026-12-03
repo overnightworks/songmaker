@@ -576,37 +576,41 @@ def test_a_missing_sign_in_setting_stops_the_web_app_but_not_the_settings(
 
 
 @pytest.mark.parametrize(
-    ("variables", "setting", "offending_text"),
+    ("variables", "sentence_start", "offending_text"),
     [
         pytest.param(
             {"PUBLIC_BASE_URL": "http://songmaker.example"},
-            "PUBLIC_BASE_URL", "songmaker.example", id="public-base-url",
+            "PUBLIC_BASE_URL is refused: ", "songmaker.example", id="public-base-url",
         ),
         pytest.param(
             {"OIDC_ISSUER": "http://issuer.example/realms/test"},
-            "OIDC_ISSUER", "issuer.example", id="issuer",
+            "OIDC_ISSUER is refused: ", "issuer.example", id="issuer",
         ),
         pytest.param(
             {"SESSION_IDLE_SECONDS": "7200", "SESSION_ABSOLUTE_MAX_AGE": "3600"},
-            "SESSION_IDLE_SECONDS", "7200", id="session-lifetime",
+            "SESSION_IDLE_SECONDS is refused: ", "7200", id="session-lifetime",
         ),
         pytest.param(
             {"ALLOWED_HOSTS": "Songmaker.Example"},
-            "ALLOWED_HOSTS", "Songmaker.Example", id="allowed-hosts-upper-case",
+            "ALLOWED_HOSTS is refused: ", "Songmaker.Example", id="allowed-hosts-upper-case",
         ),
         pytest.param(
             {"ALLOWED_HOSTS": "localhost,*.example.org"},
-            "ALLOWED_HOSTS", "example.org", id="allowed-hosts-wildcard",
+            "ALLOWED_HOSTS is refused: ", "example.org", id="allowed-hosts-wildcard",
+        ),
+        pytest.param(
+            {**MCP_ENVIRONMENT, "REALM_MCP_SCOPE": "songmaker mcp"},
+            "webauth refused scope: ", "songmaker mcp", id="protected-resource-scope",
         ),
         pytest.param(
             {"TRUSTED_PROXIES": "10.0.0.1,not-an-ip"},
-            "TRUSTED_PROXIES", "not-an-ip", id="trusted-proxies",
+            "TRUSTED_PROXIES is refused: ", "not-an-ip", id="trusted-proxies",
         ),
     ],
 )
 def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_value(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variables: dict[str, str], setting: str,
-    offending_text: str, pg_factory, fresh_settings,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variables: dict[str, str],
+    sentence_start: str, offending_text: str, pg_factory, fresh_settings,
 ) -> None:
     for name, value in variables.items():
         monkeypatch.setenv(name, value)
@@ -615,7 +619,7 @@ def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_
         make_test_app(tmp_path, factory=pg_factory)
 
     sentence = str(stopped.value)
-    assert sentence.startswith(f"{setting} is refused: ")
+    assert sentence.startswith(sentence_start)
     assert offending_text not in sentence
 
 
@@ -626,18 +630,6 @@ def test_an_empty_allowed_hosts_list_stops_the_web_app_naming_the_setting(
 
     with pytest.raises(ValueError, match="^ALLOWED_HOSTS is refused: is empty"):
         make_test_app(tmp_path, factory=pg_factory)
-
-
-def test_a_protected_resource_webauth_refuses_stops_the_web_app_naming_the_field(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory, fresh_settings,
-) -> None:
-    for name, value in {**MCP_ENVIRONMENT, "REALM_MCP_SCOPE": "songmaker mcp"}.items():
-        monkeypatch.setenv(name, value)
-
-    with pytest.raises(ValueError, match="^webauth refused scope: ") as stopped:
-        make_test_app(tmp_path, factory=pg_factory)
-
-    assert "songmaker mcp" not in str(stopped.value)
 
 
 def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secret_file(
