@@ -59,6 +59,52 @@ def default_import_paths(filename, source):
             yield candidate.resolve()
 
 
+word_pattern = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+
+
+def in_e2e_tree(filename):
+    return Path(filename).parts[:2] == ("frontend", "e2e")
+
+
+def scanned(filename):
+    path = Path(filename)
+    # The e2e tree is test code throughout: a name is alive there when any other e2e file,
+    # specs included, uses it, and e2e files keep nothing alive in the app.
+    return not (
+        path.suffix not in (".ts", ".svelte")
+        or (not in_e2e_tree(filename) and path.name.endswith((".test.ts", ".spec.ts", "-test-fixtures.ts")))
+        or "tests" in path.parts
+        or "test-utils" in path.parts
+        or filename == "frontend/src/lib/api/types.ts"
+    )
+
+
+def scan_exports(sources):
+    """Returns the exports and the unreferenced ones of a {filename: source} mapping."""
+    references = defaultdict(set)
+    exports = []
+    default_consumers = defaultdict(set)
+    for filename, source in sorted(sources.items()):
+        if not scanned(filename):
+            continue
+        if not filename.endswith((".test.ts", ".spec.ts")):
+            exports.extend((filename, name) for name in exported_names(source))
+        for imported_path in default_import_paths(filename, source):
+            default_consumers[imported_path].add(filename)
+        for word in set(word_pattern.findall(source)):
+            references[(in_e2e_tree(filename), word)].add(filename)
+    unreferenced = [
+        f"{filename}:{name}"
+        for filename, name in exports
+        if not (
+            default_consumers[Path(filename).resolve()] - {filename}
+            if name == "default"
+            else references[(in_e2e_tree(filename), name)] - {filename}
+        )
+    ]
+    return exports, unreferenced
+
+
 def self_test():
     cases = [
         ("export const answer = 42;", ["answer"]),
@@ -106,7 +152,35 @@ def self_test():
             sys.exit(f"Allow pattern regression: {patterns!r}: {actual!r} != {expected!r}")
     if unneeded_allow_patterns([], ["a.ts:one"]) != ["a.ts:one"]:
         sys.exit("Allow pattern regression: a pattern needs a flagged export")
-    print("Export form regressions passed (21 cases, 6 allow-pattern cases).")
+    scan_cases = (
+        ("an unreferenced e2e export is reported", {"frontend/e2e/a.ts": "export const one = 1;"}, ["frontend/e2e/a.ts:one"]),
+        (
+            "another e2e file keeps an e2e export alive",
+            {"frontend/e2e/a.ts": "export const one = 1;", "frontend/e2e/b.ts": "one();"},
+            [],
+        ),
+        (
+            "a spec keeps an e2e export alive",
+            {"frontend/e2e/a.ts": "export const one = 1;", "frontend/e2e/b.spec.ts": "one();"},
+            [],
+        ),
+        (
+            "an e2e use does not keep a src export alive",
+            {"frontend/src/a.ts": "export const one = 1;", "frontend/e2e/b.ts": "one();"},
+            ["frontend/src/a.ts:one"],
+        ),
+        (
+            "a src use does not keep an e2e export alive",
+            {"frontend/e2e/a.ts": "export const one = 1;", "frontend/src/b.ts": "one();"},
+            ["frontend/e2e/a.ts:one"],
+        ),
+        ("a spec's own exports are skipped", {"frontend/e2e/a.spec.ts": "export const one = 1;"}, []),
+    )
+    for label, sources, expected in scan_cases:
+        actual = scan_exports(sources)[1]
+        if actual != expected:
+            sys.exit(f"Scan regression: {label}: {actual!r} != {expected!r}")
+    print("Export form regressions passed (21 cases, 6 allow-pattern cases, 6 scan cases).")
 
 
 self_test()
@@ -114,35 +188,16 @@ if sys.argv[1:] == ["--self-test"]:
     sys.exit(0)
 
 
-word_pattern = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 paths = subprocess.check_output(
     ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "frontend/src", "frontend/e2e"],
     text=True,
 ).split("\0")
-references = defaultdict(set)
-exports = []
-default_consumers = defaultdict(set)
-for filename in sorted(set(paths)):
-    path = Path(filename)
-    # The e2e tree is test code throughout: a name is alive there when any other e2e file,
-    # specs included, uses it, and e2e files keep nothing alive in the app.
-    in_e2e = path.parts[:2] == ("frontend", "e2e")
-    if (
-        path.suffix not in (".ts", ".svelte")
-        or (not in_e2e and path.name.endswith((".test.ts", ".spec.ts", "-test-fixtures.ts")))
-        or "tests" in path.parts
-        or "test-utils" in path.parts
-        or filename == "frontend/src/lib/api/types.ts"
-        or not path.is_file()
-    ):
-        continue
-    source = path.read_text()
-    if not path.name.endswith((".test.ts", ".spec.ts")):
-        exports.extend((filename, name) for name in exported_names(source))
-    for imported_path in default_import_paths(filename, source):
-        default_consumers[imported_path].add(filename)
-    for word in set(word_pattern.findall(source)):
-        references[(in_e2e, word)].add(filename)
+sources = {
+    filename: Path(filename).read_text()
+    for filename in sorted(set(paths))
+    if filename and scanned(filename) and Path(filename).is_file()
+}
+exports, unreferenced = scan_exports(sources)
 
 allow = {}
 for number, line in enumerate(Path("scripts/dead-exports.allow").read_text().splitlines(), 1):
@@ -154,15 +209,6 @@ for number, line in enumerate(Path("scripts/dead-exports.allow").read_text().spl
         sys.exit(f"scripts/dead-exports.allow:{number}: exception needs a reason")
     allow[pattern] = number
 
-unreferenced = [
-    f"{filename}:{name}"
-    for filename, name in exports
-    if not (
-        default_consumers[Path(filename).resolve()] - {filename}
-        if name == "default"
-        else references[(filename.startswith("frontend/e2e/"), name)] - {filename}
-    )
-]
 unexpected = [
     entry
     for entry in unreferenced
