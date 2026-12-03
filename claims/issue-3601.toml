@@ -1,0 +1,8 @@
+claim_id = "f131f63207704d42856f09e00bcde548"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "9c1eb877644e13d7d2f269df879babf307cc0f85"
+branch = "claude/issue-3601-input-pool-presence-check-race"
+scope = ["src/songmaker_acestep_worker", "tests/songmaker_acestep_worker/test_task_inputs.py"]
+opened_commit = "c28336ccd1c22e6f5ca4fb98085a67b6be27cd5c"
+whole_reason = "The input pool and the test of its presence promise change together."
