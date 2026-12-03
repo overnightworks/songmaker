@@ -39,7 +39,7 @@ class DecodedAudio:
     duration: float
 
 
-def _decode_audio(ace_result) -> DecodedAudio:
+def decode_audio(ace_result) -> DecodedAudio:
     try:
         left, right, sample_rate = read_wav_bytes(ace_result.wav_bytes)
     except AudioDecodeError as exc:
@@ -49,7 +49,7 @@ def _decode_audio(ace_result) -> DecodedAudio:
     return DecodedAudio(left=left, right=right, sample_rate=sample_rate, duration=duration)
 
 
-def _write_output(
+def write_output(
     audio: DecodedAudio,
     seed: int,
     mp3_path: Path,
@@ -93,7 +93,7 @@ def _read_source_wav(path: str) -> DecodedAudio:
     )
 
 
-def _splice_repaint_raw(
+def splice_repaint_raw(
     repainted: DecodedAudio, ace_config: AceStepConfig, src_path: str,
 ) -> DecodedAudio:
     source = _read_source_wav(src_path)

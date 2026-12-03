@@ -43,13 +43,13 @@ from songmaker_cli.scheduler import (
     WorkerModeNotLoaded,
     WorkerProtocolError,
     WorkerTaskFailed,
-    _iterate_task_events,
     _pick_from,
     _PickedWorker,
     admit_generation_worker,
     consume_download_task_stream,
     consume_task_stream,
     dispatch_generation_on_worker,
+    iterate_task_events,
     pick_any_online_worker,
     pick_worker,
 )
@@ -998,7 +998,7 @@ def test_submit_generation_returns_task_id() -> None:
     assert kwargs["json"] == {"mode": "sft", "config": asdict(_make_ace_config())}
 
 
-# ── _iterate_task_events ─────────────────────────────────────────────
+# ── iterate_task_events ─────────────────────────────────────────────
 
 
 def test_iterate_task_events_yields_in_order() -> None:
@@ -1013,7 +1013,7 @@ def test_iterate_task_events_yields_in_order() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with _patch_async_client(client):
-            async for evt in _iterate_task_events(worker, "t"):
+            async for evt in iterate_task_events(worker, "t"):
                 out.append(evt)
         return out
 
@@ -1034,7 +1034,7 @@ def test_iterate_task_events_stops_after_done() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with _patch_async_client(client):
-            async for evt in _iterate_task_events(worker, "t"):
+            async for evt in iterate_task_events(worker, "t"):
                 out.append(evt)
         return out
 
@@ -1054,7 +1054,7 @@ def test_iterate_task_events_stops_after_error() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with _patch_async_client(client):
-            async for evt in _iterate_task_events(worker, "t"):
+            async for evt in iterate_task_events(worker, "t"):
                 out.append(evt)
         return out
 
@@ -1085,7 +1085,7 @@ def test_iterate_task_events_reconnect_on_transport_drop() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with patch("songmaker_cli.scheduler.httpx.AsyncClient", side_effect=_factory):
-            async for evt in _iterate_task_events(worker, "t", options=options):
+            async for evt in iterate_task_events(worker, "t", options=options):
                 out.append(evt)
         return out
 
@@ -1108,7 +1108,7 @@ def test_iterate_task_events_max_reconnects_exhausted() -> None:
 
     async def collect():
         with patch("songmaker_cli.scheduler.httpx.AsyncClient", side_effect=_factory):
-            async for _evt in _iterate_task_events(worker, "t", options=options):
+            async for _evt in iterate_task_events(worker, "t", options=options):
                 pass
 
     operation = collect()

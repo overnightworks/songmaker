@@ -1,7 +1,7 @@
 """Tests for songmaker_cli.jobs.lora_training.run_lora_training_job.
 
 The worker HTTP bridge is mocked: we stub ``pick_worker`` and
-``_iterate_task_events`` so the unit test exercises the songmaker-side
+``iterate_task_events`` so the unit test exercises the songmaker-side
 orchestration (dataset materialization, DB state transitions, cleanup,
 audit) without a real ACE-Step subprocess.
 """
@@ -469,7 +469,7 @@ def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
                 AsyncMock(return_value=FakeWorker()),
             ),
             patch(
-                "songmaker_cli.jobs.lora_training._iterate_task_events",
+                "songmaker_cli.jobs.lora_training.iterate_task_events",
                 raising_events,
             ),
             patch("httpx.AsyncClient", return_value=submit),
@@ -1049,7 +1049,7 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
         renew_task = asyncio.create_task(_renew_lora_hold(worker, "hold-token"))
         with (
             patch("httpx.AsyncClient", return_value=client),
-            patch("songmaker_cli.jobs.lora_training._iterate_task_events", events),
+            patch("songmaker_cli.jobs.lora_training.iterate_task_events", events),
             patch("songmaker_cli.jobs.lora_training.asyncio.sleep", immediate_sleep),
         ):
             await _pick_and_call_worker(
@@ -1086,7 +1086,7 @@ def test_lora_worker_progress_requires_training_epochs() -> None:
         worker = _WorkerHandle(base_url="http://fake", id="w0")
         with (
             patch("httpx.AsyncClient", return_value=client),
-            patch("songmaker_cli.jobs.lora_training._iterate_task_events", events),
+            patch("songmaker_cli.jobs.lora_training.iterate_task_events", events),
         ):
             with pytest.raises(WorkerProtocolError, match="invalid training epoch fields"):
                 await _pick_and_call_worker(
@@ -1458,7 +1458,7 @@ def test_lost_train_response_keeps_the_hold_for_the_worker(seeded, db_factory, t
         with (
             patch("httpx.AsyncClient", return_value=client),
             patch("songmaker_cli.jobs.lora_training._release_lora_hold", release),
-            patch("songmaker_cli.jobs.lora_training._iterate_task_events", events),
+            patch("songmaker_cli.jobs.lora_training.iterate_task_events", events),
         ):
             result = await _pick_and_call_worker(
                 target_mode="sft",

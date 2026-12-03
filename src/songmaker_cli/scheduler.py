@@ -379,7 +379,7 @@ def _answers_gpu_held(response: httpx.Response) -> bool:
     return worker_response_cause(response) == GPU_HELD_DETAIL
 
 
-async def _iterate_task_events(
+async def iterate_task_events(
     worker: _PickedWorker,
     task_id: str,
     *,
@@ -491,7 +491,7 @@ async def _consume_task_stream[_TaskResultT: BaseModel](
     (the worker is required to always attach a cause).
     """
     try:
-        async for event_type, data in _iterate_task_events(worker, task_id, options=options):
+        async for event_type, data in iterate_task_events(worker, task_id, options=options):
             await _maybe_invoke(on_heartbeat)
             result = await _consume_stream_event(
                 event_type,

@@ -33,7 +33,7 @@ from songmaker_cli.db.queries.jobs import (
     has_active_job_for_version,
 )
 from songmaker_cli.db.queries.library import apply_library_sort, title_matches
-from songmaker_cli.db.queries.sentinels import UNSET, _Unset
+from songmaker_cli.db.queries.sentinels import UNSET, Unset
 from songmaker_cli.db.queries.sharing import (
     disable_sharing,
     enable_sharing,
@@ -422,8 +422,8 @@ def update_song(
     audio_duration: int | None = None,
     key_scale: str | None = None,
     vocal_language: str | None = None,
-    generation_params: dict | None | _Unset = UNSET,
-    reference_recording_id: str | None | _Unset = UNSET,
+    generation_params: dict | None | Unset = UNSET,
+    reference_recording_id: str | None | Unset = UNSET,
     force_new_version: bool = False,
     edited_by: str | None = None,
 ) -> Version:
@@ -491,10 +491,10 @@ def _version_value(value, previous: Version | None, field: str, default):
 
 
 def _version_generation_params(
-    generation_params: dict | None | _Unset,
+    generation_params: dict | None | Unset,
     previous: Version | None,
 ) -> dict | None:
-    if not isinstance(generation_params, _Unset):
+    if not isinstance(generation_params, Unset):
         return generation_params or None
     previous_number = previous.version_number if previous else 0
     log.debug("generation_params not provided, carrying forward from v%d", previous_number)
@@ -502,9 +502,9 @@ def _version_generation_params(
 
 
 def _carried_unless_set(
-    reference_recording_id: str | None | _Unset, previous: Version | None,
+    reference_recording_id: str | None | Unset, previous: Version | None,
 ) -> str | None:
-    if not isinstance(reference_recording_id, _Unset):
+    if not isinstance(reference_recording_id, Unset):
         return reference_recording_id
     return previous.reference_recording_id if previous else None
 

@@ -48,14 +48,12 @@ from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_payloads import GeneratePayload, ScorePayload
 from songmaker_cli.job_queue import JobQueue
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType
-from songmaker_cli.jobs import (
-    _finalize_generation_job,
-    _make_generation_progress_callback,
-    run_generation_job,
-    run_scoring_job,
-    update_job,
+from songmaker_cli.jobs import run_generation_job, run_scoring_job, update_job
+from songmaker_cli.jobs.generation import (
+    GenerationProgressTracker,
+    finalize_generation_job,
+    make_generation_progress_callback,
 )
-from songmaker_cli.jobs.generation import GenerationProgressTracker
 from songmaker_cli.messages import message
 from songmaker_cli.scheduler import WorkerTaskFailed
 from songmaker_cli.scoring.models import (
@@ -174,7 +172,7 @@ def test_generation_hold_defers_before_building_temporary_context(
             "songmaker_cli.jobs.admit_generation_worker",
             AsyncMock(side_effect=AllWorkersHeld("held")),
         ),
-        patch("songmaker_cli.jobs.generation._build_generation_context", build_context),
+        patch("songmaker_cli.jobs.generation.build_generation_context", build_context),
     ):
         run_async(
             run_generation_job(
@@ -370,7 +368,7 @@ def test_generation_defers_when_lua_admit_loses_a_hold_race_before_running(
         build_context = MagicMock()
         with (
             patch("songmaker_cli.scheduler.pick_worker", pick_then_hold),
-            patch("songmaker_cli.jobs.generation._build_generation_context", build_context),
+            patch("songmaker_cli.jobs.generation.build_generation_context", build_context),
         ):
             await run_generation_job(
                 "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
@@ -1715,10 +1713,10 @@ def test_s8_cancel_after_oom(seeded_db, generation_worker_peer, tmp_path, locked
 def test_generation_progress_does_not_revive_cancelled(seeded_db) -> None:
     update_job(seeded_db, "j1", "running", progress=0.2)
     _cancel_job(seeded_db, "j1")
-    callback = _make_generation_progress_callback(GenerationProgressTracker(seeded_db, "j1", 1,
+    callback = make_generation_progress_callback(GenerationProgressTracker(seeded_db, "j1", 1,
         owner=an_owner("o1")))
     callback(AceStepPhase.RENDERING, 0.9)
-    _finalize_generation_job(seeded_db, "j1", 1, 1, None)
+    finalize_generation_job(seeded_db, "j1", 1, 1, None)
 
     with seeded_db() as session:
         job = get_job(session, "j1")

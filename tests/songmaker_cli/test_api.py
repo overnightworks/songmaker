@@ -45,7 +45,7 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.job_types import JobStatus, WorkerLivenessSignal
-from songmaker_cli.jobs.generation import _load_song_meta
+from songmaker_cli.jobs.generation import load_song_meta
 from songmaker_cli.messages import Message, message
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware
 from songmaker_cli.request_policies import API_CACHE_CONTROL
@@ -969,7 +969,7 @@ def test_update_song_language_reaches_the_next_generation(client: TestClient) ->
     assert resp.status_code == 200
     assert resp.json()["vocal_language"] == "en"
     version_id = client.get("/api/songs/s1/versions").json()[0]["id"]
-    meta, _, _ = _load_song_meta("s1", version_id, client.app.state.ctx.db)
+    meta, _, _ = load_song_meta("s1", version_id, client.app.state.ctx.db)
     assert build_ace_config(meta).vocal_language == "en"
 
 

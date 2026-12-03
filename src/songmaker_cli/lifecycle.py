@@ -221,7 +221,7 @@ async def backfill_unscored_generations(
         SCORE_BACKFILL_BATCH_SIZE,
         SCORE_BACKFILL_CANDIDATE_POOL_SIZE,
     )
-    from songmaker_cli.jobs import _auto_score_generation
+    from songmaker_cli.jobs.generation import auto_score_generation
 
     await _clear_resolved_backfill_attempts(ctx, redis)
 
@@ -238,7 +238,7 @@ async def backfill_unscored_generations(
     for gen_id, song_id in eligible:
         try:
             await _record_backfill_attempt(redis, gen_id)
-            await _auto_score_generation(redis, ctx.db, gen_id, song_id)
+            await auto_score_generation(redis, ctx.db, gen_id, song_id)
             dispatched += 1
         except Exception as exc:
             log.exception("Score backfill failed for generation %s — continuing", gen_id)

@@ -1983,7 +1983,7 @@ heartbeat, while its container still reads as starting. An empty ACE-Step regist
   writing began) is ignored. The value only rises, a phase
   change is written at once while writes within a phase are throttled to one
   per two seconds, and saving the take sits at its phase start, so the job
-  stays below 1.0 until `_finalize_generation_job` writes 1.0 after the take
+  stays below 1.0 until `finalize_generation_job` writes 1.0 after the take
   row exists. The tracker also retains the selected take failure, asking
   `jobs/generation_failure.py` for precedence and the visible running pair.
   Every RUNNING write carries that pair, so later progress cannot erase an OOM.
