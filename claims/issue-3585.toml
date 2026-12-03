@@ -1,0 +1,8 @@
+claim_id = "88b4b65ac9644db68465b274e966baa5"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "62d341e65f5f2bfb9c15588a783f8f48693a57a7"
+branch = "claude/issue-3585-b2-take-in-both-places"
+scope = ["src/songmaker_cli/admin_api.py", "src/songmaker_cli/api_helpers.py", "src/songmaker_cli/cleanup.py", "src/songmaker_cli/db/queries/generations.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/playlist_api.py", "src/songmaker_cli/song_api.py", "src/songmaker_cli/stored_files.py"]
+opened_commit = "8b32f8a857ec86e53cb4094a1cd22d3462004fe2"
+whole_reason = "One deleter and one presence check serve every web caller of a take in both places; splitting would leave a caller deleting in one place only."
