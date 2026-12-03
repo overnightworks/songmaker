@@ -48,8 +48,8 @@ def unneeded_allow_patterns(flagged, patterns):
     ]
 
 
-def default_import_paths(filename, source):
-    for specifier in default_import_pattern.findall(source):
+def module_paths(filename, specifiers):
+    for specifier in specifiers:
         if specifier.startswith("#lib/"):
             base = Path("frontend/src/lib") / specifier[5:]
         elif specifier.startswith("."):
@@ -60,6 +60,22 @@ def default_import_paths(filename, source):
             yield candidate.resolve()
 
 
+def default_import_paths(filename, source):
+    yield from module_paths(filename, default_import_pattern.findall(source))
+
+
+def module_import_paths(filename, source):
+    yield from module_paths(filename, module_specifier_pattern.findall(source))
+
+
+def configured_paths(filename, source):
+    yield from module_paths(filename, configured_path_pattern.findall(source))
+
+
+module_specifier_pattern = re.compile(r"\bfrom\s*['\"]([^'\"]+)['\"]")
+configured_path_pattern = re.compile(r"['\"](\./[^'\"]+)['\"]")
+# Files whose string paths name the modules they load by path; their own exports are not scanned.
+CONFIGURATION_FILES = ("frontend/playwright.config.ts",)
 word_pattern = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 
 
@@ -85,13 +101,20 @@ def scan_exports(sources):
     references = defaultdict(set)
     exports = []
     default_consumers = defaultdict(set)
+    star_consumers = defaultdict(set)
     for filename, source in sorted(sources.items()):
         if not scanned(filename):
             continue
-        if not filename.endswith((".test.ts", ".spec.ts")):
+        configuration = filename in CONFIGURATION_FILES
+        if not configuration and not filename.endswith((".test.ts", ".spec.ts")):
             exports.extend((filename, name) for name in exported_names(source))
         for imported_path in default_import_paths(filename, source):
             default_consumers[imported_path].add(filename)
+        for imported_path in module_import_paths(filename, source):
+            star_consumers[imported_path].add(filename)
+        if configuration:
+            for configured_path in configured_paths(filename, source):
+                default_consumers[configured_path].add(filename)
         for word in set(word_pattern.findall(source)):
             references[(in_e2e_tree(filename), word)].add(filename)
     unreferenced = [
@@ -100,6 +123,8 @@ def scan_exports(sources):
         if not (
             default_consumers[Path(filename).resolve()] - {filename}
             if name == "default"
+            else star_consumers[Path(filename).resolve()] - {filename}
+            if name == "*"
             else references[(in_e2e_tree(filename), name)] - {filename}
         )
     ]
@@ -176,12 +201,24 @@ def self_test():
             ["frontend/e2e/a.ts:one"],
         ),
         ("a spec's own exports are skipped", {"frontend/e2e/a.spec.ts": "export const one = 1;"}, []),
+        ("an unimported star re-export is reported", {"frontend/e2e/a.ts": "export * from 'lib';"}, ["frontend/e2e/a.ts:*"]),
+        (
+            "an import from a star re-exporting module keeps it alive",
+            {"frontend/e2e/a.ts": "export * from 'lib';", "frontend/e2e/b.spec.ts": "import { x } from './a';"},
+            [],
+        ),
+        (
+            "a path the configuration names keeps a default export alive",
+            {"frontend/e2e/a.ts": "export default 1;", "frontend/playwright.config.ts": "globalSetup: './e2e/a.ts',"},
+            [],
+        ),
+        ("an unnamed default export is reported", {"frontend/e2e/a.ts": "export default 1;"}, ["frontend/e2e/a.ts:default"]),
     )
     for label, sources, expected in scan_cases:
         actual = scan_exports(sources)[1]
         if actual != expected:
             sys.exit(f"Scan regression: {label}: {actual!r} != {expected!r}")
-    print("Export form regressions passed (21 cases, 6 allow-pattern cases, 6 scan cases).")
+    print("Export form regressions passed (21 cases, 6 allow-pattern cases, 10 scan cases).")
 
 
 self_test()
@@ -195,7 +232,7 @@ paths = subprocess.check_output(
 ).split("\0")
 sources = {
     filename: Path(filename).read_text()
-    for filename in sorted(set(paths))
+    for filename in sorted({*paths, *CONFIGURATION_FILES})
     if filename and scanned(filename) and Path(filename).is_file()
 }
 exports, unreferenced = scan_exports(sources)

@@ -210,3 +210,14 @@ def test_gate_takes_no_path_from_the_command_line(monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         CHECKER["main"]()
     assert exit_info.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "name, is_alive", [("test_probe", True), ("probe_helper", False)], ids=["pytest-test", "helper"]
+)
+def test_a_test_function_in_test_support_is_a_pytest_entry_point(run_gate, name, is_alive):
+    status, output = run_gate(
+        {"owner.py": "value = 1\n"}, test_files={"support/owner.py": f"def {name}(): pass"}
+    )
+    assert status == (0 if is_alive else 1)
+    assert (f"tests/support/owner.py:{name}" in output) is not is_alive

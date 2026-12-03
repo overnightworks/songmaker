@@ -167,7 +167,3 @@ songmaker_cli/take_judging_api.py:api_unarchive_generation # HTTP dispatcher: ro
 songmaker_cli/take_judging_api.py:api_unkeep_generation # HTTP dispatcher: router.post('/generations/{gen_id}/unkeep', responses={404: {'description': 'Generation does not exist'}})
 songmaker_cli/take_judging_api.py:api_unpick_generation # HTTP dispatcher: router.post('/generations/{gen_id}/unpick', responses={404: {'description': 'Generation does not exist'}})
 songmaker_cli/worker_liveness.py:worker_is_ready # Operational caller scripts/worker_readiness.py outside src
-tests/support/postgresql_probe.py:test_probe_fails_after_using_its_database # the parent test selects it by the f-string name test_probe_{name} and runs it in a child pytest.
-tests/support/postgresql_probe.py:test_probe_needs_a_database # the parent test selects it by the f-string name test_probe_{name} and runs it in a child pytest.
-tests/support/postgresql_probe.py:test_probe_needs_no_database # the parent test selects it by the f-string name test_probe_{name} and runs it in a child pytest.
-tests/support/postgresql_probe.py:test_probe_waits_for_an_interrupt # the parent test selects it by the f-string name test_probe_{name} and runs it in a child pytest.

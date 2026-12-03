@@ -80,7 +80,11 @@ def unreferenced_in(
     referenced_by = defaultdict(set)
     trees = {path: ast.parse(path.read_text(), filename=str(path)) for path in set(declaring + users)}
     for path in declaring:
-        symbols[path] = declarations(trees[path]) - references(trees[path])
+        symbols[path] = {
+            name
+            for name in declarations(trees[path]) - references(trees[path])
+            if not (fixtures and name.startswith("test_"))  # pytest collects a test function
+        }
     for path in users:
         for name in references(trees[path], external=True, fixtures=fixtures):
             referenced_by[name].add(path)
