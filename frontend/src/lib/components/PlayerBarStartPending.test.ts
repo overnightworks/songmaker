@@ -93,6 +93,9 @@ describe('PlayerBar while a tapped start has no take yet', () => {
 				),
 				main: barPlayButton().getAttribute('aria-label')
 			}).toEqual({ sentences: [words['player.startBlocked']], main: words['transport.play'] });
+			expect(target.querySelector('.track-sentence')?.getAttribute('title')).toBe(
+				words['player.startBlocked']
+			);
 			barPlayButton().click();
 			expect(playIdleStart).toHaveBeenCalledOnce();
 		}

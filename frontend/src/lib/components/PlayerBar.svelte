@@ -273,7 +273,9 @@
 				{startNotice === 'building' ? pageText('player.loading') : waitingSong.albumTitle}
 			</span>
 		{:else if startNotice === 'blocked'}
-			<span class="track-title">{pageText('player.startBlocked')}</span>
+			<span class="track-title track-sentence" title={pageText('player.startBlocked')}>
+				{pageText('player.startBlocked')}
+			</span>
 		{:else if startNotice === 'building' || startNotice === 'restoring'}
 			<span class="track-title">{pageText('player.loading')}</span>
 			<span class="track-detail">{idleTarget.label}</span>
@@ -357,6 +359,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		transition: text-shadow 0.3s;
+	}
+	.track-title.track-sentence {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		white-space: normal;
+		letter-spacing: 0.5px;
+		line-height: 1.2;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.track-title.glowing {
