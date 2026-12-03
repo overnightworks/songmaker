@@ -3,6 +3,6 @@ agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
 role = "builder"
 base = "eac9abc93ff75e0770d90578d4fc61f7d315cf45"
 branch = "claude/issue-3586-empty-library-line-names-new"
-scope = ["frontend/src/lib/catalogs", "frontend/src/lib/components/LibraryWall.svelte", "frontend/src/lib/components/LibraryWall.test.ts", "frontend/src/lib/components/LibraryWallPlaylists.test.ts", "frontend/src/lib/words", "src/songmaker_cli/words.py"]
+scope = ["docs/architecture.md", "frontend/e2e/library-create.spec.ts", "frontend/src/lib/catalogs", "frontend/src/lib/components/LibraryWall.svelte", "frontend/src/lib/components/LibraryWall.test.ts", "frontend/src/lib/components/LibraryWallPlaylists.test.ts", "frontend/src/lib/words", "src/songmaker_cli/words.py"]
 opened_commit = "12a858d1ff46c41b7e239e13ba76f9f9188e02ca"
 whole_reason = "Two catalog lines in two languages, their generated views and the one component that fills them change together."
