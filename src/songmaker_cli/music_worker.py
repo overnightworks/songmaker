@@ -141,7 +141,7 @@ class MusicWorker(WorkerBase):
         from songmaker_cli.cleanup import run_generation_retention
 
         report = await asyncio.to_thread(
-            run_generation_retention, self.get_db_factory(), self.audio_dir(),
+            run_generation_retention, self.get_db_factory(), self.audio_dir(), store=None,
         )
         return report.archived_count + report.deleted_count
 

@@ -119,13 +119,13 @@ class _World:
             path.write_bytes(b"audio")
 
     def record_unlinks(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        real = cleanup.cleanup_generation_files
+        real = cleanup.delete_take_files
 
-        def record(audio_dir, paths) -> None:
+        def record(audio_dir, paths, *, store) -> None:
             self.unlinked.extend(paths)
-            real(audio_dir, paths)
+            real(audio_dir, paths, store=store)
 
-        monkeypatch.setattr(cleanup, "cleanup_generation_files", record)
+        monkeypatch.setattr(cleanup, "delete_take_files", record)
 
     def purge(self, now: datetime | None = None) -> Callable[[], tuple[int, int]]:
         return lambda: run_cleanup_expired(self.pg_factory, self.audio_dir, now=now)

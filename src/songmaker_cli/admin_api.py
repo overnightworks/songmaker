@@ -425,7 +425,7 @@ async def generation_retention_preview(
     from songmaker_cli.cleanup import run_generation_retention
 
     report = await asyncio.to_thread(
-        run_generation_retention, ctx.db, ctx.audio_dir, dry_run=True,
+        run_generation_retention, ctx.db, ctx.audio_dir, store=ctx.object_store, dry_run=True,
     )
     return _retention_report_response(report, dry_run=True)
 
@@ -439,7 +439,7 @@ async def generation_retention_run(
     from songmaker_cli.cleanup import run_generation_retention
 
     report = await asyncio.to_thread(
-        run_generation_retention, ctx.db, ctx.audio_dir, dry_run=False,
+        run_generation_retention, ctx.db, ctx.audio_dir, store=ctx.object_store, dry_run=False,
     )
     record_audit(
         db, admin.id, AuditAction.HARD_DELETE, ResourceType.GENERATION,
