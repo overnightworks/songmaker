@@ -262,6 +262,21 @@ describe('MenuPopover keyboard', () => {
 		expect(document.activeElement?.textContent).toBe(to);
 	});
 
+	it.each(['ArrowDown', 'ArrowUp'])(
+		'%s typed in a text field keeps its normal behaviour',
+		async (key) => {
+			const panel = await openPopover('<div><button>Rename</button><input type="text" /></div>');
+			const field = panel.querySelector('input');
+			field?.focus();
+			const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+
+			field?.dispatchEvent(event);
+
+			expect(event.defaultPrevented).toBe(false);
+			expect(document.activeElement).toBe(field);
+		}
+	);
+
 	it('Escape closes it and hands focus back to its trigger', async () => {
 		const target = await renderClosed();
 		await openIn(target);
