@@ -603,6 +603,10 @@ def test_a_missing_sign_in_setting_stops_the_web_app_but_not_the_settings(
             "ALLOWED_HOSTS is refused: ", "example.org", id="allowed-hosts-wildcard",
         ),
         pytest.param(
+            {"ALLOWED_HOSTS": " , "},
+            "ALLOWED_HOSTS is refused: ", " , ", id="allowed-hosts-empty",
+        ),
+        pytest.param(
             {**MCP_ENVIRONMENT, "REALM_MCP_SCOPE": "songmaker mcp"},
             "webauth refused scope: ", "songmaker mcp", id="protected-resource-scope",
         ),
@@ -625,15 +629,6 @@ def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_
     sentence = str(stopped.value)
     assert sentence.startswith(sentence_start)
     assert offending_text not in sentence
-
-
-def test_an_empty_allowed_hosts_list_stops_the_web_app_naming_the_setting(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory, fresh_settings,
-) -> None:
-    monkeypatch.setenv("ALLOWED_HOSTS", " , ")
-
-    with pytest.raises(ValueError, match="^ALLOWED_HOSTS is refused: is empty"):
-        make_test_app(tmp_path, factory=pg_factory)
 
 
 def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secret_file(

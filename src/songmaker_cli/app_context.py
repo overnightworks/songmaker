@@ -83,6 +83,7 @@ SETTING_OF_REFUSED_WEBAUTH_FIELD = {
     "token_endpoint": "OIDC_ISSUER",
     "jwks_url": "OIDC_ISSUER",
     "end_session_endpoint": "OIDC_ISSUER",
+    "admin_group": "REALM_ADMIN_GROUP",
     "client_secret": "OIDC_CLIENT_SECRET_FILE",
     "idle_seconds": "SESSION_IDLE_SECONDS",
     "absolute_max_age_seconds": "SESSION_ABSOLUTE_MAX_AGE",

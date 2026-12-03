@@ -106,6 +106,7 @@ def test_no_configured_proxy_trusts_nobody(monkeypatch: pytest.MonkeyPatch) -> N
         pytest.param("cookie_secure", "COOKIE_SECURE", id="cookie-secure"),
         pytest.param("authorization_endpoint", "OIDC_ISSUER", id="issuer-endpoint"),
         pytest.param("post_logout_redirect_uri", "PUBLIC_BASE_URL", id="logout-redirect"),
+        pytest.param("admin_group", "REALM_ADMIN_GROUP", id="admin-group"),
     ],
 )
 def test_a_refused_field_with_no_startup_trigger_is_named_by_its_setting(
