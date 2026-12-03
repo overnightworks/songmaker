@@ -111,12 +111,16 @@ def test_no_configured_proxy_trusts_nobody(monkeypatch: pytest.MonkeyPatch) -> N
 def test_a_refused_field_with_no_startup_trigger_is_named_by_its_setting(
     field: str, setting: str,
 ) -> None:
+    refusal = WebAuthSettingError(field, "must be sound")
+
     with pytest.raises(ValueError, match=f"^{setting} is refused: must be sound$"):
         with naming_refused_webauth_setting():
-            raise WebAuthSettingError(field, "must be sound")
+            raise refusal
 
 
 def test_a_refused_field_without_a_setting_is_named_as_webauths() -> None:
+    refusal = WebAuthSettingError("session_secret", "must be sound")
+
     with pytest.raises(ValueError, match="^webauth refused session_secret: must be sound$"):
         with naming_refused_webauth_setting():
-            raise WebAuthSettingError("session_secret", "must be sound")
+            raise refusal
