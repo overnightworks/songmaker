@@ -70,7 +70,7 @@ from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, wr
 log = logging.getLogger(__name__)
 
 
-def _sanitize_training_error(exc: Exception, job_id: str) -> Message:
+def sanitize_training_error(exc: Exception, job_id: str) -> Message:
     """Keep a worker failure truthful to the training task the musician started."""
     if isinstance(exc, LoraTrainingModelModeError):
         return exc.failure
@@ -88,7 +88,7 @@ _COMPLETED_TRAINING_MODE_FILENAME = "training_tmp.model_mode"
 
 
 @dataclass
-class _LoraProgressThrottle:
+class LoraProgressThrottle:
     db_factory: sessionmaker[Session]
     job_id: str
     lora_id: str
@@ -177,7 +177,7 @@ class LoraTrainingModelModeMismatchError(LoraTrainingModelModeError):
 
 
 @dataclass
-class _WorkerHandle:
+class WorkerHandle:
     base_url: str
     id: str
 
@@ -202,7 +202,7 @@ ProgressCallback = Callable[[float, int, int, datetime | None], None]
 HeartbeatCallback = Callable[[], None]
 
 
-def _worker_training_started_at(value: object) -> datetime | None:
+def worker_training_started_at(value: object) -> datetime | None:
     if value is None:
         return None
     if not isinstance(value, str):
@@ -230,23 +230,23 @@ def _tmp_training_dir(audio_dir: Path, user_id: str, lora_id: str) -> Path:
     return lora_root(audio_dir, user_id, lora_id) / USER_LORA_TRAINING_TMP_DIRNAME
 
 
-def _completed_training_mode_path(audio_dir: Path, user_id: str, lora_id: str) -> Path:
+def completed_training_mode_path(audio_dir: Path, user_id: str, lora_id: str) -> Path:
     return lora_root(audio_dir, user_id, lora_id) / _COMPLETED_TRAINING_MODE_FILENAME
 
 
 def _completed_training_mode_tmp_path(audio_dir: Path, user_id: str, lora_id: str) -> Path:
-    path = _completed_training_mode_path(audio_dir, user_id, lora_id)
+    path = completed_training_mode_path(audio_dir, user_id, lora_id)
     return path.with_name(f"{path.name}.new")
 
 
-def _record_completed_training_model_mode(
+def record_completed_training_model_mode(
     audio_dir: Path,
     user_id: str,
     lora_id: str,
     job_id: str,
     model_mode: str,
 ) -> None:
-    path = _completed_training_mode_path(audio_dir, user_id, lora_id)
+    path = completed_training_mode_path(audio_dir, user_id, lora_id)
     temporary_path = _completed_training_mode_tmp_path(audio_dir, user_id, lora_id)
     record = CompletedLoraTrainingModeRecord(job_id=job_id, model_mode=model_mode)
     try:
@@ -261,7 +261,7 @@ def _read_completed_training_model_mode(
     user_id: str,
     lora_id: str,
 ) -> CompletedLoraTrainingModeRecord | None:
-    path = _completed_training_mode_path(audio_dir, user_id, lora_id)
+    path = completed_training_mode_path(audio_dir, user_id, lora_id)
     if not path.exists():
         return None
     try:
@@ -277,13 +277,13 @@ def _read_completed_training_model_mode(
     return record
 
 
-def _clear_completed_training_model_mode(
+def clear_completed_training_model_mode(
     audio_dir: Path,
     user_id: str,
     lora_id: str,
 ) -> None:
     try:
-        _completed_training_mode_path(audio_dir, user_id, lora_id).unlink(missing_ok=True)
+        completed_training_mode_path(audio_dir, user_id, lora_id).unlink(missing_ok=True)
     except OSError:
         log.exception("Failed to remove completed LoRA training mode record")
 
@@ -309,7 +309,7 @@ def _validate_completed_training_model_mode(
     return worker_mode
 
 
-def _materialize_dataset(
+def materialize_dataset(
     *,
     audio_dir: Path,
     user_id: str,
@@ -343,11 +343,11 @@ def _materialize_dataset(
     return dataset_dir
 
 
-async def _pick_and_call_worker(
+async def pick_and_call_worker(
     *,
     target_mode: str,
     request_payload: dict,
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     hold_token: str,
     renew_task: asyncio.Task[None],
     handover: _LoraHoldHandover | None = None,
@@ -390,7 +390,7 @@ async def _pick_and_call_worker(
 
 
 async def _load_lora_training_model(
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     target_mode: str,
     renew_task: asyncio.Task[None],
 ) -> None:
@@ -398,7 +398,7 @@ async def _load_lora_training_model(
 
     options = DispatchOptions()
     async with httpx.AsyncClient(timeout=options.load_model_timeout_seconds) as client:
-        response = await _race_with_renewal(
+        response = await race_with_renewal(
             client.post(
                 f"{worker.base_url}/load_model",
                 json={"mode": target_mode},
@@ -410,7 +410,7 @@ async def _load_lora_training_model(
 
 
 async def _submit_lora_training(
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     request_payload: dict,
     hold_token: str,
     renew_task: asyncio.Task[None],
@@ -420,7 +420,7 @@ async def _submit_lora_training(
 
     async with httpx.AsyncClient(timeout=_LORA_SUBMIT_TIMEOUT_SECONDS) as client:
         submission.transmission_started = True
-        response = await _race_with_renewal(
+        response = await race_with_renewal(
             client.post(
                 f"{worker.base_url}/tasks/train_lora",
                 json={**request_payload, "hold_token": hold_token},
@@ -433,7 +433,7 @@ async def _submit_lora_training(
 
 
 async def _recover_lora_submission(
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     hold_token: str,
     handover: _LoraHoldHandover,
     task_id: str | None,
@@ -447,12 +447,12 @@ async def _recover_lora_submission(
         elif probe.claimed is False:
             handover.complete = False
     if not handover.complete:
-        await _release_lora_hold(worker, hold_token, best_effort=True)
+        await release_lora_hold(worker, hold_token, best_effort=True)
     return task_id
 
 
 async def _read_lora_training_events(
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     task_id: str,
     on_progress: ProgressCallback,
     on_heartbeat: HeartbeatCallback,
@@ -490,7 +490,7 @@ def _report_lora_training_progress(
 ) -> None:
     fraction = float(data.get("progress", 0.0))
     current_epoch, train_epochs = _read_lora_training_epochs(data)
-    training_started_at = _worker_training_started_at(data.get("training_started_at"))
+    training_started_at = worker_training_started_at(data.get("training_started_at"))
     on_progress(
         fraction,
         current_epoch,
@@ -524,7 +524,7 @@ def _read_lora_training_result(data: dict) -> TrainLoraTaskResultDTO:
         raise WorkerTaskFailed(f"Worker returned invalid train_lora result: {exc}") from exc
 
 
-async def _race_with_renewal(awaitable, renew_task: asyncio.Task[None]):
+async def race_with_renewal(awaitable, renew_task: asyncio.Task[None]):
     operation_task = asyncio.create_task(awaitable)
     done, _ = await asyncio.wait(
         {operation_task, renew_task},
@@ -557,7 +557,7 @@ async def _cancel_child_task(
 
 
 async def _worker_claimed_lora_handover(
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     hold_token: str,
 ) -> _LoraHandoverProbe:
     import httpx
@@ -590,8 +590,8 @@ async def _worker_claimed_lora_handover(
     )
 
 
-async def _release_lora_hold(
-    worker: _WorkerHandle,
+async def release_lora_hold(
+    worker: WorkerHandle,
     hold_token: str,
     *,
     best_effort: bool = False,
@@ -612,7 +612,7 @@ async def _release_lora_hold(
         log.exception("Could not release LoRA hold for worker %s during cleanup", worker.id)
 
 
-async def _renew_lora_hold(worker: _WorkerHandle, hold_token: str) -> None:
+async def renew_lora_hold(worker: WorkerHandle, hold_token: str) -> None:
     import httpx
 
     while True:
@@ -626,27 +626,27 @@ async def _renew_lora_hold(worker: _WorkerHandle, hold_token: str) -> None:
             response.raise_for_status()
 
 
-async def _start_lora_hold_renewal(
-    worker: _WorkerHandle,
+async def start_lora_hold_renewal(
+    worker: WorkerHandle,
     hold_token: str,
 ) -> asyncio.Task[None]:
     started = asyncio.Event()
 
     async def renew() -> None:
         started.set()
-        await _renew_lora_hold(worker, hold_token)
+        await renew_lora_hold(worker, hold_token)
 
     task = asyncio.create_task(renew())
     await started.wait()
     return task
 
 
-async def _reserve_lora_worker(
+async def reserve_lora_worker(
     *,
     target_mode: str,
     redis: Redis,
     db_factory: sessionmaker[Session],
-) -> tuple[_WorkerHandle, str]:
+) -> tuple[WorkerHandle, str]:
     import httpx
 
     with db_factory() as session:
@@ -661,7 +661,7 @@ async def _reserve_lora_worker(
         if response.status_code == 409:
             raise AllWorkersHeld("ACE-Step worker is busy or held")
         response.raise_for_status()
-    return _WorkerHandle(base_url=picked.base_url, id=picked.id), response.json()["token"]
+    return WorkerHandle(base_url=picked.base_url, id=picked.id), response.json()["token"]
 
 
 async def _prepare_and_submit_lora(
@@ -675,18 +675,18 @@ async def _prepare_and_submit_lora(
     samples: list,
     target_mode: str,
     user_id: str,
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
     training_config: LoraTrainingJobConfig,
 ) -> tuple[TrainLoraTaskResultDTO, Path, Path] | None:
     renew_task: asyncio.Task[None] | None = None
     handover = _LoraHoldHandover()
     try:
-        renew_task = await _start_lora_hold_renewal(worker, hold_token)
+        renew_task = await start_lora_hold_renewal(worker, hold_token)
         if not update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):
             return None
-        dataset_dir = await _race_with_renewal(
+        dataset_dir = await race_with_renewal(
             asyncio.to_thread(
-                _materialize_dataset,
+                materialize_dataset,
                 audio_dir=audio_dir,
                 user_id=user_id,
                 lora_id=lora_id,
@@ -707,7 +707,7 @@ async def _prepare_and_submit_lora(
         if tmp_output.exists():
             shutil.rmtree(tmp_output)
 
-        progress = _LoraProgressThrottle(db_factory, job_id, lora_id)
+        progress = LoraProgressThrottle(db_factory, job_id, lora_id)
 
         def on_heartbeat() -> None:
             touch_heartbeat(db_factory, job_id)
@@ -718,7 +718,7 @@ async def _prepare_and_submit_lora(
             "output_dir": str(tmp_output),
             **training_config.payload(),
         }
-        worker_result = await _pick_and_call_worker(
+        worker_result = await pick_and_call_worker(
             target_mode=target_mode,
             request_payload=request_payload,
             worker=worker,
@@ -731,12 +731,12 @@ async def _prepare_and_submit_lora(
         return worker_result, dataset_dir, tmp_output
     finally:
         if not handover.complete:
-            await _release_lora_hold(worker, hold_token, best_effort=True)
+            await release_lora_hold(worker, hold_token, best_effort=True)
         if renew_task is not None:
             await _cancel_child_task(renew_task, suppress_failure=True)
 
 
-def _cleanup_failed_lora_paths(
+def cleanup_failed_lora_paths(
     audio_dir: Path,
     user_id: str,
     lora_id: str,
@@ -746,7 +746,7 @@ def _cleanup_failed_lora_paths(
     for path in (
         _dataset_dir(audio_dir, user_id, lora_id),
         _tmp_training_dir(audio_dir, user_id, lora_id),
-        _completed_training_mode_path(audio_dir, user_id, lora_id),
+        completed_training_mode_path(audio_dir, user_id, lora_id),
         _completed_training_mode_tmp_path(audio_dir, user_id, lora_id),
     ):
         try:
@@ -772,7 +772,7 @@ def _recover_complete_lora_adapter(
     tmp_output = _tmp_training_dir(audio_dir, user_id, lora_id)
     if completed_model_mode is not None:
         return _recover_recorded_lora_adapter(final_dir, previous_dir, tmp_output)
-    return _restore_previous_lora_adapter(final_dir, previous_dir)
+    return restore_previous_lora_adapter(final_dir, previous_dir)
 
 
 def _recover_recorded_lora_adapter(
@@ -792,7 +792,7 @@ def _recover_recorded_lora_adapter(
     return final_dir.is_dir()
 
 
-def _restore_previous_lora_adapter(final_dir: Path, previous_dir: Path) -> bool:
+def restore_previous_lora_adapter(final_dir: Path, previous_dir: Path) -> bool:
     if not previous_dir.exists():
         return final_dir.is_dir()
     if final_dir.exists():
@@ -870,7 +870,7 @@ def cleanup_failed_lora_with_factory(
     if not write_if_active(db_factory, job_id, fail_voice_and_job):
         return
 
-    if not _cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
+    if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
         _log_failed_lora_cleanup(db_factory, audio_dir)
 
 
@@ -981,8 +981,8 @@ def reconcile_crashed_loras(
 
         reconciled += 1
         if recovered_adapter and completed_model_mode is not None:
-            _clear_completed_training_model_mode(audio_dir, user_id, lora_id)
-        if not _cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
+            clear_completed_training_model_mode(audio_dir, user_id, lora_id)
+        if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
             _log_failed_lora_cleanup(db_factory, audio_dir)
 
 
@@ -1130,7 +1130,7 @@ async def _run_lora_training(
     if samples is None:
         return
     try:
-        worker, hold_token = await _reserve_lora_worker(
+        worker, hold_token = await reserve_lora_worker(
             target_mode=target_mode,
             redis=redis,
             db_factory=db_factory,
@@ -1240,7 +1240,7 @@ async def _submit_lora_training_job(
     target_mode: str,
     training_config: LoraTrainingJobConfig,
     user_id: str,
-    worker: _WorkerHandle,
+    worker: WorkerHandle,
 ) -> tuple[TrainLoraTaskResultDTO, Path, Path] | None:
     try:
         return await _prepare_and_submit_lora(
@@ -1284,8 +1284,8 @@ def _complete_lora_training(
             requested_mode=target_mode,
             worker_mode=worker_result.mode,
         )
-        _validated_lora_adapter_handoff(audio_dir, user_id, tmp_output, worker_result)
-        _record_completed_training_model_mode(
+        validated_lora_adapter_handoff(audio_dir, user_id, tmp_output, worker_result)
+        record_completed_training_model_mode(
             audio_dir,
             user_id,
             lora_id,
@@ -1306,7 +1306,7 @@ def _complete_lora_training(
         )
         update_job_status(session, job_id, JobStatusUpdate(JobStatus.COMPLETED, progress=1.0))
         session.commit()
-        _clear_completed_training_model_mode(audio_dir, user_id, lora_id)
+        clear_completed_training_model_mode(audio_dir, user_id, lora_id)
 
 
 def _remove_unlanded_lora_output(tmp_output: Path) -> None:
@@ -1318,7 +1318,7 @@ def _remove_unlanded_lora_output(tmp_output: Path) -> None:
         log.exception("Failed to remove unlanded LoRA training output %s", tmp_output)
 
 
-def _validated_lora_adapter_handoff(
+def validated_lora_adapter_handoff(
     audio_dir: Path, user_id: str, tmp_output: Path, worker_result: TrainLoraTaskResultDTO
 ) -> Path:
     reported = worker_result.adapter_dir
@@ -1409,7 +1409,7 @@ def _keep_restored_lora_adapter(
     user_id: str,
 ) -> None:
     log.exception("LoRA training job %s kept its previous adapter: %s", job_id, exc)
-    if not _cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
+    if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
         _log_failed_lora_cleanup(db_factory, audio_dir)
     def keep_previous_adapter(session: Session) -> None:
         _mark_lora_ready(
@@ -1421,7 +1421,7 @@ def _keep_restored_lora_adapter(
         )
         failed = JobStatusUpdate(
             JobStatus.FAILED,
-            error_message=_sanitize_training_error(exc, job_id),
+            error_message=sanitize_training_error(exc, job_id),
             error_type="lora_training_error",
         )
         update_job_status(session, job_id, failed)
@@ -1443,7 +1443,7 @@ def _fail_lora_training(
         user_id=user_id,
         audio_dir=audio_dir,
         db_factory=db_factory,
-        error_message=_sanitize_training_error(exc, job_id),
+        error_message=sanitize_training_error(exc, job_id),
         job_id=job_id,
         error_type=error_type,
     )

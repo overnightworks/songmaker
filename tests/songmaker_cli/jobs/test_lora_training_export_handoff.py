@@ -10,8 +10,8 @@ from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import USER_LORA_TRAINING_TMP_DIRNAME
 from songmaker_cli.jobs.lora_training import (
     TrainLoraTaskResultDTO,
-    _sanitize_training_error,
-    _validated_lora_adapter_handoff,
+    sanitize_training_error,
+    validated_lora_adapter_handoff,
 )
 from songmaker_cli.messages import message
 
@@ -40,7 +40,7 @@ def tmp_output(user_folder: Path) -> Path:
 
 def _handoff(audio_dir: Path, tmp_output: Path, reported: str | Path) -> Path:
     result = TrainLoraTaskResultDTO(mode="sft", adapter_dir=str(reported))
-    return _validated_lora_adapter_handoff(audio_dir, USER_ID, tmp_output, result)
+    return validated_lora_adapter_handoff(audio_dir, USER_ID, tmp_output, result)
 
 
 def test_the_reported_training_output_is_handed_over(
@@ -76,7 +76,7 @@ def test_a_path_outside_the_user_folder_fails_the_handoff_as_an_internal_error(
 ) -> None:
     with pytest.raises(RuntimeError) as failure:
         _handoff(audio_dir, tmp_output, "/etc")
-    assert _sanitize_training_error(failure.value, "job-1") == message("jobFailure.internal")
+    assert sanitize_training_error(failure.value, "job-1") == message("jobFailure.internal")
 
 
 def test_a_link_inside_that_leads_out_fails_the_handoff(
