@@ -3,8 +3,7 @@
 A take is read from the bucket first and from the claim (the audio directory) when the bucket
 holds no object of it. An unreachable bucket is never answered from the claim: it surfaces as
 `ObjectStoreUnavailableError`, which the server answers 503. Deleting a take removes its files
-from both places. Calls block, so every route that serves, checks or deletes a take is a plain
-`def` that runs in a worker thread.
+from both places. Calls block, so every caller runs them off the event loop.
 """
 
 from __future__ import annotations
