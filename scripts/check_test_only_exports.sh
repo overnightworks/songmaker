@@ -115,6 +115,7 @@ def scan_exports(sources):
         if configuration:
             for configured_path in configured_paths(filename, source):
                 default_consumers[configured_path].add(filename)
+            continue
         for word in set(word_pattern.findall(source)):
             references[(in_e2e_tree(filename), word)].add(filename)
     unreferenced = [
