@@ -335,10 +335,12 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
 
 
 @contextmanager
-def _presence_polled(
-    current: list[InputPool], ref: InputRef, armed: threading.Event,
-) -> Iterator[list[bool]]:
-    """Poll `contains` from another thread while the event loop works; yield each miss."""
+def _presence_polled(current: list[InputPool | None], ref: InputRef) -> Iterator[list[bool]]:
+    """Poll `contains` from another thread while the event loop works; yield each miss.
+
+    `current` holds the one pool the input is known to be stored in, or None while it is not.
+    The poller reads it once per check, so it never pairs a stale pool with a fresh answer.
+    """
     switch_interval = sys.getswitchinterval()
     sys.setswitchinterval(1e-6)
     polling = threading.Event()
@@ -348,7 +350,7 @@ def _presence_polled(
     def poll() -> None:
         while polling.is_set():
             pool = current[0]
-            if armed.is_set() and not pool.contains(ref):
+            if pool is not None and not pool.contains(ref):
                 misses.append(True)
 
     poller = threading.Thread(target=poll)
@@ -368,10 +370,8 @@ def test_a_presence_check_from_another_thread_never_misses_an_input_whose_recenc
     held = _body_of(b"a")
     ref = _ref(held)
     run(pool.store(ref, _chunks([held])))
-    armed = threading.Event()
-    armed.set()
 
-    with _presence_polled([pool], ref, armed) as misses:
+    with _presence_polled([pool], ref) as misses:
         for _ in range(20_000):
             pool.unpin(pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", "")))
 
@@ -383,13 +383,12 @@ def test_a_presence_check_from_another_thread_never_misses_an_input_stored_by_ov
 ) -> None:
     held = _body_of(b"a")
     ref = _ref(held)
-    current = [InputPool(tmp_path / "pool-unused", _INPUT_BOUND, 100)]
-    armed = threading.Event()
+    current: list[InputPool | None] = [None]
 
     async def overlapping_uploads() -> None:
         for attempt in range(6_000):
-            armed.clear()
-            current[0] = pool = InputPool(tmp_path / f"pool-{attempt}", _INPUT_BOUND, 100)
+            current[0] = None
+            pool = InputPool(tmp_path / f"pool-{attempt}", _INPUT_BOUND, 100)
             first_may_finish = asyncio.Event()
 
             async def paused_body() -> AsyncIterator[bytes]:
@@ -400,11 +399,11 @@ def test_a_presence_check_from_another_thread_never_misses_an_input_stored_by_ov
             first = asyncio.create_task(pool.store(ref, paused_body()))
             await asyncio.sleep(0)
             await pool.store(ref, _chunks([held]))
-            armed.set()
+            current[0] = pool
             first_may_finish.set()
             await first
 
-    with _presence_polled(current, ref, armed) as misses:
+    with _presence_polled(current, ref) as misses:
         run(overlapping_uploads())
 
     assert not misses
