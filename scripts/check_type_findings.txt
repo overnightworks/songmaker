@@ -145,8 +145,6 @@ src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not ha
 src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
-src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
-src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/health_api.py :: index :: Value of type "dict[str, Any] | None" is not indexable
 src/songmaker_cli/health_api.py :: index :: Value of type "dict[str, Any] | None" is not indexable
 src/songmaker_cli/health_api.py :: union-attr :: Item "None" of "dict[str, Any] | None" has no attribute "get"
