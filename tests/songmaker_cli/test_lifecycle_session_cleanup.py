@@ -14,7 +14,7 @@ from songmaker_cli.health_types import (
     BackgroundLoopName,
     BackgroundLoopStatus,
 )
-from songmaker_cli.lifecycle import _cleanup_sessions, session_cleanup_loop
+from songmaker_cli.lifecycle import cleanup_sessions, session_cleanup_loop
 from songmaker_cli.lifecycle import log as lifecycle_logger
 
 
@@ -58,8 +58,8 @@ def test_cleanup_commits_expiry_without_redis_or_changing_live_sessions(
         expired_ids=[f"expired-{i}" for i in range(expired_count)], live_expiry=live_expiry,
     )
 
-    assert _cleanup_sessions(cleanup_context) == expired_count
-    assert _cleanup_sessions(cleanup_context) == 0
+    assert cleanup_sessions(cleanup_context) == expired_count
+    assert cleanup_sessions(cleanup_context) == 0
 
     with cleanup_context.db() as db:
         remaining = db.query(UserSession).all()
@@ -76,7 +76,7 @@ def test_failed_cleanup_commit_preserves_expired_sessions(
     with session_commit_failure(factory, message="commit unavailable"), pytest.raises(
         RuntimeError, match="commit unavailable",
     ):
-        _cleanup_sessions(cleanup_context)
+        cleanup_sessions(cleanup_context)
 
     with factory() as db:
         assert db.get(UserSession, "expired") is not None

@@ -374,7 +374,7 @@ def test_stale_job_reaper_does_not_overwrite_fresh_heartbeat(pg_factory, monkeyp
         reaper_read.set()
         assert heartbeat_written.wait(timeout=10), "heartbeat did not finish"
 
-    monkeypatch.setattr(job_queries, "_before_stale_job_recovery_update", pause_before_update)
+    monkeypatch.setattr(job_queries, "before_stale_job_recovery_update", pause_before_update)
 
     def reap() -> None:
         try:

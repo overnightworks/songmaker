@@ -23,9 +23,9 @@ from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lifecycle import (
-    _run_stale_job_reaper_tick,
     fail_jobs_of_dead_owners,
     reconcile_crashed_loras,
+    run_stale_job_reaper_tick,
 )
 from songmaker_cli.messages import message
 from songmaker_cli.worker_liveness import owner_leases
@@ -249,7 +249,7 @@ def test_reaper_tick_reconciles_when_worker_process_died_without_terminalizing_t
         )
         session.commit()
 
-    recovered, reconciled = _run_stale_job_reaper_tick(ctx, now=now)
+    recovered, reconciled = run_stale_job_reaper_tick(ctx, now=now)
 
     assert recovered == 1
     assert reconciled == 1

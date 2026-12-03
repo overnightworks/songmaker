@@ -24,13 +24,13 @@ from songmaker_acestep_worker.models import (
 from songmaker_acestep_worker.subprocess_runner import SubprocessHandle, make_acestep_runner
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import (
+    TrainLoraResources,
     WorkerDeps,
-    _create_gpu_hold_handover_task,
-    _renew_gpu_hold_until_done,
-    _run_train_lora_with_cleanup,
-    _TrainLoraResources,
     build_state_payload,
     create_app,
+    create_gpu_hold_handover_task,
+    renew_gpu_hold_until_done,
+    run_train_lora_with_cleanup,
 )
 
 _HEADERS = {"X-Internal-Token": "test-internal-token"}
@@ -99,16 +99,16 @@ class _Worker:
         loaded = await deps.cache.acquire_for_use(mode)
         token = await reserved_gpu_hold(self.redis, deps.worker_id)
         self.hold_token = token
-        task_id = await _create_gpu_hold_handover_task(deps, token, train_epochs=1)
+        task_id = await create_gpu_hold_handover_task(deps, token, train_epochs=1)
         assert task_id is not None
         renew_task = asyncio.create_task(
-            _renew_gpu_hold_until_done(self.redis, deps.worker_id, token)
+            renew_gpu_hold_until_done(self.redis, deps.worker_id, token)
         )
         request = TrainLoraRequest.model_construct(mode=mode, hold_token=token)
-        resources = _TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
+        resources = TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
         self.task_id = task_id
         return asyncio.create_task(
-            _run_train_lora_with_cleanup(deps, request, request, runner, resources)
+            run_train_lora_with_cleanup(deps, request, request, runner, resources)
         )
 
     async def train(self, runner: TrainingRunner, mode: str = "sft") -> None:

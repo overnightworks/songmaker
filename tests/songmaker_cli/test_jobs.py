@@ -1575,7 +1575,7 @@ def test_generation_progress_never_falls_back_and_reaches_one_only_after_the_tak
             "songmaker_cli.jobs.post_process_generation",
             side_effect=post_process_observing_progress,
         ),
-        patch("songmaker_cli.jobs.generation._PROGRESS_THROTTLE_SECONDS", 0.0),
+        patch("songmaker_cli.jobs.generation.PROGRESS_THROTTLE_SECONDS", 0.0),
     ):
         run_async(
             run_generation_job(

@@ -152,7 +152,7 @@ class FetchedGeneration(GenerationTaskResultDTO):
 
 
 @dataclass
-class _PickedWorker:
+class PickedWorker:
     """One job's view of a worker: its heartbeat at admission plus the loads this job made."""
 
     id: str
@@ -186,9 +186,9 @@ class DispatchOptions:
 async def _list_online_workers(
     db: Session,
     redis: Redis,
-) -> list[_PickedWorker]:
+) -> list[PickedWorker]:
     identities = list_worker_identities(db)
-    online: list[_PickedWorker] = []
+    online: list[PickedWorker] = []
     for ident in identities:
         state = await read_worker_state(redis, ident.id)
         if not worker_is_online(state):
@@ -204,7 +204,7 @@ async def _list_online_workers(
             continue
         queue_depth = await read_queue_depth(redis, ident.id)
         online.append(
-            _PickedWorker(
+            PickedWorker(
                 id=ident.id,
                 host=ident.host,
                 port=ident.port,
@@ -215,7 +215,7 @@ async def _list_online_workers(
     return online
 
 
-def _pick_from(workers: list[_PickedWorker], target_mode: str) -> _PickedWorker:
+def pick_from(workers: list[PickedWorker], target_mode: str) -> PickedWorker:
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
     loaded = [w for w in workers if target_mode in w.loaded_modes]
@@ -227,7 +227,7 @@ async def pick_worker(
     db: Session,
     redis: Redis,
     target_mode: str,
-) -> _PickedWorker:
+) -> PickedWorker:
     workers = await _list_online_workers(db, redis)
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
@@ -237,7 +237,7 @@ async def pick_worker(
         live = GpuHoldCause.LIVE in causes.values()
         cause = GpuHoldCause.LIVE if live else GpuHoldCause.UNSETTLED
         raise AllWorkersHeld("All online ACE-Step workers are held for LoRA training", cause)
-    return _pick_from(available, target_mode)
+    return pick_from(available, target_mode)
 
 
 async def worker_hold_cause(redis: Redis, worker_id: str) -> GpuHoldCause:
@@ -248,7 +248,7 @@ async def worker_hold_cause(redis: Redis, worker_id: str) -> GpuHoldCause:
 async def pick_any_online_worker(
     db: Session,
     redis: Redis,
-) -> _PickedWorker:
+) -> PickedWorker:
     workers = await _list_online_workers(db, redis)
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
@@ -298,8 +298,8 @@ def worker_response_cause(response: httpx.Response) -> str:
     return response.text
 
 
-async def _ensure_loaded(
-    worker: _PickedWorker,
+async def ensure_loaded(
+    worker: PickedWorker,
     target_mode: str,
     options: DispatchOptions,
     on_progress: GenerationProgressCallback | None = None,
@@ -310,7 +310,7 @@ async def _ensure_loaded(
 
 
 async def _load_model(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     target_mode: str,
     options: DispatchOptions,
     on_progress: GenerationProgressCallback | None,
@@ -340,8 +340,8 @@ async def _load_model(
     worker.record_loaded(target_mode)
 
 
-async def _submit_generation(
-    worker: _PickedWorker,
+async def submit_generation(
+    worker: PickedWorker,
     ace_config: AceStepConfig,
     target_mode: str,
     options: DispatchOptions,
@@ -380,7 +380,7 @@ def _answers_gpu_held(response: httpx.Response) -> bool:
 
 
 async def iterate_task_events(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     options: DispatchOptions = DispatchOptions(),
@@ -412,7 +412,7 @@ async def iterate_task_events(
 
 
 async def _worker_task_events(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     options: DispatchOptions,
 ) -> AsyncIterator[tuple[str, dict]]:
@@ -442,7 +442,7 @@ async def _worker_task_events(
 
 
 def _sse_reconnect_delay(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     reconnects: int,
     options: DispatchOptions,
@@ -468,7 +468,7 @@ def _sse_reconnect_delay(
 
 
 async def _consume_task_stream[_TaskResultT: BaseModel](
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     result_type: type[_TaskResultT],
@@ -520,7 +520,7 @@ def _discard_take_file(opened: tuple[Path, BinaryIO]) -> None:
 
 
 async def _fetch_generation_result(
-    worker: _PickedWorker, task_id: str, options: DispatchOptions,
+    worker: PickedWorker, task_id: str, options: DispatchOptions,
 ) -> Path:
     """Copy the worker's take into a file of music's own, then free it on the worker.
 
@@ -541,7 +541,7 @@ async def _fetch_generation_result(
 
 
 async def _stream_generation_result(
-    worker: _PickedWorker, task_id: str, take: BinaryIO, options: DispatchOptions,
+    worker: PickedWorker, task_id: str, take: BinaryIO, options: DispatchOptions,
 ) -> None:
     # A content-encoded body could expand past the limit inside the decoder, before any
     # byte is counted: music asks for identity, refuses anything else and counts raw bytes.
@@ -573,7 +573,7 @@ async def _stream_generation_result(
 
 
 async def _release_generation_result(
-    worker: _PickedWorker, task_id: str, options: DispatchOptions,
+    worker: PickedWorker, task_id: str, options: DispatchOptions,
 ) -> None:
     """Free the worker's copy; a failure only delays the worker's own expiry sweep.
 
@@ -679,7 +679,7 @@ def _raise_worker_event_error(
 
 
 async def consume_task_stream(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     on_progress: GenerationProgressCallback | None = None,
@@ -708,7 +708,7 @@ async def consume_task_stream(
 
 
 async def consume_download_task_stream(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     on_progress: ProgressCallback | None = None,
@@ -739,7 +739,7 @@ async def admit_generation_worker(
     job_id: str,
     redis: Redis,
     db_factory: sessionmaker[Session],
-) -> _PickedWorker:
+) -> PickedWorker:
     with db_factory() as session:
         worker = await pick_worker(session, redis, target_mode)
     refused_on = await admit_generation(redis, worker.id, job_id)
@@ -750,21 +750,21 @@ async def admit_generation_worker(
 
 async def dispatch_generation_on_worker(
     *,
-    worker: _PickedWorker,
+    worker: PickedWorker,
     ace_config: AceStepConfig,
     target_mode: str,
     on_progress: GenerationProgressCallback | None = None,
     on_heartbeat: HeartbeatCallback | None = None,
     options: DispatchOptions = DispatchOptions(),
 ) -> FetchedGeneration:
-    await _ensure_loaded(worker, target_mode, options, on_progress)
+    await ensure_loaded(worker, target_mode, options, on_progress)
     try:
-        task_id = await _submit_generation(worker, ace_config, target_mode, options)
+        task_id = await submit_generation(worker, ace_config, target_mode, options)
     except WorkerModeNotLoaded:
         log.info("Worker %s no longer has %s loaded — reloading it once", worker.id, target_mode)
         await _load_model(worker, target_mode, options, on_progress)
         try:
-            task_id = await _submit_generation(worker, ace_config, target_mode, options)
+            task_id = await submit_generation(worker, ace_config, target_mode, options)
         except WorkerModeNotLoaded as exc:
             raise WorkerGenerationUnavailable(str(exc)) from exc
     result = await consume_task_stream(

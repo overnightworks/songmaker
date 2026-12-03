@@ -18,9 +18,9 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
 from songmaker_cli.lifecycle import (
-    _exhausted_backfill_ids,
-    _pick_unscored_generations,
     backfill_unscored_generations,
+    exhausted_backfill_ids,
+    pick_unscored_generations,
 )
 
 
@@ -78,19 +78,19 @@ def seeded_generations(tmp_path: Path, pg_factory):
 
 def test_pick_unscored_generations_excludes_scored_rows(seeded_generations) -> None:
     with seeded_generations() as session:
-        picked = _pick_unscored_generations(session, limit=10)
+        picked = pick_unscored_generations(session, limit=10)
     assert {gen_id for gen_id, _song_id in picked} == {"g1", "g2"}
 
 
 def test_pick_unscored_generations_respects_the_limit(seeded_generations) -> None:
     with seeded_generations() as session:
-        picked = _pick_unscored_generations(session, limit=1)
+        picked = pick_unscored_generations(session, limit=1)
     assert len(picked) == 1
 
 
 def test_pick_unscored_generations_reports_the_owning_song(seeded_generations) -> None:
     with seeded_generations() as session:
-        picked = _pick_unscored_generations(session, limit=10)
+        picked = pick_unscored_generations(session, limit=10)
     assert dict(picked) == {"g1": "s1", "g2": "s1"}
 
 
@@ -178,7 +178,7 @@ def test_backfill_stops_picking_a_chronically_unscorable_generation(
     forever: once it hits SCORE_BACKFILL_MAX_ATTEMPTS the next-oldest
     unscored generation gets a turn instead.
 
-    Before the attempt-tracking fix, ``_pick_unscored_generations`` alone
+    Before the attempt-tracking fix, ``pick_unscored_generations`` alone
     decides the batch and has no memory of prior attempts — with batch
     size 1 it would return the same oldest, still-unscored generation on
     every single tick and g_good would never be reached.
@@ -223,7 +223,7 @@ def test_exhausted_backfill_ids_excludes_only_ids_at_or_over_the_limit() -> None
         redis = _fake_redis()
         await redis.set(_attempt_key("g1"), "3")
         await redis.set(_attempt_key("g2"), "2")
-        return await _exhausted_backfill_ids(redis, ["g1", "g2", "g3"])
+        return await exhausted_backfill_ids(redis, ["g1", "g2", "g3"])
 
     with patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 3):
         exhausted = _run(_scenario())

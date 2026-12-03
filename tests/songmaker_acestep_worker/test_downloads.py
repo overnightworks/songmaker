@@ -288,7 +288,7 @@ def test_run_download_raises_when_its_progress_poll_failed(tmp_path: Path) -> No
 
 
 def test_poll_progress_emits_updates(tmp_path: Path) -> None:
-    from songmaker_acestep_worker.downloads import _poll_progress
+    from songmaker_acestep_worker.downloads import poll_progress
 
     async def go():
         store = TaskStore()
@@ -298,7 +298,7 @@ def test_poll_progress_emits_updates(tmp_path: Path) -> None:
         target.mkdir(parents=True)
         (target / "data.bin").write_bytes(b"a" * 50)
         polling = asyncio.create_task(
-            _poll_progress(store, task_id, target, expected_size=100, interval=0.01)
+            poll_progress(store, task_id, target, expected_size=100, interval=0.01)
         )
         await asyncio.sleep(0.05)
         polling.cancel()
@@ -314,14 +314,14 @@ def test_poll_progress_emits_updates(tmp_path: Path) -> None:
 
 
 def test_poll_progress_zero_expected(tmp_path: Path) -> None:
-    from songmaker_acestep_worker.downloads import _poll_progress
+    from songmaker_acestep_worker.downloads import poll_progress
 
     async def go():
         store = TaskStore()
         task_id = await store.create("download")
         await store.mark_running(task_id)
         polling = asyncio.create_task(
-            _poll_progress(store, task_id, tmp_path, expected_size=0, interval=0.01)
+            poll_progress(store, task_id, tmp_path, expected_size=0, interval=0.01)
         )
         await asyncio.sleep(0.03)
         polling.cancel()
@@ -337,17 +337,17 @@ def test_poll_progress_zero_expected(tmp_path: Path) -> None:
 
 
 def test_spawn_background_keeps_strong_reference() -> None:
-    from songmaker_acestep_worker.downloads import _background_tasks, spawn_background
+    from songmaker_acestep_worker.downloads import background_tasks, spawn_background
 
     async def go():
         async def worker():
             await asyncio.sleep(0)
 
         task = spawn_background(worker())
-        assert task in _background_tasks
+        assert task in background_tasks
         await task
         await asyncio.sleep(0)
-        assert task not in _background_tasks
+        assert task not in background_tasks
 
     _run(go())
 

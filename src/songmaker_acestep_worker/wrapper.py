@@ -121,29 +121,29 @@ class WorkerDeps:
     input_pool: InputPool = field(default_factory=InputPool)
 
 
-def _format_sse(event: WorkerTaskEvent) -> bytes:
+def format_sse(event: WorkerTaskEvent) -> bytes:
     payload = json.dumps(event.data, default=str)
     return f"event: {event.type}\ndata: {payload}\n\n".encode()
 
 
-async def _renew_gpu_hold_until_done(redis: Redis, worker_id: str, token: str) -> None:
+async def renew_gpu_hold_until_done(redis: Redis, worker_id: str, token: str) -> None:
     while True:
         await asyncio.sleep(DEFAULT_INTERVAL_SECONDS)
         if not await renew_gpu_hold(redis, worker_id, token):
             raise RuntimeError("GPU hold token was lost during LoRA training")
 
 
-async def _start_gpu_hold_renewal(
+async def start_gpu_hold_renewal(
     redis: Redis,
     worker_id: str,
     token: str,
 ) -> asyncio.Task[None]:
     if not await renew_gpu_hold(redis, worker_id, token):
         raise RuntimeError("GPU hold token was lost before LoRA training started")
-    return asyncio.create_task(_renew_gpu_hold_until_done(redis, worker_id, token))
+    return asyncio.create_task(renew_gpu_hold_until_done(redis, worker_id, token))
 
 
-async def _create_gpu_hold_handover_task(
+async def create_gpu_hold_handover_task(
     deps: WorkerDeps,
     token: str,
     *,
@@ -160,7 +160,7 @@ async def _create_gpu_hold_handover_task(
         return task_id
 
 
-async def _release_gpu_hold_handover(deps: WorkerDeps, token: str) -> None:
+async def release_gpu_hold_handover(deps: WorkerDeps, token: str) -> None:
     async with deps.gpu_hold_handover_lock:
         deps.gpu_hold_handover_tokens.discard(token)
         deps.gpu_hold_handover_tasks.pop(token, None)
@@ -204,7 +204,7 @@ async def build_state_payload(deps: WorkerDeps) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
-class _TrainLoraResources:
+class TrainLoraResources:
     loaded: Any
     renew_task: asyncio.Task[None]
     task_id: str
@@ -334,7 +334,7 @@ class _WorkerRoutes:
         runner = _configured_train_lora_runner(self._deps)
         resources = await _acquire_train_lora_resources(self._deps, req)
         spawn_background(
-            _run_train_lora_with_cleanup(self._deps, req, validated_request, runner, resources),
+            run_train_lora_with_cleanup(self._deps, req, validated_request, runner, resources),
         )
         return TaskCreatedResponse(task_id=resources.task_id)
 
@@ -439,7 +439,7 @@ def _configured_train_lora_runner(deps: WorkerDeps) -> TrainLoraRunner:
 async def _acquire_train_lora_resources(
     deps: WorkerDeps,
     request: TrainLoraRequest,
-) -> _TrainLoraResources:
+) -> TrainLoraResources:
     loaded = None
     renew_task = None
     try:
@@ -449,7 +449,7 @@ async def _acquire_train_lora_resources(
     except BaseException:
         await _clean_up_train_lora_setup(deps, request, loaded, renew_task)
         raise
-    return _TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
+    return TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
 
 
 async def _acquire_training_model(deps: WorkerDeps, mode: str) -> Any:
@@ -464,13 +464,13 @@ async def _acquire_training_model(deps: WorkerDeps, mode: str) -> Any:
 
 async def _renew_training_hold(deps: WorkerDeps, token: str) -> asyncio.Task[None]:
     try:
-        return await _start_gpu_hold_renewal(deps.redis, deps.worker_id, token)
+        return await start_gpu_hold_renewal(deps.redis, deps.worker_id, token)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 async def _claim_training_handover(deps: WorkerDeps, request: TrainLoraRequest) -> str:
-    task_id = await _create_gpu_hold_handover_task(
+    task_id = await create_gpu_hold_handover_task(
         deps,
         request.hold_token,
         train_epochs=request.train_epochs,
@@ -497,15 +497,15 @@ async def _clean_up_train_lora_setup(
             if loaded is not None:
                 await deps.cache.release(request.mode)
         finally:
-            await _release_gpu_hold_handover(deps, request.hold_token)
+            await release_gpu_hold_handover(deps, request.hold_token)
 
 
-async def _run_train_lora_with_cleanup(
+async def run_train_lora_with_cleanup(
     deps: WorkerDeps,
     request: TrainLoraRequest,
     validated_request: TrainLoraRequest,
     runner: TrainLoraRunner,
-    resources: _TrainLoraResources,
+    resources: TrainLoraResources,
 ) -> None:
     training_task = asyncio.create_task(
         runner(
@@ -550,7 +550,7 @@ async def _cancel_training_task(training_task: asyncio.Task[None]) -> None:
 async def _clean_up_train_lora_run(
     deps: WorkerDeps,
     request: TrainLoraRequest,
-    resources: _TrainLoraResources,
+    resources: TrainLoraResources,
 ) -> None:
     try:
         await _cancel_gpu_hold_renewal(resources.renew_task)
@@ -565,12 +565,12 @@ async def _release_train_lora_resources(deps: WorkerDeps, request: TrainLoraRequ
         try:
             await release_gpu_hold(deps.redis, deps.worker_id, request.hold_token)
         finally:
-            await _release_gpu_hold_handover(deps, request.hold_token)
+            await release_gpu_hold_handover(deps, request.hold_token)
 
 
 async def _task_event_source(task_store: TaskStore, task_id: str) -> AsyncIterator[bytes]:
     async for event in task_store.subscribe(task_id):
-        yield _format_sse(event)
+        yield format_sse(event)
 
 
 def build_router(deps: WorkerDeps) -> APIRouter:

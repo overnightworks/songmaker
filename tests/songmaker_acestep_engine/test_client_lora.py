@@ -234,9 +234,9 @@ def test_training_client_preserves_fork_safe_path_rejection() -> None:
 
 
 def _fake_poll_result(tmp_path: Path):
-    from songmaker_acestep_engine.client import _PollResult
+    from songmaker_acestep_engine.client import PollResult
 
-    return _PollResult(audio_path=str(tmp_path / "x.wav"), seed=42)
+    return PollResult(audio_path=str(tmp_path / "x.wav"), seed=42)
 
 
 @pytest.mark.parametrize(

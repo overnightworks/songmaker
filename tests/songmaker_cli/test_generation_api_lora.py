@@ -19,8 +19,8 @@ from songmaker_cli.jobs._runtime import (
     sanitize_error,
 )
 from songmaker_cli.jobs.generation import (
-    _apply_user_lora_path,
-    _extract_user_lora_id,
+    apply_user_lora_path,
+    extract_user_lora_id,
 )
 
 USER_A = "u-alice"
@@ -66,19 +66,19 @@ def test_user_lora_id_persisted_on_stored_generation_params() -> None:
 
 def test_extract_user_lora_id_from_pydantic() -> None:
     params = BaseGenerationParams(user_lora_id="L")
-    assert _extract_user_lora_id(params) == "L"
+    assert extract_user_lora_id(params) == "L"
 
 
 def test_extract_user_lora_id_from_dict() -> None:
-    assert _extract_user_lora_id({"user_lora_id": "L"}) == "L"
+    assert extract_user_lora_id({"user_lora_id": "L"}) == "L"
 
 
 def test_extract_user_lora_id_from_none() -> None:
-    assert _extract_user_lora_id(None) is None
+    assert extract_user_lora_id(None) is None
 
 
 def test_extract_user_lora_id_from_invalid() -> None:
-    assert _extract_user_lora_id({"not_a_field": 1, "user_lora_id": 42}) is None
+    assert extract_user_lora_id({"not_a_field": 1, "user_lora_id": 42}) is None
 
 
 def test_check_lora_ready_accepts_ready_lora(db_factory) -> None:
@@ -168,7 +168,7 @@ def test_apply_user_lora_path_injects_absolute_path(db_factory, tmp_path) -> Non
     lora_id = _make_ready_lora(db_factory, USER_A, "user_loras/alice/L/lora")
     params = BaseGenerationParams(user_lora_id=lora_id)
     config = AceStepConfig(prompt="p", lyrics="L")
-    result = _apply_user_lora_path(
+    result = apply_user_lora_path(
         config, params, db_factory, audio_dir, USER_A, "sft",
     )
     assert result.lora_path.endswith("user_loras/alice/L/lora")
@@ -204,7 +204,7 @@ def test_apply_user_lora_path_rejects_unavailable_voice(
     params = BaseGenerationParams(user_lora_id=lora_id)
     config = AceStepConfig(prompt="p", lyrics="L")
     with pytest.raises(GenerationSetupError, match=USER_LORA_UNAVAILABLE.sentence()):
-        _apply_user_lora_path(
+        apply_user_lora_path(
             config, params, db_factory, tmp_path / "audio", USER_A, "sft",
         )
 
@@ -217,7 +217,7 @@ def test_apply_user_lora_path_rejects_another_users_voice(db_factory, tmp_path) 
     config = AceStepConfig(prompt="p", lyrics="L")
 
     with pytest.raises(GenerationSetupError, match=USER_LORA_UNAVAILABLE.sentence()):
-        _apply_user_lora_path(
+        apply_user_lora_path(
             config, params, db_factory, tmp_path / "audio", USER_A, "sft",
         )
 
@@ -233,7 +233,7 @@ def test_apply_user_lora_path_noop_when_none(db_factory, tmp_path) -> None:
 
     params = BaseGenerationParams()
     config = AceStepConfig(prompt="p", lyrics="L")
-    result = _apply_user_lora_path(
+    result = apply_user_lora_path(
         config, params, db_factory, tmp_path / "audio", USER_A, "sft",
     )
     assert result is config

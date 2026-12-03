@@ -185,7 +185,7 @@ def test_build_ffmpeg_cmd_pipe_input() -> None:
     assert "-f" in cmd
 
 
-# ── _normalize_dtype edge cases ────────────────────────────────────
+# ── normalize_dtype edge cases ────────────────────────────────────
 
 
 def test_read_wav_bytes_uint8(make_wav_bytes: Callable[..., bytes]) -> None:
@@ -201,38 +201,38 @@ def test_read_wav_bytes_uint8(make_wav_bytes: Callable[..., bytes]) -> None:
 
 
 def test_read_wav_bytes_float64(make_wav_bytes: Callable[..., bytes]) -> None:
-    from songmaker_audio_engine.audio_io import _normalize_dtype
+    from songmaker_audio_engine.audio_io import normalize_dtype
 
     raw = np.array([0.5, -0.5], dtype=np.float64)
-    result = _normalize_dtype(raw)
+    result = normalize_dtype(raw)
     assert result is not None
     assert result.dtype == np.float64
     assert abs(result[0] - 0.5) < 0.001
 
 
 def test_normalize_dtype_unsupported() -> None:
-    from songmaker_audio_engine.audio_io import _normalize_dtype
+    from songmaker_audio_engine.audio_io import normalize_dtype
 
     raw = np.array([1, 2, 3], dtype=np.complex128)
-    result = _normalize_dtype(raw)
+    result = normalize_dtype(raw)
     assert result is None
 
 
 def test_normalize_dtype_uint8() -> None:
-    from songmaker_audio_engine.audio_io import _normalize_dtype
+    from songmaker_audio_engine.audio_io import normalize_dtype
 
     raw = np.array([0, 128, 255], dtype=np.uint8)
-    result = _normalize_dtype(raw)
+    result = normalize_dtype(raw)
     assert result is not None
     assert abs(result[0] - (-1.0)) < 0.01
     assert abs(result[1] - 0.0) < 0.01
 
 
 def test_normalize_dtype_float32() -> None:
-    from songmaker_audio_engine.audio_io import _normalize_dtype
+    from songmaker_audio_engine.audio_io import normalize_dtype
 
     raw = np.array([0.5, -0.5], dtype=np.float32)
-    result = _normalize_dtype(raw)
+    result = normalize_dtype(raw)
     assert result is not None
     assert result.dtype == np.float64
 

@@ -540,7 +540,7 @@ def test_write_album_cover_restores_orphaned_old_before_replace(
     def boom(*_args: object, **_kwargs: object) -> None:
         raise OSError("simulated save failure")
 
-    monkeypatch.setattr("songmaker_cli.covers._save_variants", boom)
+    monkeypatch.setattr("songmaker_cli.covers.save_variants", boom)
     image = _jpeg_bytes()
     with pytest.raises(OSError, match="simulated save failure"):
         write_album_cover(audio_dir, "alice-album", image)

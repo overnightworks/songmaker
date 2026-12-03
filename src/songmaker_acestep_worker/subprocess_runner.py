@@ -178,7 +178,7 @@ def _read_stderr_tail(handle: SubprocessHandle, max_chars: int = 500) -> str:
     return "\n".join(list(handle.recent_lines))[-max_chars:]
 
 
-def _stream_subprocess_logs(
+def stream_subprocess_logs(
     *,
     mode: str,
     process: subprocess.Popen[bytes],
@@ -227,7 +227,7 @@ def start_acestep_subprocess(
     )
     handle = SubprocessHandle(process=process, port=port)
     log_thread = threading.Thread(
-        target=_stream_subprocess_logs,
+        target=stream_subprocess_logs,
         kwargs={
             "mode": mode,
             "process": process,
