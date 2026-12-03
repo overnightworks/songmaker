@@ -6,7 +6,7 @@ import type { ThemeSettings } from '#lib/api/types.ts';
 import { describeFailure } from '#lib/api/fetch.ts';
 import { addToast } from '#lib/stores/toast.ts';
 import { LIBRARY_WALL_ORDERS, type LibraryWallOrder } from '#lib/constants/library.ts';
-import { isEditableElement } from '#lib/utils/escape-level-up.ts';
+import { isTextEntryField } from '#lib/utils/text-entry.ts';
 import { pageText } from '#lib/utils/page-words.ts';
 import { readStorage, removeStorage, writeStorage } from '#lib/utils/storage.ts';
 
@@ -18,23 +18,6 @@ interface PhoneAppBarState {
 }
 
 export const phoneAppBar = writable<PhoneAppBarState | null>(null);
-
-const KEYBOARD_INPUT_TYPES: ReadonlySet<string> = new Set([
-	'text',
-	'search',
-	'email',
-	'url',
-	'tel',
-	'password',
-	'number'
-]);
-
-// A checkbox, slider or date picker is editable but takes no typing, so it
-// must not send the bars away; every other editable element does.
-function isTextEntryField(target: EventTarget | null): boolean {
-	if (!isEditableElement(target)) return false;
-	return !(target instanceof HTMLInputElement) || KEYBOARD_INPUT_TYPES.has(target.type);
-}
 
 // The smallest gap between the layout viewport and the visible one that is an
 // on-screen keyboard rather than a browser toolbar sliding in or out. The gap
