@@ -31,10 +31,8 @@ from songmaker_cli.scoring.subprocess_runner import get_scorer_process
 
 from ._runtime import (
     GenerationSetupError,
-    _job_is_terminal,
-    _sanitize_error,
-    _touch_heartbeat,
-    _update_job,
+    sanitize_error,
+    update_job,
 )
 from .generation import (
     GenerationContext,
@@ -79,15 +77,13 @@ __all__ = [
     "_cleanup_orphaned_files",
     "_create_auto_score_job",
     "_finalize_generation_job",
-    "_job_is_terminal",
     "_load_preset_params",
     "_load_song_meta",
     "_make_generation_progress_callback",
     "_make_heartbeat_callback",
     "_persist_generation_row",
-    "_sanitize_error",
-    "_touch_heartbeat",
-    "_update_job",
+    "sanitize_error",
+    "update_job",
     "audio_file_path",
     "build_ace_config",
     "cleanup_failed_lora",

@@ -2072,7 +2072,7 @@ def test_score_generation_submits_job(client: TestClient) -> None:
 
 
 def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None:
-    from songmaker_cli.jobs._runtime import _write_chat_job_heartbeat
+    from songmaker_cli.conversation_api import _write_chat_job_heartbeat
 
     factory = client.app.state.ctx.db
     old = datetime.now(timezone.utc) - timedelta(minutes=10)
@@ -2098,7 +2098,7 @@ def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None
 def test_chat_heartbeat_timer_continues_after_a_write_failure() -> None:
     from unittest.mock import patch
 
-    from songmaker_cli.jobs import _runtime
+    from songmaker_cli import conversation_api
 
     sleeps = 0
 
@@ -2108,12 +2108,12 @@ def test_chat_heartbeat_timer_continues_after_a_write_failure() -> None:
         if sleeps == 2:
             raise asyncio.CancelledError
 
-    with patch.object(_runtime.asyncio, "sleep", _next_tick), patch.object(
-        _runtime,
+    with patch.object(conversation_api.asyncio, "sleep", _next_tick), patch.object(
+        conversation_api,
         "_write_chat_job_heartbeat",
         side_effect=RuntimeError("database unavailable"),
     ) as write:
-        heartbeat = _runtime._keep_chat_job_heartbeat(
+        heartbeat = conversation_api.keep_chat_job_heartbeat(
             lambda: None,
             "chat-heartbeat",
             interval_seconds=0,
@@ -3530,23 +3530,23 @@ def test_the_composition_call_refuses_a_request_body_over_the_limit(
 
 
 def test_sanitize_error_known_type() -> None:
-    from songmaker_cli.jobs import _sanitize_error
+    from songmaker_cli.jobs import sanitize_error
 
-    assert _sanitize_error(ConnectionError("x"), "j1").sentence() == "ACE-Step server not reachable"
-    assert _sanitize_error(TimeoutError("x"), "j1").sentence() == "Generation timed out"
-    assert _sanitize_error(RuntimeError("x"), "j1").sentence() == "Internal error during processing"
+    assert sanitize_error(ConnectionError("x"), "j1").sentence() == "ACE-Step server not reachable"
+    assert sanitize_error(TimeoutError("x"), "j1").sentence() == "Generation timed out"
+    assert sanitize_error(RuntimeError("x"), "j1").sentence() == "Internal error during processing"
 
 
 def test_sanitize_error_unknown_type() -> None:
-    from songmaker_cli.jobs import _sanitize_error
+    from songmaker_cli.jobs import sanitize_error
 
-    assert _sanitize_error(KeyError("x"), "j1").sentence() == "An unexpected error occurred"
+    assert sanitize_error(KeyError("x"), "j1").sentence() == "An unexpected error occurred"
 
 
 def test_sanitize_error_generation_setup() -> None:
-    from songmaker_cli.jobs import GenerationSetupError, _sanitize_error
+    from songmaker_cli.jobs import GenerationSetupError, sanitize_error
 
-    setup = _sanitize_error(GenerationSetupError(message("jobFailure.songNotFound")), "j1")
+    setup = sanitize_error(GenerationSetupError(message("jobFailure.songNotFound")), "j1")
     assert setup.sentence() == "Song not found"
 
 

@@ -11,7 +11,7 @@ from songmaker_cli.scheduler import (
     WorkerTaskFailed,
 )
 
-from ._runtime import _sanitize_error
+from ._runtime import sanitize_error
 
 GPU_OUT_OF_MEMORY: Final = "gpu_out_of_memory"
 
@@ -28,7 +28,7 @@ class GenerationFailure:
 
 def generation_failure(exc: Exception, job_id: str) -> GenerationFailure:
     """Log the full cause and select the musician's line and its type together."""
-    failure = _sanitize_error(exc, job_id)
+    failure = sanitize_error(exc, job_id)
     if isinstance(exc, WorkerGpuOutOfMemory):
         return GenerationFailure(_GPU_OUT_OF_MEMORY, GPU_OUT_OF_MEMORY)
     if isinstance(exc, (WorkerGenerationUnavailable, NoCapacityError)):

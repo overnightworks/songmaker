@@ -24,7 +24,7 @@ from songmaker_cli.scoring.pipeline import PipelineConfig
 from songmaker_cli.settings import get_settings
 from songmaker_cli.worker_liveness import JobOwner
 
-from ._runtime import _job_is_terminal, _sanitize_error, _update_job
+from ._runtime import job_is_terminal, sanitize_error, update_job
 
 log = logging.getLogger(__name__)
 
@@ -51,12 +51,12 @@ def run_scoring_job(
     log.info("Scoring job %s: gen=%s, scorers=%s", job_id, gen_id, scorers or "all")
 
     try:
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(SCORING_JOB_TERMINAL_LOG, job_id)
             return
 
-        _update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner)
-        if _job_is_terminal(db_factory, job_id):
+        update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner)
+        if job_is_terminal(db_factory, job_id):
             log.info(SCORING_JOB_TERMINAL_LOG, job_id)
             return
 
@@ -66,7 +66,7 @@ def run_scoring_job(
         mp3_full = audio_dir / scoring_input.mp3_path_rel
 
         if not mp3_full.exists():
-            _update_job(
+            update_job(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
@@ -80,9 +80,9 @@ def run_scoring_job(
 
         config = _pipeline_config(device)
         def _score_progress(completed: int, total: int, scorer_name: str) -> None:
-            _update_job(db_factory, job_id, JobStatus.RUNNING, progress=completed / total)
+            update_job(db_factory, job_id, JobStatus.RUNNING, progress=completed / total)
 
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(SCORING_JOB_TERMINAL_LOG, job_id)
             return
 
@@ -94,7 +94,7 @@ def run_scoring_job(
             job_id=job_id,
             on_progress=_score_progress,
         )
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(SCORING_JOB_TERMINAL_LOG, job_id)
             return
 
@@ -111,20 +111,20 @@ def run_scoring_job(
 
     except TimeoutError as exc:
         log.exception("Scoring job timed out: %s", exc)
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
-            error_message=_sanitize_error(exc, job_id),
+            error_message=sanitize_error(exc, job_id),
             error_type="timeout",
         )
     except Exception as exc:
         log.exception("Scoring job failed: %s", exc)
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
-            error_message=_sanitize_error(exc, job_id),
+            error_message=sanitize_error(exc, job_id),
             error_type="scoring_error",
         )
 
@@ -148,7 +148,7 @@ def _load_scoring_input(
     with db_factory() as session:
         gen = get_generation(session, gen_id)
         if not gen:
-            _update_job(
+            update_job(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
@@ -207,4 +207,4 @@ def _finish_scoring_job(
             job_id,
         )
         scorer.recycle()
-    _update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)
+    update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)
