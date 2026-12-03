@@ -283,14 +283,38 @@ describe('MenuPopover keyboard', () => {
 			key: 'ArrowUp',
 			from: 'Delete',
 			to: 'Rename'
+		},
+		{
+			case: 'ArrowDown from the panel itself goes to the first item',
+			items: THREE_ITEMS,
+			key: 'ArrowDown',
+			from: null,
+			to: 'Rename'
+		},
+		{
+			case: 'ArrowUp from the panel itself goes to the last item',
+			items: THREE_ITEMS,
+			key: 'ArrowUp',
+			from: null,
+			to: 'Delete'
 		}
 	])('arrow keys move focus between items: $case', async ({ items, key, from, to }) => {
 		const panel = await openPopover(items);
-		[...panel.querySelectorAll('button')].find((item) => item.textContent === from)?.focus();
+		if (from === null) panel.focus();
+		else [...panel.querySelectorAll('button')].find((item) => item.textContent === from)?.focus();
 
 		pressOnWindow(key);
 
 		expect(document.activeElement?.textContent).toBe(to);
+	});
+
+	it('arrow keys leave a panel without items alone', async () => {
+		await openPopover('<p>Nothing to choose</p>');
+		const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+
+		window.dispatchEvent(event);
+
+		expect(event.defaultPrevented).toBe(false);
 	});
 
 	it.each([
@@ -301,7 +325,12 @@ describe('MenuPopover keyboard', () => {
 			control: '<select><option>One</option><option>Two</option></select>',
 			keepsKey: true
 		},
-		{ case: 'a checkbox', control: '<input type="checkbox" />', keepsKey: false }
+		{ case: 'a radio', control: '<input type="radio" name="g" />', keepsKey: true },
+		{ case: 'a range', control: '<input type="range" />', keepsKey: true },
+		{ case: 'a checkbox', control: '<input type="checkbox" />', keepsKey: false },
+		{ case: 'a button input', control: '<input type="button" value="Go" />', keepsKey: false },
+		{ case: 'a submit input', control: '<input type="submit" value="Go" />', keepsKey: false },
+		{ case: 'a reset input', control: '<input type="reset" value="Go" />', keepsKey: false }
 	])(
 		'ArrowDown on $case keeps its key only when the control moves its own value',
 		async ({ control, keepsKey }) => {
