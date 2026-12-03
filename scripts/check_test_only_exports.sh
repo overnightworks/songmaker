@@ -213,13 +213,18 @@ def self_test():
             {"frontend/e2e/a.ts": "export default 1;", "frontend/playwright.config.ts": "globalSetup: './e2e/a.ts',"},
             [],
         ),
+        (
+            "a configuration file's words do not keep an export alive",
+            {"frontend/src/a.ts": "export const rate = 1;", "frontend/playwright.config.ts": "// rate"},
+            ["frontend/src/a.ts:rate"],
+        ),
         ("an unnamed default export is reported", {"frontend/e2e/a.ts": "export default 1;"}, ["frontend/e2e/a.ts:default"]),
     )
     for label, sources, expected in scan_cases:
         actual = scan_exports(sources)[1]
         if actual != expected:
             sys.exit(f"Scan regression: {label}: {actual!r} != {expected!r}")
-    print("Export form regressions passed (21 cases, 6 allow-pattern cases, 10 scan cases).")
+    print("Export form regressions passed (21 cases, 6 allow-pattern cases, 11 scan cases).")
 
 
 self_test()
