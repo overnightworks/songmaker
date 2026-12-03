@@ -116,7 +116,7 @@ if sys.argv[1:] == ["--self-test"]:
 
 word_pattern = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 paths = subprocess.check_output(
-    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "frontend/src"],
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "frontend/src", "frontend/e2e"],
     text=True,
 ).split("\0")
 references = defaultdict(set)
@@ -124,9 +124,12 @@ exports = []
 default_consumers = defaultdict(set)
 for filename in sorted(set(paths)):
     path = Path(filename)
+    # The e2e tree is test code throughout: a name is alive there when any other e2e file,
+    # specs included, uses it, and e2e files keep nothing alive in the app.
+    in_e2e = path.parts[:2] == ("frontend", "e2e")
     if (
         path.suffix not in (".ts", ".svelte")
-        or path.name.endswith((".test.ts", ".spec.ts", "-test-fixtures.ts"))
+        or (not in_e2e and path.name.endswith((".test.ts", ".spec.ts", "-test-fixtures.ts")))
         or "tests" in path.parts
         or "test-utils" in path.parts
         or filename == "frontend/src/lib/api/types.ts"
@@ -134,11 +137,12 @@ for filename in sorted(set(paths)):
     ):
         continue
     source = path.read_text()
-    exports.extend((filename, name) for name in exported_names(source))
+    if not path.name.endswith((".test.ts", ".spec.ts")):
+        exports.extend((filename, name) for name in exported_names(source))
     for imported_path in default_import_paths(filename, source):
         default_consumers[imported_path].add(filename)
     for word in set(word_pattern.findall(source)):
-        references[word].add(filename)
+        references[(in_e2e, word)].add(filename)
 
 allow = {}
 for number, line in enumerate(Path("scripts/dead-exports.allow").read_text().splitlines(), 1):
@@ -156,7 +160,7 @@ unreferenced = [
     if not (
         default_consumers[Path(filename).resolve()] - {filename}
         if name == "default"
-        else references[name] - {filename}
+        else references[(filename.startswith("frontend/e2e/"), name)] - {filename}
     )
 ]
 unexpected = [

@@ -7,7 +7,7 @@ import { collectionTimeFile, coverageOptions } from './coverage-options.ts';
 
 type Figures = NonNullable<Awaited<ReturnType<ReturnType<typeof MCR>['generate']>>>['summary'];
 
-export type CoverageSummary = Pick<Figures, 'branches' | 'lines' | 'functions'> & {
+type CoverageSummary = Pick<Figures, 'branches' | 'lines' | 'functions'> & {
 	collectionSeconds: number;
 };
 

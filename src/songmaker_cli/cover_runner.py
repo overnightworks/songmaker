@@ -25,7 +25,6 @@ from songmaker_cli.constants import (
     COVER_PROMPT_MAX_CHARS,
     COVER_PROMPT_SONG_FIELD_MAX_CHARS,
 )
-from songmaker_cli.cover_job_errors import CoverSuggestionJobError
 from songmaker_cli.cover_suggestions import remove_cover_suggestion_files, suggestion_png_path
 from songmaker_cli.covers import CoverRejectedError, ai_mark_png_info, decode_cover_image
 from songmaker_cli.db.models import AlbumCoverSuggestion
@@ -50,6 +49,11 @@ from songmaker_cli.messages import Message, message
 from songmaker_cli.worker_liveness import JobOwner
 
 log = logging.getLogger(__name__)
+
+
+class CoverSuggestionJobError(Exception):
+    """The persisted cover job cannot safely produce a suggestion group."""
+
 
 COVER_RUNNER_POLL_INTERVAL_SECONDS = 1.0
 COVER_PICTURE_CANCELLED_LOG: Final = "Cover job %s was cancelled during its picture"

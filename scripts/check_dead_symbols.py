@@ -1,4 +1,5 @@
-"""Find module symbols without a reference in production Python files.
+"""Find module symbols without a reference in production Python files, and test-support
+symbols (tests/support) that no test uses.
 
 This conservative name scan is not a reachability proof: same-name references,
 including external forward annotations and lookup strings, can keep a symbol alive.
@@ -42,6 +43,8 @@ def references(tree: ast.AST, *, external: bool = False) -> set[str]:
             names.add(node.id)
         elif isinstance(node, ast.Attribute):
             names.add(node.attr)
+        elif external and isinstance(node, ast.arg):
+            names.add(node.arg)  # a pytest fixture is used by naming it as a parameter
         elif external and isinstance(node, ast.ImportFrom):
             for alias in node.names:
                 imported_as[alias.asname or alias.name].add(alias.name)
@@ -52,27 +55,48 @@ def references(tree: ast.AST, *, external: bool = False) -> set[str]:
     return names
 
 
-def unreferenced_symbols(source: Path) -> set[str]:
-    symbols = {}
-    users = defaultdict(set)
-    paths = sorted(
+def python_files(root: Path, *, production: bool) -> list[Path]:
+    return sorted(
         path
-        for path in source.rglob("*.py")
-        if "tests" not in path.relative_to(source).parts and not path.name.startswith("test_")
+        for path in root.rglob("*.py")
+        if not production
+        or (
+            "tests" not in path.relative_to(root).parts and not path.name.startswith("test_")
+        )
     )
-    if not paths:
-        raise ValueError(f"No production Python files found in {source}")
-    for path in paths:
-        tree = ast.parse(path.read_text(), filename=str(path))
-        symbols[path] = declarations(tree) - references(tree)
-        for name in references(tree, external=True):
-            users[name].add(path)
+
+
+def unreferenced_in(declaring: list[Path], users: list[Path], label_root: Path) -> set[str]:
+    symbols = {}
+    referenced_by = defaultdict(set)
+    trees = {path: ast.parse(path.read_text(), filename=str(path)) for path in set(declaring + users)}
+    for path in declaring:
+        symbols[path] = declarations(trees[path]) - references(trees[path])
+    for path in users:
+        for name in references(trees[path], external=True):
+            referenced_by[name].add(path)
     return {
-        f"{path.relative_to(source).as_posix()}:{name}"
+        f"{path.relative_to(label_root).as_posix()}:{name}"
         for path, names in symbols.items()
         for name in names
-        if not users[name] - {path}
+        if not referenced_by[name] - {path}
     }
+
+
+def unreferenced_symbols(source: Path, support: Path | None = None) -> set[str]:
+    """Production symbols no other production file uses, and test-support symbols no test uses."""
+    paths = python_files(source, production=True)
+    if not paths:
+        raise ValueError(f"No production Python files found in {source}")
+    unreferenced = unreferenced_in(paths, paths, source)
+    if support is not None:
+        tests = support.parent
+        unreferenced |= unreferenced_in(
+            python_files(support, production=False),
+            python_files(tests, production=False),
+            tests.parent,
+        )
+    return unreferenced
 
 
 def read_allowlist(path: Path) -> set[str]:
@@ -89,9 +113,9 @@ def read_allowlist(path: Path) -> set[str]:
     return entries
 
 
-def run(source: Path, allow: Path) -> int:
+def run(source: Path, allow: Path, support: Path | None = None) -> int:
     try:
-        unreferenced = unreferenced_symbols(source)
+        unreferenced = unreferenced_symbols(source, support)
         allowed = read_allowlist(allow)
     except (OSError, SyntaxError, ValueError) as error:
         print(error)
@@ -114,7 +138,11 @@ def run(source: Path, allow: Path) -> int:
 def main() -> int:
     repository = Path(__file__).resolve().parent.parent
     argparse.ArgumentParser(description=__doc__).parse_args()
-    return run(repository / "src", repository / "scripts/dead-symbols.allow")
+    return run(
+        repository / "src",
+        repository / "scripts/dead-symbols.allow",
+        repository / "tests/support",
+    )
 
 
 if __name__ == "__main__":

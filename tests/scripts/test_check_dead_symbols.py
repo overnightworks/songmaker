@@ -16,13 +16,14 @@ def run_gate(tmp_path, capsys):
     source.mkdir()
     allow = tmp_path / "dead-symbols.allow"
 
-    def run(files, exemptions=""):
-        for relative, text in files.items():
-            path = source / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+    def run(files, exemptions="", test_files=None):
+        for root, tree in ((source, files), (tmp_path / "tests", test_files or {})):
+            for relative, text in tree.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
         allow.write_text(exemptions)
-        status = CHECKER["run"](source, allow)
+        status = CHECKER["run"](source, allow, tmp_path / "tests" / "support")
         return status, capsys.readouterr().out
 
     return run
@@ -51,6 +52,24 @@ def test_same_file_use_keeps_alive_but_test_only_use_does_not(
     )
     assert status == (0 if used_locally else 1)
     assert ("owner.py:" in output) is not used_locally
+
+
+@pytest.mark.parametrize(
+    "user, is_alive",
+    [
+        ("from support.owner import helper\nhelper()", True),
+        ("def test_it(helper): pass", True),
+        ("# helper", False),
+    ],
+    ids=["imported", "named-as-fixture-parameter", "only-mentioned-in-a-comment"],
+)
+def test_a_test_support_symbol_lives_only_while_a_test_uses_it(run_gate, user, is_alive):
+    status, output = run_gate(
+        {"owner.py": "value = 1\n"},
+        test_files={"support/owner.py": "def helper(): pass", "test_user.py": user},
+    )
+    assert status == (0 if is_alive else 1)
+    assert ("tests/support/owner.py:helper" in output) is not is_alive
 
 
 @pytest.mark.parametrize(

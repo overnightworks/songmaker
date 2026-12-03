@@ -12,14 +12,14 @@ const COPIES_OF_THE_TAKE = 40;
 const MOCK_SONG_SECONDS = 120;
 const AUDIO_TYPE = 'audio/mpeg';
 
-export const MOCK_SLUG = 'mock-album';
+const MOCK_SLUG = 'mock-album';
 export const MOCK_ALBUM_TITLE = 'Mocked Long Album';
 export const MOCK_ARTIST = 'Mock Artist';
 export const MOCK_UNPLAYABLE_TITLE = 'Hidden Draft';
 export const MOCK_STREAM_REFUSAL = { path: `/shared/${MOCK_SLUG}/stream`, statuses: [404] };
 export const MOCK_URL = `${BASE_URL}/share/${MOCK_SLUG}`;
 
-export interface MockSong {
+interface MockSong {
 	title: string;
 	lyrics: string | null;
 	playable: boolean;
