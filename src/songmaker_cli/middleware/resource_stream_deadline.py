@@ -10,7 +10,7 @@ from songmaker_cli.constants import (
     RESOURCE_EVENT_STREAM_PATH,
 )
 
-_SYNTHETIC_TERMINAL_SEND_TIMEOUT_SECONDS: Final = 1.0
+SYNTHETIC_TERMINAL_SEND_TIMEOUT_SECONDS: Final = 1.0
 
 
 class ResourceStreamDeadlineMiddleware:
@@ -51,7 +51,7 @@ class ResourceStreamDeadlineMiddleware:
             if not response_started or response_completed:
                 return
             try:
-                async with asyncio.timeout(_SYNTHETIC_TERMINAL_SEND_TIMEOUT_SECONDS):
+                async with asyncio.timeout(SYNTHETIC_TERMINAL_SEND_TIMEOUT_SECONDS):
                     await send(
                         {
                             "type": "http.response.body",

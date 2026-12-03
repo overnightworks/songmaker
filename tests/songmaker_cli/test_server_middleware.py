@@ -16,7 +16,7 @@ from support.web_app import issued_cookies, make_test_app
 from webauth.config import installed_web_auth_config
 
 from songmaker_cli.constants import GZIP_COMPRESS_LEVEL, GZIP_MINIMUM_SIZE_BYTES, LOGOUT_PATH
-from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware, _accepts_gzip
+from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware, header_accepts_gzip
 from songmaker_cli.middleware.http_metrics import HttpMetricsMiddleware
 from songmaker_cli.middleware.resource_stream_deadline import ResourceStreamDeadlineMiddleware
 from songmaker_cli.settings import get_settings
@@ -121,7 +121,7 @@ def test_compressible_response_gets_vary_even_without_client_gzip_support(
     ],
 )
 def test_accepts_gzip_negotiation(accept_encoding: str, expects_gzip: bool) -> None:
-    assert _accepts_gzip(accept_encoding) is expects_gzip
+    assert header_accepts_gzip(accept_encoding) is expects_gzip
 
 
 @pytest.mark.parametrize(

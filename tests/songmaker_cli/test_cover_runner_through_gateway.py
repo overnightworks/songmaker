@@ -600,7 +600,7 @@ def test_a_cancel_the_database_cannot_confirm_is_logged_as_an_error(world, caplo
 
 def test_a_cancel_between_the_start_and_the_picture_sends_no_request(world, monkeypatch):
     job_id = world.queue()
-    load_cover_start = cover_runner._load_cover_start
+    load_cover_start = cover_runner.load_cover_start
 
     def cancel_once_the_start_is_read(db_factory, loaded_job_id):
         start = load_cover_start(db_factory, loaded_job_id)
@@ -608,7 +608,7 @@ def test_a_cancel_between_the_start_and_the_picture_sends_no_request(world, monk
         assert cancelled.status_code == 200
         return start
 
-    monkeypatch.setattr(cover_runner, "_load_cover_start", cancel_once_the_start_is_read)
+    monkeypatch.setattr(cover_runner, "load_cover_start", cancel_once_the_start_is_read)
 
     assert world.run_next() is True
 

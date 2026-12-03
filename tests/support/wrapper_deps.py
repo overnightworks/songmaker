@@ -27,6 +27,21 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def http_scope(
+    path: str, *, method: str = "GET", query_string: bytes = b"", spec_version: str = "2.0",
+) -> dict:
+    """A raw ASGI HTTP scope for the worker app, carrying the internal-token headers."""
+    return {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": spec_version},
+        "http_version": "1.1", "method": method,
+        "scheme": "http", "path": path, "raw_path": path.encode(), "query_string": query_string,
+        "root_path": "", "server": ("worker", 80), "client": ("music", 1),
+        "headers": [(b"host", b"worker"), *(
+            (name.lower().encode(), value.encode()) for name, value in INTERNAL_HEADERS.items()
+        )],
+    }
+
+
 def settled_fake_redis() -> fakeredis.aioredis.FakeRedis:
     """A worker's Redis that has run longer than a GPU hold lasts, as it finds it in operation."""
     server = fakeredis.FakeServer()

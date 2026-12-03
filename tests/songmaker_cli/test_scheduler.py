@@ -37,20 +37,20 @@ from songmaker_cli.scheduler import (
     DownloadTaskResultDTO,
     GenerationTaskResultDTO,
     NoCapacityError,
+    PickedWorker,
     WorkerGenerationFailed,
     WorkerGenerationUnavailable,
     WorkerGpuOutOfMemory,
     WorkerModeNotLoaded,
     WorkerProtocolError,
     WorkerTaskFailed,
-    _iterate_task_events,
-    _pick_from,
-    _PickedWorker,
     admit_generation_worker,
     consume_download_task_stream,
     consume_task_stream,
     dispatch_generation_on_worker,
+    iterate_task_events,
     pick_any_online_worker,
+    pick_from,
     pick_worker,
 )
 
@@ -73,11 +73,6 @@ def _run(coro):
 
 
 _InMemoryRedis = SettledFakeAsyncRedis
-
-
-@pytest.fixture
-def db_factory(pg_factory):
-    return pg_factory
 
 
 @pytest.fixture
@@ -128,7 +123,7 @@ def _set_queue(redis, worker_id: str, depth: int) -> None:
 
 
 def _make_picked(wid="w1", host="h", port=8001, loaded=None, depth=0):
-    return _PickedWorker(
+    return PickedWorker(
         id=wid,
         host=host,
         port=port,
@@ -142,27 +137,27 @@ def _make_picked(wid="w1", host="h", port=8001, loaded=None, depth=0):
 
 def test_pick_from_no_workers_raises() -> None:
     with pytest.raises(NoCapacityError):
-        _pick_from([], "sft")
+        pick_from([], "sft")
 
 
 def test_pick_from_prefers_loaded() -> None:
     a = _make_picked("a", loaded=["sft"], depth=10)
     b = _make_picked("b", loaded=[], depth=0)
-    assert _pick_from([a, b], "sft").id == "a"
+    assert pick_from([a, b], "sft").id == "a"
 
 
 def test_pick_from_falls_back_to_least_busy() -> None:
     a = _make_picked("a", loaded=[], depth=5)
     b = _make_picked("b", loaded=[], depth=2)
     c = _make_picked("c", loaded=[], depth=10)
-    assert _pick_from([a, b, c], "sft").id == "b"
+    assert pick_from([a, b, c], "sft").id == "b"
 
 
 def test_pick_from_picks_least_busy_among_loaded() -> None:
     a = _make_picked("a", loaded=["sft"], depth=5)
     b = _make_picked("b", loaded=["sft"], depth=2)
     c = _make_picked("c", loaded=[], depth=0)
-    assert _pick_from([a, b, c], "sft").id == "b"
+    assert pick_from([a, b, c], "sft").id == "b"
 
 
 def test_pick_worker_skips_offline(db_session) -> None:
@@ -725,7 +720,7 @@ def test_dto_keys_match_worker_model_fields() -> None:
     assert GenerationTaskResult.model_fields.keys() == GenerationTaskResultDTO.model_fields.keys()
 
 
-# ── _ensure_loaded + _submit_generation (httpx unit tests) ─────────
+# ── ensure_loaded + submit_generation (httpx unit tests) ─────────
 
 
 def _record_into(announced: list[tuple[AceStepPhase, float]]):
@@ -739,9 +734,9 @@ def test_ensure_loaded_skips_when_already_loaded() -> None:
     worker = _make_picked(loaded=["sft"])
     announced: list[tuple[AceStepPhase, float]] = []
     with patch("songmaker_cli.scheduler.httpx.AsyncClient") as cls:
-        from songmaker_cli.scheduler import _ensure_loaded
+        from songmaker_cli.scheduler import ensure_loaded
 
-        _run(_ensure_loaded(worker, "sft", DispatchOptions(), _record_into(announced)))
+        _run(ensure_loaded(worker, "sft", DispatchOptions(), _record_into(announced)))
     cls.assert_not_called()
     assert announced == []
 
@@ -755,11 +750,11 @@ def test_ensure_loaded_posts_when_missing() -> None:
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock(return_value=False)
 
-    from songmaker_cli.scheduler import _ensure_loaded
+    from songmaker_cli.scheduler import ensure_loaded
 
     announced: list[tuple[AceStepPhase, float]] = []
     with patch("songmaker_cli.scheduler.httpx.AsyncClient", return_value=client):
-        _run(_ensure_loaded(worker, "sft", DispatchOptions(), _record_into(announced)))
+        _run(ensure_loaded(worker, "sft", DispatchOptions(), _record_into(announced)))
 
     assert announced == [(AceStepPhase.LOADING_MODEL, 0.0)]
     client.post.assert_called_once()
@@ -986,11 +981,11 @@ def test_submit_generation_returns_task_id() -> None:
     client.__aenter__ = AsyncMock(return_value=client)
     client.__aexit__ = AsyncMock(return_value=False)
 
-    from songmaker_cli.scheduler import _submit_generation
+    from songmaker_cli.scheduler import submit_generation
 
     with patch("songmaker_cli.scheduler.httpx.AsyncClient", return_value=client):
         task_id = _run(
-            _submit_generation(
+            submit_generation(
                 worker,
                 _make_ace_config(),
                 "sft",
@@ -1003,7 +998,7 @@ def test_submit_generation_returns_task_id() -> None:
     assert kwargs["json"] == {"mode": "sft", "config": asdict(_make_ace_config())}
 
 
-# ── _iterate_task_events ─────────────────────────────────────────────
+# ── iterate_task_events ─────────────────────────────────────────────
 
 
 def test_iterate_task_events_yields_in_order() -> None:
@@ -1018,7 +1013,7 @@ def test_iterate_task_events_yields_in_order() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with _patch_async_client(client):
-            async for evt in _iterate_task_events(worker, "t"):
+            async for evt in iterate_task_events(worker, "t"):
                 out.append(evt)
         return out
 
@@ -1039,7 +1034,7 @@ def test_iterate_task_events_stops_after_done() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with _patch_async_client(client):
-            async for evt in _iterate_task_events(worker, "t"):
+            async for evt in iterate_task_events(worker, "t"):
                 out.append(evt)
         return out
 
@@ -1059,7 +1054,7 @@ def test_iterate_task_events_stops_after_error() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with _patch_async_client(client):
-            async for evt in _iterate_task_events(worker, "t"):
+            async for evt in iterate_task_events(worker, "t"):
                 out.append(evt)
         return out
 
@@ -1090,7 +1085,7 @@ def test_iterate_task_events_reconnect_on_transport_drop() -> None:
     async def collect():
         out: list[tuple[str, dict]] = []
         with patch("songmaker_cli.scheduler.httpx.AsyncClient", side_effect=_factory):
-            async for evt in _iterate_task_events(worker, "t", options=options):
+            async for evt in iterate_task_events(worker, "t", options=options):
                 out.append(evt)
         return out
 
@@ -1113,7 +1108,7 @@ def test_iterate_task_events_max_reconnects_exhausted() -> None:
 
     async def collect():
         with patch("songmaker_cli.scheduler.httpx.AsyncClient", side_effect=_factory):
-            async for _evt in _iterate_task_events(worker, "t", options=options):
+            async for _evt in iterate_task_events(worker, "t", options=options):
                 pass
 
     operation = collect()

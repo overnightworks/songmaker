@@ -32,7 +32,7 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.queries.auth import get_user
 from songmaker_cli.db.queries.generations import create_generation, get_generation
-from songmaker_cli.db.queries.jobs import create_job, lock_active_job
+from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.db.queries.reference_recordings import lock_and_mark_reference_used
 from songmaker_cli.db.queries.resource_events import create_generation_created_event
 from songmaker_cli.db.queries.sentinels import unset_if_none
@@ -40,9 +40,9 @@ from songmaker_cli.db.queries.settings import effective_default_config, get_defa
 from songmaker_cli.db.queries.songs import get_song
 from songmaker_cli.db.queries.versions import get_version
 from songmaker_cli.generate import (
-    _decode_audio,
-    _splice_repaint_raw,
-    _write_output,
+    decode_audio,
+    splice_repaint_raw,
+    write_output,
 )
 from songmaker_cli.generation_params import BaseGenerationParams, stored_config_options
 from songmaker_cli.invariants import expect_present
@@ -70,10 +70,11 @@ from ._runtime import (
     VERSION_NOT_FOUND,
     GenerationSetupError,
     ReferenceDeletedDuringTake,
-    _job_is_terminal,
-    _sanitize_error,
-    _touch_heartbeat,
-    _update_job,
+    job_is_terminal,
+    sanitize_error,
+    touch_heartbeat,
+    update_job,
+    write_if_active,
 )
 from .generation_failure import (
     GenerationFailure,
@@ -88,7 +89,7 @@ log = logging.getLogger(__name__)
 
 GENERATION_JOB_TERMINAL_LOG: Final = "Generation job %s stopping because job is terminal"
 
-_PROGRESS_THROTTLE_SECONDS = 2.0
+PROGRESS_THROTTLE_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
@@ -132,7 +133,7 @@ class GenerationProgressTracker:
     ``update_job_status`` resets progress whenever a write omits it. The
     value is ``(take + phase start + phase weight * fraction) / take count``,
     never falls back, and stays below 1.0 while the job runs: saving a take
-    sits at its phase start, and only ``_finalize_generation_job`` writes 1.0,
+    sits at its phase start, and only ``finalize_generation_job`` writes 1.0,
     once the take row exists. A phase change is written at once; within a
     phase, writes are throttled. Every write carries the current phase, whose
     first generating one anchors the remaining-time estimate. A take starts
@@ -174,7 +175,7 @@ class GenerationProgressTracker:
         )
         phase_changed = phase != self.phase
         self.phase = phase
-        if phase_changed or self.clock() - self.last_write >= _PROGRESS_THROTTLE_SECONDS:
+        if phase_changed or self.clock() - self.last_write >= PROGRESS_THROTTLE_SECONDS:
             self._write()
 
     def start_saving_take(self) -> None:
@@ -190,7 +191,7 @@ class GenerationProgressTracker:
 
     def _write(self, **fields: Any) -> None:
         error, error_type = running_failure_pair(self.failure)
-        _update_job(
+        update_job(
             self.db_factory,
             self.job_id,
             JobStatus.RUNNING,
@@ -238,7 +239,7 @@ class _DecodedAudioInput:
     wav_bytes: bytes
 
 
-def _load_song_meta(
+def load_song_meta(
     song_id: str,
     version_id: str,
     db_factory: sessionmaker[Session],
@@ -284,7 +285,7 @@ def _load_song_meta(
     return meta, album_meta, reference_recording_id
 
 
-def _load_preset_params(
+def load_preset_params(
     user_id: str,
     model_name: str,
     db_factory: sessionmaker[Session],
@@ -305,7 +306,7 @@ def _load_preset_params(
         return BaseGenerationParams.model_validate(preset.params or {}) if preset else None
 
 
-def _extract_user_lora_id(base_params: object) -> str | None:
+def extract_user_lora_id(base_params: object) -> str | None:
     if isinstance(base_params, BaseGenerationParams):
         return base_params.user_lora_id
     if isinstance(base_params, dict):
@@ -316,7 +317,7 @@ def _extract_user_lora_id(base_params: object) -> str | None:
     return None
 
 
-def _apply_user_lora_path(
+def apply_user_lora_path(
     ace_config: AceStepConfig,
     base_params: BaseGenerationParams,
     db_factory: sessionmaker[Session],
@@ -345,7 +346,7 @@ def _apply_user_lora_path(
     return cast(AceStepConfig, replace(ace_config, lora_path=lora_path))
 
 
-def _build_generation_context(
+def build_generation_context(
     song_id: str,
     version_id: str,
     db_factory: sessionmaker[Session],
@@ -359,12 +360,12 @@ def _build_generation_context(
 
     ``target_model`` is the user-requested mode (e.g. "sft", "xl-sft").
     """
-    meta, album_meta, reference_recording_id = _load_song_meta(song_id, version_id, db_factory)
+    meta, album_meta, reference_recording_id = load_song_meta(song_id, version_id, db_factory)
 
     model_name = resolve_model_mode(target_model)
     log.debug("Target ACE-Step model: %s", model_name)
 
-    preset_params = _load_preset_params(user_id, model_name, db_factory)
+    preset_params = load_preset_params(user_id, model_name, db_factory)
     ace_config = build_ace_config(
         meta,
         model_name=model_name,
@@ -382,7 +383,7 @@ def _build_generation_context(
         raise GenerationSetupError(REFERENCE_AUDIO_NOT_FOUND) from exc
     ace_config = replace(ace_config, reference_audio_path=reference_audio_path)
 
-    ace_config = _apply_user_lora_path(
+    ace_config = apply_user_lora_path(
         ace_config,
         meta.generation_params,
         db_factory,
@@ -431,7 +432,7 @@ def post_process_generation(
     """
     src_wav = Path(worker_audio_path)
     try:
-        decoded = _decode_audio(_DecodedAudioInput(wav_bytes=src_wav.read_bytes()))
+        decoded = decode_audio(_DecodedAudioInput(wav_bytes=src_wav.read_bytes()))
 
         server_handles_crossfade = bool(
             ctx.ace_config.repaint_mode or ctx.ace_config.repaint_wav_crossfade_sec > 0
@@ -443,7 +444,7 @@ def post_process_generation(
         )
         if needs_splice:
             splice_src = ctx.raw_src_audio or ctx.ace_config.src_audio_path
-            decoded = _splice_repaint_raw(decoded, ctx.ace_config, splice_src)
+            decoded = splice_repaint_raw(decoded, ctx.ace_config, splice_src)
 
         mp3_path = audio_file_path(ctx.audio_dir, ctx.user_id, generation_id, ".mp3")
         wav_path = audio_file_path(ctx.audio_dir, ctx.user_id, generation_id, ".wav")
@@ -461,7 +462,7 @@ def post_process_generation(
             decoded.right,
             decoded.sample_rate,
         )
-        _write_output(
+        write_output(
             decoded,
             worker_seed,
             mp3_path,
@@ -469,7 +470,7 @@ def post_process_generation(
             ctx.meta,
             ctx.album_meta,
         )
-        return _persist_generation_row(
+        return persist_generation_row(
             db_factory=db_factory,
             ctx=ctx,
             generation_id=generation_id,
@@ -486,7 +487,7 @@ def post_process_generation(
             log.warning("Failed to delete the take music fetched from the worker: %s", src_wav)
 
 
-def _persist_generation_row(
+def persist_generation_row(
     *,
     db_factory: sessionmaker[Session],
     ctx: GenerationContext,
@@ -502,40 +503,39 @@ def _persist_generation_row(
     raw_wav_rel = f"{ctx.user_id}/{generation_id}.raw.wav"
     gen_params = _stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
 
-    try:
-        with db_factory() as session:
-            if lock_active_job(session, job_id) is None:
-                _cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
-                return None
-            _lock_reference_or_fail(session, ctx)
-            generation = create_generation(
-                session,
-                song_id=ctx.song_id,
-                version_id=ctx.version_id,
-                mp3_path=mp3_rel,
-                seed=seed,
-                generation_params=gen_params,
-                wav_path=wav_rel,
-                model_mode=ctx.model_name,
-                src_generation_id=ctx.src_generation_id,
-                audio_dir=ctx.audio_dir,
-                created_by=ctx.user_id,
-                reference_recording_id=ctx.reference_recording_id,
-            )
-            persisted_id = generation.id
-            create_generation_created_event(
-                session,
-                user_id=ctx.user_id,
-                song_id=ctx.song_id,
-                generation_id=persisted_id,
-            )
-            session.commit()
-    except Exception:
-        _cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
-        raise
+    persisted_ids: list[str] = []
 
+    def save(session: Session) -> None:
+        _lock_reference_or_fail(session, ctx)
+        generation = create_generation(
+            session,
+            song_id=ctx.song_id,
+            version_id=ctx.version_id,
+            mp3_path=mp3_rel,
+            seed=seed,
+            generation_params=gen_params,
+            wav_path=wav_rel,
+            model_mode=ctx.model_name,
+            src_generation_id=ctx.src_generation_id,
+            audio_dir=ctx.audio_dir,
+            created_by=ctx.user_id,
+            reference_recording_id=ctx.reference_recording_id,
+        )
+        create_generation_created_event(
+            session, user_id=ctx.user_id, song_id=ctx.song_id, generation_id=generation.id,
+        )
+        persisted_ids.append(generation.id)
+
+    written = False
+    try:
+        written = write_if_active(db_factory, job_id, save)
+    finally:
+        if not written:
+            cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
+    if not written:
+        return None
     log.info("Generated: %s (seed=%s)", mp3_rel, seed)
-    return persisted_id
+    return persisted_ids[0]
 
 
 def _lock_reference_or_fail(session: Session, ctx: GenerationContext) -> None:
@@ -568,12 +568,12 @@ def _stored_generation_params(
         **stored_config_options(config, delivered_batch_size),
         cot_caption=cot_caption or None,
         cot_lyrics=cot_lyrics or None,
-        user_lora_id=_extract_user_lora_id(ctx.base_params),
+        user_lora_id=extract_user_lora_id(ctx.base_params),
     )
     return stored.model_dump(exclude_none=True)
 
 
-def _finalize_generation_job(
+def finalize_generation_job(
     db_factory: sessionmaker[Session],
     job_id: str,
     count: int,
@@ -581,14 +581,14 @@ def _finalize_generation_job(
     failure: GenerationFailure | None,
 ) -> None:
     """Set final job status based on how many generations succeeded."""
-    if _job_is_terminal(db_factory, job_id):
+    if job_is_terminal(db_factory, job_id):
         return
     if completed == count:
-        _update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)
+        update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)
         return
     failure = expect_present(failure, f"Job {job_id}: {completed}/{count} done, no failure")
     if completed > 0:
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.PARTIAL,
@@ -598,13 +598,13 @@ def _finalize_generation_job(
             completed_takes=completed, take_count=count,
         )
     else:
-        _update_job(
+        update_job(
             db_factory, job_id, JobStatus.FAILED,
             error_message=failure.message, error_type=failure.error_type,
         )
 
 
-def _create_auto_score_job(
+def create_auto_score_job(
     db_factory: sessionmaker[Session],
     gen_id: str,
     song_id: str,
@@ -631,7 +631,7 @@ def _create_auto_score_job(
         return job.id
 
 
-async def _auto_score_generation(
+async def auto_score_generation(
     redis: Redis,
     db_factory: sessionmaker[Session],
     gen_id: str,
@@ -658,7 +658,7 @@ async def _auto_score_generation(
         log.warning("Scoring worker not running; generation %s is left to the backfill", gen_id)
         return
     try:
-        job_id = await asyncio.to_thread(_create_auto_score_job, db_factory, gen_id, song_id)
+        job_id = await asyncio.to_thread(create_auto_score_job, db_factory, gen_id, song_id)
     except Exception:
         log.exception("Auto-score job creation failed for generation %s", gen_id)
         return
@@ -666,7 +666,7 @@ async def _auto_score_generation(
         await publish_queue_wake(app_wake_channel(redis), JobQueue.SCORE)
 
 
-def _make_generation_progress_callback(
+def make_generation_progress_callback(
     progress: GenerationProgressTracker,
 ) -> GenerationProgressCallback:
     """Translate the worker's ACE-Step phases into the job's own."""
@@ -677,12 +677,12 @@ def _make_generation_progress_callback(
     return _on_progress
 
 
-def _make_heartbeat_callback(
+def make_heartbeat_callback(
     db_factory: sessionmaker[Session],
     job_id: str,
 ) -> Callable[[], None]:
     def _on_heartbeat() -> None:
-        _touch_heartbeat(db_factory, job_id)
+        touch_heartbeat(db_factory, job_id)
 
     return _on_heartbeat
 
@@ -710,7 +710,7 @@ def _resolve_raw_wav(mastered_wav_path: str) -> str | None:
     return str(raw_path) if raw_path.exists() else None
 
 
-def _apply_repaint_overrides(
+def apply_repaint_overrides(
     ctx: GenerationContext,
     params: RepaintTaskParams,
 ) -> GenerationContext:
@@ -747,7 +747,7 @@ def _apply_repaint_overrides(
     return new_ctx
 
 
-def _apply_cover_overrides(
+def apply_cover_overrides(
     ctx: GenerationContext,
     params: CoverTaskParams,
 ) -> GenerationContext:
@@ -816,7 +816,7 @@ async def run_generation_job(
 
         progress = GenerationProgressTracker(db_factory, job_id, count, owner)
         progress.mark_running()
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
             return
 
@@ -828,7 +828,7 @@ async def run_generation_job(
 
     except asyncio.CancelledError:
         log.warning("Generation job %s cancelled (job timeout or worker shutdown)", job_id)
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
@@ -839,7 +839,7 @@ async def run_generation_job(
     except Exception as exc:
         log.exception("Generation job failed: %s", exc)
         failure = generation_failure(exc, job_id)
-        _update_job(
+        update_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
@@ -856,7 +856,7 @@ async def _admit_generation_worker_or_requeue(
     redis: Redis,
     db_factory: sessionmaker[Session],
 ):
-    if _job_is_terminal(db_factory, request.job_id):
+    if job_is_terminal(db_factory, request.job_id):
         log.info(GENERATION_JOB_TERMINAL_LOG, request.job_id)
         return None
     try:
@@ -876,7 +876,7 @@ async def _build_generation_job_context(
 ) -> GenerationContext | None:
     try:
         ctx = await asyncio.to_thread(
-            _build_generation_context,
+            build_generation_context,
             request.song_id,
             request.version_id,
             db_factory,
@@ -892,11 +892,11 @@ async def _build_generation_job_context(
             request.cover_params,
         )
     except GenerationSetupError as exc:
-        _update_job(
+        update_job(
             db_factory,
             request.job_id,
             JobStatus.FAILED,
-            error_message=_sanitize_error(exc, request.job_id),
+            error_message=sanitize_error(exc, request.job_id),
             error_type="setup_error",
         )
         return None
@@ -908,9 +908,9 @@ def _apply_generation_task_overrides(
     cover_params: CoverTaskParams | None,
 ) -> GenerationContext:
     if repaint_params is not None:
-        return _apply_repaint_overrides(ctx, repaint_params)
+        return apply_repaint_overrides(ctx, repaint_params)
     if cover_params is not None:
-        return _apply_cover_overrides(ctx, cover_params)
+        return apply_cover_overrides(ctx, cover_params)
     return ctx
 
 
@@ -939,7 +939,7 @@ async def _generate_variants(
     job_id, count = request.job_id, request.count
     completed = 0
     for index in range(count):
-        if _job_is_terminal(db_factory, job_id):
+        if job_is_terminal(db_factory, job_id):
             log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
             return
         try:
@@ -958,8 +958,8 @@ async def _generate_variants(
             continue
         completed += 1
         if persisted_gen_id:
-            await _auto_score_generation(redis, db_factory, persisted_gen_id, request.song_id)
-    _finalize_generation_job(db_factory, job_id, count, completed, progress.failure)
+            await auto_score_generation(redis, db_factory, persisted_gen_id, request.song_id)
+    finalize_generation_job(db_factory, job_id, count, completed, progress.failure)
 
 
 async def _generate_variant(
@@ -979,12 +979,12 @@ async def _generate_variant(
             worker=admitted_worker,
             ace_config=ctx.ace_config,
             target_mode=ctx.model_name,
-            on_progress=_make_generation_progress_callback(progress),
-            on_heartbeat=_make_heartbeat_callback(db_factory, job_id),
+            on_progress=make_generation_progress_callback(progress),
+            on_heartbeat=make_heartbeat_callback(db_factory, job_id),
         )
         handed_to_post_process = False
         try:
-            if _job_is_terminal(db_factory, job_id):
+            if job_is_terminal(db_factory, job_id):
                 log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
                 return None, None
             progress.start_saving_take()
@@ -1023,7 +1023,7 @@ def _discard_fetched_take(audio_path: str) -> None:
         log.warning("Failed to delete the take music fetched from the worker: %s", path)
 
 
-def _cleanup_orphaned_files(audio_dir: Path, *rel_paths: str) -> None:
+def cleanup_orphaned_files(audio_dir: Path, *rel_paths: str) -> None:
     for rel in rel_paths:
         path = audio_dir / rel
         try:

@@ -21,7 +21,7 @@
 # Each run takes its own Compose project name and a free loopback port. The probe
 # runs only while the card is free: before it builds or starts anything it reads
 # `nvidia-smi` and refuses, naming each holder, while any process computes on the
-# GPU (the live worker and speech-runtime included), or when nvidia-smi fails.
+# GPU (the live worker and speech included), or when nvidia-smi fails.
 # The check and the start are not atomic: a holder that starts after the check is
 # not guarded until platform's gpu:use switch exists (platform#521).
 # The checkpoint directory is mounted read-only, so the probe cannot change the

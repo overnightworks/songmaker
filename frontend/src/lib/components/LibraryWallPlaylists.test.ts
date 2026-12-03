@@ -16,6 +16,7 @@ import {
 } from '#lib/test-utils/library-wall.ts';
 import { replaceHistoryEntry } from '#lib/test-utils/library-history.ts';
 import { makeAlbum as album, makePlaylist as playlist } from '#lib/test-utils/factories.ts';
+import { stubLibraryMedia } from '#lib/test-utils/song-detail-view.ts';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
@@ -28,7 +29,8 @@ import { albumList, allAlbumsLoad, albumSongsLoad, songList } from '#lib/stores/
 import { resetLibraryOrderForTests } from '#lib/stores/libraryOrder.ts';
 import { playlistList, playlistLoad, resetPlaylistsForTests } from '#lib/stores/playlists.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
-import { setShuffle, pendingStart, toggleOrStartCollection } from '#lib/stores/player.ts';
+import { pendingStart } from '#lib/stores/playStartState.ts';
+import { setShuffle, toggleOrStartCollection } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';
 import { words } from '#lib/words/en.ts';
 
@@ -164,16 +166,33 @@ describe('the Playlists page wall', () => {
 		const root = await render('playlists');
 
 		expect(root.querySelector('.wall-body .empty')?.textContent).toBe(
-			words['libraryWall.playlistsEmpty']({ home: words['places.home'] })
+			words['libraryWall.playlistsEmpty']
 		);
 		expect(newButtonOnHead(root)).not.toBeNull();
 	});
 
 	it.each([
+		{ page: 'library', key: 'libraryWall.libraryEmptyNarrow' },
+		{ page: 'playlists', key: 'libraryWall.playlistsEmptyNarrow' }
+	] as const)(
+		'points to where + New is on a phone, where the $page head has none',
+		async ({ page, key }) => {
+			stubLibraryMedia({ narrow: true });
+			emptyLibrary();
+			const root = await render(page);
+
+			expect(root.querySelector('.wall-body .empty')?.textContent).toBe(
+				words[key]({ home: words['places.home'] })
+			);
+			expect(newButtonOnHead(root)).toBeNull();
+		}
+	);
+
+	it.each([
 		{
 			failing: 'the albums',
 			fail: () => libraryBrowse.update((state) => ({ ...state, status: 'error' as const })),
-			says: words['libraryWall.playlistsEmpty']({ home: words['places.home'] })
+			says: words['libraryWall.playlistsEmpty']
 		},
 		{
 			failing: 'the playlists',
@@ -211,7 +230,7 @@ describe('1354_rule_14 915_C1 LibraryWall + New head', () => {
 		expect(newButtonOnHead(root)?.textContent).toContain(words['newPlace.face']);
 		expect(newButtonOnHead(root)?.querySelector('svg')).not.toBeNull();
 		expect(root.querySelector('.wall-body .empty')?.textContent).toBe(
-			words['libraryWall.libraryEmpty']({ home: words['places.home'] })
+			words['libraryWall.libraryEmpty']
 		);
 	});
 

@@ -368,13 +368,13 @@ def test_a_refused_agent_file_ends_the_turn_unavailable_and_is_logged(world, mon
     def refuse(*_arguments):
         raise AgentFileError("cowriter.md: model: refused")
 
-    backend._cowriter_agent.cache_clear()
+    backend.cowriter_agent.cache_clear()
     monkeypatch.setattr(backend, "load_agent", refuse)
     try:
         with caplog.at_level(logging.ERROR):
             problem = _frame(world.turn(), "error")
     finally:
-        backend._cowriter_agent.cache_clear()
+        backend.cowriter_agent.cache_clear()
 
     assert (problem["status"], problem["problem"]) == (503, "unavailable")
     assert "agent file" in caplog.text
@@ -441,7 +441,7 @@ def test_a_turn_runs_on_the_model_the_agent_file_names(world):
 
     world.turn()
 
-    agent = backend._cowriter_agent()
+    agent = backend.cowriter_agent()
     assert [sent["model"] for sent in _sent_requests(world)] == [agent.model]
 
 
@@ -473,9 +473,9 @@ def test_changing_the_agent_files_model_keeps_the_conversation_and_its_context(w
         list(response.iter_lines())
 
     turn("remember the verse")
-    file_model = backend._cowriter_agent().model
-    other_model = backend._cowriter_agent().model_copy(update={"model": "text/other"})
-    monkeypatch.setattr(backend, "_cowriter_agent", lambda: other_model)
+    file_model = backend.cowriter_agent().model
+    other_model = backend.cowriter_agent().model_copy(update={"model": "text/other"})
+    monkeypatch.setattr(backend, "cowriter_agent", lambda: other_model)
     turn("continue the verse")
 
     first, second = _sent_requests(world)

@@ -27,10 +27,8 @@ from songmaker_cli.constants import WORKER_READINESS_FILE
 from songmaker_cli.db.database_url import connection_url_from_settings
 from songmaker_cli.db.engine import init_db
 from songmaker_cli.db.queries.jobs import (
-    JobStatusUpdate,
     claim_next_queued_job,
     get_job,
-    update_job_status,
 )
 from songmaker_cli.job_payloads import JobPayload
 from songmaker_cli.job_queue import (
@@ -41,6 +39,7 @@ from songmaker_cli.job_queue import (
     serve_queue,
 )
 from songmaker_cli.job_types import JobStatus, JobType, WorkerLivenessSignal
+from songmaker_cli.jobs._runtime import update_job
 from songmaker_cli.messages import Message, message
 from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.settings import Settings, get_settings
@@ -203,11 +202,10 @@ class WorkerBase:
 
     def fail_job(self, job_id: str, reason: Message, error_type: str) -> None:
         """End a claimed job as failed, saying why in the stored message and error type."""
-        with self.get_db_factory()() as session:
-            update_job_status(session, job_id, JobStatusUpdate(
-                JobStatus.FAILED, error_message=reason, error_type=error_type,
-            ))
-            session.commit()
+        update_job(
+            self.get_db_factory(), job_id, JobStatus.FAILED,
+            error_message=reason, error_type=error_type,
+        )
 
     def fail_job_without_payload(self, job_id: str) -> None:
         """End a claimed job whose row holds no arguments to run it with."""

@@ -34,9 +34,9 @@ def stream_family(
         monkeypatch.setenv("JOB_STREAM_LEASE_MAX_PER_USER", str(JOB_STREAM_PER_PERSON_CAP))
         monkeypatch.setenv("JOB_STREAM_LEASE_MAX_GLOBAL", str(JOB_STREAM_GLOBAL_CAP))
         get_settings.cache_clear()
-        return jobs_api._take_job_stream_slot, JOB_STREAM_PER_PERSON_CAP, JOB_STREAM_GLOBAL_CAP
+        return jobs_api.take_job_stream_slot, JOB_STREAM_PER_PERSON_CAP, JOB_STREAM_GLOBAL_CAP
     return (
-        resource_event_api._take_stream_slot,
+        resource_event_api.take_resource_stream_slot,
         resource_event_api.RESOURCE_EVENT_STREAM_MAX_PER_USER,
         resource_event_api.RESOURCE_EVENT_STREAM_MAX_GLOBAL,
     )

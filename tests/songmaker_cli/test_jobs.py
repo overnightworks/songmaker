@@ -48,14 +48,12 @@ from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_payloads import GeneratePayload, ScorePayload
 from songmaker_cli.job_queue import JobQueue
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType
-from songmaker_cli.jobs import (
-    _finalize_generation_job,
-    _make_generation_progress_callback,
-    _update_job,
-    run_generation_job,
-    run_scoring_job,
+from songmaker_cli.jobs import run_generation_job, run_scoring_job, update_job
+from songmaker_cli.jobs.generation import (
+    GenerationProgressTracker,
+    finalize_generation_job,
+    make_generation_progress_callback,
 )
-from songmaker_cli.jobs.generation import GenerationProgressTracker
 from songmaker_cli.messages import message
 from songmaker_cli.scheduler import WorkerTaskFailed
 from songmaker_cli.scoring.models import (
@@ -67,11 +65,11 @@ from songmaker_cli.scoring.models import (
 )
 from songmaker_cli.timestamps import utcnow
 
-# ── _update_job ─────────────────────────────────────────────────────
+# ── update_job ─────────────────────────────────────────────────────
 
 
 def test_update_job_success(seeded_db) -> None:
-    _update_job(seeded_db, "j1", "running", progress=0.5)
+    update_job(seeded_db, "j1", "running", progress=0.5)
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == "running"
@@ -79,17 +77,17 @@ def test_update_job_success(seeded_db) -> None:
 
 
 def test_a_new_running_entry_starts_without_the_previous_runs_phase(seeded_db) -> None:
-    _update_job(seeded_db, "j1", JobStatus.RUNNING, phase=GenerationPhase.SAVING_TAKE)
-    _update_job(seeded_db, "j1", JobStatus.QUEUED)
-    _update_job(seeded_db, "j1", JobStatus.RUNNING)
+    update_job(seeded_db, "j1", JobStatus.RUNNING, phase=GenerationPhase.SAVING_TAKE)
+    update_job(seeded_db, "j1", JobStatus.QUEUED)
+    update_job(seeded_db, "j1", JobStatus.RUNNING)
 
     with seeded_db() as session:
         assert get_job(session, "j1").phase is None
 
 
 def test_a_requeued_job_carries_no_take_counter(seeded_db) -> None:
-    _update_job(seeded_db, "j1", JobStatus.RUNNING, take_index=2, take_count=2)
-    _update_job(seeded_db, "j1", JobStatus.QUEUED)
+    update_job(seeded_db, "j1", JobStatus.RUNNING, take_index=2, take_count=2)
+    update_job(seeded_db, "j1", JobStatus.QUEUED)
 
     with seeded_db() as session:
         response = JobResponse.from_orm(get_job(session, "j1"))
@@ -99,7 +97,7 @@ def test_a_requeued_job_carries_no_take_counter(seeded_db) -> None:
 def test_update_job_raises_after_retries(db_factory) -> None:
     broken_factory = MagicMock(side_effect=RuntimeError("db broken"))
     with pytest.raises(RuntimeError, match="status update to 'running' failed after 2 attempts"):
-        _update_job(broken_factory, "j1", "running")
+        update_job(broken_factory, "j1", "running")
 
 
 # ── run_generation_job ──────────────────────────────────────────────
@@ -174,7 +172,7 @@ def test_generation_hold_defers_before_building_temporary_context(
             "songmaker_cli.jobs.admit_generation_worker",
             AsyncMock(side_effect=AllWorkersHeld("held")),
         ),
-        patch("songmaker_cli.jobs.generation._build_generation_context", build_context),
+        patch("songmaker_cli.jobs.generation.build_generation_context", build_context),
     ):
         run_async(
             run_generation_job(
@@ -370,7 +368,7 @@ def test_generation_defers_when_lua_admit_loses_a_hold_race_before_running(
         build_context = MagicMock()
         with (
             patch("songmaker_cli.scheduler.pick_worker", pick_then_hold),
-            patch("songmaker_cli.jobs.generation._build_generation_context", build_context),
+            patch("songmaker_cli.jobs.generation.build_generation_context", build_context),
         ):
             await run_generation_job(
                 "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
@@ -1381,7 +1379,7 @@ def test_generation_job_cancelled_after_setup_does_not_dispatch_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs._runtime import _update_job as update_job
+    from songmaker_cli.jobs._runtime import update_job as update_job
 
     def mark_running_then_cancel(factory, job_id, status, **kwargs):
         updated = update_job(factory, job_id, status, **kwargs)
@@ -1397,7 +1395,7 @@ def test_generation_job_cancelled_after_setup_does_not_dispatch_or_persist(
         ),
         patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
         patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch("songmaker_cli.jobs.generation._update_job", side_effect=mark_running_then_cancel),
+        patch("songmaker_cli.jobs.generation.update_job", side_effect=mark_running_then_cancel),
         patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
     ):
         run_async(
@@ -1577,7 +1575,7 @@ def test_generation_progress_never_falls_back_and_reaches_one_only_after_the_tak
             "songmaker_cli.jobs.post_process_generation",
             side_effect=post_process_observing_progress,
         ),
-        patch("songmaker_cli.jobs.generation._PROGRESS_THROTTLE_SECONDS", 0.0),
+        patch("songmaker_cli.jobs.generation.PROGRESS_THROTTLE_SECONDS", 0.0),
     ):
         run_async(
             run_generation_job(
@@ -1713,12 +1711,12 @@ def test_s8_cancel_after_oom(seeded_db, generation_worker_peer, tmp_path, locked
 
 
 def test_generation_progress_does_not_revive_cancelled(seeded_db) -> None:
-    _update_job(seeded_db, "j1", "running", progress=0.2)
+    update_job(seeded_db, "j1", "running", progress=0.2)
     _cancel_job(seeded_db, "j1")
-    callback = _make_generation_progress_callback(GenerationProgressTracker(seeded_db, "j1", 1,
+    callback = make_generation_progress_callback(GenerationProgressTracker(seeded_db, "j1", 1,
         owner=an_owner("o1")))
     callback(AceStepPhase.RENDERING, 0.9)
-    _finalize_generation_job(seeded_db, "j1", 1, 1, None)
+    finalize_generation_job(seeded_db, "j1", 1, 1, None)
 
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -2153,7 +2151,7 @@ def test_scoring_job_cancelled_after_start_does_not_score_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs._runtime import _update_job as update_job
+    from songmaker_cli.jobs._runtime import update_job as update_job
 
     _seed_generation(seeded_db)
     audio_dir = _audio_dir_with_mp3(tmp_path)
@@ -2167,7 +2165,7 @@ def test_scoring_job_cancelled_after_start_does_not_score_or_persist(
     scorer = MagicMock(score=MagicMock(return_value=_scoring_result()))
     with (
         patch("songmaker_cli.jobs.get_scorer_process", return_value=scorer),
-        patch("songmaker_cli.jobs.scoring._update_job", side_effect=mark_running_then_cancel),
+        patch("songmaker_cli.jobs.scoring.update_job", side_effect=mark_running_then_cancel),
     ):
         _score_generation(seeded_db, audio_dir)
 
@@ -2182,7 +2180,7 @@ def test_scoring_job_cancelled_after_loading_input_does_not_score_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs.scoring import _load_scoring_input as load_scoring_input
+    from songmaker_cli.jobs.scoring import load_scoring_input
 
     _seed_generation(seeded_db)
     audio_dir = _audio_dir_with_mp3(tmp_path)
@@ -2196,7 +2194,7 @@ def test_scoring_job_cancelled_after_loading_input_does_not_score_or_persist(
     with (
         patch("songmaker_cli.jobs.get_scorer_process", return_value=scorer),
         patch(
-            "songmaker_cli.jobs.scoring._load_scoring_input",
+            "songmaker_cli.jobs.scoring.load_scoring_input",
             side_effect=cancel_after_loading_input,
         ),
     ):
@@ -2252,7 +2250,7 @@ def test_scoring_job_persistence_lock_rejects_a_late_cancellation(
     scorer = MagicMock(score=score)
     with (
         patch("songmaker_cli.jobs.get_scorer_process", return_value=scorer),
-        patch("songmaker_cli.jobs.scoring._job_is_terminal", return_value=False),
+        patch("songmaker_cli.jobs.scoring.job_is_terminal", return_value=False),
     ):
         _score_generation(seeded_db, audio_dir)
 

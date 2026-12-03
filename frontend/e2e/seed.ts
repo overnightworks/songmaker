@@ -96,7 +96,7 @@ export interface SeededTake {
 	takeId: string;
 }
 
-export interface SeededSong {
+interface SeededSong {
 	id: string;
 	title: string;
 }
@@ -108,14 +108,14 @@ export interface SeededTrack {
 }
 
 /** The whole library of a fresh account: one album, a take per song, nothing picked or kept. */
-export interface SeededUnpickedLibrary {
+interface SeededUnpickedLibrary {
 	albumId: string;
 	/** In album order. */
 	tracks: SeededTrack[];
 }
 
 /** A private, playable take for the Voices flow to select through its real catalogue. */
-export interface SeededVoiceTake {
+interface SeededVoiceTake {
 	songTitle: string;
 	songId: string;
 	versionId: string;
@@ -123,7 +123,7 @@ export interface SeededVoiceTake {
 	lyrics: string;
 }
 
-export interface SeededVoiceProofSong {
+interface SeededVoiceProofSong {
 	albumId: string;
 	songId: string;
 	songSlug: string;

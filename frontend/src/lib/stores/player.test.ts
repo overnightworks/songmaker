@@ -28,6 +28,7 @@ import {
 import { toasts } from '#lib/stores/toast.ts';
 import {
 	genDefaults,
+	loadPausedTakeOfAnotherAlbum,
 	makePlayback,
 	playlistEntryDefaults,
 	playlistQueue,
@@ -84,8 +85,15 @@ vi.mock('#lib/api/client.ts', () => ({
 vi.mock('#lib/api/songs.ts', () => ({
 	recordSongListen: vi.fn().mockResolvedValue(undefined)
 }));
+import { idlePlayTarget } from './idlePlayTarget';
 import { albumList, songList, upsertSongInList } from './libraryData';
 import { ensureLastPlayedRead, resetLibraryOrderForTests } from './libraryOrder';
+import {
+	pendingStart,
+	playStartNotice,
+	transportOfTheStart,
+	waitingStartOf
+} from './playStartState';
 import {
 	collectionTransport,
 	toggleOrStartCollection,
@@ -93,7 +101,6 @@ import {
 	canPlayPrevSong,
 	clearGenerationSelection,
 	ensureGenerationsLoaded,
-	idlePlayTarget,
 	jumpToQueueIndex,
 	closeNowPlaying,
 	dockNowPlaying,
@@ -112,7 +119,6 @@ import {
 	playPlaylist,
 	registerNowPlayingTrigger,
 	chooseLibraryTakePool,
-	playStartNotice,
 	libraryQueueSkipped,
 	isPlaylistEntryCurrent,
 	playAlbum,
@@ -130,9 +136,6 @@ import {
 	shuffleEnabled,
 	shuffleLabel,
 	toggleShuffle,
-	transportOfTheStart,
-	waitingStartOf,
-	pendingStart,
 	windowEnded
 } from './player';
 import { buildQueueViewModel, libraryQueueSkippedComplete, queueContext } from './queue';
@@ -2585,25 +2588,6 @@ describe('playAlbum start track', () => {
 	describe('offline, while the start waits (#1312)', () => {
 		const LOADED_TAKE_TITLE = 'Earlier Song';
 
-		// A take of another album, loaded and paused, as after a reload or a
-		// pause before the listener opened this album.
-		function loadPausedTake(): void {
-			const song = makeSong({
-				...queuedSongDefaults(),
-				id: 's9',
-				album_id: 'a9',
-				title: LOADED_TAKE_TITLE
-			});
-			audioPlayer.current = makePlayback(
-				makeGen({ ...genDefaults, id: 'g9', song_id: 's9' }),
-				song
-			);
-			audioPlayer.status = 'paused';
-			onTestFinished(() => {
-				audioPlayer.status = 'idle';
-			});
-		}
-
 		beforeEach(() => {
 			songList.set([makeSong({ ...queuedSongDefaults(), generations: [] })]);
 			reportResourceStreamReachable(false);
@@ -2620,7 +2604,7 @@ describe('playAlbum start track', () => {
 			{ loaded: 'no take', load: () => {}, afterTheStop: null },
 			{
 				loaded: 'a paused take',
-				load: loadPausedTake,
+				load: () => loadPausedTakeOfAnotherAlbum(LOADED_TAKE_TITLE),
 				afterTheStop: expect.objectContaining({ title: LOADED_TAKE_TITLE })
 			}
 		])(
@@ -2653,7 +2637,7 @@ describe('playAlbum start track', () => {
 		);
 
 		it('a take still playing falls silent under the start that took its place (#1330)', async () => {
-			loadPausedTake();
+			loadPausedTakeOfAnotherAlbum(LOADED_TAKE_TITLE);
 			audioPlayer.status = 'playing';
 			vi.spyOn(audioPlayer, 'pause').mockImplementation(() => {
 				audioPlayer.status = 'paused';
@@ -2665,7 +2649,7 @@ describe('playAlbum start track', () => {
 		});
 
 		it('a take that plays ends the start, so the lock screen names it and the network starts nothing (#1330)', async () => {
-			loadPausedTake();
+			loadPausedTakeOfAnotherAlbum(LOADED_TAKE_TITLE);
 			const lockScreen = watchLockScreenTitle();
 			await playAlbum('a1');
 
@@ -2710,7 +2694,7 @@ describe('playAlbum start track', () => {
 
 		it.each([
 			{ loaded: 'no take', load: () => {} },
-			{ loaded: 'a paused take', load: loadPausedTake }
+			{ loaded: 'a paused take', load: () => loadPausedTakeOfAnotherAlbum(LOADED_TAKE_TITLE) }
 		])(
 			"with $loaded loaded, a lock-screen pause keeps naming the song, and the lock screen's Play waits again (#1330)",
 			async ({ load }) => {

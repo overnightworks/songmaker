@@ -31,7 +31,7 @@ from songmaker_cli.timestamps import aware_timestamp, utcnow
 
 log = logging.getLogger(__name__)
 
-_PROCESS_STARTED_AT = utcnow()
+PROCESS_STARTED_AT = utcnow()
 OWNER_LEASE_FAMILY = "owner"
 PID_ONE_STAT_FILE = Path("/proc/1/stat")
 _START_TICKS_FIELD = 22
@@ -302,7 +302,7 @@ def _missing_signal_liveness(
     now = aware_timestamp(now)
     if now - aware_timestamp(last_alive_at) <= grace:
         return WorkerLiveness.ALIVE
-    if now - _PROCESS_STARTED_AT > grace:
+    if now - PROCESS_STARTED_AT > grace:
         return WorkerLiveness.DEAD
     return WorkerLiveness.ALIVE
 

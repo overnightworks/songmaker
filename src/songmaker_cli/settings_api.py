@@ -246,7 +246,7 @@ def api_set_default_preset(
 # ── Available models ───────────────────────────────────────────────
 
 
-def _build_model_response(model) -> AvailableModelResponse:
+def build_model_response(model) -> AvailableModelResponse:
     from songmaker_cli.acestep_capabilities import ACESTEP_PROFILES
     from songmaker_cli.api_models.settings import ModelCapabilities
     from songmaker_cli.config import get_builtin_defaults
@@ -256,7 +256,7 @@ def _build_model_response(model) -> AvailableModelResponse:
         msg = (
             f"Model '{model.id}' is registered in the database but missing "
             f"from get_builtin_defaults()/ACESTEP_PROFILES. "
-            f"Add it to _BUILTIN_DEFAULTS and ACESTEP_PROFILES, or remove the "
+            f"Add it to BUILTIN_DEFAULTS and ACESTEP_PROFILES, or remove the "
             f"row from available_models."
         )
         raise RuntimeError(msg)
@@ -284,7 +284,7 @@ def api_list_active_models(
     session: Session = Depends(get_db_session),
 ) -> list[AvailableModelResponse]:
     models = list_active_models(session)
-    return [_build_model_response(m) for m in models]
+    return [build_model_response(m) for m in models]
 
 
 @router.get("/settings/models/all", openapi_extra=exclude_route(Exclusion.ADMIN))
@@ -293,7 +293,7 @@ def api_list_all_models(
     session: Session = Depends(get_db_session),
 ) -> list[AvailableModelResponse]:
     models = list_all_models(session)
-    return [_build_model_response(m) for m in models]
+    return [build_model_response(m) for m in models]
 
 
 @router.put(

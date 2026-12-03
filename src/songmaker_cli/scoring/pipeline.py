@@ -238,11 +238,11 @@ def load_audio(mp3_path: Path) -> AudioData:
     return AudioData(audio=audio, sr=sr)
 
 
-class _ScorerTimeout(Exception):
+class ScorerTimeout(Exception):
     """Raised when a scorer exceeds its time limit."""
 
 
-def _call_with_timeout(call: Callable[[], object], timeout: int, name: str) -> object:
+def call_with_timeout(call: Callable[[], object], timeout: int, name: str) -> object:
     """Run a scorer call with a thread-based timeout.
 
     Uses ThreadPoolExecutor instead of SIGALRM because SIGALRM is unsafe
@@ -256,7 +256,7 @@ def _call_with_timeout(call: Callable[[], object], timeout: int, name: str) -> o
     try:
         return pool.submit(call).result(timeout=timeout)
     except FuturesTimeout:
-        raise _ScorerTimeout(f"Scorer '{name}' timed out after {timeout}s")
+        raise ScorerTimeout(f"Scorer '{name}' timed out after {timeout}s")
     finally:
         # wait=False: the budget is a ceiling. Joining here would hand the
         # scorer that blew it exactly the time the timeout just denied it.
@@ -275,8 +275,8 @@ def run_scorer(name: str, call: Callable[[], object], timeout: int) -> ScorerExe
     """
     log.info("Running scorer: %s (budget %ds)", name, timeout)
     try:
-        value = _call_with_timeout(call, timeout, name)
-    except _ScorerTimeout as exc:
+        value = call_with_timeout(call, timeout, name)
+    except ScorerTimeout as exc:
         log.error("Scorer '%s' timed out after %ds — keeping its stored score", name, timeout)
         return _ended(name, ScorerOutcome.TIMED_OUT, str(exc))
     except Exception as exc:  # noqa: BLE001 — scorer failures must not block others

@@ -78,7 +78,7 @@ def test_a_training_whose_hold_is_lost_at_handover_is_refused_and_its_renewal_is
 ) -> None:
     from songmaker_acestep_worker import wrapper
 
-    start_gpu_hold_renewal = wrapper._start_gpu_hold_renewal
+    start_gpu_hold_renewal = wrapper.start_gpu_hold_renewal
     renewals: list[asyncio.Task[None]] = []
     created_task_ids: list[str] = []
 
@@ -92,7 +92,7 @@ def test_a_training_whose_hold_is_lost_at_handover_is_refused_and_its_renewal_is
     monkeypatch.setattr(
         "songmaker_acestep_worker.wrapper.gpu_hold_matches", lose_the_hold_at_handover
     )
-    monkeypatch.setattr("songmaker_acestep_worker.wrapper._start_gpu_hold_renewal", record_renewal)
+    monkeypatch.setattr("songmaker_acestep_worker.wrapper.start_gpu_hold_renewal", record_renewal)
 
     async def scenario() -> tuple[int, bool, list[Any], list[str]]:
         async with train_lora_worker() as worker:

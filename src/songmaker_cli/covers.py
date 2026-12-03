@@ -234,7 +234,7 @@ def write_cover(
     _restore_cover_if_orphaned(final, old, covers_root, invalid_id)
     staging.mkdir()
     try:
-        _save_variants(staging, image, fmt, ai_generated=ai_generated)
+        save_variants(staging, image, fmt, ai_generated=ai_generated)
         if final.exists():
             _discard_leftover_cover_old(final, old, covers_root)
             _rename_confined(final, old, covers_root, invalid_id)
@@ -381,7 +381,7 @@ def _square_derivative(image: Image.Image, edge: int) -> Image.Image:
     return ImageOps.fit(rgb, (size, size), method=Image.Resampling.LANCZOS)
 
 
-def _save_variants(dest: Path, image: Image.Image, fmt: str, *, ai_generated: bool) -> None:
+def save_variants(dest: Path, image: Image.Image, fmt: str, *, ai_generated: bool) -> None:
     original_name = (
         f"{COVER_VARIANT_ORIGINAL}{COVER_JPEG_EXTENSION}"
         if fmt == COVER_FORMAT_JPEG

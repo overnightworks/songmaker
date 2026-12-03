@@ -34,9 +34,9 @@ def score_bpm(
         from songmaker_cli.scoring.pipeline import load_audio
 
         audio_data = load_audio(mp3_path)
-    detected_bpm = _detect_bpm(audio_data.audio, audio_data.sr)
+    detected_bpm = detect_bpm(audio_data.audio, audio_data.sr)
 
-    best_bpm, octave_corrected = _closest_octave_match(detected_bpm, requested_bpm)
+    best_bpm, octave_corrected = closest_octave_match(detected_bpm, requested_bpm)
     deviation = abs(best_bpm - requested_bpm) / requested_bpm * 100
 
     log.info(
@@ -59,12 +59,12 @@ def _extract_requested_bpm(meta: SongMeta | None) -> int | None:
     return meta.bpm
 
 
-def _detect_bpm(audio: np.ndarray, sr: int) -> float:
+def detect_bpm(audio: np.ndarray, sr: int) -> float:
     tempo = librosa.feature.tempo(y=audio, sr=sr)
     return float(tempo[0])
 
 
-def _closest_octave_match(
+def closest_octave_match(
     detected: float, requested: int,
 ) -> tuple[float, bool]:
     """Handle octave errors — librosa often detects half or double BPM.

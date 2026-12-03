@@ -41,17 +41,17 @@ from songmaker_acestep_worker.models import (
 )
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import (
+    TrainLoraResources,
     WorkerDeps,
-    _create_gpu_hold_handover_task,
-    _format_sse,
-    _renew_gpu_hold_until_done,
-    _run_train_lora_with_cleanup,
-    _TrainLoraResources,
     build_router,
     build_state_payload,
     create_app,
+    create_gpu_hold_handover_task,
     default_generate_runner,
+    format_sse,
     read_queue_depth,
+    renew_gpu_hold_until_done,
+    run_train_lora_with_cleanup,
 )
 
 _OPEN_OPERATION = ("GET", "/health")
@@ -168,7 +168,7 @@ def test_worker_does_not_serve_the_framework_documentation_routes(
 
 def test_format_sse_payload() -> None:
     event = WorkerTaskEvent(type="progress", data={"progress": 0.5})
-    raw = _format_sse(event)
+    raw = format_sse(event)
     assert raw.startswith(b"event: progress\n")
     assert b"data: " in raw
     assert raw.endswith(b"\n\n")
@@ -1390,7 +1390,7 @@ async def _training_finished_at_once(*_args: object, **_kwargs: object) -> None:
 
 async def _renewing_the_training_hold(deps: WorkerDeps) -> None:
     hold_token = await gpu_hold_generation(deps.redis, deps.worker_id)
-    await _renew_gpu_hold_until_done(deps.redis, deps.worker_id, str(hold_token))
+    await renew_gpu_hold_until_done(deps.redis, deps.worker_id, str(hold_token))
 
 
 @dataclass
@@ -1426,13 +1426,13 @@ async def _start_training_owner(
     await deps.cache.load("sft")
     loaded = await deps.cache.acquire_for_use("sft")
     hold_token = await reserved_gpu_hold(redis, deps.worker_id)
-    task_id = await _create_gpu_hold_handover_task(deps, hold_token, train_epochs=1)
+    task_id = await create_gpu_hold_handover_task(deps, hold_token, train_epochs=1)
     assert task_id is not None
     renew_task = asyncio.create_task(renewal(deps))
     request = TrainLoraRequest.model_construct(mode="sft", hold_token=hold_token)
-    resources = _TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
+    resources = TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
     owner = asyncio.create_task(
-        _run_train_lora_with_cleanup(deps, request, request, runner, resources)
+        run_train_lora_with_cleanup(deps, request, request, runner, resources)
     )
     return _TrainingOwner(deps, hold_token, renew_task, owner)
 

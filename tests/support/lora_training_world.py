@@ -131,7 +131,7 @@ def patch_worker_calls(adapter_dir: str, *, events=None, submitted_requests=None
                 AsyncMock(return_value=FakeWorker()),
             ),
             patch(
-                "songmaker_cli.jobs.lora_training._iterate_task_events",
+                "songmaker_cli.jobs.lora_training.iterate_task_events",
                 async_events,
             ),
             patch(

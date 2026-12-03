@@ -47,7 +47,7 @@ def _install_finite_route_stream(monkeypatch: pytest.MonkeyPatch) -> None:
             event_id=high_water_mark,
         )
 
-    monkeypatch.setattr(resource_api, "_resource_event_generator", _finite)
+    monkeypatch.setattr(resource_api, "resource_event_generator", _finite)
 
 
 def _install_replay_bounded_route_stream(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,7 +56,7 @@ def _install_replay_bounded_route_stream(monkeypatch: pytest.MonkeyPatch) -> Non
     The end is the stream's own frame, not a per-frame timeout, so a slow
     replay under a loaded xdist run cannot end the stream early.
     """
-    original_generator = resource_api._resource_event_generator
+    original_generator = resource_api.resource_event_generator
     monkeypatch.setattr(resource_api, "RESOURCE_EVENT_STREAM_POLL_SECONDS", 0.01)
 
     async def _through_high_water_mark(ctx, user_id, last_event_id, high_water_mark, oldest):
@@ -69,7 +69,7 @@ def _install_replay_bounded_route_stream(monkeypatch: pytest.MonkeyPatch) -> Non
         finally:
             await generator.aclose()
 
-    monkeypatch.setattr(resource_api, "_resource_event_generator", _through_high_water_mark)
+    monkeypatch.setattr(resource_api, "resource_event_generator", _through_high_water_mark)
 
 
 def _created_generation_ids(body: str) -> list[str]:
@@ -137,7 +137,7 @@ def test_max_bigint_replay_preserves_cursor_and_sequence_exactly(tmp_path, pg_fa
         session.commit()
 
     frames = _collect(
-        resource_api._resource_event_generator(
+        resource_api.resource_event_generator(
             clients["alice"].app.state.ctx,
             users["alice"],
             POSTGRES_BIGINT_MAX - 1,
@@ -163,7 +163,7 @@ def test_fresh_stream_hello_owns_cursor_and_skips_history(tmp_path: Path, pg_fac
     _create_event(factory, users["alice"], 1)
     _create_event(factory, users["alice"], 2)
     ctx = clients["alice"].app.state.ctx
-    generator = resource_api._resource_event_generator(
+    generator = resource_api.resource_event_generator(
         ctx,
         users["alice"],
         None,
@@ -194,7 +194,7 @@ def test_replay_is_ordered_bounded_to_handshake_then_goes_live(tmp_path: Path, p
         _create_event(factory, users["alice"], number)
     ctx = clients["alice"].app.state.ctx
     frames = _collect(
-        resource_api._resource_event_generator(
+        resource_api.resource_event_generator(
             ctx,
             users["alice"],
             0,
@@ -221,7 +221,7 @@ def test_replay_hello_reasserts_cursor_before_any_replay_frame(tmp_path: Path, p
     ctx = clients["alice"].app.state.ctx
 
     async def _reconnect_once() -> dict:
-        generator = resource_api._resource_event_generator(
+        generator = resource_api.resource_event_generator(
             ctx,
             users["alice"],
             1,
@@ -262,7 +262,7 @@ def test_handshake_gaps_emit_exactly_one_resync_with_data(
 ) -> None:
     clients, _, users = _authenticated_clients(tmp_path, pg_factory)
     frames = _collect(
-        resource_api._resource_event_generator(
+        resource_api.resource_event_generator(
             clients["alice"].app.state.ctx,
             users["alice"],
             last_event_id,
@@ -293,7 +293,7 @@ def test_gap_resync_advances_to_live_without_a_second_resync(tmp_path: Path, pg_
             sequence=1,
         ).delete()
         session.commit()
-    generator = resource_api._resource_event_generator(
+    generator = resource_api.resource_event_generator(
         clients["alice"].app.state.ctx,
         users["alice"],
         0,
@@ -332,7 +332,7 @@ def test_internal_replay_hole_resyncs_before_delivering_later_rows(tmp_path, pg_
         session.commit()
 
     frames = _collect(
-        resource_api._resource_event_generator(
+        resource_api.resource_event_generator(
             clients["alice"].app.state.ctx,
             users["alice"],
             0,
@@ -349,7 +349,7 @@ def test_retention_race_empty_page_resyncs_instead_of_advancing(tmp_path: Path, 
     clients, factory, users = _authenticated_clients(tmp_path, pg_factory)
     _create_event(factory, users["alice"], 1)
     _create_event(factory, users["alice"], 2)
-    generator = resource_api._resource_event_generator(
+    generator = resource_api.resource_event_generator(
         clients["alice"].app.state.ctx,
         users["alice"],
         0,
@@ -378,7 +378,7 @@ def test_reconnect_delivery_is_at_least_once(tmp_path: Path, pg_factory) -> None
     deliveries = []
     for _ in range(2):
         frames = _collect(
-            resource_api._resource_event_generator(
+            resource_api.resource_event_generator(
                 ctx,
                 users["alice"],
                 0,
@@ -399,7 +399,7 @@ def test_heartbeat_is_comment_without_event_id_or_data(
     clients, _, users = _authenticated_clients(tmp_path, pg_factory)
     monkeypatch.setattr(resource_api, "SSE_HEARTBEAT_SECONDS", 0)
     frames = _collect(
-        resource_api._resource_event_generator(
+        resource_api.resource_event_generator(
             clients["alice"].app.state.ctx,
             users["alice"],
             None,
@@ -422,7 +422,7 @@ def test_connection_stops_at_the_sixty_second_wall(
     ticks = iter([0.0, 60.0, 60.0])
     monkeypatch.setattr(resource_api, "monotonic", lambda: next(ticks))
     assert RESOURCE_EVENT_STREAM_CONNECTION_SECONDS == 60
-    generator = resource_api._resource_event_generator(
+    generator = resource_api.resource_event_generator(
         clients["alice"].app.state.ctx,
         users["alice"],
         None,
@@ -451,8 +451,8 @@ def test_poll_crossing_deadline_does_not_emit_a_late_heartbeat(
     async def _poll_crossing_deadline(*_args, **_kwargs):
         return resource_api.ResourceEventPage(high_water_mark=0, events=())
 
-    monkeypatch.setattr(resource_api, "_read_event_page_before", _poll_crossing_deadline)
-    generator = resource_api._resource_event_generator(
+    monkeypatch.setattr(resource_api, "read_event_page_before", _poll_crossing_deadline)
+    generator = resource_api.resource_event_generator(
         clients["alice"].app.state.ctx,
         users["alice"],
         None,
@@ -557,7 +557,7 @@ def test_full_app_preserves_resource_sse_headers_and_other_api_cache_policy(
         yield 'data: {"status":"completed"}\n\n'
 
     monkeypatch.setattr(
-        "songmaker_cli.jobs_api._job_event_generator",
+        "songmaker_cli.jobs_api.job_event_generator",
         _finite_job,
     )
     resource_response = clients["alice"].get("/api/resource-events/stream")
@@ -603,7 +603,7 @@ def test_auth_db_connection_is_returned_before_body_iteration(
             ResourceHelloEvent.from_high_water_mark(high_water_mark),
         )
 
-    monkeypatch.setattr(resource_api, "_resource_event_generator", _finite)
+    monkeypatch.setattr(resource_api, "resource_event_generator", _finite)
     try:
         response = clients["alice"].get("/api/resource-events/stream")
     finally:
@@ -683,11 +683,11 @@ def test_disconnect_releases_lease_off_loop_and_contains_failure(
     async def _finite_stream(*_args, **_kwargs):
         yield "event: hello\ndata: {}\n\n"
 
-    monkeypatch.setattr(resource_api, "_resource_event_generator", _finite_stream)
+    monkeypatch.setattr(resource_api, "resource_event_generator", _finite_stream)
 
     async def _run() -> float:
         ctx = SimpleNamespace(slot_releases=redis_client.SlotReleases())
-        generator = resource_api._held_resource_event_generator(
+        generator = resource_api.held_resource_event_generator(
             ctx,
             _SlowFailingSlots(),
             "slot-token",
@@ -768,7 +768,7 @@ def _stub_one_frame_stream(app, monkeypatch) -> tuple[threading.Event, list[str]
     async def _one_frame(*_args, **_kwargs):
         yield "event: hello\ndata: {}\n\n"
 
-    monkeypatch.setattr(resource_api, "_resource_event_generator", _one_frame)
+    monkeypatch.setattr(resource_api, "resource_event_generator", _one_frame)
     app.state._resource_stream_open_limiter = _OpenLimiter()
     app.state._resource_stream_slots = _Slots()
     return released, release_calls
@@ -906,7 +906,7 @@ def test_outer_app_deadline_does_not_duplicate_normal_stream_completion(
     async def _one_frame(*_args, **_kwargs):
         yield "event: hello\ndata: {}\n\n"
 
-    monkeypatch.setattr(resource_api, "_resource_event_generator", _one_frame)
+    monkeypatch.setattr(resource_api, "resource_event_generator", _one_frame)
     app.state._resource_stream_open_limiter = _OpenLimiter()
     app.state._resource_stream_slots = _Slots()
 
@@ -978,7 +978,7 @@ def test_outer_app_deadline_bounds_blocked_synthetic_terminal_and_releases_lease
 ) -> None:
     clients, _, user_ids = _authenticated_clients(tmp_path, pg_factory)
     app = clients["alice"].app
-    monkeypatch.setattr(deadline_middleware, "_SYNTHETIC_TERMINAL_SEND_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(deadline_middleware, "SYNTHETIC_TERMINAL_SEND_TIMEOUT_SECONDS", 0.05)
     released, release_calls = _stub_one_frame_stream(app, monkeypatch)
     configured_deadline_seconds = 2
     _set_resource_stream_deadline(app, configured_deadline_seconds)

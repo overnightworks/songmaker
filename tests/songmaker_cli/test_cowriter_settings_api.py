@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -30,16 +29,6 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.mcp_server.tools import tool_create_song
-
-
-def _stream_events(response) -> list[dict]:
-    events: list[dict] = []
-    for line in response.iter_lines():
-        if not line:
-            continue
-        if line.startswith("data: "):
-            events.append(json.loads(line[len("data: "):]))
-    return events
 
 
 def _seed(session, user_id: str) -> None:

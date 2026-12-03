@@ -77,8 +77,8 @@ A_MODEL_DOWNLOAD = DownloadModelPayload(mode="turbo")
 WORK = {
     JobType.GENERATE: "songmaker_cli.music_worker.run_generation_job",
     JobType.LORA_TRAINING: "songmaker_cli.music_worker.run_lora_training_job",
-    JobType.LOAD_MODEL_ON_WORKER: "songmaker_cli.music_worker._load_model_on_worker_impl",
-    JobType.DOWNLOAD_MODEL_ON_WORKER: "songmaker_cli.music_worker._download_model_on_worker_impl",
+    JobType.LOAD_MODEL_ON_WORKER: "songmaker_cli.music_worker.load_model_on_worker_impl",
+    JobType.DOWNLOAD_MODEL_ON_WORKER: "songmaker_cli.music_worker.download_model_on_worker_impl",
 }
 
 

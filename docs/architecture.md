@@ -224,9 +224,11 @@ of albums alone, without Listen
 `kind="playlists"` for a wall of playlists alone), with no filter chips
 (#1102; `1354_rule_7` and `1354_rule_9` in `docs/navigation.md`). The head line reads the page
 name and its count once loaded ("Library · 12"), then one switch, A–Z · Last
-played, and on the desktop the + New menu; an empty wall says so in one line
-that points to Home's + New ("No albums yet. + New on Home makes one.", "No
-playlists yet. + New on Home makes one."), and the rail's groups stay with 0
+played, and on the desktop the + New menu; an empty wall says so in one line:
+on the desktop, where the head carries + New, "No albums yet. + New makes one."
+and "No playlists yet. + New makes one."; on the phone, which has no + New in the
+head, the line points to Home's + New ("No albums yet. + New on Home makes one.",
+"No playlists yet. + New on Home makes one."). The rail's groups stay with 0
 items. A first visit opens in A–Z and the choice is
 remembered on this device (`libraryWallOrder` in `stores/ui.ts`; a stored
 order it does not know, such as an earlier Recent or Added, opens in A–Z).
@@ -713,12 +715,23 @@ snapshot lives eight hours. The sweep (in the maintenance loop, whose failure sh
 `/health/details`) removes
 the objects of expired or unreadable manifests, then every object under the prefix of no
 live snapshot older than 24 hours, then evicts the oldest snapshots once their audio
-exceeds 1 GiB; a build's own new snapshot is never evicted. The bucket has no backup:
-a snapshot is rebuilt by the next request for its queue.
+exceeds 1 GiB; a build's own new snapshot is never evicted. A lost snapshot is rebuilt
+by the next request for its queue.
 A store that cannot be reached (a refused connection, a timeout, a DNS failure) is
 `ObjectStoreUnavailableError` of `object_store.py`; one handler in `server.py` answers it on
 every route with `503` and `objectStoreRefusal.unavailable`, and the web starts and serves
-everything else meanwhile. Readiness ignores the store, because every pod shares it.
+everything else meanwhile. Readiness ignores the store, because every pod shares it. The client's bounds are named
+constants in `object_store.py`: a short connect and read timeout and two attempts in all, so
+a stalled store costs a request that much and no more; botocore's own default is a minute
+for each.
+
+A take's audio is read from the same bucket first and from the audio directory (the claim)
+when the bucket holds no object of it. `stored_files.py` owns both the key, `files/` plus
+the row's stored relative path, refused unless the path is canonical, and the answer: the
+ownership or presentation check of the route comes first, then the path rule, then the
+bucket, then the claim. The ranged store response is the one queue streams use too. A store
+that cannot be reached is answered `503`, never from the claim, so every audio route is a
+plain `def` that runs in a worker thread and a stalled store holds only that thread.
 `tests/songmaker_cli/test_queue_streams_cache.py` proves each rule against a real
 Garage, as `tests/songmaker_cli/test_object_store.py` does the adapter.
 
@@ -1304,12 +1317,12 @@ On SIGTERM `run_server`'s `_DrainingServer` first sets the shutting-down state o
 `ctx.background_loops` and then runs uvicorn's own shutdown, whose
 `timeout_graceful_shutdown` is `WEB_DRAIN_SECONDS` (default 20, below the platform's
 30 s grace with the teardown after it). The job and resource-event streams end at once and
-reconnect from the store; the co-writer reply stays open. `server._lifespan` then gives the
+reconnect from the store; the co-writer reply stays open. `server.lifespan` then gives the
 running co-writer turns what is left of the bound, counted from the signal, and cancels the
 rest: such a turn is stored as failed with `chatFailure.serverRestarted`, not
 `chatFailure.clientCancelled`.
 
-After stopping its background loops, `server._lifespan` awaits
+After stopping its background loops, `server.lifespan` awaits
 `ctx.slot_releases.drain()` so pending stream-slot releases finish before
 the event loop closes.
 
@@ -1788,7 +1801,7 @@ generations were stored has an owner without a generation and is judged by its o
 built by `worker_liveness.owner_leases` for every process from the same spans: a lease lasts
 `OWNER_LEASE_TTL_SECONDS` (15 s) and is renewed every `OWNER_LEASE_REFRESH_SECONDS` (5 s) by
 `worker_liveness.keep_owner_lease` (`Leases.kept`), in a web process from the end of start-up to
-the end of `_lifespan`, in a worker from after its database has opened to its `stop()`. A
+the end of `lifespan`, in a worker from after its database has opened to its `stop()`. A
 web process holds one bounded asyncio client (`AppContext.async_redis`), which serves the leases,
 the wake publishing, the tick locks, the stream slots and every Redis read of the web (the GPU
 workers' heartbeats, queue depths and failure markers, the score backfill's attempt counters), so
@@ -1970,7 +1983,7 @@ heartbeat, while its container still reads as starting. An empty ACE-Step regist
   writing began) is ignored. The value only rises, a phase
   change is written at once while writes within a phase are throttled to one
   per two seconds, and saving the take sits at its phase start, so the job
-  stays below 1.0 until `_finalize_generation_job` writes 1.0 after the take
+  stays below 1.0 until `finalize_generation_job` writes 1.0 after the take
   row exists. The tracker also retains the selected take failure, asking
   `jobs/generation_failure.py` for precedence and the visible running pair.
   Every RUNNING write carries that pair, so later progress cannot erase an OOM.

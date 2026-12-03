@@ -16,10 +16,10 @@ from songmaker_cli.api_models import BaseGenerationParams
 from songmaker_cli.errors import GenerationError
 from songmaker_cli.generate import (
     DecodedAudio,
-    _decode_audio,
-    _read_source_wav,
-    _splice_repaint_raw,
-    _write_output,
+    decode_audio,
+    read_source_wav,
+    splice_repaint_raw,
+    write_output,
 )
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
@@ -69,13 +69,13 @@ def test_decode_audio_reports_invalid_wav_as_generation_failure() -> None:
     result = AceStepResult(wav_bytes=b"not a wav", seed=7)
 
     with pytest.raises(GenerationError, match="ACE-Step audio decode failed"):
-        _decode_audio(result)
+        decode_audio(result)
 
 
 def test_decode_audio_reports_stereo_duration(
     make_stereo_wav_bytes: Callable[..., bytes],
 ) -> None:
-    audio = _decode_audio(AceStepResult(wav_bytes=make_stereo_wav_bytes(100, 0.04), seed=7))
+    audio = decode_audio(AceStepResult(wav_bytes=make_stereo_wav_bytes(100, 0.04), seed=7))
 
     assert audio.sample_rate == 100
     assert audio.duration == pytest.approx(0.04)
@@ -92,7 +92,7 @@ def test_read_source_wav_expands_mono_audio_to_stereo(
         n_channels=1,
     )
 
-    source = _read_source_wav(str(source_path))
+    source = read_source_wav(str(source_path))
 
     assert source.sample_rate == 100
     assert source.duration == pytest.approx(0.03)
@@ -110,7 +110,7 @@ def test_read_source_wav_preserves_stereo_channels(
         n_channels=2,
     )
 
-    source = _read_source_wav(str(source_path))
+    source = read_source_wav(str(source_path))
 
     np.testing.assert_allclose(source.left, [0.5, -0.5])
     np.testing.assert_allclose(source.right, [-0.25, 0.25])
@@ -121,7 +121,7 @@ def test_read_source_wav_rejects_corrupt_file_naming_the_source(tmp_path: Path) 
     source_path.write_bytes(b"not a wav file at all, just garbage bytes")
 
     with pytest.raises(GenerationError, match="source WAV"):
-        _read_source_wav(str(source_path))
+        read_source_wav(str(source_path))
 
 
 def test_splice_repaint_crossfades_each_channel(
@@ -135,7 +135,7 @@ def test_splice_repaint_crossfades_each_channel(
     )
     repainted = _decoded_audio([1.0] * 10, [0.8] * 10)
 
-    spliced = _splice_repaint_raw(repainted, _repaint_config(0.02, 0.08), str(source_path))
+    spliced = splice_repaint_raw(repainted, _repaint_config(0.02, 0.08), str(source_path))
 
     np.testing.assert_allclose(
         spliced.left,
@@ -159,7 +159,7 @@ def test_splice_repaint_truncates_to_shorter_audio(
     )
     repainted = _decoded_audio([0.1, 0.2, 0.3, 0.4], [0.5, 0.6, 0.7, 0.8])
 
-    spliced = _splice_repaint_raw(repainted, _repaint_config(0.0, 1.0), str(source_path))
+    spliced = splice_repaint_raw(repainted, _repaint_config(0.0, 1.0), str(source_path))
 
     assert spliced.duration == pytest.approx(0.04)
     np.testing.assert_allclose(spliced.left, repainted.left)
@@ -188,7 +188,7 @@ def test_splice_repaint_crossfades_at_audio_boundaries(
     )
     repainted = _decoded_audio([1.0] * 10, [1.0] * 10)
 
-    spliced = _splice_repaint_raw(repainted, _repaint_config(start, end), str(source_path))
+    spliced = splice_repaint_raw(repainted, _repaint_config(start, end), str(source_path))
 
     np.testing.assert_allclose(spliced.left, expected)
     np.testing.assert_allclose(spliced.right, expected)
@@ -206,7 +206,7 @@ def test_write_output_writes_mastered_wav_and_encoded_mp3(tmp_path: Path) -> Non
         patch("songmaker_cli.generate.master_audio", return_value=(audio.left, audio.right)),
         patch("songmaker_cli.generate.encode_mp3", side_effect=write_mp3),
     ):
-        _write_output(audio, 42, mp3_path, wav_path, _song_meta(), AlbumMeta(title="Album"))
+        write_output(audio, 42, mp3_path, wav_path, _song_meta(), AlbumMeta(title="Album"))
 
     sample_rate, samples = scipy_wavfile.read(wav_path)
     assert sample_rate == 100
@@ -229,7 +229,7 @@ def test_write_output_stops_before_creating_files_when_mastering_fails(tmp_path:
         side_effect=MasteringError("mastering unavailable"),
     ):
         with pytest.raises(GenerationError, match="mastering unavailable"):
-            _write_output(audio, 42, mp3_path, wav_path, song_meta, album_meta)
+            write_output(audio, 42, mp3_path, wav_path, song_meta, album_meta)
 
     assert not wav_path.exists()
     assert not mp3_path.exists()
@@ -250,7 +250,7 @@ def test_write_output_keeps_wav_when_mp3_encoding_fails(tmp_path: Path) -> None:
         ),
     ):
         with pytest.raises(GenerationError, match="encoder unavailable"):
-            _write_output(audio, 42, mp3_path, wav_path, song_meta, album_meta)
+            write_output(audio, 42, mp3_path, wav_path, song_meta, album_meta)
 
     assert wav_path.exists()
     assert not mp3_path.exists()

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from tandem import Liveness
 
 from songmaker_cli.db.models import Job
-from songmaker_cli.db.queries.sentinels import UNSET, _Unset
+from songmaker_cli.db.queries.sentinels import UNSET, Unset
 from songmaker_cli.job_payloads import JobPayload
 from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS, JobStaleThresholds
 from songmaker_cli.job_types import (
@@ -247,15 +247,15 @@ class JobStatusUpdate:
     error_type: str | None = None
     retry_after_seconds: int | None = None
     queue_reason_message: Message | None = None
-    owner: JobOwner | _Unset = UNSET
-    run_after: datetime | None | _Unset = UNSET
-    payload: JobPayload | None | _Unset = UNSET
-    current_epoch: int | _Unset = UNSET
-    train_epochs: int | _Unset = UNSET
-    training_started_at: datetime | _Unset = UNSET
-    take_index: int | _Unset = UNSET
-    take_count: int | _Unset = UNSET
-    phase: GenerationPhase | _Unset = UNSET
+    owner: JobOwner | Unset = UNSET
+    run_after: datetime | None | Unset = UNSET
+    payload: JobPayload | None | Unset = UNSET
+    current_epoch: int | Unset = UNSET
+    train_epochs: int | Unset = UNSET
+    training_started_at: datetime | Unset = UNSET
+    take_index: int | Unset = UNSET
+    take_count: int | Unset = UNSET
+    phase: GenerationPhase | Unset = UNSET
 
 
 def update_job_status(session: Session, job_id: str, update: JobStatusUpdate) -> bool:
@@ -281,7 +281,7 @@ def update_job_status(session: Session, job_id: str, update: JobStatusUpdate) ->
         if value is not UNSET and column.name != "owner":
             setattr(job, column.name, value)
     owner = None if status == JobStatus.QUEUED else update.owner
-    if not isinstance(owner, _Unset):
+    if not isinstance(owner, Unset):
         for column_name, value in owner_columns(owner).items():
             setattr(job, column_name, value)
     if status in (JobStatus.RUNNING, JobStatus.PARTIAL):
@@ -312,7 +312,7 @@ def _enters_running(job: Job, status: str) -> bool:
 
 
 def _move_generation_start(
-    job: Job, status: str, phase: GenerationPhase | _Unset, now: datetime,
+    job: Job, status: str, phase: GenerationPhase | Unset, now: datetime,
 ) -> None:
     """Anchor the remaining-time estimate at the first generating phase.
 
@@ -473,7 +473,7 @@ def _is_started_stale(job: Job, cutoff: datetime) -> bool:
     return job.started_at < cutoff
 
 
-def _before_stale_job_recovery_update(_job: Job) -> None:
+def before_stale_job_recovery_update(_job: Job) -> None:
     """Provide a deterministic seam between stale-candidate read and update."""
 
 
@@ -657,7 +657,7 @@ def _recover_stale_job(
     )
     if verdict is None:
         return False
-    _before_stale_job_recovery_update(job)
+    before_stale_job_recovery_update(job)
     return _recover_stale_job_if_unchanged(
         session,
         job,

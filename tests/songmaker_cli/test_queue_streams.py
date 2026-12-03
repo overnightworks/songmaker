@@ -160,7 +160,7 @@ def test_queue_stream_rate_limiter_failure_is_503(monkeypatch) -> None:
 
     limiter = BrokenLimiter()
     monkeypatch.setattr(
-        "songmaker_cli.queue_streams._get_queue_stream_limiter",
+        "songmaker_cli.queue_streams.get_queue_stream_limiter",
         lambda _request: limiter,
     )
     user = make_authenticated_user("owner-id", username="owner")
@@ -1399,14 +1399,14 @@ def test_library_pool_queue_scan_is_bounded_and_marks_unscanned_tail(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 2)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1465,7 +1465,7 @@ def test_library_pool_queue_default_scan_limit_is_explicitly_partial(
 
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 1_500)
     monkeypatch.setattr(queue_streams, "list_songs", lambda *_args, **_kwargs: songs)
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
 
     resp = client.get("/api/library/pool-queue", params={"shuffle": False})
 
@@ -1486,14 +1486,14 @@ def test_library_pool_queue_scan_stops_after_one_more_than_track_limit(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 10)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 1)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1513,14 +1513,14 @@ def test_library_pool_queue_shuffles_before_bounded_scan(tmp_path, monkeypatch, 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
     monkeypatch.setattr(queue_streams.random, "shuffle", _reverse_in_place)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1541,14 +1541,14 @@ def test_library_pool_queue_start_is_first_and_scanned_once_with_small_budget(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1571,14 +1571,14 @@ def test_library_pool_queue_unplayable_start_is_scanned_once_with_small_budget(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     (tmp_path / "audio" / "user-a" / "g4.mp3").unlink()
@@ -1896,7 +1896,7 @@ def test_library_pool_queue_rate_limiter_failure_is_503(tmp_path, monkeypatch, p
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     seed_session(client, "usera")
     monkeypatch.setattr(
-        "songmaker_cli.queue_streams._get_queue_stream_limiter", lambda _request: BrokenLimiter(),
+        "songmaker_cli.queue_streams.get_queue_stream_limiter", lambda _request: BrokenLimiter(),
     )
 
     resp = client.get("/api/library/pool-queue", params={"pool": "mix"})

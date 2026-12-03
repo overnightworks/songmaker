@@ -12,7 +12,7 @@ from songmaker_cli.db.models import Album, Generation, Song
 from songmaker_cli.db.queries.generations import delete_takes, lock_songs
 from songmaker_cli.db.queries.jobs import ActiveJobError, has_active_job_for_songs
 from songmaker_cli.db.queries.library import apply_library_sort, title_matches
-from songmaker_cli.db.queries.sentinels import UNSET, _Unset
+from songmaker_cli.db.queries.sentinels import UNSET, Unset
 from songmaker_cli.db.queries.sharing import (
     disable_sharing,
     enable_sharing,
@@ -158,8 +158,8 @@ def update_album(
     session: Session,
     album_id: str,
     title: str | None = None,
-    subtitle: str | _Unset = UNSET,
-    year: str | _Unset = UNSET,
+    subtitle: str | Unset = UNSET,
+    year: str | Unset = UNSET,
 ) -> Album:
     """Partially update album metadata.
 
@@ -171,9 +171,9 @@ def update_album(
         raise ValueError(f"Album not found: {album_id}")
     if title is not None:
         album.title = title
-    if not isinstance(subtitle, _Unset):
+    if not isinstance(subtitle, Unset):
         album.subtitle = subtitle
-    if not isinstance(year, _Unset):
+    if not isinstance(year, Unset):
         album.year = year
     session.flush()
     return album

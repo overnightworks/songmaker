@@ -8,13 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { PlaylistDetailItem, PlaylistEntryItem } from '#lib/api/types.ts';
 import { ApiError } from '#lib/api/fetch.ts';
 import { setOpenCollection } from '#lib/stores/collection.ts';
-import {
-	closeNowPlaying,
-	nowPlayingOpen,
-	playStartNotice,
-	setShuffle,
-	shuffleEnabled
-} from '#lib/stores/player.ts';
+import { playStartNotice } from '#lib/stores/playStartState.ts';
+import { closeNowPlaying, nowPlayingOpen, setShuffle, shuffleEnabled } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import {

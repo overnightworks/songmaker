@@ -18,9 +18,9 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
 from songmaker_cli.lifecycle import (
-    _exhausted_backfill_ids,
-    _pick_unscored_generations,
     backfill_unscored_generations,
+    exhausted_backfill_ids,
+    pick_unscored_generations,
 )
 
 
@@ -78,19 +78,19 @@ def seeded_generations(tmp_path: Path, pg_factory):
 
 def test_pick_unscored_generations_excludes_scored_rows(seeded_generations) -> None:
     with seeded_generations() as session:
-        picked = _pick_unscored_generations(session, limit=10)
+        picked = pick_unscored_generations(session, limit=10)
     assert {gen_id for gen_id, _song_id in picked} == {"g1", "g2"}
 
 
 def test_pick_unscored_generations_respects_the_limit(seeded_generations) -> None:
     with seeded_generations() as session:
-        picked = _pick_unscored_generations(session, limit=1)
+        picked = pick_unscored_generations(session, limit=1)
     assert len(picked) == 1
 
 
 def test_pick_unscored_generations_reports_the_owning_song(seeded_generations) -> None:
     with seeded_generations() as session:
-        picked = _pick_unscored_generations(session, limit=10)
+        picked = pick_unscored_generations(session, limit=10)
     assert dict(picked) == {"g1": "s1", "g2": "s1"}
 
 
@@ -99,7 +99,7 @@ def test_backfill_dispatches_auto_score_for_every_unscored_generation(
 ) -> None:
     ctx = _FakeContext(db=seeded_generations)
     auto_score = AsyncMock()
-    with patch("songmaker_cli.jobs._auto_score_generation", auto_score):
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
         result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
 
     assert result.dispatched == 2
@@ -111,7 +111,7 @@ def test_backfill_dispatches_auto_score_for_every_unscored_generation(
 def test_backfill_leaves_the_already_scored_generation_alone(seeded_generations) -> None:
     ctx = _FakeContext(db=seeded_generations)
     auto_score = AsyncMock()
-    with patch("songmaker_cli.jobs._auto_score_generation", auto_score):
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
         _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
 
     dispatched = {call.args[2] for call in auto_score.await_args_list}
@@ -123,7 +123,7 @@ def test_backfill_survives_one_generations_failure_and_scores_the_rest(
 ) -> None:
     auto_score = AsyncMock(side_effect=[RuntimeError("boom"), None])
     ctx = _FakeContext(db=seeded_generations)
-    with patch("songmaker_cli.jobs._auto_score_generation", auto_score):
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
         result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
 
     assert result.dispatched == 1
@@ -135,7 +135,7 @@ def test_backfill_logs_every_failed_generation(seeded_generations, caplog) -> No
     auto_score = AsyncMock(side_effect=[RuntimeError("first"), RuntimeError("second")])
     ctx = _FakeContext(db=seeded_generations)
 
-    with patch("songmaker_cli.jobs._auto_score_generation", auto_score):
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
         result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
 
     assert result.dispatched == 0
@@ -161,7 +161,7 @@ def test_backfill_respects_the_named_batch_size(tmp_path: Path, pg_factory) -> N
 
     ctx = _FakeContext(db=pg_factory)
     auto_score = AsyncMock()
-    with patch("songmaker_cli.jobs._auto_score_generation", auto_score):
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
         result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
 
     assert result.dispatched == SCORE_BACKFILL_BATCH_SIZE
@@ -178,7 +178,7 @@ def test_backfill_stops_picking_a_chronically_unscorable_generation(
     forever: once it hits SCORE_BACKFILL_MAX_ATTEMPTS the next-oldest
     unscored generation gets a turn instead.
 
-    Before the attempt-tracking fix, ``_pick_unscored_generations`` alone
+    Before the attempt-tracking fix, ``pick_unscored_generations`` alone
     decides the batch and has no memory of prior attempts — with batch
     size 1 it would return the same oldest, still-unscored generation on
     every single tick and g_good would never be reached.
@@ -208,7 +208,7 @@ def test_backfill_stops_picking_a_chronically_unscorable_generation(
         await backfill_unscored_generations(ctx, redis)
 
     with (
-        patch("songmaker_cli.jobs._auto_score_generation", auto_score),
+        patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score),
         patch("songmaker_cli.constants.SCORE_BACKFILL_BATCH_SIZE", 1),
         patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 2),
     ):
@@ -223,7 +223,7 @@ def test_exhausted_backfill_ids_excludes_only_ids_at_or_over_the_limit() -> None
         redis = _fake_redis()
         await redis.set(_attempt_key("g1"), "3")
         await redis.set(_attempt_key("g2"), "2")
-        return await _exhausted_backfill_ids(redis, ["g1", "g2", "g3"])
+        return await exhausted_backfill_ids(redis, ["g1", "g2", "g3"])
 
     with patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 3):
         exhausted = _run(_scenario())
@@ -249,7 +249,7 @@ def test_backfill_becomes_eligible_again_once_its_attempt_key_expires(
     async def _scenario() -> None:
         redis = _fake_redis()
         with (
-            patch("songmaker_cli.jobs._auto_score_generation", first_attempt),
+            patch("songmaker_cli.jobs.generation.auto_score_generation", first_attempt),
             patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 1),
         ):
             await backfill_unscored_generations(ctx, redis)  # attempt 1 — now exhausted
@@ -258,7 +258,7 @@ def test_backfill_becomes_eligible_again_once_its_attempt_key_expires(
         await redis.delete(_attempt_key("g1"))
 
         with (
-            patch("songmaker_cli.jobs._auto_score_generation", retried),
+            patch("songmaker_cli.jobs.generation.auto_score_generation", retried),
             patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 1),
         ):
             await backfill_unscored_generations(ctx, redis)
@@ -282,7 +282,7 @@ def test_backfill_sets_a_ttl_on_the_attempt_counter(tmp_path: Path, pg_factory) 
         await backfill_unscored_generations(ctx, redis)
         return await redis.ttl(_attempt_key("g1"))
 
-    with patch("songmaker_cli.jobs._auto_score_generation", AsyncMock()):
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", AsyncMock()):
         ttl = _run(_scenario())
 
     assert 0 < ttl <= SCORE_BACKFILL_ATTEMPT_TTL_SECONDS
@@ -304,7 +304,7 @@ def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
 
     async def _scenario() -> tuple[int, int]:
         redis = _fake_redis()
-        with patch("songmaker_cli.jobs._auto_score_generation", AsyncMock()):
+        with patch("songmaker_cli.jobs.generation.auto_score_generation", AsyncMock()):
             await backfill_unscored_generations(ctx, redis)
         tracked_after_first_attempt = await redis.exists(_attempt_key("g1"))
 
@@ -314,7 +314,7 @@ def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
             ))
             session.commit()
 
-        with patch("songmaker_cli.jobs._auto_score_generation", second_tick):
+        with patch("songmaker_cli.jobs.generation.auto_score_generation", second_tick):
             await backfill_unscored_generations(ctx, redis)
         tracked_after_scoring = await redis.exists(_attempt_key("g1"))
 

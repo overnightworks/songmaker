@@ -19,6 +19,11 @@ class AudioFileNotFoundError(FileNotFoundError):
     """The stored audio file is no longer present on disk."""
 
 
+def _logged_root_escape() -> AudioPathRejectedError:
+    log.warning("Audio path traversal denied")
+    return AudioPathRejectedError("audio path escapes the audio root")
+
+
 def _resolved_audio_root(audio_dir: Path) -> Path:
     return audio_dir.resolve()
 
@@ -77,12 +82,9 @@ def _resolved_within_root(audio_dir: Path, filename: str) -> Path | None:
 def require_canonical_audio_filename(filename: str) -> None:
     """Require a canonical relative filename without inspecting the filesystem."""
     audio_path = PurePosixPath(filename)
-    canonical_filename = audio_path.as_posix()
-    if (
-        audio_path.is_absolute()
-        or ".." in audio_path.parts
-        or canonical_filename != filename
-    ):
+    if audio_path.is_absolute() or ".." in audio_path.parts:
+        raise _logged_root_escape()
+    if audio_path.as_posix() != filename:
         log.warning("non-canonical audio path rejected")
         raise AudioPathRejectedError("audio path is not in canonical form")
 
@@ -99,8 +101,7 @@ def resolve_audio_path(audio_dir: Path, relative_path: str) -> Path:
     """Return an existing regular audio file constrained to ``audio_dir``."""
     audio_path = _resolved_within_root(audio_dir, relative_path)
     if audio_path is None:
-        log.warning("Audio path traversal denied")
-        raise AudioPathRejectedError("audio path escapes the audio root")
+        raise _logged_root_escape()
     if not audio_path.is_file():
         raise AudioFileNotFoundError(relative_path)
     return audio_path
@@ -110,16 +111,9 @@ def canonical_audio_path(audio_dir: Path, filename: str) -> Path:
     """Return a canonical audio path constrained to ``audio_dir``."""
     audio_path = _resolved_within_root(audio_dir, filename)
     if audio_path is None:
-        log.warning("Audio path traversal denied")
-        raise AudioPathRejectedError("audio path escapes the audio root")
+        raise _logged_root_escape()
     if audio_path.relative_to(_resolved_audio_root(audio_dir)).as_posix() != filename:
         log.warning("non-canonical audio path rejected")
         raise AudioPathRejectedError("audio path is not in canonical form")
     return audio_path
 
-
-def require_existing_audio_path(audio_path: Path) -> Path:
-    """Return ``audio_path`` when its file still exists."""
-    if not audio_path.exists():
-        raise AudioFileNotFoundError(str(audio_path))
-    return audio_path

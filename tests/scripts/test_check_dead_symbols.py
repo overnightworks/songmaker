@@ -16,13 +16,14 @@ def run_gate(tmp_path, capsys):
     source.mkdir()
     allow = tmp_path / "dead-symbols.allow"
 
-    def run(files, exemptions=""):
-        for relative, text in files.items():
-            path = source / relative
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+    def run(files, exemptions="", test_files=None):
+        for root, tree in ((source, files), (tmp_path / "tests", test_files or {})):
+            for relative, text in tree.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
         allow.write_text(exemptions)
-        status = CHECKER["run"](source, allow)
+        status = CHECKER["run"](source, allow, tmp_path / "tests" / "support")
         return status, capsys.readouterr().out
 
     return run
@@ -54,6 +55,24 @@ def test_same_file_use_keeps_alive_but_test_only_use_does_not(
 
 
 @pytest.mark.parametrize(
+    "user, is_alive",
+    [
+        ("from support.owner import helper\nhelper()", True),
+        ("def test_it(helper): pass", True),
+        ("# helper", False),
+    ],
+    ids=["imported", "named-as-fixture-parameter", "only-mentioned-in-a-comment"],
+)
+def test_a_test_support_symbol_lives_only_while_a_test_uses_it(run_gate, user, is_alive):
+    status, output = run_gate(
+        {"owner.py": "value = 1\n"},
+        test_files={"support/owner.py": "def helper(): pass", "test_user.py": user},
+    )
+    assert status == (0 if is_alive else 1)
+    assert ("tests/support/owner.py:helper" in output) is not is_alive
+
+
+@pytest.mark.parametrize(
     "consumer",
     [
         "from owner import alive as alias\nalias()",
@@ -79,6 +98,14 @@ def test_a_definition_or_comment_in_another_file_is_not_a_reference(run_gate):
     assert "two.py:unused" in output
 
 
+def test_a_parameter_name_in_another_production_file_is_not_a_reference(run_gate):
+    status, output = run_gate(
+        {"owner.py": "def session_for(): pass", "other.py": "def user(session_for): pass"}
+    )
+    assert status == 1
+    assert "owner.py:session_for" in output
+
+
 def test_allow_entry_is_exact_and_requires_a_reason(run_gate):
     status, output = run_gate(
         {"routes.py": "@router.get('/')\ndef endpoint(): pass", "other.py": "def endpoint(): pass"},
@@ -86,7 +113,7 @@ def test_allow_entry_is_exact_and_requires_a_reason(run_gate):
     )
     assert status == 1
     assert "other.py:endpoint" in output
-    assert "No production reference: routes.py:endpoint" not in output
+    assert "Unreferenced symbol: routes.py:endpoint" not in output
 
 
 @pytest.mark.parametrize("allow", ["owner.py:unused", "owner.py:unused # ", "*:unused # wildcard"])
@@ -183,3 +210,14 @@ def test_gate_takes_no_path_from_the_command_line(monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         CHECKER["main"]()
     assert exit_info.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "name, is_alive", [("test_probe", True), ("probe_helper", False)], ids=["pytest-test", "helper"]
+)
+def test_a_test_function_in_test_support_is_a_pytest_entry_point(run_gate, name, is_alive):
+    status, output = run_gate(
+        {"owner.py": "value = 1\n"}, test_files={"support/owner.py": f"def {name}(): pass"}
+    )
+    assert status == (0 if is_alive else 1)
+    assert (f"tests/support/owner.py:{name}" in output) is not is_alive

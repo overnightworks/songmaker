@@ -31,7 +31,7 @@ src/songmaker_cli/album_api.py :: arg-type :: Argument 2 to "public_share_url" h
 src/songmaker_cli/album_api.py :: arg-type :: Argument 3 to "cover_file_response" has incompatible type "Album | None"; expected "Album | Song | Playlist"
 src/songmaker_cli/album_api.py :: arg-type :: Argument 3 to "request_cover_suggestions" has incompatible type "AuthenticatedUser"; expected "Actor"
 src/songmaker_cli/album_api.py :: arg-type :: Argument 5 to "record_audit" has incompatible type "str | None"; expected "str"
-src/songmaker_cli/album_api.py :: assignment :: Incompatible types in assignment (expression has type "_Unset", variable has type "str")
+src/songmaker_cli/album_api.py :: assignment :: Incompatible types in assignment (expression has type "Unset", variable has type "str")
 src/songmaker_cli/album_api.py :: pydantic-orm :: "AlbumResponse" does not have from_attributes=True
 src/songmaker_cli/album_api.py :: pydantic-orm :: "AlbumResponse" does not have from_attributes=True
 src/songmaker_cli/album_api.py :: pydantic-orm :: "AlbumResponse" does not have from_attributes=True
@@ -145,8 +145,6 @@ src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not ha
 src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
-src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
-src/songmaker_cli/generation_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/health_api.py :: index :: Value of type "dict[str, Any] | None" is not indexable
 src/songmaker_cli/health_api.py :: index :: Value of type "dict[str, Any] | None" is not indexable
 src/songmaker_cli/health_api.py :: union-attr :: Item "None" of "dict[str, Any] | None" has no attribute "get"
@@ -158,9 +156,9 @@ src/songmaker_cli/jobs/generation.py :: ANN401 :: Dynamically typed expressions 
 src/songmaker_cli/jobs/generation.py :: ANN401 :: Dynamically typed expressions (typing.Any) are disallowed in `**overrides`
 src/songmaker_cli/jobs/generation.py :: ANN401 :: Dynamically typed expressions (typing.Any) are disallowed in `**overrides`
 src/songmaker_cli/jobs/generation.py :: arg-type :: Argument "base_params" to "GenerationContext" has incompatible type "BaseGenerationParams"; expected "dict[Any, Any]"
-src/songmaker_cli/jobs/generation.py :: nested-any :: dict[str, Any] in `_apply_cover_overrides`
-src/songmaker_cli/jobs/generation.py :: nested-any :: dict[str, Any] in `_apply_repaint_overrides`
-src/songmaker_cli/jobs/lora_training.py :: arg-type :: Argument 1 to "_iterate_task_events" has incompatible type "_WorkerHandle"; expected "_PickedWorker"
+src/songmaker_cli/jobs/generation.py :: nested-any :: dict[str, Any] in `apply_cover_overrides`
+src/songmaker_cli/jobs/generation.py :: nested-any :: dict[str, Any] in `apply_repaint_overrides`
+src/songmaker_cli/jobs/lora_training.py :: arg-type :: Argument 1 to "iterate_task_events" has incompatible type "WorkerHandle"; expected "PickedWorker"
 src/songmaker_cli/jobs_api.py :: arg-type :: Argument 2 to "can_access_album" has incompatible type "AuthenticatedUser"; expected "Actor"
 src/songmaker_cli/jobs_api.py :: assignment :: Incompatible types in assignment (expression has type "Job | None", variable has type "Job")
 src/songmaker_cli/jobs_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True

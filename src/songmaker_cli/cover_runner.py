@@ -25,7 +25,6 @@ from songmaker_cli.constants import (
     COVER_PROMPT_MAX_CHARS,
     COVER_PROMPT_SONG_FIELD_MAX_CHARS,
 )
-from songmaker_cli.cover_job_errors import CoverSuggestionJobError
 from songmaker_cli.cover_suggestions import remove_cover_suggestion_files, suggestion_png_path
 from songmaker_cli.covers import CoverRejectedError, ai_mark_png_info, decode_cover_image
 from songmaker_cli.db.models import AlbumCoverSuggestion
@@ -45,11 +44,16 @@ from songmaker_cli.db.queries.songs import list_songs
 from songmaker_cli.health_types import BackgroundLoopName, BackgroundLoopRegistry
 from songmaker_cli.job_timing import JOB_HEARTBEAT_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus
-from songmaker_cli.jobs._runtime import _touch_heartbeat, _update_job
+from songmaker_cli.jobs._runtime import touch_heartbeat, update_job
 from songmaker_cli.messages import Message, message
 from songmaker_cli.worker_liveness import JobOwner
 
 log = logging.getLogger(__name__)
+
+
+class CoverSuggestionJobError(Exception):
+    """The persisted cover job cannot safely produce a suggestion group."""
+
 
 COVER_RUNNER_POLL_INTERVAL_SECONDS = 1.0
 COVER_PICTURE_CANCELLED_LOG: Final = "Cover job %s was cancelled during its picture"
@@ -71,7 +75,7 @@ _CANCEL_CHANNEL_READY_WITHIN: Final = timedelta(seconds=5)
 
 
 @dataclass(frozen=True)
-class _CoverStart:
+class CoverStart:
     """What a claimed job needs before its picture: read once, in one short DB session."""
 
     album_id: str
@@ -194,11 +198,11 @@ async def run_claimed_cover_suggestion_job(app, job_id: str) -> None:
     """
     db_factory = app.state.ctx.db
     audio_dir = app.state.ctx.audio_dir
-    await asyncio.to_thread(_touch_heartbeat, db_factory, job_id)
+    await asyncio.to_thread(touch_heartbeat, db_factory, job_id)
     heartbeat_task = asyncio.create_task(_keep_heartbeats(db_factory, job_id))
     staging_dir: Path | None = None
     try:
-        start = await asyncio.to_thread(_load_cover_start, db_factory, job_id)
+        start = await asyncio.to_thread(load_cover_start, db_factory, job_id)
         drawn = await _draw(app, job_id, start)
         if drawn is None:
             return
@@ -209,7 +213,7 @@ async def run_claimed_cover_suggestion_job(app, job_id: str) -> None:
         suggestion_id = str(uuid.uuid4())
         staging_dir = await asyncio.to_thread(_staging_directory, audio_dir, job_id)
         await asyncio.to_thread(_write_staged_png, staging_dir, suggestion_id, image)
-        await asyncio.to_thread(_touch_heartbeat, db_factory, job_id)
+        await asyncio.to_thread(touch_heartbeat, db_factory, job_id)
 
         publication = asyncio.create_task(asyncio.to_thread(
             _publish_suggestion,
@@ -279,7 +283,7 @@ async def _run_until_heard(
     return task
 
 
-async def _draw(app, job_id: str, start: _CoverStart) -> bytes | TurnProblem | None:
+async def _draw(app, job_id: str, start: CoverStart) -> bytes | TurnProblem | None:
     """The picture for ``start``, why there is none, or ``None`` after an explicit cancel.
 
     The picture runs as its own task so a cancel stops it without cancelling this runner.
@@ -327,7 +331,7 @@ def _checked_picture(drawn: bytes | TurnProblem) -> Image.Image | TurnProblem:
 
 def _end_with_problem(db_factory, job_id: str, problem: TurnProblem) -> None:
     log.warning("Cover job %s ended %s: %s", job_id, problem.problem.value, problem.detail)
-    _update_job(
+    update_job(
         db_factory,
         job_id,
         JobStatus.FAILED,
@@ -370,7 +374,7 @@ def _claim_next_cover_job(db_factory, owner: JobOwner) -> str | None:
         return None if job is None else job.id
 
 
-def _load_cover_start(db_factory, job_id: str) -> _CoverStart:
+def load_cover_start(db_factory, job_id: str) -> CoverStart:
     # Closed before the picture: its group read renews the session and needs no open
     # transaction on that row.
     with db_factory() as session:
@@ -380,7 +384,7 @@ def _load_cover_start(db_factory, job_id: str) -> _CoverStart:
         album = get_album(session, job.album_id)
         if album is None:
             raise CoverSuggestionJobError()
-        return _CoverStart(
+        return CoverStart(
             album_id=album.id,
             album_data=build_cover_prompt(album, list_songs(session, album_id=album.id)),
             user=_user_or_none(session, job.user_id),
@@ -464,7 +468,7 @@ def _remove_staging_directory(staging_dir: Path | None) -> None:
 async def _keep_heartbeats(db_factory, job_id: str) -> None:
     while True:
         await asyncio.sleep(JOB_HEARTBEAT_INTERVAL_SECONDS)
-        await asyncio.to_thread(_touch_heartbeat, db_factory, job_id)
+        await asyncio.to_thread(touch_heartbeat, db_factory, job_id)
 
 
 async def _await_thread_completion[T](task: asyncio.Task[T]) -> T:

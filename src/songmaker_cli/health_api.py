@@ -80,7 +80,7 @@ router = APIRouter()
 
 
 @dataclass(frozen=True)
-class _PrometheusMetrics:
+class PrometheusMetrics:
     http_snapshot: dict
     jobs_by_type: dict[str, dict[str, int]]
     last_job_failure_epoch_seconds: float
@@ -164,7 +164,7 @@ def _labelled_gauge(
     ]
 
 
-def _format_prometheus(metrics: _PrometheusMetrics) -> str:
+def _http_lines(metrics: PrometheusMetrics) -> list[str]:
     lines: list[str] = []
 
     lines.append(f"# HELP {PROM_HTTP_REQUESTS_TOTAL} Total HTTP requests by method and status.")
@@ -180,6 +180,11 @@ def _format_prometheus(metrics: _PrometheusMetrics) -> str:
         "Cumulative HTTP request duration in milliseconds.",
         metrics.http_snapshot["http_request_duration_total_ms"],
     ))
+    return lines
+
+
+def _job_lines(metrics: PrometheusMetrics) -> list[str]:
+    lines: list[str] = []
 
     lines.extend(_gauge(
         PROM_ACTIVE_SESSIONS, "Number of active user sessions.", metrics.active_sessions,
@@ -215,6 +220,12 @@ def _format_prometheus(metrics: _PrometheusMetrics) -> str:
             ("music", metrics.music_queue_depth), ("scoring", metrics.scoring_queue_depth),
         )),
     ))
+    return lines
+
+
+def _acestep_lines(metrics: PrometheusMetrics) -> list[str]:
+    lines: list[str] = []
+
     lines.extend(_labelled_gauge(
         PROM_ACESTEP_WORKERS_TOTAL, "Total registered acestep workers by status.",
         ((f'status="{status}"', count) for status, count in (
@@ -251,6 +262,12 @@ def _format_prometheus(metrics: _PrometheusMetrics) -> str:
             for worker_id, total_gb in sorted(metrics.acestep_worker_vram_total_gb.items())
         ),
     ))
+    return lines
+
+
+def _background_loop_lines(metrics: PrometheusMetrics) -> list[str]:
+    lines: list[str] = []
+
     lines.extend(_labelled_gauge(
         PROM_BACKGROUND_LOOP_CONSECUTIVE_FAILURES, "Consecutive failures per background loop.",
         (
@@ -265,8 +282,17 @@ def _format_prometheus(metrics: _PrometheusMetrics) -> str:
             for name, alive in sorted(metrics.background_loop_alive.items())
         ),
     ))
+    return lines
 
-    lines.append("")
+
+def format_prometheus(metrics: PrometheusMetrics) -> str:
+    lines = [
+        *_http_lines(metrics),
+        *_job_lines(metrics),
+        *_acestep_lines(metrics),
+        *_background_loop_lines(metrics),
+        "",
+    ]
     return "\n".join(lines)
 
 
@@ -336,7 +362,7 @@ async def metrics_endpoint(request: Request) -> PlainTextResponse:
         if state.get("vram_total_gb") is not None:
             vram_total_gb[w.id] = state["vram_total_gb"]
 
-    body = _format_prometheus(_PrometheusMetrics(
+    body = format_prometheus(PrometheusMetrics(
         http_snapshot=http_metrics.snapshot(),
         jobs_by_type=jobs_by_type,
         last_job_failure_epoch_seconds=(

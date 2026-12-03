@@ -15,7 +15,7 @@ export function bottomOf(box: RenderedBox): number {
 	return box.y + box.height;
 }
 
-export function expectInside(inner: RenderedBox, outer: RenderedBox): void {
+function expectInside(inner: RenderedBox, outer: RenderedBox): void {
 	expect(inner.x).toBeGreaterThanOrEqual(outer.x);
 	expect(inner.y).toBeGreaterThanOrEqual(outer.y);
 	expect(rightOf(inner)).toBeLessThanOrEqual(rightOf(outer));

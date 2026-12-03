@@ -136,7 +136,7 @@ def api_stream_job(job_id: str, request: Request) -> StreamingResponse:
     with ctx.db() as session:
         _check_job_access(session, job_id, user)
         session.commit()
-    slots, slot_token = _take_job_stream_slot(request, user.id)
+    slots, slot_token = take_job_stream_slot(request, user.id)
     return StreamingResponse(
         ctx.background_loops.ending_at_shutdown(
             _held_job_event_generator(ctx, slots, slot_token, job_id),
@@ -146,14 +146,14 @@ def api_stream_job(job_id: str, request: Request) -> StreamingResponse:
     )
 
 
-def _fetch_job_response(ctx: AppContext, job_id: str) -> JobResponse | None:
+def fetch_job_response(ctx: AppContext, job_id: str) -> JobResponse | None:
     """Synchronous DB read for one poll -- always run via asyncio.to_thread.
 
     The psycopg connection blocks, so a poll on the event loop once per second per
     open stream would cost N blocking round trips per second for N waiting
     generations, and an exhausted connection pool could stall the loop for up to
     30s. asyncio.to_thread() moves the blocking call off the loop, matching
-    resource_event_api.py's _read_event_page/_read_event_page_before split. Opens
+    resource_event_api.py's read_event_page/read_event_page_before split. Opens
     and closes its own session (never Depends(get_db_session) -- see
     api_stream_job), so no connection is held between polls or across the sleep.
     """
@@ -164,35 +164,35 @@ def _fetch_job_response(ctx: AppContext, job_id: str) -> JobResponse | None:
         return JobResponse.from_orm(job, queue_position=get_queue_position(db_session, job))
 
 
-async def _fetch_job_response_before(
+async def fetch_job_response_before(
     ctx: AppContext, job_id: str, deadline: float,
 ) -> JobResponse | None:
     """Bound one poll to the remaining stream lifetime.
 
-    A bare `await asyncio.to_thread(_fetch_job_response, ...)` can still block
+    A bare `await asyncio.to_thread(fetch_job_response, ...)` can still block
     past the stream's own deadline if it starts right before the wall and then
     waits on an exhausted DB pool (up to `pool_timeout`, 30s) -- a 60s deadline
     could become 90s. Wrapping it in `asyncio.wait_for(remaining)` bounds it the
-    same way resource_event_api.py's `_read_event_page_before` does; a timeout
+    same way resource_event_api.py's `read_event_page_before` does; a timeout
     here returns None and the generator closes the stream, same as a job that
     has disappeared -- both cases want the connection closed so the frontend's
     already-handled EventSource reconnect picks it back up.
     """
     try:
         return await asyncio.wait_for(
-            asyncio.to_thread(_fetch_job_response, ctx, job_id),
+            asyncio.to_thread(fetch_job_response, ctx, job_id),
             timeout=deadline - monotonic(),
         )
     except TimeoutError:
         return None
 
 
-async def _job_event_generator(ctx: AppContext, job_id: str) -> AsyncGenerator[str, None]:
+async def job_event_generator(ctx: AppContext, job_id: str) -> AsyncGenerator[str, None]:
     previous_observation: tuple | None = None
     deadline = monotonic() + JOB_STREAM_CONNECTION_SECONDS
     last_emit = monotonic()
     while monotonic() < deadline:
-        response = await _fetch_job_response_before(ctx, job_id, deadline)
+        response = await fetch_job_response_before(ctx, job_id, deadline)
         if response is None:
             return
 
@@ -222,7 +222,7 @@ async def _job_event_generator(ctx: AppContext, job_id: str) -> AsyncGenerator[s
         await asyncio.sleep(min(SSE_POLL_INTERVAL_SECONDS, max(deadline - monotonic(), 0)))
 
 
-def _take_job_stream_slot(request: Request, user_id: str) -> tuple[Slots, str]:
+def take_job_stream_slot(request: Request, user_id: str) -> tuple[Slots, str]:
     def caps() -> tuple[int, int]:
         settings = get_settings()
         return settings.job_stream_lease_max_per_user, settings.job_stream_lease_max_global
@@ -238,7 +238,7 @@ def _held_job_event_generator(
 ) -> AsyncGenerator[str, None]:
     return hold_stream_slot(
         ctx.slot_releases, slots, slot_token, _JOB_STREAM_SLOTS.subject,
-        _job_event_generator(ctx, job_id),
+        job_event_generator(ctx, job_id),
     )
 
 

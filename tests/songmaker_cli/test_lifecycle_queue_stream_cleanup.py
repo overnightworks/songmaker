@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 from support.object_store import an_unreachable_object_store
-from support.web_app import make_app_context, make_fake_redis, make_test_app
+from support.web_app import make_test_app
 
 import songmaker_cli.lifecycle as lifecycle
 import songmaker_cli.queue_streams as queue_streams
@@ -19,18 +19,6 @@ from songmaker_cli.health_types import (
     BackgroundLoopName,
     BackgroundLoopStatus,
 )
-
-
-@pytest.fixture
-def ctx(tmp_path: Path, pg_factory) -> AppContext:
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir()
-    return make_app_context(
-        db=pg_factory,
-        audio_dir=audio_dir,
-        data_dir=tmp_path / "data",
-        redis=make_fake_redis(),
-    )
 
 
 def _run_loop_for_n_ticks(monkeypatch, app: SimpleNamespace, n: int) -> None:
@@ -75,7 +63,7 @@ def test_periodic_loop_runs_queue_stream_cleanup_on_its_own_slower_interval(
     app = SimpleNamespace(
         state=SimpleNamespace(ctx=ctx),
     )
-    every_n_ticks = lifecycle._QUEUE_STREAM_CLEANUP_EVERY_N_TICKS
+    every_n_ticks = lifecycle.QUEUE_STREAM_CLEANUP_EVERY_N_TICKS
     assert every_n_ticks > 1, "test assumes the queue-stream interval is a slower multiple"
 
     _run_loop_for_n_ticks(monkeypatch, app, n=every_n_ticks - 1)
@@ -101,10 +89,10 @@ def test_periodic_loop_survives_a_failing_queue_stream_cleanup(ctx, monkeypatch)
     )
 
     _run_loop_for_n_ticks(
-        monkeypatch, app, n=lifecycle._QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1,
+        monkeypatch, app, n=lifecycle.QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1,
     )
 
-    assert len(resource_event_calls) == lifecycle._QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1
+    assert len(resource_event_calls) == lifecycle.QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1
 
 
 def test_periodic_loop_reads_failing_while_the_resource_event_sweep_keeps_raising(

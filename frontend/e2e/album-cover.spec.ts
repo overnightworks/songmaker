@@ -109,59 +109,72 @@ test('Add cover asks for nothing until Suggest, whose refused click says log in 
 	await expect(surface.getByRole('button', { name: words['albumCover.add'] })).toBeVisible();
 });
 
-test('a run that ends busy, budget spent, not enabled or unavailable shows its own line in its own look, and only busy and a followed refusal close Suggest', async ({
-	page,
-	isMobile
-}, testInfo) => {
-	if (isMobile) await page.setViewportSize(PHONE_VIEWPORT);
-	const looks: Record<string, ProblemLook> = {};
-	for (const problem of ['busy', 'budget_spent', 'not_enabled', 'unavailable'] as const) {
-		const album = await createFreshAlbum(page, `${problem} ${isMobile ? 'phone' : 'desktop'}`);
-		try {
-			const jobId = await seedRunningCoverJob(album.id);
-			await page.goto(`/album/${album.id}`);
-			await workspace(page).getByRole('button', { name: words['albumCover.add'] }).click();
-			const editing = workspace(page).getByRole('group', { name: words['albumCover.editing'] });
-			await expect(suggestButton(editing)).toBeDisabled();
+const PROBLEMS = ['busy', 'budget_spent', 'not_enabled', 'unavailable'] as const;
 
-			await failCoverJob(
-				jobId,
-				problem,
-				STORED_ERROR_CANARY,
-				problem === 'busy' ? BUSY_WAIT_SECONDS : undefined
-			);
+// One test per problem keeps each inside its own time limit: every run seeds through two
+// container commands. The serial group carries the looks to the comparison that ends it.
+test.describe('a run that ends with a problem', () => {
+	test.describe.configure({ mode: 'serial' });
+	const looks: Partial<Record<(typeof PROBLEMS)[number], ProblemLook>> = {};
 
-			const line = problemLine(editing);
-			await expect(line).toContainText(words[PROBLEM_KEYS[problem]]);
-			looks[problem] = await lookOf(line);
-			await expect(suggestButton(editing)).toBeEnabled({ enabled: OPEN_PROBLEMS.has(problem) });
-			if (problem === 'busy') await expect(suggestButton(editing)).toContainText(/[45]:\d\d/);
-			await expect(page.getByText(STORED_ERROR_CANARY)).toHaveCount(0);
-			await attachShot(page, testInfo, `cover-${problem}`);
+	for (const problem of PROBLEMS) {
+		test(`${problem} shows its own line, and only busy and a followed refusal close Suggest`, async ({
+			page,
+			isMobile
+		}, testInfo) => {
+			if (isMobile) await page.setViewportSize(PHONE_VIEWPORT);
+			const album = await createFreshAlbum(page, `${problem} ${isMobile ? 'phone' : 'desktop'}`);
+			try {
+				const jobId = await seedRunningCoverJob(album.id);
+				await page.goto(`/album/${album.id}`);
+				await workspace(page).getByRole('button', { name: words['albumCover.add'] }).click();
+				const editing = workspace(page).getByRole('group', { name: words['albumCover.editing'] });
+				await expect(suggestButton(editing)).toBeDisabled();
 
-			// A reload is a new view: busy keeps its wait, a refusal of the person asks again.
-			await page.reload();
-			await workspace(page).getByRole('button', { name: words['albumCover.add'] }).click();
-			if (problem === 'not_enabled') {
-				await expect(suggestButton(editing)).toBeEnabled();
-				await expect(problemLine(editing)).toHaveCount(0);
-			} else {
-				await expect(problemLine(editing)).toContainText(words[PROBLEM_KEYS[problem]]);
+				await failCoverJob(
+					jobId,
+					problem,
+					STORED_ERROR_CANARY,
+					problem === 'busy' ? BUSY_WAIT_SECONDS : undefined
+				);
+
+				const line = problemLine(editing);
+				await expect(line).toContainText(words[PROBLEM_KEYS[problem]]);
+				looks[problem] = await lookOf(line);
 				await expect(suggestButton(editing)).toBeEnabled({ enabled: OPEN_PROBLEMS.has(problem) });
+				if (problem === 'busy') await expect(suggestButton(editing)).toContainText(/[45]:\d\d/);
+				await expect(page.getByText(STORED_ERROR_CANARY)).toHaveCount(0);
+				await attachShot(page, testInfo, `cover-${problem}`);
+
+				// A reload is a new view: busy keeps its wait, a refusal of the person asks again.
+				await page.reload();
+				await workspace(page).getByRole('button', { name: words['albumCover.add'] }).click();
+				if (problem === 'not_enabled') {
+					await expect(suggestButton(editing)).toBeEnabled();
+					await expect(problemLine(editing)).toHaveCount(0);
+				} else {
+					await expect(problemLine(editing)).toContainText(words[PROBLEM_KEYS[problem]]);
+					await expect(suggestButton(editing)).toBeEnabled({ enabled: OPEN_PROBLEMS.has(problem) });
+				}
+				await expect(page.getByText(STORED_ERROR_CANARY)).toHaveCount(0);
+			} finally {
+				await archiveOwnedAlbum(page.request, album.id);
 			}
-			await expect(page.getByText(STORED_ERROR_CANARY)).toHaveCount(0);
-		} finally {
-			await archiveOwnedAlbum(page.request, album.id);
-		}
+		});
 	}
 
 	// Busy, budget spent and unavailable wait in amber; not enabled is grey and dashed (picture l).
-	expect(looks.busy.borderColor).toBe(looks.unavailable.borderColor);
-	expect(looks.budget_spent.borderColor).toBe(looks.busy.borderColor);
-	expect(looks.budget_spent.borderStyle).toBe('solid');
-	expect(looks.busy.borderStyle).toBe('solid');
-	expect(looks.not_enabled.borderStyle).toBe('dashed');
-	expect(looks.not_enabled.borderColor).not.toBe(looks.busy.borderColor);
+	test('busy, budget spent and unavailable look alike, and not enabled looks different', () => {
+		const { busy, budget_spent, not_enabled, unavailable } = looks;
+		if (!busy || !budget_spent || !not_enabled || !unavailable)
+			throw new Error('a problem test of this group did not record its look');
+		expect(busy.borderColor).toBe(unavailable.borderColor);
+		expect(budget_spent.borderColor).toBe(busy.borderColor);
+		expect(budget_spent.borderStyle).toBe('solid');
+		expect(busy.borderStyle).toBe('solid');
+		expect(not_enabled.borderStyle).toBe('dashed');
+		expect(not_enabled.borderColor).not.toBe(busy.borderColor);
+	});
 });
 
 async function createFreshAlbum(page: Page, label: string): Promise<{ id: string }> {

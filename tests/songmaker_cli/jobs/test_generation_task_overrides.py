@@ -12,10 +12,10 @@ from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.api_models import CoverTaskParams, RepaintTaskParams
 from songmaker_cli.generate import DecodedAudio
 from songmaker_cli.generation_params import stored_config_options
-from songmaker_cli.jobs import (
+from songmaker_cli.jobs.generation import (
     GenerationContext,
-    _apply_cover_overrides,
-    _apply_repaint_overrides,
+    apply_cover_overrides,
+    apply_repaint_overrides,
 )
 
 # ── _apply_task_overrides ──────────────────────────────────────────
@@ -53,7 +53,7 @@ def test_repaint_of_an_unreadable_source_take_fails_loud(tmp_path: Path) -> None
     ctx = _override_context(tmp_path)
     params = _repaint_params(src_wav, 0.3, 0.8)
     with pytest.raises(ValueError, match="Cannot measure"):
-        _apply_repaint_overrides(ctx, params)
+        apply_repaint_overrides(ctx, params)
 
 
 def test_repaint_range_is_a_fraction_of_the_source_take(tmp_path: Path, make_wav_bytes) -> None:
@@ -61,7 +61,7 @@ def test_repaint_range_is_a_fraction_of_the_source_take(tmp_path: Path, make_wav
     src_wav.write_bytes(make_wav_bytes(b"\x80" * 2000, sampwidth=1, sample_rate=10))
     ctx = _override_context(tmp_path)
 
-    result = _apply_repaint_overrides(ctx, _repaint_params(src_wav, 0.3, 0.8))
+    result = apply_repaint_overrides(ctx, _repaint_params(src_wav, 0.3, 0.8))
 
     assert result.ace_config.repainting_start == pytest.approx(60.0)
     assert result.ace_config.repainting_end == pytest.approx(160.0)
@@ -85,7 +85,7 @@ def test_repaint_inherits_generation_settings(tmp_path: Path, make_wav_bytes) ->
         thinking=True,
     )
 
-    result = _apply_repaint_overrides(
+    result = apply_repaint_overrides(
         _override_context(tmp_path, config, "sft"), _repaint_params(src_wav, 0.1, 0.3),
     )
 
@@ -118,9 +118,9 @@ def test_an_optional_task_parameter_reaches_ace_step_only_when_set(
     optional = {field: set_value if is_set else None}
     if task == "repaint":
         params = _repaint_params(src_wav, 0.3, 0.8).model_copy(update=optional)
-        result = _apply_repaint_overrides(ctx, params)
+        result = apply_repaint_overrides(ctx, params)
     else:
-        result = _apply_cover_overrides(ctx, CoverTaskParams(
+        result = apply_cover_overrides(ctx, CoverTaskParams(
             src_wav_path=str(src_wav), src_generation_id="g0", audio_cover_strength=0.7,
             lyrics="la la", prompt="test", **optional,
         ))
@@ -154,7 +154,7 @@ def test_the_repaint_splice_source_is_the_source_takes_raw_wav_when_it_has_one(
     if has_raw_wav:
         raw_wav.write_bytes(b"unmastered take")
 
-    result = _apply_repaint_overrides(
+    result = apply_repaint_overrides(
         _override_context(tmp_path), _repaint_params(src_wav, 0.3, 0.8),
     )
 
@@ -199,13 +199,13 @@ def _spliced_samples(seeded_db, tmp_path: Path, make_wav_bytes, repaint_mode: st
 
     with (
         patch(
-            "songmaker_cli.jobs.generation._decode_audio",
+            "songmaker_cli.jobs.generation.decode_audio",
             return_value=DecodedAudio(
                 left=repainted, right=repainted.copy(), sample_rate=_SPLICE_RATE, duration=1.0,
             ),
         ),
         patch("songmaker_audio_engine.write_stereo_wav", side_effect=write_raw_wav),
-        patch("songmaker_cli.jobs.generation._write_output", side_effect=write_encoded_outputs),
+        patch("songmaker_cli.jobs.generation.write_output", side_effect=write_encoded_outputs),
     ):
         post_process_generation(
             worker_audio_path=str(worker_audio), worker_seed=1, worker_cot_caption="",
@@ -258,7 +258,7 @@ def test_cover_does_not_convert_fractions(tmp_path: Path) -> None:
         lyrics="la la",
         prompt="test",
     )
-    result = _apply_cover_overrides(ctx, params)
+    result = apply_cover_overrides(ctx, params)
     assert result.ace_config.audio_cover_strength == 0.7
     assert result.ace_config.task_type == "cover"
     assert result.ace_config.src_audio_path.startswith(str(tmp_path / ".tmp"))

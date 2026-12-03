@@ -111,7 +111,7 @@ def test_generation_is_admitted_only_while_a_gpu_worker_heartbeats_on_the_apps_r
 def web_running_longer_than_the_grace(monkeypatch) -> None:
     """Without it, a signal no observation backs reads alive through the process-start branch."""
     monkeypatch.setattr(
-        "songmaker_cli.worker_liveness._PROCESS_STARTED_AT",
+        "songmaker_cli.worker_liveness.PROCESS_STARTED_AT",
         utcnow() - timedelta(seconds=2 * WORKER_RESTART_GRACE_SECONDS),
     )
 

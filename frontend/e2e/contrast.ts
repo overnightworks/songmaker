@@ -24,7 +24,7 @@ export async function paintedRgb(page: Page, cssColor: string): Promise<string> 
 	}, cssColor);
 }
 
-export function relativeLuminance(cssColor: string): number {
+function relativeLuminance(cssColor: string): number {
 	const channels = cssColor
 		.match(/[\d.]+/g)
 		?.slice(0, 3)
