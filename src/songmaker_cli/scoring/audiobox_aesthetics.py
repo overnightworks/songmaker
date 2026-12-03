@@ -46,7 +46,7 @@ def clear_cache() -> None:
     log.info("Cleared AudioBox model cache")
 
 
-def _force_cpu_env() -> AbstractContextManager[None]:
+def force_cpu_env() -> AbstractContextManager[None]:
     """Temporarily hide CUDA devices to force CPU model loading.
 
     Must be used under _predictor_lock for thread safety.
@@ -67,7 +67,7 @@ def score_audiobox(
 ) -> AudioBoxScore:
     """Score audio quality using Meta's AudioBox Aesthetics model."""
     effective_config = config if isinstance(config, PipelineConfig) else PipelineConfig()
-    predictor = _get_predictor(
+    predictor = get_predictor(
         effective_config.audiobox_checkpoint_path(), device=effective_config.device,
     )
     result = predictor.forward([{"path": str(mp3_path)}])  # type: ignore[union-attr]
@@ -86,7 +86,7 @@ def score_audiobox(
     )
 
 
-def _get_predictor(
+def get_predictor(
     checkpoint: Path,
     device: str = "cpu",
 ) -> object:
@@ -102,7 +102,7 @@ def _get_predictor(
         if _predictor_device != device:
             if device == "cpu":
                 log.info("Loading AudioBox Aesthetics model on CPU...")
-                with _force_cpu_env():
+                with force_cpu_env():
                     _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             else:
                 log.info("Loading AudioBox Aesthetics model on %s...", device)

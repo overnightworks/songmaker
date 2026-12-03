@@ -36,7 +36,7 @@ def score_silence(
 
     non_silent = librosa.effects.split(interior, top_db=SILENCE_TOP_DB)
 
-    gaps = _find_gaps(non_silent, len(interior), sr)
+    gaps = find_gaps(non_silent, len(interior), sr)
     problematic = [(start, dur) for start, dur in gaps if dur >= SILENCE_MIN_GAP_SECONDS]
 
     total = sum(dur for _, dur in problematic)
@@ -49,7 +49,7 @@ def score_silence(
     )
 
 
-def _find_gaps(
+def find_gaps(
     non_silent_intervals: np.ndarray, total_samples: int, sr: int,
 ) -> list[tuple[float, float]]:
     """Find gaps between non-silent intervals.

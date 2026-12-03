@@ -64,7 +64,7 @@ class EnvProbeRequest:
 
     A spawned process's environment cannot be observed from outside it (and
     must not be — that is the whole point of the scrub). This round-trip is
-    the only way a test can drive the real ``_child_main`` and verify
+    the only way a test can drive the real ``child_main`` and verify
     ``_scrub_secret_env_vars()`` actually ran, rather than re-implementing
     the scrub in a test-only stand-in.
     """
@@ -77,7 +77,7 @@ class EnvProbeResponse:
     present: frozenset[str]
 
 
-def _cleanup_gpu_and_exit(_signum: int, _frame: object) -> None:
+def cleanup_gpu_and_exit(_signum: int, _frame: object) -> None:
     try:
         import torch
         if torch.cuda.is_available():
@@ -95,7 +95,7 @@ def _scrub_secret_env_vars() -> None:
     spawn time (see claude/provider.py's ``_scrub_env`` and
     songmaker_acestep_worker/subprocess_runner.py's ``build_env`` for the equivalent
     scrub on subprocesses that do accept ``env=``). This is the child-side
-    equivalent: called first thing in ``_child_main``, before any import
+    equivalent: called first thing in ``child_main``, before any import
     that might read the environment on its own.
     """
     for key in SECRET_ENV_KEYS:
@@ -103,12 +103,12 @@ def _scrub_secret_env_vars() -> None:
             del os.environ[key]
 
 
-def _child_main(conn: Connection) -> None:
+def child_main(conn: Connection) -> None:
     _scrub_secret_env_vars()
 
     from songmaker_cli.scoring.pipeline import default_registry, run_scoring_pipeline
 
-    signal.signal(signal.SIGTERM, _cleanup_gpu_and_exit)
+    signal.signal(signal.SIGTERM, cleanup_gpu_and_exit)
     default_registry.ensure_loaded()
 
     while True:
@@ -156,7 +156,7 @@ def _logged_child_main(conn: Connection) -> None:
     otherwise reach stderr as plain multi-line text.
     """
     configure(SCORING_SERVICE_NAME)
-    _child_main(conn)
+    child_main(conn)
 
 
 class ScorerProcess:
