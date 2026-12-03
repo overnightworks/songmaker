@@ -1,7 +1,0 @@
-claim_id = "49ea2aa3c4d14498adc9cf4d526a4495"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "bf0a79b2f4432542be2ae1f4874af620b80ba258"
-branch = "claude/issue-3595-tests-reach-the-lora-training-job-only"
-scope = ["src/songmaker_cli/jobs/lora_training.py", "tests/songmaker_cli/jobs/test_lora_training.py", "tests/songmaker_cli/jobs/test_lora_training_export_handoff.py"]
-opened_commit = "b4c678aa620ee7cbc38dbd5a36a04b98eba564ea"
