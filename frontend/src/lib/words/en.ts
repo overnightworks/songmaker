@@ -3017,7 +3017,7 @@ export const words: Words = {
     "player.nothingToPlay": "Nothing to play yet",
     "player.startFailed": (gaps: { readonly source: string }) => gaps.source + " failed",
     "player.pressPlayToRetry": "Press play to retry",
-    "player.startBlocked": "The connection is too weak to load this. Press play to try again.",
+    "player.startBlocked": "The connection is too weak.",
     "player.play": "Play",
     "player.playlistLoading": "Loading playlist…",
     "player.picksQueueFailed": "Picks queue failed. Press play to retry.",
