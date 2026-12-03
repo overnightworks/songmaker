@@ -103,7 +103,7 @@ class PreparedChatTurn:
 # ── Chat job heartbeat and failure ────────────────────────────────────
 
 
-def _write_chat_job_heartbeat(db_factory, job_id: str) -> None:
+def write_chat_job_heartbeat(db_factory, job_id: str) -> None:
     with db_factory() as session:
         update_job_heartbeat(session, job_id)
         session.commit()
@@ -119,7 +119,7 @@ async def keep_chat_job_heartbeat(
     while True:
         await asyncio.sleep(interval_seconds)
         try:
-            _write_chat_job_heartbeat(db_factory, job_id)
+            write_chat_job_heartbeat(db_factory, job_id)
         except Exception:
             log.warning("Chat heartbeat update failed for job %s", job_id, exc_info=True)
 
@@ -287,7 +287,7 @@ _PROBLEM_STATUS: Final = {
 _TURN_FAILED_STATUS: Final = 500
 
 
-def _sse_format(event: BaseModel) -> str:
+def sse_format(event: BaseModel) -> str:
     return f"data: {json.dumps(event.model_dump())}\n\n"
 
 
@@ -460,7 +460,7 @@ async def _chat_event_generator(
                     if isinstance(outcome, TurnAnswer):
                         assistant_text = outcome.text
                         break
-                    yield _sse_format(outcome)
+                    yield sse_format(outcome)
                 await stream.aclose()
             except Exception as exc:
                 terminal = True
@@ -484,7 +484,7 @@ async def _chat_event_generator(
                 )
                 return
             terminal = True
-            yield _sse_format(final_event)
+            yield sse_format(final_event)
         finally:
             await stream.aclose()
     finally:
@@ -509,7 +509,7 @@ def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem
         message("chatFailure.problem", problem=problem.value, detail=turn_problem.detail),
         problem.value,
     )
-    return _sse_format(
+    return sse_format(
         ChatTurnProblemFrame(
             status=_PROBLEM_STATUS[problem],
             problem=problem,
@@ -525,7 +525,7 @@ def _chat_failure_event(session: Session, job_id: str, exc: Exception) -> str:
 
 def _fail_turn_event(session: Session, job_id: str, failure: Message, error_type: str) -> str:
     fail_chat_job(session, job_id, failure, error_type)
-    return _sse_format(
+    return sse_format(
         ChatTurnFailureFrame(status=_TURN_FAILED_STATUS, message=failure.sentence()),
     )
 

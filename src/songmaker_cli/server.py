@@ -124,7 +124,7 @@ def _record_background_loop_completion(
     log.error("Background loop %s ended", name)
 
 
-def _start_background_loops(
+def start_background_loops(
     app: FastAPI, registry: BackgroundLoopRegistry,
 ) -> list[tuple[BackgroundLoopName, asyncio.Task]]:
     loop_tasks = [
@@ -158,7 +158,7 @@ def _start_background_loops(
 
 
 @asynccontextmanager
-async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     from songmaker_cli.db.queries.auth import delete_expired_sessions
     ctx: AppContext = app.state.ctx
     registry = ctx.background_loops
@@ -180,7 +180,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             ctx.owner_leases, ctx.owner_id,
             on_new_start=partial(reconcile_ended_covers, ctx),
         ) as ctx.owner:
-            loop_tasks = _start_background_loops(app, registry)
+            loop_tasks = start_background_loops(app, registry)
             try:
                 async with running_mcp_front(app):
                     yield
@@ -364,10 +364,10 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        lifespan=_lifespan, dependencies=[Depends(_report_the_full_route)],
+        lifespan=lifespan, dependencies=[Depends(_report_the_full_route)],
     )
     if ctx is None:
-        ctx = _create_default_context(audio_dir, data_dir)
+        ctx = create_default_context(audio_dir, data_dir)
 
     app.state.ctx = ctx
     from songmaker_cli.redis_client import RedisHttpMetrics
@@ -434,7 +434,7 @@ def _include_routers(app: FastAPI) -> None:
         app.include_router(router)
 
 
-def _create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
+def create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
     from songmaker_cli.db.database_url import connection_url_from_settings
     from songmaker_cli.db.engine import init_db
     from songmaker_cli.object_store import object_store_of

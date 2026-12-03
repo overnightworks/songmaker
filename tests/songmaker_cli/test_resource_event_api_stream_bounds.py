@@ -34,7 +34,7 @@ def _empty_page_reads(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _empty_page(*_args, **_kwargs):
         return resource_api.ResourceEventPage(high_water_mark=0, events=())
 
-    monkeypatch.setattr(resource_api, "_read_event_page_before", _empty_page)
+    monkeypatch.setattr(resource_api, "read_event_page_before", _empty_page)
 
 
 async def _frames_until_end(generator) -> list[dict]:
@@ -53,8 +53,8 @@ def test_quiet_stream_sends_its_first_heartbeat_only_when_the_interval_is_due(
         polls += 1
         clock.now += resource_api.RESOURCE_EVENT_STREAM_POLL_SECONDS
 
-    monkeypatch.setattr(resource_api, "_wait_for_next_resource_poll", _poll_passes)
-    generator = resource_api._resource_event_generator(None, "alice", None, 0, None)
+    monkeypatch.setattr(resource_api, "wait_for_next_resource_poll", _poll_passes)
+    generator = resource_api.resource_event_generator(None, "alice", None, 0, None)
 
     frames = _collect(generator, 2)
 
@@ -84,7 +84,7 @@ def test_poll_wait_never_outlasts_the_wall(
 
     monkeypatch.setattr(asyncio, "sleep", _record_sleep)
 
-    asyncio.run(resource_api._wait_for_next_resource_poll(deadline))
+    asyncio.run(resource_api.wait_for_next_resource_poll(deadline))
 
     assert slept == [slept_polls * poll]
 
@@ -104,11 +104,11 @@ def test_idle_stream_ends_at_the_wall_after_a_poll_wait_cut_short(
         slept.append(seconds)
         clock.now += seconds
 
-    monkeypatch.setattr(resource_api, "_read_event_page_before", _read_leaving_half_a_poll)
+    monkeypatch.setattr(resource_api, "read_event_page_before", _read_leaving_half_a_poll)
     monkeypatch.setattr(asyncio, "sleep", _record_sleep)
 
     frames = asyncio.run(
-        _frames_until_end(resource_api._resource_event_generator(None, "alice", None, 0, None))
+        _frames_until_end(resource_api.resource_event_generator(None, "alice", None, 0, None))
     )
 
     assert [frame["event"] for frame in frames if "event" in frame] == ["hello"]
@@ -124,8 +124,8 @@ def test_read_that_outlasts_the_wall_ends_the_stream(
     clients, _, users = _authenticated_clients(tmp_path, pg_factory)
     clock = _install_fake_clock(monkeypatch)
     read_may_finish = threading.Event()
-    monkeypatch.setattr(resource_api, "_read_event_page", lambda *_args: read_may_finish.wait())
-    generator = resource_api._resource_event_generator(
+    monkeypatch.setattr(resource_api, "read_event_page", lambda *_args: read_may_finish.wait())
+    generator = resource_api.resource_event_generator(
         clients["alice"].app.state.ctx, users["alice"], None, 0, None
     )
 
@@ -149,7 +149,7 @@ def test_second_gap_in_one_stream_ends_it_after_the_first_resync(
     clients, factory, users = _authenticated_clients(tmp_path, pg_factory)
     _create_event(factory, users["alice"], 1)
     _create_event(factory, users["alice"], 2)
-    generator = resource_api._resource_event_generator(
+    generator = resource_api.resource_event_generator(
         clients["alice"].app.state.ctx, users["alice"], 0, 2, 2
     )
 

@@ -80,7 +80,7 @@ router = APIRouter()
 
 
 @dataclass(frozen=True)
-class _PrometheusMetrics:
+class PrometheusMetrics:
     http_snapshot: dict
     jobs_by_type: dict[str, dict[str, int]]
     last_job_failure_epoch_seconds: float
@@ -164,7 +164,7 @@ def _labelled_gauge(
     ]
 
 
-def _format_prometheus(metrics: _PrometheusMetrics) -> str:
+def format_prometheus(metrics: PrometheusMetrics) -> str:
     lines: list[str] = []
 
     lines.append(f"# HELP {PROM_HTTP_REQUESTS_TOTAL} Total HTTP requests by method and status.")
@@ -336,7 +336,7 @@ async def metrics_endpoint(request: Request) -> PlainTextResponse:
         if state.get("vram_total_gb") is not None:
             vram_total_gb[w.id] = state["vram_total_gb"]
 
-    body = _format_prometheus(_PrometheusMetrics(
+    body = format_prometheus(PrometheusMetrics(
         http_snapshot=http_metrics.snapshot(),
         jobs_by_type=jobs_by_type,
         last_job_failure_epoch_seconds=(

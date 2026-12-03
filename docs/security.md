@@ -320,7 +320,7 @@ runs through `asyncio.to_thread()`, so no blocking psycopg call sits on the
 event loop and an exhausted DB pool cannot stall it, bounded by `asyncio.wait_for()` to the
 stream's remaining lifetime so a poll cannot itself outrun the deadline by
 waiting on an exhausted pool, matching the resource-event stream's
-`_read_event_page_before` pattern exactly.
+`read_event_page_before` pattern exactly.
 
 The endpoint also takes **no request-scoped `Depends()` at all** — matching
 `api_stream_resource_events` exactly. FastAPI keeps a yield dependency open until

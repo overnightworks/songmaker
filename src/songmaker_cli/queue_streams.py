@@ -582,7 +582,7 @@ LIBRARY_QUEUE_STREAM_SCAN_LIMIT = 1_000
 _QUEUE_STREAM_LIMITER_FAILURE_POLICY = LimiterFailurePolicy.FAIL_CLOSED
 
 
-def _get_queue_stream_limiter(request: Request) -> RedisRateLimitBackend:
+def get_queue_stream_limiter(request: Request) -> RedisRateLimitBackend:
     def _build() -> RedisRateLimitBackend:
         ctx: AppContext = request.app.state.ctx
         return RedisRateLimitBackend(
@@ -596,7 +596,7 @@ def _get_queue_stream_limiter(request: Request) -> RedisRateLimitBackend:
 def check_queue_stream_rate_limit(request: Request, user: AuthenticatedUser) -> None:
     try:
         enforce_rate_limit(
-            _get_queue_stream_limiter(request),
+            get_queue_stream_limiter(request),
             user.id,
             policy=_QUEUE_STREAM_LIMITER_FAILURE_POLICY,
             limit=_consts.QUEUE_STREAM_AUTH_RATE_LIMIT,
@@ -646,7 +646,7 @@ def collect_library_pool_generations(
     return selected
 
 
-def _library_skip(ctx: AppContext, generation: Generation) -> QueueStreamSkipResponse | None:
+def library_skip(ctx: AppContext, generation: Generation) -> QueueStreamSkipResponse | None:
     if not generation.mp3_path:
         return QueueStreamSkipResponse(
             song_id=generation.song_id,
@@ -809,7 +809,7 @@ def _scan_library_candidates(
         ):
             break
         scanned += 1
-        skip = _library_skip(ctx, source.generation)
+        skip = library_skip(ctx, source.generation)
         if skip is not None:
             if start_gen is not None and source.generation.id == start_gen.id:
                 raise Refusal(422, "libraryQueueRefusal.startUnplayable")

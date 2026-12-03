@@ -93,7 +93,7 @@
 "update_song" = 62
 
 [function_lines."src/songmaker_cli/health_api.py"]
-"_format_prometheus" = 104
+"format_prometheus" = 104
 "metrics_endpoint" = 69
 
 [function_lines."src/songmaker_cli/jobs/generation.py"]
@@ -224,7 +224,7 @@ api_get_playlist_cover = [["src/songmaker_cli/song_api.py", "api_get_song_cover"
 api_unshare_playlist = [["src/songmaker_cli/song_api.py", "api_delete_song"], ["src/songmaker_cli/song_api.py", "api_unshare_song"]]
 
 [clones."src/songmaker_cli/queue_streams.py"]
-_get_queue_stream_limiter = [["src/songmaker_cli/resource_event_api.py", "_get_open_limiter"]]
+get_queue_stream_limiter = [["src/songmaker_cli/resource_event_api.py", "_get_open_limiter"]]
 
 [clones."tests/scripts/test_check_dead_symbols.py"]
 test_gate_takes_no_path_from_the_command_line = [["tests/scripts/test_check_style_literals.py", "test_gate_takes_no_path_from_the_command_line"]]

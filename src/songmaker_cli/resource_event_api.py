@@ -127,7 +127,7 @@ def format_sse(event: str, payload: BaseModel, *, event_id: int | None = None) -
     return "\n".join(lines) + "\n\n"
 
 
-def _read_event_page(
+def read_event_page(
     ctx: AppContext,
     user_id: str,
     cursor: int,
@@ -147,7 +147,7 @@ def _read_event_page(
     return ResourceEventPage(high_water_mark=high_water_mark, events=payloads)
 
 
-async def _read_event_page_before(
+async def read_event_page_before(
     ctx: AppContext,
     user_id: str,
     cursor: int,
@@ -156,7 +156,7 @@ async def _read_event_page_before(
 ) -> ResourceEventPage | None:
     try:
         return await asyncio.wait_for(
-            asyncio.to_thread(_read_event_page, ctx, user_id, cursor, through),
+            asyncio.to_thread(read_event_page, ctx, user_id, cursor, through),
             timeout=deadline - monotonic(),
         )
     except TimeoutError:
@@ -175,7 +175,7 @@ def _is_contiguous(
     return True
 
 
-async def _resource_event_generator(
+async def resource_event_generator(
     ctx: AppContext,
     user_id: str,
     last_event_id: int | None,
@@ -193,7 +193,7 @@ async def _resource_event_generator(
         yield initial_resync
 
     while monotonic() < deadline:
-        page = await _read_event_page_before(
+        page = await read_event_page_before(
             ctx,
             user_id,
             state.cursor,
@@ -210,7 +210,7 @@ async def _resource_event_generator(
         for frame in frames:
             yield frame
         if wait_for_poll:
-            await _wait_for_next_resource_poll(deadline)
+            await wait_for_next_resource_poll(deadline)
 
 
 def _initialize_resource_stream(
@@ -336,7 +336,7 @@ def _resource_heartbeat(state: ResourceEventStreamState, deadline: float) -> boo
     return SSE_HEARTBEAT_COMMENT
 
 
-async def _wait_for_next_resource_poll(deadline: float) -> None:
+async def wait_for_next_resource_poll(deadline: float) -> None:
     await asyncio.sleep(min(RESOURCE_EVENT_STREAM_POLL_SECONDS, deadline - monotonic()))
 
 
@@ -362,7 +362,7 @@ def _resource_stream_caps() -> tuple[int, int]:
     return min(RESOURCE_EVENT_STREAM_MAX_PER_USER, global_cap), global_cap
 
 
-def _take_stream_slot(request: Request, user_id: str) -> tuple[Slots, str]:
+def take_resource_stream_slot(request: Request, user_id: str) -> tuple[Slots, str]:
     """Check the open-connection rate limit, then take a slot.
 
     Fails closed: either the limiter itself erroring out or saying no
@@ -384,7 +384,7 @@ def _take_stream_slot(request: Request, user_id: str) -> tuple[Slots, str]:
     return open_stream_slot(request, user_id, _RESOURCE_STREAM_SLOTS, caps_after_open_check)
 
 
-def _held_resource_event_generator(
+def held_resource_event_generator(
     ctx: AppContext,
     slots: Slots,
     slot_token: str,
@@ -395,7 +395,7 @@ def _held_resource_event_generator(
 ) -> AsyncGenerator[str, None]:
     return hold_stream_slot(
         ctx.slot_releases, slots, slot_token, _RESOURCE_STREAM_SLOTS.subject,
-        _resource_event_generator(
+        resource_event_generator(
             ctx, user_id, last_event_id, high_water_mark, oldest_retained,
         ),
     )
@@ -430,10 +430,10 @@ def api_stream_resource_events(
         session.commit()
 
     cursor = parse_last_event_id(request.headers.get("last-event-id") or last_event_id)
-    slots, slot_token = _take_stream_slot(request, user.id)
+    slots, slot_token = take_resource_stream_slot(request, user.id)
     return StreamingResponse(
         ctx.background_loops.ending_at_shutdown(
-            _held_resource_event_generator(
+            held_resource_event_generator(
                 ctx,
                 slots,
                 slot_token,

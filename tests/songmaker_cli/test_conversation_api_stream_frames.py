@@ -14,7 +14,7 @@ from songmaker_cli.api_models import (
     ToolCallEvent,
     ToolResultEvent,
 )
-from songmaker_cli.conversation_api import _sse_format
+from songmaker_cli.conversation_api import sse_format
 
 STREAM_EVENTS = [
     (
@@ -94,17 +94,17 @@ A_TURN = [*STREAM_EVENTS, FINAL_FRAME, *ERROR_FRAMES]
 
 @pytest.mark.parametrize("event, payload", A_TURN, ids=lambda value: getattr(value, "type", ""))
 def test_every_frame_of_a_turn_serializes_to_its_established_sse_payload(event, payload):
-    assert _sse_format(event) == payload
+    assert sse_format(event) == payload
 
 
 def test_a_tool_call_without_input_still_carries_an_empty_input_object():
-    assert _sse_format(ToolCallEvent(tool_use_id="call-1", name="get_song")) == (
+    assert sse_format(ToolCallEvent(tool_use_id="call-1", name="get_song")) == (
         'data: {"type": "tool_call", "tool_use_id": "call-1", "name": "get_song", "input": {}}\n\n'
     )
 
 
 def test_a_tool_result_defaults_to_a_successful_result():
-    assert _sse_format(ToolResultEvent(tool_use_id="call-1", content="Ballad in D")) == (
+    assert sse_format(ToolResultEvent(tool_use_id="call-1", content="Ballad in D")) == (
         'data: {"type": "tool_result", "tool_use_id": "call-1", "content": "Ballad in D",'
         ' "is_error": false}\n\n'
     )

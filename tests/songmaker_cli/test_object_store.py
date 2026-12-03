@@ -149,7 +149,7 @@ def test_a_web_process_without_a_bucket_name_refuses_to_start(
     monkeypatch.setattr(server, "get_settings", lambda: settings)
 
     with pytest.raises(ValueError, match="SONGMAKER_S3_BUCKET"):
-        server._create_default_context(tmp_path, tmp_path)
+        server.create_default_context(tmp_path, tmp_path)
 
 
 @pytest.mark.parametrize("missing", ["AWS_ENDPOINT_URL_S3", "AWS_DEFAULT_REGION"])
