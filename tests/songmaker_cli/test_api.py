@@ -2072,7 +2072,7 @@ def test_score_generation_submits_job(client: TestClient) -> None:
 
 
 def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None:
-    from songmaker_cli.jobs._runtime import _write_chat_job_heartbeat
+    from songmaker_cli.conversation_api import _write_chat_job_heartbeat
 
     factory = client.app.state.ctx.db
     old = datetime.now(timezone.utc) - timedelta(minutes=10)
@@ -2098,7 +2098,7 @@ def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None
 def test_chat_heartbeat_timer_continues_after_a_write_failure() -> None:
     from unittest.mock import patch
 
-    from songmaker_cli.jobs import _runtime
+    from songmaker_cli import conversation_api
 
     sleeps = 0
 
@@ -2108,12 +2108,12 @@ def test_chat_heartbeat_timer_continues_after_a_write_failure() -> None:
         if sleeps == 2:
             raise asyncio.CancelledError
 
-    with patch.object(_runtime.asyncio, "sleep", _next_tick), patch.object(
-        _runtime,
+    with patch.object(conversation_api.asyncio, "sleep", _next_tick), patch.object(
+        conversation_api,
         "_write_chat_job_heartbeat",
         side_effect=RuntimeError("database unavailable"),
     ) as write:
-        heartbeat = _runtime.keep_chat_job_heartbeat(
+        heartbeat = conversation_api.keep_chat_job_heartbeat(
             lambda: None,
             "chat-heartbeat",
             interval_seconds=0,

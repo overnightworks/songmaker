@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
-from contextlib import suppress
 from datetime import timedelta
 from typing import Any, Final
 
@@ -21,7 +19,7 @@ from songmaker_cli.db.queries.jobs import (
 )
 from songmaker_cli.db.queries.sentinels import unset_if_none
 from songmaker_cli.job_payloads import JobPayload
-from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS, JOB_HEARTBEAT_INTERVAL_SECONDS
+from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS
 from songmaker_cli.job_types import JOB_TERMINAL_STATUSES, JobStatus
 from songmaker_cli.messages import Message, message
 from songmaker_cli.scheduler import (
@@ -146,58 +144,3 @@ def touch_heartbeat(factory, job_id: str) -> None:
             "worker may be falsely declared stale if DB stays unreachable",
             job_id,
         )
-
-
-def _write_chat_job_heartbeat(db_factory, job_id: str) -> None:
-    with db_factory() as session:
-        update_job_heartbeat(session, job_id)
-        session.commit()
-
-
-async def keep_chat_job_heartbeat(
-    db_factory,
-    job_id: str,
-    *,
-    interval_seconds: float = JOB_HEARTBEAT_INTERVAL_SECONDS,
-) -> None:
-    """Keep an inline chat request alive without using its request session."""
-    while True:
-        await asyncio.sleep(interval_seconds)
-        try:
-            _write_chat_job_heartbeat(db_factory, job_id)
-        except Exception:
-            log.warning("Chat heartbeat update failed for job %s", job_id, exc_info=True)
-
-
-async def stop_chat_job_heartbeat(task: asyncio.Task[None], job_id: str) -> None:
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        try:
-            await task
-        except Exception:
-            log.warning("Chat heartbeat task failed for job %s", job_id, exc_info=True)
-
-
-async def cancel_chat_job(
-    session: Session,
-    heartbeat_task: asyncio.Task[None],
-    job_id: str,
-    failure: Message,
-    error_type: str,
-) -> None:
-    try:
-        fail_chat_job(session, job_id, failure, error_type)
-    finally:
-        await stop_chat_job_heartbeat(heartbeat_task, job_id)
-
-
-def fail_chat_job(
-    session: Session, job_id: str, error_message: Message, error_type: str,
-) -> None:
-    session.rollback()
-    update_job_status(
-        session,
-        job_id,
-        JobStatusUpdate(JobStatus.FAILED, error_message=error_message, error_type=error_type),
-    )
-    session.commit()
