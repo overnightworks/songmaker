@@ -550,10 +550,3 @@ def get_settings() -> Settings:
     """
     return Settings()
 
-
-# WorkerSettings was moved to src/songmaker_acestep_worker/settings.py on 2026-04-09
-# because the acestep-worker container does not install songmaker_cli.
-# Importing it here crashed the worker at startup with
-# ``ModuleNotFoundError: No module named 'songmaker_cli'``. The class is
-# now owned by songmaker_acestep_worker. Any test or helper that needs it should
-# ``from songmaker_acestep_worker.settings import WorkerSettings, get_worker_settings``.
