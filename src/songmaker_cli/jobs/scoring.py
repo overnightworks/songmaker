@@ -15,7 +15,6 @@ from songmaker_cli.db.queries.generations import (
     save_scores,
     set_generation_transcript,
 )
-from songmaker_cli.db.queries.jobs import lock_active_job
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.messages import message
 from songmaker_cli.parser import SongMeta
@@ -24,7 +23,7 @@ from songmaker_cli.scoring.pipeline import PipelineConfig
 from songmaker_cli.settings import get_settings
 from songmaker_cli.worker_liveness import JobOwner
 
-from ._runtime import job_is_terminal, sanitize_error, update_job
+from ._runtime import job_is_terminal, sanitize_error, update_job, write_if_active
 
 log = logging.getLogger(__name__)
 
@@ -177,10 +176,7 @@ def _persist_scores(
     gen_id: str,
     song_scores: SongScores,
 ) -> bool:
-    with db_factory() as session:
-        if lock_active_job(session, job_id) is None:
-            log.info(SCORING_JOB_TERMINAL_LOG, job_id)
-            return False
+    def save(session: Session) -> None:
         save_scores(
             session,
             gen_id,
@@ -191,8 +187,8 @@ def _persist_scores(
             set_generation_transcript(
                 session, gen_id, text_accuracy.transcript, text_accuracy.whisper_cues,
             )
-        session.commit()
-    return True
+
+    return write_if_active(db_factory, job_id, save)
 
 
 def _finish_scoring_job(

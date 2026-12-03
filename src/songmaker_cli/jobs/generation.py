@@ -32,7 +32,7 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.queries.auth import get_user
 from songmaker_cli.db.queries.generations import create_generation, get_generation
-from songmaker_cli.db.queries.jobs import create_job, lock_active_job
+from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.db.queries.reference_recordings import lock_and_mark_reference_used
 from songmaker_cli.db.queries.resource_events import create_generation_created_event
 from songmaker_cli.db.queries.sentinels import unset_if_none
@@ -74,6 +74,7 @@ from ._runtime import (
     sanitize_error,
     touch_heartbeat,
     update_job,
+    write_if_active,
 )
 from .generation_failure import (
     GenerationFailure,
@@ -502,40 +503,39 @@ def persist_generation_row(
     raw_wav_rel = f"{ctx.user_id}/{generation_id}.raw.wav"
     gen_params = _stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
 
-    try:
-        with db_factory() as session:
-            if lock_active_job(session, job_id) is None:
-                cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
-                return None
-            _lock_reference_or_fail(session, ctx)
-            generation = create_generation(
-                session,
-                song_id=ctx.song_id,
-                version_id=ctx.version_id,
-                mp3_path=mp3_rel,
-                seed=seed,
-                generation_params=gen_params,
-                wav_path=wav_rel,
-                model_mode=ctx.model_name,
-                src_generation_id=ctx.src_generation_id,
-                audio_dir=ctx.audio_dir,
-                created_by=ctx.user_id,
-                reference_recording_id=ctx.reference_recording_id,
-            )
-            persisted_id = generation.id
-            create_generation_created_event(
-                session,
-                user_id=ctx.user_id,
-                song_id=ctx.song_id,
-                generation_id=persisted_id,
-            )
-            session.commit()
-    except Exception:
-        cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
-        raise
+    persisted_ids: list[str] = []
 
+    def save(session: Session) -> None:
+        _lock_reference_or_fail(session, ctx)
+        generation = create_generation(
+            session,
+            song_id=ctx.song_id,
+            version_id=ctx.version_id,
+            mp3_path=mp3_rel,
+            seed=seed,
+            generation_params=gen_params,
+            wav_path=wav_rel,
+            model_mode=ctx.model_name,
+            src_generation_id=ctx.src_generation_id,
+            audio_dir=ctx.audio_dir,
+            created_by=ctx.user_id,
+            reference_recording_id=ctx.reference_recording_id,
+        )
+        create_generation_created_event(
+            session, user_id=ctx.user_id, song_id=ctx.song_id, generation_id=generation.id,
+        )
+        persisted_ids.append(generation.id)
+
+    written = False
+    try:
+        written = write_if_active(db_factory, job_id, save)
+    finally:
+        if not written:
+            cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
+    if not written:
+        return None
     log.info("Generated: %s (seed=%s)", mp3_rel, seed)
-    return persisted_id
+    return persisted_ids[0]
 
 
 def _lock_reference_or_fail(session: Session, ctx: GenerationContext) -> None:

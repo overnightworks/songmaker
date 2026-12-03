@@ -40,6 +40,30 @@ def test_job_status_reads_the_status_of_the_jobs_row(row_status, job_rows) -> No
     assert MusicWorker(get_settings()).job_status(job_rows(row_status)) is row_status
 
 
+def test_fail_job_ends_the_row_failed_after_a_transient_database_error(
+    job_rows, monkeypatch,
+) -> None:
+    from songmaker_cli.messages import message
+    from songmaker_cli.settings import get_settings
+
+    job_id = job_rows(JobStatus.RUNNING)
+    worker = MusicWorker(get_settings())
+    real_factory = worker.get_db_factory()
+    sessions_opened: list[None] = []
+
+    def flaky_factory():
+        sessions_opened.append(None)
+        if len(sessions_opened) == 1:
+            raise ConnectionError("database unreachable")
+        return real_factory()
+
+    monkeypatch.setattr(worker, "get_db_factory", lambda: flaky_factory)
+
+    worker.fail_job(job_id, message("jobFailure.unexpected"), "setup_error")
+
+    assert worker.job_status(job_id) is JobStatus.FAILED
+
+
 def test_job_status_is_none_for_a_job_without_a_row(pg_factory, job_rows) -> None:
     from songmaker_cli.settings import get_settings
 
