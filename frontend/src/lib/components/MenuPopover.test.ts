@@ -272,7 +272,7 @@ describe('MenuPopover keyboard', () => {
 		},
 		{ case: 'a checkbox', control: '<input type="checkbox" />', keepsKey: false }
 	])(
-		'ArrowDown on $case keeps its key only when it is text entry',
+		'ArrowDown on $case keeps its key only when the control moves its own value',
 		async ({ control, keepsKey }) => {
 			const panel = await openPopover(`<div><button>Rename</button>${control}</div>`);
 			const field = panel.querySelector<HTMLElement>('input, textarea, select');

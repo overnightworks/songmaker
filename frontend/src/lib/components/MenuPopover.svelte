@@ -7,6 +7,7 @@
 		focusFirstIn,
 		handleFocusTrapKeydown
 	} from '#lib/utils/focus-trap.ts';
+	import { ownsArrowKeys } from '#lib/utils/text-entry.ts';
 
 	interface Props {
 		/** The history layer Back closes, unique per menu. */
@@ -115,14 +116,6 @@
 		else void openMenu();
 	}
 
-	const BUTTON_LIKE_INPUT_TYPES = new Set(['button', 'submit', 'reset', 'checkbox']);
-
-	function isTextEntry(target: EventTarget | null): boolean {
-		if (!(target instanceof HTMLElement)) return false;
-		if (target instanceof HTMLInputElement) return !BUTTON_LIKE_INPUT_TYPES.has(target.type);
-		return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
-	}
-
 	function moveFocusWithArrow(menu: HTMLElement, event: KeyboardEvent): void {
 		const items = focusableElements(menu);
 		if (items.length === 0) return;
@@ -136,7 +129,7 @@
 	function onWindowKeydown(event: KeyboardEvent): void {
 		if (!$shown || !panel) return;
 		const isArrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
-		if (isArrow && !event.defaultPrevented && !isTextEntry(event.target)) {
+		if (isArrow && !event.defaultPrevented && !ownsArrowKeys(event.target)) {
 			moveFocusWithArrow(panel, event);
 			return;
 		}
