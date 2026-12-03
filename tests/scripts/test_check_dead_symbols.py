@@ -98,6 +98,14 @@ def test_a_definition_or_comment_in_another_file_is_not_a_reference(run_gate):
     assert "two.py:unused" in output
 
 
+def test_a_parameter_name_in_another_production_file_is_not_a_reference(run_gate):
+    status, output = run_gate(
+        {"owner.py": "def session_for(): pass", "other.py": "def user(session_for): pass"}
+    )
+    assert status == 1
+    assert "owner.py:session_for" in output
+
+
 def test_allow_entry_is_exact_and_requires_a_reason(run_gate):
     status, output = run_gate(
         {"routes.py": "@router.get('/')\ndef endpoint(): pass", "other.py": "def endpoint(): pass"},
@@ -105,7 +113,7 @@ def test_allow_entry_is_exact_and_requires_a_reason(run_gate):
     )
     assert status == 1
     assert "other.py:endpoint" in output
-    assert "No production reference: routes.py:endpoint" not in output
+    assert "Unreferenced symbol: routes.py:endpoint" not in output
 
 
 @pytest.mark.parametrize("allow", ["owner.py:unused", "owner.py:unused # ", "*:unused # wildcard"])

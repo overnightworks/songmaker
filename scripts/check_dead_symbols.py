@@ -35,7 +35,7 @@ def declarations(tree: ast.Module) -> set[str]:
     return names
 
 
-def references(tree: ast.AST, *, external: bool = False) -> set[str]:
+def references(tree: ast.AST, *, external: bool = False, fixtures: bool = False) -> set[str]:
     names = set()
     imported_as = defaultdict(set)
     for node in ast.walk(tree):
@@ -43,7 +43,7 @@ def references(tree: ast.AST, *, external: bool = False) -> set[str]:
             names.add(node.id)
         elif isinstance(node, ast.Attribute):
             names.add(node.attr)
-        elif external and isinstance(node, ast.arg):
+        elif fixtures and isinstance(node, ast.arg):
             names.add(node.arg)  # a pytest fixture is used by naming it as a parameter
         elif external and isinstance(node, ast.ImportFrom):
             for alias in node.names:
@@ -66,14 +66,16 @@ def python_files(root: Path, *, production: bool) -> list[Path]:
     )
 
 
-def unreferenced_in(declaring: list[Path], users: list[Path], label_root: Path) -> set[str]:
+def unreferenced_in(
+    declaring: list[Path], users: list[Path], label_root: Path, *, fixtures: bool = False
+) -> set[str]:
     symbols = {}
     referenced_by = defaultdict(set)
     trees = {path: ast.parse(path.read_text(), filename=str(path)) for path in set(declaring + users)}
     for path in declaring:
         symbols[path] = declarations(trees[path]) - references(trees[path])
     for path in users:
-        for name in references(trees[path], external=True):
+        for name in references(trees[path], external=True, fixtures=fixtures):
             referenced_by[name].add(path)
     return {
         f"{path.relative_to(label_root).as_posix()}:{name}"
@@ -95,6 +97,7 @@ def unreferenced_symbols(source: Path, support: Path | None = None) -> set[str]:
             python_files(support, production=False),
             python_files(tests, production=False),
             tests.parent,
+            fixtures=True,
         )
     return unreferenced
 
@@ -123,7 +126,7 @@ def run(source: Path, allow: Path, support: Path | None = None) -> int:
     missing = unreferenced - allowed
     unneeded = allowed - unreferenced
     for symbol in sorted(missing):
-        print(f"No production reference: {symbol}")
+        print(f"Unreferenced symbol: {symbol}")
     for entry in sorted(unneeded):
         print(f"Allow entry suppresses nothing: {entry}")
     if missing or unneeded:
