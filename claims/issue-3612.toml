@@ -1,0 +1,8 @@
+claim_id = "e92805fb496a46049d57300f905ee775"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "90d4634ff537c0d4efb0bc270536f3da47042d7d"
+branch = "claude/issue-3612-three-deadweight-cuts"
+scope = ["frontend/src/lib/components/Icon.svelte", "frontend/src/lib/components/InfoTip.svelte", "frontend/src/lib/components/InfoTip.test.ts", "src/songmaker_cli/settings.py"]
+opened_commit = "f7fd919a145d9307b6415f180f5154ac1931b0b6"
+whole_reason = "Three independent deletions from one audit slice; each is too small to land alone."
