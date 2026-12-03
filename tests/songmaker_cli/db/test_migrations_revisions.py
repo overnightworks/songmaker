@@ -228,7 +228,7 @@ def test_training_epoch_migration_up_and_down(
     caplog: pytest.LogCaptureFixture,
     isolated_logging,
 ) -> None:
-    from songmaker_cli.db.migration_logging import _MigrationLogHandler
+    from songmaker_cli.db.migration_logging import MigrationLogHandler
 
     migration = _migration("a8c4d1e9f275_add_training_epochs_to_jobs")
     config, engine = database
@@ -244,7 +244,7 @@ def test_training_epoch_migration_up_and_down(
 
     root = logging.getLogger()
     assert caplog.handler in root.handlers
-    assert sum(isinstance(handler, _MigrationLogHandler) for handler in root.handlers) == 1
+    assert sum(isinstance(handler, MigrationLogHandler) for handler in root.handlers) == 1
     assert not {"current_epoch", "train_epochs", "training_started_at"} & column_names(
         engine, "jobs",
     )

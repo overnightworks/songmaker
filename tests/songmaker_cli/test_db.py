@@ -1824,7 +1824,7 @@ def test_reaper_does_not_overwrite_job_completed_between_read_and_update(
         candidate.completed_at = now
         db_session.flush()
 
-    monkeypatch.setattr(job_queries, "_before_stale_job_recovery_update", complete_candidate)
+    monkeypatch.setattr(job_queries, "before_stale_job_recovery_update", complete_candidate)
 
     assert recover_stale_jobs_by_age_and_type(db_session, now=now) == {}
     assert job.status == JobStatus.COMPLETED

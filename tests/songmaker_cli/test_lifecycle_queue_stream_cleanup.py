@@ -75,7 +75,7 @@ def test_periodic_loop_runs_queue_stream_cleanup_on_its_own_slower_interval(
     app = SimpleNamespace(
         state=SimpleNamespace(ctx=ctx),
     )
-    every_n_ticks = lifecycle._QUEUE_STREAM_CLEANUP_EVERY_N_TICKS
+    every_n_ticks = lifecycle.QUEUE_STREAM_CLEANUP_EVERY_N_TICKS
     assert every_n_ticks > 1, "test assumes the queue-stream interval is a slower multiple"
 
     _run_loop_for_n_ticks(monkeypatch, app, n=every_n_ticks - 1)
@@ -101,10 +101,10 @@ def test_periodic_loop_survives_a_failing_queue_stream_cleanup(ctx, monkeypatch)
     )
 
     _run_loop_for_n_ticks(
-        monkeypatch, app, n=lifecycle._QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1,
+        monkeypatch, app, n=lifecycle.QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1,
     )
 
-    assert len(resource_event_calls) == lifecycle._QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1
+    assert len(resource_event_calls) == lifecycle.QUEUE_STREAM_CLEANUP_EVERY_N_TICKS + 1
 
 
 def test_periodic_loop_reads_failing_while_the_resource_event_sweep_keeps_raising(

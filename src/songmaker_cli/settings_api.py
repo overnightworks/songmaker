@@ -256,7 +256,7 @@ def _build_model_response(model) -> AvailableModelResponse:
         msg = (
             f"Model '{model.id}' is registered in the database but missing "
             f"from get_builtin_defaults()/ACESTEP_PROFILES. "
-            f"Add it to _BUILTIN_DEFAULTS and ACESTEP_PROFILES, or remove the "
+            f"Add it to BUILTIN_DEFAULTS and ACESTEP_PROFILES, or remove the "
             f"row from available_models."
         )
         raise RuntimeError(msg)

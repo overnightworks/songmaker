@@ -104,7 +104,7 @@ def compose_agent_backend(app: FastAPI, settings: Settings, realm: RealmSettings
 
 
 @functools.cache
-def _cowriter_agent() -> AgentDefinition:
+def cowriter_agent() -> AgentDefinition:
     return load_agent(files("songmaker_cli") / "agents" / _AGENT_FILE, cowriter_tool_declarations())
 
 
@@ -154,7 +154,7 @@ async def run_cowriter_turn(
     caller: TurnCaller, messages: list[TurnMessage],
 ) -> AsyncIterator[TurnOutcome]:
     """Run one turn; the stream ends with exactly one ``TurnAnswer`` or ``TurnProblem``."""
-    prepared = _prepared_turn(caller.app, _cowriter_agent, "co-writer", messages)
+    prepared = _prepared_turn(caller.app, cowriter_agent, "co-writer", messages)
     if isinstance(prepared, TurnProblem):
         yield prepared
     else:

@@ -311,8 +311,8 @@ def test_handover_claim_cannot_race_a_coordinator_release(
 
     from songmaker_acestep_worker.heartbeat import release_gpu_hold
     from songmaker_acestep_worker.wrapper import (
-        _create_gpu_hold_handover_task,
-        _release_gpu_hold_handover,
+        create_gpu_hold_handover_task,
+        release_gpu_hold_handover,
     )
 
     deps = train_lora_deps(tmp_path)
@@ -332,7 +332,7 @@ def test_handover_claim_cannot_race_a_coordinator_release(
             if route.path == "/gpu_hold/release"
         )
         claim_task = asyncio.create_task(
-            _create_gpu_hold_handover_task(deps, hold_token, train_epochs=500),
+            create_gpu_hold_handover_task(deps, hold_token, train_epochs=500),
         )
         await claim_entered.wait()
         release_task = asyncio.create_task(release(GpuHoldTokenRequest(token=hold_token)))
@@ -344,7 +344,7 @@ def test_handover_claim_cannot_race_a_coordinator_release(
             await release_task
         assert exc_info.value.status_code == 409
         assert await gpu_hold_generation(deps.redis, deps.worker_id) == hold_token
-        await _release_gpu_hold_handover(deps, hold_token)
+        await release_gpu_hold_handover(deps, hold_token)
         assert await release_gpu_hold(deps.redis, deps.worker_id, hold_token)
 
     monkeypatch.setattr("songmaker_acestep_worker.wrapper.gpu_hold_matches", delayed_match)
@@ -701,7 +701,7 @@ def test_worker_renewal_failure_releases_hold_and_cache_before_background_error(
         assert not deps.gpu_hold_handover_tasks
 
     monkeypatch.setattr(
-        "songmaker_acestep_worker.wrapper._renew_gpu_hold_until_done", failed_renewal
+        "songmaker_acestep_worker.wrapper.renew_gpu_hold_until_done", failed_renewal
     )
     monkeypatch.setattr("songmaker_acestep_worker.wrapper.spawn_background", spawned.append)
     _run(scenario())

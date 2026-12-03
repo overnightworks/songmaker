@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from songmaker_acestep_engine.client import _build_submit_payload
+from songmaker_acestep_engine.client import build_submit_payload
 from songmaker_acestep_engine.models import AceStepConfig
 
 _OPTIONAL_KEYS = (
@@ -45,7 +45,7 @@ def _cell(**changes: object) -> AceStepConfig:
 def test_non_default_value_sends_its_optional_key(
     config: AceStepConfig, expected: dict[str, object],
 ) -> None:
-    payload = _build_submit_payload(config)
+    payload = build_submit_payload(config)
 
     assert {key: payload[key] for key in expected} == expected
     absent = set(_OPTIONAL_KEYS) - set(expected)
@@ -53,6 +53,6 @@ def test_non_default_value_sends_its_optional_key(
 
 
 def test_default_config_sends_none_of_the_optional_keys() -> None:
-    payload = _build_submit_payload(_cell())
+    payload = build_submit_payload(_cell())
 
     assert set(_OPTIONAL_KEYS).isdisjoint(payload)

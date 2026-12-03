@@ -198,7 +198,7 @@ async def run_claimed_cover_suggestion_job(app, job_id: str) -> None:
     heartbeat_task = asyncio.create_task(_keep_heartbeats(db_factory, job_id))
     staging_dir: Path | None = None
     try:
-        start = await asyncio.to_thread(_load_cover_start, db_factory, job_id)
+        start = await asyncio.to_thread(load_cover_start, db_factory, job_id)
         drawn = await _draw(app, job_id, start)
         if drawn is None:
             return
@@ -370,7 +370,7 @@ def _claim_next_cover_job(db_factory, owner: JobOwner) -> str | None:
         return None if job is None else job.id
 
 
-def _load_cover_start(db_factory, job_id: str) -> _CoverStart:
+def load_cover_start(db_factory, job_id: str) -> _CoverStart:
     # Closed before the picture: its group read renews the session and needs no open
     # transaction on that row.
     with db_factory() as session:

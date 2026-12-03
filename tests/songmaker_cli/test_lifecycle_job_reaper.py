@@ -32,8 +32,8 @@ from songmaker_cli.job_types import JobStatus, JobType, WorkerLivenessSignal
 from songmaker_cli.lifecycle import (
     JOB_REAPER_LOCK_NAME,
     BackgroundLoopName,
-    _run_stale_job_reaper_tick,
     reap_stale_jobs,
+    run_stale_job_reaper_tick,
     stale_job_reaper_loop,
 )
 from songmaker_cli.messages import Message, message
@@ -112,7 +112,7 @@ def admitted_jobs(ctx) -> None:
 
 
 @pytest.mark.parametrize(
-    "reap", [reap_stale_jobs, _run_stale_job_reaper_tick], ids=["startup-reap", "reaper-tick"],
+    "reap", [reap_stale_jobs, run_stale_job_reaper_tick], ids=["startup-reap", "reaper-tick"],
 )
 def test_the_reaper_removes_the_admissions_of_ended_jobs_and_keeps_the_running_one(
     ctx, admitted_jobs, reap,
@@ -275,7 +275,7 @@ class TestLifecycleReaper:
     ) -> None:
         now = utcnow()
         monkeypatch.setattr(
-            "songmaker_cli.worker_liveness._PROCESS_STARTED_AT",
+            "songmaker_cli.worker_liveness.PROCESS_STARTED_AT",
             now - timedelta(seconds=2 * WORKER_RESTART_GRACE_SECONDS),
         )
         ctx.redis.set(
@@ -458,7 +458,7 @@ def _run_reaper_ticks(
             ),
         ),
     )
-    monkeypatch.setattr("songmaker_cli.lifecycle._run_stale_job_reaper_tick", tick)
+    monkeypatch.setattr("songmaker_cli.lifecycle.run_stale_job_reaper_tick", tick)
     return run_ticks_observing_status(
         monkeypatch, stale_job_reaper_loop(app), registry,
         BackgroundLoopName.STALE_JOB_REAPER, len(lock_results), before_tick=tick_lock.before_tick,
@@ -557,7 +557,7 @@ def test_reaper_tick_reaps_chat_and_resolves_the_lora_reconciliation_loop(ctx) -
         )
         session.commit()
 
-    recovered_jobs, reconciled_loras = _run_stale_job_reaper_tick(ctx, now=now)
+    recovered_jobs, reconciled_loras = run_stale_job_reaper_tick(ctx, now=now)
 
     assert recovered_jobs == 2
     assert reconciled_loras == 1
@@ -591,7 +591,7 @@ def test_reaper_tick_leaves_a_stalled_cover_without_suggestion_and_staging_direc
         ))
         session.commit()
 
-    _run_stale_job_reaper_tick(ctx, now=now)
+    run_stale_job_reaper_tick(ctx, now=now)
 
     assert _job_status(ctx, "cover-job") == JobStatus.FAILED
     with ctx.db() as session:

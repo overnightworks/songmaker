@@ -473,7 +473,7 @@ def _is_started_stale(job: Job, cutoff: datetime) -> bool:
     return job.started_at < cutoff
 
 
-def _before_stale_job_recovery_update(_job: Job) -> None:
+def before_stale_job_recovery_update(_job: Job) -> None:
     """Provide a deterministic seam between stale-candidate read and update."""
 
 
@@ -657,7 +657,7 @@ def _recover_stale_job(
     )
     if verdict is None:
         return False
-    _before_stale_job_recovery_update(job)
+    before_stale_job_recovery_update(job)
     return _recover_stale_job_if_unchanged(
         session,
         job,

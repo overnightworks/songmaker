@@ -408,7 +408,7 @@ def test_a_job_or_album_gone_at_the_start_refuses_the_start(
     change(factory)
 
     with pytest.raises(cover_runner.CoverSuggestionJobError):
-        cover_runner._load_cover_start(factory, job_id)
+        cover_runner.load_cover_start(factory, job_id)
 
 
 def test_a_running_cover_s_cancel_listener_subscribes_once_while_the_channel_is_quiet(

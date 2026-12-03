@@ -88,7 +88,7 @@ log = logging.getLogger(__name__)
 
 GENERATION_JOB_TERMINAL_LOG: Final = "Generation job %s stopping because job is terminal"
 
-_PROGRESS_THROTTLE_SECONDS = 2.0
+PROGRESS_THROTTLE_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
@@ -174,7 +174,7 @@ class GenerationProgressTracker:
         )
         phase_changed = phase != self.phase
         self.phase = phase
-        if phase_changed or self.clock() - self.last_write >= _PROGRESS_THROTTLE_SECONDS:
+        if phase_changed or self.clock() - self.last_write >= PROGRESS_THROTTLE_SECONDS:
             self._write()
 
     def start_saving_take(self) -> None:
@@ -305,7 +305,7 @@ def load_preset_params(
         return BaseGenerationParams.model_validate(preset.params or {}) if preset else None
 
 
-def _extract_user_lora_id(base_params: object) -> str | None:
+def extract_user_lora_id(base_params: object) -> str | None:
     if isinstance(base_params, BaseGenerationParams):
         return base_params.user_lora_id
     if isinstance(base_params, dict):
@@ -316,7 +316,7 @@ def _extract_user_lora_id(base_params: object) -> str | None:
     return None
 
 
-def _apply_user_lora_path(
+def apply_user_lora_path(
     ace_config: AceStepConfig,
     base_params: BaseGenerationParams,
     db_factory: sessionmaker[Session],
@@ -382,7 +382,7 @@ def build_generation_context(
         raise GenerationSetupError(REFERENCE_AUDIO_NOT_FOUND) from exc
     ace_config = replace(ace_config, reference_audio_path=reference_audio_path)
 
-    ace_config = _apply_user_lora_path(
+    ace_config = apply_user_lora_path(
         ace_config,
         meta.generation_params,
         db_factory,
@@ -568,7 +568,7 @@ def _stored_generation_params(
         **stored_config_options(config, delivered_batch_size),
         cot_caption=cot_caption or None,
         cot_lyrics=cot_lyrics or None,
-        user_lora_id=_extract_user_lora_id(ctx.base_params),
+        user_lora_id=extract_user_lora_id(ctx.base_params),
     )
     return stored.model_dump(exclude_none=True)
 

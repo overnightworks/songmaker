@@ -16,8 +16,8 @@ from songmaker_cli.api_models import BaseGenerationParams
 from songmaker_cli.errors import GenerationError
 from songmaker_cli.generate import (
     DecodedAudio,
-    _read_source_wav,
     decode_audio,
+    read_source_wav,
     splice_repaint_raw,
     write_output,
 )
@@ -92,7 +92,7 @@ def test_read_source_wav_expands_mono_audio_to_stereo(
         n_channels=1,
     )
 
-    source = _read_source_wav(str(source_path))
+    source = read_source_wav(str(source_path))
 
     assert source.sample_rate == 100
     assert source.duration == pytest.approx(0.03)
@@ -110,7 +110,7 @@ def test_read_source_wav_preserves_stereo_channels(
         n_channels=2,
     )
 
-    source = _read_source_wav(str(source_path))
+    source = read_source_wav(str(source_path))
 
     np.testing.assert_allclose(source.left, [0.5, -0.5])
     np.testing.assert_allclose(source.right, [-0.25, 0.25])
@@ -121,7 +121,7 @@ def test_read_source_wav_rejects_corrupt_file_naming_the_source(tmp_path: Path) 
     source_path.write_bytes(b"not a wav file at all, just garbage bytes")
 
     with pytest.raises(GenerationError, match="source WAV"):
-        _read_source_wav(str(source_path))
+        read_source_wav(str(source_path))
 
 
 def test_splice_repaint_crossfades_each_channel(

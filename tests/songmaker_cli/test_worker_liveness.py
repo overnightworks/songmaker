@@ -208,7 +208,7 @@ class TestAWorkerKindFollowsItsRoster:
             WORKER_KINDS[kind].last_alive_key,
             (now - timedelta(seconds=worker_restart_grace_seconds(kind) + 1)).isoformat(),
         )
-        monkeypatch.setattr("songmaker_cli.worker_liveness._PROCESS_STARTED_AT", now)
+        monkeypatch.setattr("songmaker_cli.worker_liveness.PROCESS_STARTED_AT", now)
 
         assert (
             worker_kind_liveness(fake_redis, kind, EMPTY_SETTLED_ROSTER, now=now)
