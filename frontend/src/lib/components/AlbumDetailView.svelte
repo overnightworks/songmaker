@@ -414,7 +414,7 @@
 						title={s.title}
 						meta={pageText('albumPage.songTakes', s.generation_count)}
 						noPick={songLacksPick(s)}
-						current={isSongCurrent(s.id)}
+						current={$startingSongId === null && isSongCurrent(s.id)}
 						pending={$startingSongId === s.id}
 						onclick={() => onSongTap(s)}
 						onedit={() => selectSong(s.id)}
