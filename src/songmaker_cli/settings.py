@@ -549,4 +549,3 @@ def get_settings() -> Settings:
     between cases when they manipulate the environment.
     """
     return Settings()
-
