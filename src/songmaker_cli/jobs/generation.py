@@ -504,6 +504,7 @@ def persist_generation_row(
     gen_params = _stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
 
     persisted_id: str | None = None
+
     def save(session: Session) -> None:
         nonlocal persisted_id
         _lock_reference_or_fail(session, ctx)
@@ -525,6 +526,7 @@ def persist_generation_row(
             session, user_id=ctx.user_id, song_id=ctx.song_id, generation_id=generation.id,
         )
         persisted_id = generation.id
+
     written = False
     try:
         written = write_if_active(db_factory, job_id, save)
