@@ -143,7 +143,7 @@ def test_score_backfill_generation_failure_marks_the_tick_failed(monkeypatch) ->
     monkeypatch.setattr(lifecycle, "_pick_unscored_generations", lambda *_args: [("g1", "s1")])
     monkeypatch.setattr(lifecycle, "_exhausted_backfill_ids", AsyncMock(return_value=set()))
     monkeypatch.setattr(lifecycle, "_record_backfill_attempt", AsyncMock())
-    monkeypatch.setattr("songmaker_cli.jobs._auto_score_generation", failing_auto_score)
+    monkeypatch.setattr("songmaker_cli.jobs.generation.auto_score_generation", failing_auto_score)
 
     loop = lifecycle.score_backfill_loop(app)
     with pytest.raises(asyncio.CancelledError):

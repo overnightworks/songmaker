@@ -57,7 +57,7 @@ from songmaker_cli.scheduler import (
     NoCapacityError,
     WorkerProtocolError,
     WorkerTaskFailed,
-    _iterate_task_events,
+    iterate_task_events,
     pick_worker,
     worker_request_headers,
 )
@@ -457,7 +457,7 @@ async def _read_lora_training_events(
     on_progress: ProgressCallback,
     on_heartbeat: HeartbeatCallback,
 ) -> TrainLoraTaskResultDTO:
-    async for event_type, data in _iterate_task_events(
+    async for event_type, data in iterate_task_events(
         worker,
         task_id,
         options=DispatchOptions(),

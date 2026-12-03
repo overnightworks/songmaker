@@ -20,8 +20,7 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.db.queries.songs import update_song
-from songmaker_cli.jobs import _persist_generation_row
-from songmaker_cli.jobs.generation import GenerationContext
+from songmaker_cli.jobs.generation import GenerationContext, persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
 OWNER = "u1"
@@ -78,7 +77,7 @@ class _World:
             audio_dir=self.audio_dir, user_id=OWNER, reference_recording_id=reference_id,
             model_name="turbo",
         )
-        return lambda: _persist_generation_row(
+        return lambda: persist_generation_row(
             db_factory=self.pg_factory, ctx=context, generation_id=take, seed=1,
             cot_caption="", cot_lyrics="", delivered_batch_size=None, job_id=f"job-{take}",
         )

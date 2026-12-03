@@ -87,7 +87,7 @@ one warm reload per training (under 30 seconds with a warm page cache). A kept
 (pinned) mode stays pinned but is not resident until that reload.
 
 **Auto-scoring.** Every successfully persisted generation gets a
-score job automatically — `jobs.generation._auto_score_generation`, called
+score job automatically — `jobs.generation.auto_score_generation`, called
 from the generation job's own success path. This job is created with
 `user_id=None` so it never counts against the manual re-score button's
 per-user rate limit (`count_user_jobs_in_window` always filters on a
@@ -413,7 +413,7 @@ All modes use the same upstream ACE-Step task endpoint with different `task_type
 - `repaint_latent_crossfade_frames`: latent-level boundary blend width
 - `repaint_wav_crossfade_sec`: waveform-level splice crossfade
 
-When `repaint_mode` or `repaint_wav_crossfade_sec` is set, the server handles crossfading and the client-side splice (`_splice_repaint_raw`) is skipped. The splice reads the source take's raw, unmastered WAV when one lies beside it, and its mastered WAV otherwise.
+When `repaint_mode` or `repaint_wav_crossfade_sec` is set, the server handles crossfading and the client-side splice (`splice_repaint_raw`) is skipped. The splice reads the source take's raw, unmastered WAV when one lies beside it, and its mastered WAV otherwise.
 
 **Cover** uploads its source WAV as multipart `ctx_audio` and sends `audio_cover_strength` (0.0 = free reinterpretation, 1.0 = strict structure). `thinking` is auto-disabled. ACE-Step 1.5 adds `cover_noise_strength` (0-1) for noise blending control, sent only when set.
 
@@ -591,6 +591,6 @@ The pre-flight above only ever sees the batch size it's handed — and it isn't 
 - `_build_generate_music_success_payload()` puts both on the handler's result dict as `requested_batch_size` / `delivered_batch_size`.
 - `inference.py`'s `GenerationResult` carries them through to `build_generation_success_response()` and `jobs/local_cache_updates.py:update_local_cache()` — the same `/query_result` payload `error` rides on.
 
-On the songmaker side, `songmaker_acestep_engine.models.ResultItem`/`AceStepResult` parse the two fields (mirroring `error`/`status_message`). `StoredGenerationParams.batch_size` persists the *requested* side onto `Generation.generation_params` whenever it isn't the trivial default of 1 (which `ParamControls`/`acestep-param-fields.ts` expose as an editable knob). The chain is wired all the way through the worker: `songmaker_acestep_worker.models.GenerationTaskResult` and `src/songmaker_cli/scheduler.py`'s `GenerationTaskResultDTO` both carry `delivered_batch_size` (kept in lockstep by `tests/songmaker_cli/test_scheduler.py::test_dto_keys_match_worker_model_fields`, a drift guard), `wrapper.py`'s `default_generate_runner` copies `AceStepResult.delivered_batch_size` onto the task result, and `_persist_generation_row()` writes `StoredGenerationParams.delivered_batch_size` onto the generation — but only when it actually diverges from the requested `batch_size` (the fork always reports a concrete delivered count, matching or not, so the persistence layer is what keeps an unreduced batch from adding noise to every row).
+On the songmaker side, `songmaker_acestep_engine.models.ResultItem`/`AceStepResult` parse the two fields (mirroring `error`/`status_message`). `StoredGenerationParams.batch_size` persists the *requested* side onto `Generation.generation_params` whenever it isn't the trivial default of 1 (which `ParamControls`/`acestep-param-fields.ts` expose as an editable knob). The chain is wired all the way through the worker: `songmaker_acestep_worker.models.GenerationTaskResult` and `src/songmaker_cli/scheduler.py`'s `GenerationTaskResultDTO` both carry `delivered_batch_size` (kept in lockstep by `tests/songmaker_cli/test_scheduler.py::test_dto_keys_match_worker_model_fields`, a drift guard), `wrapper.py`'s `default_generate_runner` copies `AceStepResult.delivered_batch_size` onto the task result, and `persist_generation_row()` writes `StoredGenerationParams.delivered_batch_size` onto the generation — but only when it actually diverges from the requested `batch_size` (the fork always reports a concrete delivered count, matching or not, so the persistence layer is what keeps an unreduced batch from adding noise to every row).
 
 `TakeRow.svelte`'s `batchReduction` turns the pair into a `⚠ N of M` badge on the take row (the same pattern as the model badge) whenever both are present and differ. The take recipe panel (`recipe-summary.ts`) shows the same value next to "Batch Size" under Model & Sampling — `delivered_batch_size` isn't an editable `ParamControls` knob, so it gets an explicit registry-adjacent entry rather than falling into the generic "Other" catch-all.

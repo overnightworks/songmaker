@@ -9,13 +9,13 @@ creating a cycle between those two modules.
 from __future__ import annotations
 
 
-class _Unset:
+class Unset:
     """Sentinel distinguishing "not provided" from an explicit value."""
 
 
-UNSET = _Unset()
+UNSET = Unset()
 
 
-def unset_if_none[T](value: T | None) -> T | _Unset:
+def unset_if_none[T](value: T | None) -> T | Unset:
     """Turn a value the caller may not know yet into ``UNSET``, so the stored one stays."""
     return UNSET if value is None else value

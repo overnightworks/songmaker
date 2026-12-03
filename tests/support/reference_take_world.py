@@ -8,9 +8,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.db.models import Album, Job, Song, User, Version
-from songmaker_cli.jobs import _persist_generation_row
 from songmaker_cli.jobs._runtime import ReferenceDeletedDuringTake
-from songmaker_cli.jobs.generation import GenerationContext
+from songmaker_cli.jobs.generation import GenerationContext, persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
 
@@ -41,7 +40,7 @@ def persist_take_linking(
         model_name="turbo",
     )
     try:
-        return _persist_generation_row(
+        return persist_generation_row(
             db_factory=factory, ctx=context, generation_id="take-a", seed=1,
             cot_caption="", cot_lyrics="", delivered_batch_size=None, job_id="job-a",
         )
