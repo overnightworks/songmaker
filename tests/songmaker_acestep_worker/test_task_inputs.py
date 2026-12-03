@@ -357,7 +357,7 @@ class _PresenceWatchedStore(OrderedDict[InputRef, int]):
     def __setitem__(self, key: InputRef, value: int) -> None:
         self._watch("__setitem__")(key, value)
 
-    def pop(self, key: InputRef, *default: int) -> int:  # type: ignore[override]
+    def pop(self, key: InputRef, *default: int) -> int:
         return self._watch("pop")(key, *default)
 
     def move_to_end(self, key: InputRef, last: bool = True) -> None:
