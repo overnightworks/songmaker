@@ -591,6 +591,10 @@ def test_a_missing_sign_in_setting_stops_the_web_app_but_not_the_settings(
             "SESSION_IDLE_SECONDS is refused: ", "7200", id="session-lifetime",
         ),
         pytest.param(
+            {"SESSION_ABSOLUTE_MAX_AGE": "99999999"},
+            "SESSION_ABSOLUTE_MAX_AGE is refused: ", "99999999", id="session-absolute-max-age",
+        ),
+        pytest.param(
             {"ALLOWED_HOSTS": "Songmaker.Example"},
             "ALLOWED_HOSTS is refused: ", "Songmaker.Example", id="allowed-hosts-upper-case",
         ),
