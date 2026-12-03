@@ -45,6 +45,9 @@ function layOut(trigger: Placement, panelHeight = PANEL_HEIGHT): void {
 const ONE_ITEM = '<button>Rename</button>';
 const TWO_ITEMS = '<div><button>Rename</button><button>Delete</button></div>';
 
+const THREE_ITEMS =
+	'<div><button>Rename</button><button>Share</button><button>Delete</button></div>';
+
 async function renderClosed(items = ONE_ITEM, hitboxFace = false): Promise<HTMLElement> {
 	const target = document.createElement('div');
 	document.body.append(target);
@@ -231,6 +234,30 @@ describe('MenuPopover keyboard', () => {
 		[...panel.querySelectorAll('button')].find((item) => item.textContent === from)?.focus();
 
 		pressOnWindow('Tab', shift);
+
+		expect(document.activeElement?.textContent).toBe(to);
+	});
+
+	it.each([
+		{ case: 'ArrowDown moves to the next item', key: 'ArrowDown', from: 'Rename', to: 'Share' },
+		{ case: 'ArrowUp moves to the previous item', key: 'ArrowUp', from: 'Share', to: 'Rename' },
+		{
+			case: 'ArrowDown on the last item wraps to the first',
+			key: 'ArrowDown',
+			from: 'Delete',
+			to: 'Rename'
+		},
+		{
+			case: 'ArrowUp on the first item wraps to the last',
+			key: 'ArrowUp',
+			from: 'Rename',
+			to: 'Delete'
+		}
+	])('arrow keys move focus between items: $case', async ({ key, from, to }) => {
+		const panel = await openPopover(THREE_ITEMS);
+		[...panel.querySelectorAll('button')].find((item) => item.textContent === from)?.focus();
+
+		pressOnWindow(key);
 
 		expect(document.activeElement?.textContent).toBe(to);
 	});
