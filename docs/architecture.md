@@ -735,6 +735,13 @@ plain `def` that runs in a worker thread and a stalled store holds only that thr
 `tests/songmaker_cli/test_queue_streams_cache.py` proves each rule against a real
 Garage, as `tests/songmaker_cli/test_object_store.py` does the adapter.
 
+A playlist's playable check asks the same two places (`take_is_present`). Deleting a take
+(`delete_take_files`) runs after the commit that deletes its rows and removes its files from
+the claim and from the bucket; a file it cannot remove stays as an orphan its log names, and
+no row is brought back. The take and version delete routes and the admin retention run pass
+the web's store; the music worker holds none and passes `store=None`, which removes the claim
+files only.
+
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
 cover editor, Edit details, the co-writer's Memory. `lib/stores/layers.ts`

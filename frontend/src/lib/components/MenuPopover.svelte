@@ -2,7 +2,12 @@
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { COMPACT_LAYOUT_MAX_PX } from '#lib/constants/media.ts';
 	import { historyLayerState } from '#lib/stores/layers.ts';
-	import { focusFirstIn, handleFocusTrapKeydown } from '#lib/utils/focus-trap.ts';
+	import {
+		focusableElements,
+		focusFirstIn,
+		handleFocusTrapKeydown
+	} from '#lib/utils/focus-trap.ts';
+	import { ownsArrowKeys } from '#lib/utils/text-entry.ts';
 
 	interface Props {
 		/** The history layer Back closes, unique per menu. */
@@ -111,8 +116,23 @@
 		else void openMenu();
 	}
 
+	function moveFocusWithArrow(menu: HTMLElement, event: KeyboardEvent): void {
+		const items = focusableElements(menu);
+		if (items.length === 0) return;
+		event.preventDefault();
+		const step = event.key === 'ArrowDown' ? 1 : -1;
+		const current = items.indexOf(document.activeElement as HTMLElement);
+		const next = current === -1 ? (step === 1 ? 0 : items.length - 1) : current + step;
+		items[(next + items.length) % items.length].focus();
+	}
+
 	function onWindowKeydown(event: KeyboardEvent): void {
 		if (!$shown || !panel) return;
+		const isArrow = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+		if (isArrow && !event.defaultPrevented && !ownsArrowKeys(event.target)) {
+			moveFocusWithArrow(panel, event);
+			return;
+		}
 		handleFocusTrapKeydown(panel, event);
 	}
 

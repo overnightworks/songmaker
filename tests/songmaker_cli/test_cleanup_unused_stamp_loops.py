@@ -196,7 +196,7 @@ def _archived_takes(
 
 def test_retention_stamps_a_reference_only_the_deleted_take_linked(factory, audio_dir):
     _archived_takes(factory, audio_dir, {"ta": "r1"})
-    report = run_generation_retention(factory, audio_dir)
+    report = run_generation_retention(factory, audio_dir, store=None)
     assert report.deleted_ids == ["ta-take"]
     assert _stamped(factory) == {"r1"}
     assert not (audio_dir / OWNER / "ta-take.mp3").exists()
@@ -208,7 +208,7 @@ def test_retention_keeps_no_stamp_for_a_reference_another_song_still_links(
 ):
     _archived_takes(factory, audio_dir, {"ta": "r1"})
     _keep_linked(factory, keeper_kind, "r1")
-    report = run_generation_retention(factory, audio_dir)
+    report = run_generation_retention(factory, audio_dir, store=None)
     assert report.deleted_ids == ["ta-take"]
     assert _stamped(factory) == set()
 
@@ -217,14 +217,14 @@ def test_retention_keeps_no_stamp_for_a_reference_the_deleted_takes_version_link
     factory, audio_dir,
 ):
     _archived_takes(factory, audio_dir, {"ta": "r1"}, version_reference="r1")
-    report = run_generation_retention(factory, audio_dir)
+    report = run_generation_retention(factory, audio_dir, store=None)
     assert report.deleted_ids == ["ta-take"]
     assert _stamped(factory) == set()
 
 
 def test_retention_dry_run_stamps_nothing(factory, audio_dir):
     _archived_takes(factory, audio_dir, {"ta": "r1"})
-    report = run_generation_retention(factory, audio_dir, dry_run=True)
+    report = run_generation_retention(factory, audio_dir, store=None, dry_run=True)
     assert report.deleted_ids == ["ta-take"]
     assert _stamped(factory) == set()
 
@@ -235,7 +235,7 @@ def test_a_failed_stamp_on_one_take_still_unlinks_and_reports_it_and_goes_on(
     _archived_takes(factory, audio_dir, {"ta": "r1", "tb": "r2"})
     install_failing_stamp(factory, request, "r1")
     with caplog.at_level(logging.ERROR):
-        report = run_generation_retention(factory, audio_dir)
+        report = run_generation_retention(factory, audio_dir, store=None)
     assert report.deleted_ids == ["ta-take", "tb-take"]
     assert not (audio_dir / OWNER / "ta-take.mp3").exists()
     assert not (audio_dir / OWNER / "tb-take.mp3").exists()
@@ -274,7 +274,7 @@ def test_a_take_that_no_longer_qualifies_is_neither_stamped_nor_reported(
                 session.commit()
         return factory()
 
-    report = run_generation_retention(factory_that_changes_ta_after_the_read, audio_dir)
+    report = run_generation_retention(factory_that_changes_ta_after_the_read, audio_dir, store=None)
     assert report.deleted_ids == ["tb-take"]
     assert (audio_dir / OWNER / "ta-take.mp3").exists()
     assert not (audio_dir / OWNER / "tb-take.mp3").exists()

@@ -649,16 +649,6 @@ def check_own_generation_access(
 _log = logging.getLogger(__name__)
 
 
-def cleanup_generation_files(audio_dir: Path, paths: list[str]) -> None:
-    from songmaker_cli.db.queries.generations import delete_generation_files
-
-    for rel_path in paths:
-        try:
-            delete_generation_files(audio_dir, rel_path)
-        except Exception:
-            _log.warning("Orphaned file after delete: %s", rel_path)
-
-
 # ── Rate limiting ────────────────────────────────────────────────────
 
 

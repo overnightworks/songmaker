@@ -60,8 +60,12 @@ def an_unreachable_object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
 
 class _AnswersAfterTheRequestHead(socketserver.StreamRequestHandler):
     def handle(self) -> None:
-        while self.rfile.readline() not in (b"\r\n", b""):
-            pass
+        body_length = 0
+        while (line := self.rfile.readline()) not in (b"\r\n", b""):
+            name, _, value = line.partition(b":")
+            if name.lower() == b"content-length":
+                body_length = int(value)
+        self.rfile.read(body_length)
         self.answer()
 
     def answer(self) -> None:
@@ -71,6 +75,60 @@ class _AnswersAfterTheRequestHead(socketserver.StreamRequestHandler):
 class _TruncatedAnswer(_AnswersAfterTheRequestHead):
     def answer(self) -> None:
         self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n" + b"x" * 10)
+
+
+def _http_answer(status: str, body: bytes) -> bytes:
+    return (
+        f"HTTP/1.1 {status}\r\nContent-Type: application/xml\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n"
+    ).encode() + body
+
+
+class _RefusesTheCall(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
+        self.wfile.write(_http_answer(
+            "403 Forbidden",
+            b"<Error><Code>AccessDenied</Code><Message>denied</Message></Error>",
+        ))
+
+
+class _RefusesEveryKeyInAnAnsweredCall(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
+        self.wfile.write(_http_answer(
+            "200 OK",
+            b"<DeleteResult>"
+            + b"".join(
+                f"<Error><Key>{key}</Key><Code>InternalError</Code><Message>x</Message></Error>"
+                .encode()
+                for key in self.server.refused_keys
+            )
+            + b"</DeleteResult>",
+        ))
+
+
+class _RefusingServer(socketserver.ThreadingTCPServer):
+    def __init__(self, handler: type[_AnswersAfterTheRequestHead], refused_keys: list[str]) -> None:
+        super().__init__(("127.0.0.1", 0), handler)
+        self.refused_keys = refused_keys
+
+
+@contextmanager
+def a_store_that_refuses_every_call(monkeypatch: pytest.MonkeyPatch) -> Iterator[ObjectStore]:
+    """A store answering every call `403 AccessDenied`."""
+    with _RefusingServer(_RefusesTheCall, []) as server, _serving_on_loopback(server) as port:
+        yield _point_at_loopback_port(monkeypatch, port)
+
+
+@contextmanager
+def a_store_that_refuses_keys_inside_an_answered_delete(
+    monkeypatch: pytest.MonkeyPatch, refused_keys: list[str],
+) -> Iterator[ObjectStore]:
+    """A store answering every call `200` with an `Errors` entry for each of `refused_keys`."""
+    with (
+        _RefusingServer(_RefusesEveryKeyInAnAnsweredCall, refused_keys) as server,
+        _serving_on_loopback(server) as port,
+    ):
+        yield _point_at_loopback_port(monkeypatch, port)
 
 
 @contextmanager

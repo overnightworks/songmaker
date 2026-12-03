@@ -22,7 +22,6 @@ from songmaker_cli.api_helpers import (
     check_generations_access,
     check_lora_ready_for_generation,
     check_song_access,
-    cleanup_generation_files,
     create_job_with_rate_limit,
     generation_not_found,
     vanished_take_is_not_found,
@@ -81,6 +80,7 @@ from songmaker_cli.jobs.generation_failure import (
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.scheduler import NO_ONLINE_ACESTEP_WORKERS_DETAIL, NoCapacityError
+from songmaker_cli.stored_files import delete_take_files
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 from songmaker_cli.worker_liveness import WorkerLiveness, read_kind_roster, worker_kind_liveness
@@ -229,7 +229,7 @@ def api_delete_generation(
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.GENERATION, gen_id)
     session.commit()
     commit_unused_stamps(session, candidates)
-    cleanup_generation_files(ctx.audio_dir, paths)
+    delete_take_files(ctx.audio_dir, paths, store=ctx.object_store)
     return StatusResponse()
 
 
@@ -256,7 +256,7 @@ def api_bulk_delete_generations(
         record_audit(session, user.id, AuditAction.DELETE, ResourceType.GENERATION, gen_id)
     session.commit()
     commit_unused_stamps(session, candidates)
-    cleanup_generation_files(ctx.audio_dir, deletion.paths)
+    delete_take_files(ctx.audio_dir, deletion.paths, store=ctx.object_store)
     return BulkDeleteResponse(deleted=len(deletion.deleted_ids))
 
 

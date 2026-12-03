@@ -14,7 +14,6 @@ from songmaker_cli.api_helpers import (
     check_own_playlist_access,
     check_song_access,
     check_song_access_including_deleted,
-    cleanup_generation_files,
     cover_file_response,
     gen_params_to_json,
     owner_filter,
@@ -91,6 +90,7 @@ from songmaker_cli.db.queries.versions import VersionInUseError, delete_version,
 from songmaker_cli.db.soft_delete import RestoreWindowExpiredError
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.stored_files import delete_take_files
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 
@@ -606,5 +606,5 @@ def api_delete_version(
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.VERSION, version_id)
     session.commit()
     commit_unused_stamps(session, candidates)
-    cleanup_generation_files(ctx.audio_dir, paths)
+    delete_take_files(ctx.audio_dir, paths, store=ctx.object_store)
     return StatusResponse()

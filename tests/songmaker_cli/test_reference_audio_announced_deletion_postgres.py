@@ -295,7 +295,7 @@ def _purge(world: _World) -> None:
 
 
 def _retention(world: _World) -> None:
-    run_generation_retention(world.pg_factory, world.audio_dir)
+    run_generation_retention(world.pg_factory, world.audio_dir, store=None)
 
 
 @pytest.mark.parametrize(

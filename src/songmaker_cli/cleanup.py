@@ -18,8 +18,8 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from songmaker_cli.api_helpers import cleanup_generation_files
 from songmaker_cli.audio_paths import is_plain_path_component, lora_root
 from songmaker_cli.cover_suggestions import remove_album_cover_suggestion_files
 from songmaker_cli.covers import remove_album_cover_files, remove_song_cover_files
@@ -41,7 +41,11 @@ from songmaker_cli.db.queries.songs import delete_song, list_expired_songs, list
 from songmaker_cli.db.soft_delete import soft_delete_cutoff
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.settings import get_settings
+from songmaker_cli.stored_files import delete_take_files
 from songmaker_cli.timestamps import utcnow
+
+if TYPE_CHECKING:
+    from songmaker_cli.object_store import ObjectStore
 
 log = logging.getLogger(__name__)
 
@@ -137,7 +141,8 @@ def run_cleanup_expired(
     orphan songs whose parent album was *not* in the expired set —
     songs deleted earlier than their (still-live) album. After the commit the
     references the deleted songs alone linked are stamped unused; a failed stamp
-    changes neither the counts nor the file removals.
+    changes neither the counts nor the file removals. The worker holds no object store, so a
+    take's files go from the claim only.
     """
     cutoff = soft_delete_cutoff(now or utcnow())
     with db_factory() as session:
@@ -150,7 +155,7 @@ def run_cleanup_expired(
     for song_id in purge.orphan_song_ids:
         log.info("cleanup_expired: hard-deleted orphan song %s", song_id)
 
-    cleanup_generation_files(audio_dir, purge.paths)
+    delete_take_files(audio_dir, purge.paths, store=None)
     for album_id in purge.album_ids:
         remove_album_cover_files(audio_dir, album_id)
         remove_album_cover_suggestion_files(audio_dir, album_id)
@@ -216,7 +221,11 @@ def run_voice_purge(db_factory, audio_dir: Path, *, now: datetime) -> int:
 
 
 def _delete_expired_takes(
-    db_factory, audio_dir, reference_by_take: dict[str, str | None], cutoff: datetime,
+    db_factory,
+    audio_dir,
+    store: ObjectStore | None,
+    reference_by_take: dict[str, str | None],
+    cutoff: datetime,
 ) -> list[str]:
     """Delete each take that still qualifies, stamp its reference, unlink; return its ids."""
     deleted_ids: list[str] = []
@@ -227,13 +236,14 @@ def _delete_expired_takes(
                 continue
             session.commit()
             commit_unused_stamps(session, {reference_id} if reference_id else set())
-        cleanup_generation_files(audio_dir, paths)
+        delete_take_files(audio_dir, paths, store=store)
         deleted_ids.append(gen_id)
     return deleted_ids
 
 
 def run_generation_retention(
-    db_factory, audio_dir, *, dry_run: bool = False, now: datetime | None = None,
+    db_factory, audio_dir, *, store: ObjectStore | None, dry_run: bool = False,
+    now: datetime | None = None,
 ) -> GenerationRetentionReport:
     """Two-stage generation retention.
 
@@ -247,7 +257,8 @@ def run_generation_retention(
     Both stages re-check at their write, so a take that became a Pick or a
     Keep after selection is left alone. The report names the takes written.
     `dry_run=True` returns the IDs that would be affected without
-    performing any writes. `now` fixes the clock both cutoffs measure from.
+    performing any writes. `now` fixes the clock both cutoffs measure from. `store=None`, for a
+    process that holds no store, removes a deleted take's claim files only.
     """
     settings = get_settings()
     now = now or utcnow()
@@ -280,7 +291,7 @@ def run_generation_retention(
         report.archived_ids.append(gen_id)
 
     report.deleted_ids = _delete_expired_takes(
-        db_factory, audio_dir, reference_by_take, delete_cutoff,
+        db_factory, audio_dir, store, reference_by_take, delete_cutoff,
     )
 
     if report.archived_count or report.deleted_count:
