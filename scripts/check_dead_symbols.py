@@ -35,9 +35,19 @@ def declarations(tree: ast.Module) -> set[str]:
     return names
 
 
+def imported_originals(tree: ast.AST, used: set[str]) -> set[str]:
+    """Original names of `from x import name as alias` bindings whose bound name is used."""
+    return {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if (alias.asname or alias.name) in used
+    }
+
+
 def references(tree: ast.AST, *, external: bool = False, fixtures: bool = False) -> set[str]:
     names = set()
-    imported_as = defaultdict(set)
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
             names.add(node.id)
@@ -45,13 +55,10 @@ def references(tree: ast.AST, *, external: bool = False, fixtures: bool = False)
             names.add(node.attr)
         elif fixtures and isinstance(node, ast.arg):
             names.add(node.arg)  # a pytest fixture is used by naming it as a parameter
-        elif external and isinstance(node, ast.ImportFrom):
-            for alias in node.names:
-                imported_as[alias.asname or alias.name].add(alias.name)
         elif external and isinstance(node, ast.Constant) and isinstance(node.value, str):
             names.update(re.findall(r"\b[A-Za-z_]\w*\b", node.value))
-    for binding in imported_as.keys() & names:
-        names.update(imported_as[binding])
+    if external:
+        names |= imported_originals(tree, names)
     return names
 
 
