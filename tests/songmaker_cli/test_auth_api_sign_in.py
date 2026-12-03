@@ -611,6 +611,10 @@ def test_a_missing_sign_in_setting_stops_the_web_app_but_not_the_settings(
             "webauth refused scope: ", "songmaker mcp", id="protected-resource-scope",
         ),
         pytest.param(
+            {"REALM_ADMIN_GROUP": "/apps/other/admin"},
+            "REALM_ADMIN_GROUP is refused: ", "/apps/other/admin", id="admin-group-outside-login",
+        ),
+        pytest.param(
             {"TRUSTED_PROXIES": "10.0.0.1,not-an-ip"},
             "TRUSTED_PROXIES is refused: ", "not-an-ip", id="trusted-proxies",
         ),
