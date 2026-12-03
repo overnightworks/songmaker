@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -11,7 +10,6 @@ import pytest
 import sqlalchemy as sa
 from redis.exceptions import ConnectionError as RedisConnectionError
 from support.loop_ticks import ScriptedTickLock, run_ticks_observing_status
-from support.web_app import make_app_context, make_fake_redis
 from tandem import Roster
 
 import songmaker_cli.cover_runner as cover_runner
@@ -48,18 +46,6 @@ from songmaker_cli.worker_liveness import (
     worker_kind_liveness,
     worker_liveness_by_job_type,
 )
-
-
-@pytest.fixture
-def ctx(tmp_path: Path, pg_factory) -> AppContext:
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir()
-    return make_app_context(
-        db=pg_factory,
-        audio_dir=audio_dir,
-        data_dir=tmp_path / "data",
-        redis=make_fake_redis(),
-    )
 
 
 def _dead_process_time(now: datetime, threshold_seconds: int) -> datetime:

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 from agents.backend.fake_gateway import completion
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from support.conversation_world import seed_rock_album, stream_events
 from support.cowriter_gateway import CowriterStack, attach_cowriter_gateway
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
@@ -21,60 +21,21 @@ from songmaker_cli.constants import (
 from songmaker_cli.cowriter.turn_context import compose_turn_context
 from songmaker_cli.db.models import (
     Album,
-    AvailableModel,
     Song,
     User,
     Version,
 )
 
 
-def _stream_events(response) -> list[dict]:
-    events: list[dict] = []
-    for line in response.iter_lines():
-        if not line:
-            continue
-        if line.startswith("data: "):
-            events.append(json.loads(line[len("data: "):]))
-    return events
-
-
 def _seed(session, user_id: str) -> None:
-    session.add(User(
-        id=user_id, username=f"user-{user_id}", role="user",
-    ))
-    session.flush()
-    session.add(Album(id="alb1", title="Rock", artist="B", created_by=user_id))
-    session.add(
-        Song(id="s1", title="Thunder", album_id="alb1", track_number=1, slug="thunder"),
+    seed_rock_album(
+        session, user_id, thunder_lyrics="verse of thunder", rain_lyrics="verse of rain",
     )
-    session.add(
-        Song(id="s2", title="Rain", album_id="alb1", track_number=2, slug="rain"),
-    )
-    session.add(Version(
-        id="v1", song_id="s1", version_number=1,
-        lyrics="verse of thunder", prompt="rock", bpm=120, key_scale="Am",
-        audio_duration=180,
-    ))
-    session.add(Version(
-        id="v2", song_id="s2", version_number=1,
-        lyrics="verse of rain", prompt="ballad", bpm=80, key_scale="C",
-        audio_duration=200,
-    ))
-    session.query(AvailableModel).filter(
-        AvailableModel.id.in_(["turbo", "sft"]),
-    ).update({"is_active": True}, synchronize_session=False)
-    session.commit()
 
 
 @pytest.fixture
-def client(tmp_path: Path, pg_factory) -> tuple[TestClient, sessionmaker[Session]]:
-    with pg_factory() as session:
-        _seed(session, "u-test")
-    app = make_router_app(
-        make_router_ctx(tmp_path, db=pg_factory),
-        user=make_authenticated_user("u-test", username="u-u-test"),
-    )
-    return web_client(app), pg_factory
+def conversation_seed():
+    return _seed
 
 
 @pytest.fixture
@@ -189,7 +150,7 @@ def test_a_turn_after_a_memory_write_takes_its_lyrics_only_from_the_song(client,
     c, _ = client
     c.put("/api/memory/songs/s1", json={"body": "keep the chorus short"})
 
-    _stream_events(c.post("/api/chat/turn", json={"message": "go", "current_song_id": "s1"}))
+    stream_events(c.post("/api/chat/turn", json={"message": "go", "current_song_id": "s1"}))
 
     content = service.last_turn.messages[-1]["text"]
     assert content.count("verse of thunder") == 1
@@ -218,7 +179,7 @@ def test_new_conversation_keeps_memory(client, service):
         json={"message": "go", "current_song_id": "s1"},
     )
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     content = service.last_turn.messages[-1]["text"]
     assert "<user_memory>\nstanding rule\n</user_memory>" in content
     assert "<song_memory>\nopen bridge\n</song_memory>" in content
@@ -236,13 +197,13 @@ def test_song_switch_swaps_song_memory_keeps_user_memory(client, service):
         "/api/chat/turn",
         json={"message": "work on thunder", "current_song_id": "s1"},
     )
-    _stream_events(first)
+    stream_events(first)
     assert "memory A" in service.last_turn.messages[-1]["text"]
     resp = c.post(
         "/api/chat/turn",
         json={"message": "work on rain", "current_song_id": "s2"},
     )
-    _stream_events(resp)
+    stream_events(resp)
     content = service.last_turn.messages[-1]["text"]
     assert "<user_memory>\ntaste\n</user_memory>" in content
     assert "<song_memory>\nmemory B\n</song_memory>" in content
@@ -265,7 +226,7 @@ def test_proposal_in_assistant_text_does_not_write_memory(client, service):
     service.replies(completion(proposal))
     resp = c.post("/api/chat/turn", json={"message": "remember this"})
     assert resp.status_code == 200
-    _stream_events(resp)
+    stream_events(resp)
     bundle = c.get("/api/memory").json()
     assert bundle["user"]["body"] == "old"
     saved = c.put("/api/memory/user", json={"body": "new standing rule"})

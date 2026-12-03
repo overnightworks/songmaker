@@ -13,11 +13,11 @@ fix (#331 Finding 1).
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from sqlalchemy import event
+from support.query_counting import count_queries
 from support.route_budget import queries_without_session_auth
 from support.web_app import make_test_app, seed_session
 
@@ -25,19 +25,6 @@ from songmaker_cli.db.models import Album, Generation, Score, Song, User, Versio
 from songmaker_cli.db.queries.songs import list_songs
 
 _ADMIN_USER = "admin"
-
-
-def _count_queries(engine, *substrings: str) -> tuple[list[str], Callable]:
-    """Register a query-count probe; caller removes it via the returned handle."""
-    queries: list[str] = []
-
-    def _record(conn, cursor, statement, parameters, context, executemany) -> None:
-        lowered = statement.lower()
-        if all(s.lower() in lowered for s in substrings):
-            queries.append(statement)
-
-    event.listen(engine, "before_cursor_execute", _record)
-    return queries, _record
 
 
 def _add_song_with_generations(
@@ -162,8 +149,8 @@ def test_list_songs_computes_generation_count_in_one_aggregate_query(
     with factory() as probe_session:
         engine = probe_session.get_bind()
 
-    all_queries, all_handle = _count_queries(engine)
-    aggregate_queries, aggregate_handle = _count_queries(engine, "from generations", "group by")
+    all_queries, all_handle = count_queries(engine)
+    aggregate_queries, aggregate_handle = count_queries(engine, "from generations", "group by")
     try:
         resp = client.get("/api/songs")
     finally:
@@ -275,7 +262,7 @@ def test_get_song_issues_one_flat_query_per_collection_not_a_cross_join(
     with factory() as probe_session:
         engine = probe_session.get_bind()
 
-    all_queries, all_handle = _count_queries(engine)
+    all_queries, all_handle = count_queries(engine)
     try:
         resp = client.get("/api/songs/s1")
     finally:
@@ -298,7 +285,7 @@ def test_list_songs_with_full_details_loads_one_flat_query_per_collection_not_a_
     with factory() as probe_session:
         engine = probe_session.get_bind()
 
-    all_queries, all_handle = _count_queries(engine)
+    all_queries, all_handle = count_queries(engine)
     try:
         with factory() as session:
             songs = list_songs(session, album_id="alb", light=False)
