@@ -503,10 +503,9 @@ def persist_generation_row(
     raw_wav_rel = f"{ctx.user_id}/{generation_id}.raw.wav"
     gen_params = _stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
 
-    persisted_id: str | None = None
+    persisted_ids: list[str] = []
 
     def save(session: Session) -> None:
-        nonlocal persisted_id
         _lock_reference_or_fail(session, ctx)
         generation = create_generation(
             session,
@@ -525,7 +524,7 @@ def persist_generation_row(
         create_generation_created_event(
             session, user_id=ctx.user_id, song_id=ctx.song_id, generation_id=generation.id,
         )
-        persisted_id = generation.id
+        persisted_ids.append(generation.id)
 
     written = False
     try:
@@ -535,9 +534,8 @@ def persist_generation_row(
             cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
     if not written:
         return None
-
     log.info("Generated: %s (seed=%s)", mp3_rel, seed)
-    return persisted_id
+    return persisted_ids[0]
 
 
 def _lock_reference_or_fail(session: Session, ctx: GenerationContext) -> None:
