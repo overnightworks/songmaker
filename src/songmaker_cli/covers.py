@@ -70,7 +70,6 @@ COVER_STAGING_DIRNAME_SUFFIX: Final[str] = ".staging"
 
 COVER_RESPONSE_HEADERS: dict[str, str] = {"Cache-Control": COVER_CACHE_CONTROL}
 _COVER_REJECTED_IDS: Final[frozenset[str]] = frozenset({".", ".."})
-_COVER_PATH_TRAVERSAL_LOG = "Path traversal blocked in cover delete for category: %s"
 
 
 class CoverRejection(StrEnum):
@@ -203,10 +202,13 @@ def write_cover(
         try:
             _restore_cover_if_orphaned(final, old, covers_root, invalid_id)
         except OSError as restore_exc:
-            log.warning("Failed to restore cover %s: %s", entity_id, restore_exc)
+            log.warning(
+                "cover.restore_failed",
+                extra={"entity_id": entity_id, "error_type": type(restore_exc).__name__},
+            )
         raise
     _rmtree_confined_cover_dir(old, covers_root, ignore_errors=True)
-    log.info("Wrote cover %s/%s (%s)", dirname, entity_id, cover_key)
+    log.info("cover.written", extra={"entity_id": entity_id, "kind": dirname})
     return cover_key
 
 
@@ -215,7 +217,7 @@ def remove_claim_cover_files(audio_dir: Path, kind: CoverKind, entity_id: str) -
     try:
         final = _cover_entity_dir(audio_dir, kind.dirname, entity_id, kind.invalid_id)
     except CoverRejectedError:
-        log.warning(_COVER_PATH_TRAVERSAL_LOG, kind.dirname)
+        log.warning("cover_path.traversal_blocked", extra={"kind": kind.dirname})
         return
     covers_root = _covers_root(audio_dir, kind.dirname)
     parent = final.parent
@@ -408,10 +410,10 @@ def _rmtree_confined_cover_dir(
     except OSError as exc:
         if ignore_errors:
             return
-        log.warning("Cover path resolve failed for %s: %s", path, exc)
+        log.warning("cover_path.resolve_failed", extra={"error_type": type(exc).__name__})
         return
     if resolved is None:
-        log.warning(_COVER_PATH_TRAVERSAL_LOG, path)
+        log.warning("cover_path.traversal_blocked")
         return
     if not resolved.is_dir():
         return

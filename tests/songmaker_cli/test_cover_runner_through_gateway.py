@@ -44,6 +44,7 @@ from support.cowriter_gateway import (
     stops,
 )
 from support.fake_oidc_issuer import USER_ACCESS_TOKEN, Person
+from support.log_fields import logged_field_values
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 from support.xmp_packet import read_digital_source_type
 from tandem import StoreError
@@ -426,14 +427,22 @@ def test_the_stop_table_names_every_stop_the_client_defines():
 
 
 @pytest.mark.parametrize(("stopped", "problem"), _PROBLEM_OF_EVERY_STOP, ids=str)
-def test_every_stop_of_a_picture_run_is_one_of_the_agents_problems(world, stopped, problem):
+def test_every_stop_of_a_picture_run_is_one_of_the_agents_problems(
+    world, stopped, problem, caplog,
+):
     world.stack.behaves(stops(stopped))
     job_id = world.queue()
 
-    world.run_next()
+    with caplog.at_level(logging.WARNING):
+        world.run_next()
 
     job = world.job(job_id)
-    assert (job.status, job.error_type) == (JobStatus.FAILED, problem.value)
+    assert job.status == JobStatus.FAILED
+    assert job.error_type == problem.value
+    assert logged_field_values(caplog, "problem") == [problem.value]
+    [detail] = logged_field_values(caplog, "reason", event="cover_job.problem_recorded")
+    assert detail
+    assert detail != problem.value
 
 
 def test_the_picture_deadline_reads_unavailable(world):

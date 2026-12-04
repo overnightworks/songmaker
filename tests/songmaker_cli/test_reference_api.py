@@ -668,8 +668,8 @@ def test_s1_a_file_vanishing_after_the_check_logs_the_kind_and_no_path(
         response = client.get(audio_path(reference_id))
 
     assert response.content != AUDIO_BYTES
-    ended = [r for r in caplog.records if "ended while it was sent" in r.getMessage()]
-    assert [r.getMessage().rsplit(": ", 1)[1] for r in ended] == ["FileNotFoundError"]
+    assert "reference_audio_stream.failed" in caplog.messages
+    assert logged_field_values(caplog, "error_type") == ["FileNotFoundError"]
     assert SECRET_FILENAME not in caplog.text
     assert audio_dir not in caplog.text
 

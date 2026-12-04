@@ -19,6 +19,7 @@ from fastapi import UploadFile
 from pydantic import ValidationError
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
+from support.log_fields import logged_field_values
 from support.reference_rows import a_reference
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
@@ -232,8 +233,8 @@ def test_a_failed_file_write_answers_the_storage_error_and_leaves_no_file_or_row
     }
     assert _row_count(ctx) == 0
     assert _files(ctx) == []
-    assert "user owner" in caplog.text
-    assert "OSError" in caplog.text
+    assert "owner" in logged_field_values(caplog, "sub")
+    assert "OSError" in logged_field_values(caplog, "error_type")
     for forbidden in ("private-name", "refs/", ".wav"):
         assert forbidden not in caplog.text
 

@@ -102,19 +102,21 @@ def _levels(caplog, level: int) -> list[logging.LogRecord]:
     return [record for record in caplog.records if record.levelno == level]
 
 
-def _counts(record: logging.LogRecord) -> list[int]:
-    return [int(word) for word in record.getMessage().replace(",", " ").split() if word.isdigit()]
-
-
 def _summaries(caplog) -> list[list[int]]:
-    """The counts of every INFO record ending a run: deleted, skipped, failed, files not removed."""
-    infos = _levels(caplog, logging.INFO)
-    return [_counts(record) for record in infos if len(_counts(record)) == 4]
+    """The counts of every record ending a run: deleted, skipped, failed, files not removed."""
+    return [
+        [
+            record.deleted_count, record.skipped_count,
+            record.failed_count, record.files_not_removed_count,
+        ]
+        for record in caplog.records
+        if record.getMessage() == "announced_reference_deletion.completed"
+    ]
 
 
 def _lines_naming(caplog, reference_id: str) -> list[logging.LogRecord]:
     return [
-        record for record in caplog.records if reference_id in record.getMessage().split()
+        record for record in caplog.records if getattr(record, "reference_id", None) == reference_id
     ]
 
 
@@ -202,7 +204,7 @@ def test_a_publication_that_turns_unusable_mid_run_ends_it_with_the_report_so_fa
     assert _summaries(caplog) == [[1, 0, 0, 0]]
     (deleted_line,) = _lines_naming(caplog, "a-first")
     assert deleted_line.levelno == logging.INFO
-    assert RemovalOutcome.REMOVED.value in deleted_line.getMessage().split()
+    assert deleted_line.file_outcome == RemovalOutcome.REMOVED.value
 
 
 def test_a_failed_listing_deletes_nothing_and_logs_an_error(world, monkeypatch, caplog) -> None:
@@ -268,7 +270,9 @@ def test_one_rows_database_failure_leaves_the_other_rows_running_and_names_no_fi
     assert report == AnnouncedDeletionReport(deleted=2, failed=1)
     assert world.row_ids() == ["b"]
     assert [file.exists() for file in files] == [False, True, False]
-    assert any("b" in record.getMessage().split() for record in _levels(caplog, logging.ERROR))
+    assert any(
+        getattr(record, "reference_id", None) == "b" for record in _levels(caplog, logging.ERROR)
+    )
     assert SECRET_NAME not in caplog.text
 
 
@@ -289,7 +293,7 @@ def test_a_file_that_cannot_be_unlinked_is_counted_warned_and_left_to_the_remnan
     assert world.row_ids() == []
     (stuck_line,) = _lines_naming(caplog, "stuck")
     assert stuck_line.levelno == logging.WARNING
-    assert RemovalOutcome.FAILED.value in stuck_line.getMessage().split()
+    assert stuck_line.file_outcome == RemovalOutcome.FAILED.value
     assert _summaries(caplog) == [[1, 0, 0, 1]]
     assert remnants.removed == 1
     assert not stuck.exists()

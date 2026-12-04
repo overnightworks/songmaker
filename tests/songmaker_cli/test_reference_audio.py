@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -138,7 +139,7 @@ def test_remove_reference_file_removes_the_owners_file(tmp_path: Path) -> None:
     gone = _write_ref(audio_dir, "user-a", "clip.wav")
 
     outcome = remove_reference_file(
-        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav", store=None,
+        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav",
     )
 
     assert outcome is RemovalOutcome.REMOVED
@@ -155,7 +156,7 @@ def test_remove_reference_file_reports_an_absent_file_as_already_gone(
         _write_ref(audio_dir, "user-a", "other.wav")
 
     outcome = remove_reference_file(
-        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav", store=None,
+        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav",
     )
 
     assert outcome is RemovalOutcome.ALREADY_GONE
@@ -169,7 +170,7 @@ def test_remove_reference_file_fails_for_a_path_of_another_owner(
     own = _write_ref(audio_dir, "user-a", "x.wav")
 
     outcome = remove_reference_file(
-        audio_dir, "user-a", f"{owner_directory}/{REFERENCE_AUDIO_DIR}/x.wav", store=None,
+        audio_dir, "user-a", f"{owner_directory}/{REFERENCE_AUDIO_DIR}/x.wav",
     )
 
     assert outcome is RemovalOutcome.FAILED
@@ -184,7 +185,7 @@ def test_remove_reference_file_fails_for_an_owner_id_that_is_not_one_plain_name(
 
     stored = str(Path(owner_id) / REFERENCE_AUDIO_DIR / "x.wav")
 
-    outcome = remove_reference_file(audio_dir, owner_id, stored, store=None)
+    outcome = remove_reference_file(audio_dir, owner_id, stored)
 
     assert outcome is RemovalOutcome.FAILED
 
@@ -196,7 +197,7 @@ def test_remove_reference_file_fails_through_a_symlinked_ancestor(tmp_path: Path
     (audio_dir / "user-a" / REFERENCE_AUDIO_DIR).symlink_to(foreign.parent)
 
     outcome = remove_reference_file(
-        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav", store=None,
+        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav",
     )
 
     assert outcome is RemovalOutcome.FAILED
@@ -342,13 +343,17 @@ def test_a_version_request_still_sending_the_path_is_refused(world) -> None:
 
 
 @pytest.mark.parametrize("entry_kind", ["foreign-root", "ancestor-symlink"])
-def test_admission_rejects_a_symlinked_owner_root_or_ancestor(tmp_path, entry_kind, pg_factory):
-    """Q7: nothing is written through a symlink."""
+def test_admission_rejects_a_symlinked_owner_root_or_ancestor(
+    tmp_path, entry_kind, pg_factory, caplog,
+):
+    """Q7: nothing is written through a symlink, and the refusal names its reason."""
+    from support.log_fields import logged_field_values
     from support.web_app import make_router_ctx
 
     from songmaker_cli.db.models import ReferenceRecording
     from songmaker_cli.reference_audio import (
         ReferenceAudioStorageError,
+        StorageFailure,
         owner_reference_audio_root,
         store_reference_audio,
     )
@@ -364,12 +369,16 @@ def test_admission_rejects_a_symlinked_owner_root_or_ancestor(tmp_path, entry_ki
         root.parent.symlink_to(foreign.parent.parent, target_is_directory=True)
     before = set(ctx.audio_dir.rglob("*"))
     settings = Settings()
-    with pytest.raises(
-        ReferenceAudioStorageError, match="Reference audio storage could not be checked"
-    ):
-        store_reference_audio(
-            ctx.db, ctx.audio_dir, "user-a", ".wav", b"a" * 100, settings, "ref.wav",
-        )
+    with caplog.at_level(logging.ERROR, logger="songmaker_cli.reference_audio"):
+        with pytest.raises(
+            ReferenceAudioStorageError, match="Reference audio storage could not be checked"
+        ):
+            store_reference_audio(
+                ctx.db, ctx.audio_dir, "user-a", ".wav", b"a" * 100, settings, "ref.wav",
+            )
+    assert logged_field_values(
+        caplog, "reason", event="reference_audio_storage.refused",
+    ) == [StorageFailure.SYMLINK_ANCESTOR]
     assert foreign.read_bytes() == b"SECRET"
     assert set(ctx.audio_dir.rglob("*")) == before
     with ctx.db() as session:

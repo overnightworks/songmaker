@@ -8,6 +8,7 @@ from contextlib import AbstractContextManager, nullcontext
 
 import pytest
 from support import reference_api_world
+from support.log_fields import logged_field_values, logged_orphan_keys
 from support.object_store import (
     StoredFilePlace,
     a_store_that_refuses_every_call,
@@ -136,16 +137,19 @@ def test_a_reference_row_naming_another_persons_directory_is_refused_before_the_
 )
 def test_deleting_a_reference_removes_its_file_from_every_place_that_holds_it(
     places: tuple[StoredFilePlace, ...], signed_in_to_store, object_store: ObjectStore,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     client = signed_in_to_store(object_store)
     reference_id = seed_reference_held_in(client, object_store, places)
     object_key = reference_object_key(client, reference_id)
 
-    response = client.delete(f"{REFERENCES_PATH}/{reference_id}")
+    with caplog.at_level(logging.INFO):
+        response = client.delete(f"{REFERENCES_PATH}/{reference_id}")
 
     assert response.status_code == 204
     assert reference_rows(client) == []
     assert reference_files(client) == []
+    assert logged_field_values(caplog, "object_outcome") == ["removed"]
     assert not object_store.exists(object_key)
 
 
@@ -173,11 +177,11 @@ def test_a_store_that_cannot_delete_leaves_the_row_gone_the_claim_clean_and_the_
         object_key = reference_object_key(client, reference_id)
         refused_keys.append(object_key)
 
-        with caplog.at_level(logging.WARNING):
+        with caplog.at_level(logging.INFO):
             response = client.delete(f"{REFERENCES_PATH}/{reference_id}")
 
-    logged = "\n".join(record.getMessage() for record in caplog.records)
     assert response.status_code == 204
     assert reference_rows(client) == []
     assert reference_files(client) == []
-    assert object_key in logged
+    assert object_key in logged_orphan_keys(caplog)
+    assert logged_field_values(caplog, "object_outcome") == ["orphaned"]

@@ -760,12 +760,14 @@ files that only the claim holds.
 
 A reference recording follows the same rules: its audio route serves `files/` plus the row's
 stored path (`{user}/refs/{name}`) from the bucket, else from the claim, after the ownership
-check and the owner-path check; `remove_reference_file` runs after the row's commit and removes
-the claim file and the object. A voice sample has no serving route. Copying a take into a
+check and the owner-path check; the web route deletes the object
+(`delete_stored_file_object`) and `remove_reference_file` the claim file, both after the row's
+commit, and `reference.deleted` logs the outcome of each. A voice sample has no serving route.
+Copying a take into a
 sample (`copy_take_file`) reads the take from the bucket, else the claim, and still writes the
 sample to the claim; the sample delete route and a failed sample save (`delete_voice_sample_file`)
 remove the claim file and the object, the route after the row's commit. The announced-reference
-cron passes `store=None` and removes the claim file only.
+cron removes the claim file only.
 
 A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
 `lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the

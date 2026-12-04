@@ -157,9 +157,9 @@ def test_a_failing_stamp_half_rolls_back_every_candidate_and_spares_the_clear_ha
     assert report == ReconciledStamps(stamped=0, cleared=1)
     assert len(errors) == 1
     assert errors[0].exc_info is None
-    assert SECRET_NAME not in errors[0].getMessage()
-    assert "for 2 reference candidates" in errors[0].getMessage()
-    assert errors[0].getMessage().endswith("Error")
+    assert errors[0].getMessage() == "reference_stamps.failed"
+    assert errors[0].candidate_count == 2
+    assert errors[0].error_type.endswith("Error")
     assert _stamp(factory, EARLIER_NAME) is None
     assert _stamp(factory, SECRET_NAME) is None
     assert _stamp(factory, "stamped-kept") is None
@@ -185,9 +185,9 @@ def test_a_failing_candidate_listing_logs_the_error_kind_without_a_count_and_spa
     assert report == ReconciledStamps(stamped=0, cleared=1)
     assert len(errors) == 1
     assert errors[0].exc_info is None
-    assert errors[0].getMessage().endswith("OperationalError")
-    assert not any(character.isdigit() for character in errors[0].getMessage())
-    assert SECRET_NAME not in errors[0].getMessage()
+    assert errors[0].getMessage() == "reference_stamps_reconciliation.failed"
+    assert errors[0].error_type == "OperationalError"
+    assert not hasattr(errors[0], "candidate_count")
     assert _stamp(factory, SECRET_NAME) is None
     assert _stamp(factory, "stamped-kept") is None
 
@@ -199,8 +199,8 @@ def test_a_successful_run_logs_one_info_line_with_the_counts(factory, caplog) ->
     with caplog.at_level(logging.INFO):
         reconcile_unused_stamps(factory)
 
-    messages = [record.getMessage() for record in caplog.records if record.levelno == logging.INFO]
-    assert [message for message in messages if "1 stamped, 1 cleared" in message]
+    [reconciled] = [r for r in caplog.records if r.getMessage() == "reference_stamps.reconciled"]
+    assert (reconciled.stamped_count, reconciled.cleared_count) == (1, 1)
 
 
 def test_after_a_keep_the_run_leaves_the_row_unstamped(factory) -> None:

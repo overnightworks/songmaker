@@ -56,7 +56,6 @@ class CoverSuggestionJobError(Exception):
 
 
 COVER_RUNNER_POLL_INTERVAL_SECONDS = 1.0
-COVER_PICTURE_CANCELLED_LOG: Final = "Cover job %s was cancelled during its picture"
 # The job's ``error`` is a closed message per problem; the editor words ``error_type`` itself.
 _PROBLEM_MESSAGES: Final[dict[AgentProblem, Message]] = {
     AgentProblem.UNAVAILABLE: message("coverProblem.unavailable"),
@@ -93,7 +92,7 @@ async def publish_cover_cancel(wake_channel: WakeChannel, job_id: str) -> None:
     try:
         await wake_channel.publish(job_id)
     except StoreError:
-        log.warning("A job's cancel could not reach the process running it")
+        log.warning("cover_cancel.publish_failed")
 
 
 class _CancelListener:
@@ -114,7 +113,7 @@ class _CancelListener:
         self._woken.set()
 
     def on_failed(self, _error: Exception) -> None:
-        log.warning("Cancel channel lost; a cancel will not stop the running job")
+        log.warning("cover_cancel_channel.lost")
         self.give_up()
 
     def give_up(self) -> None:
@@ -132,7 +131,7 @@ class _CancelListener:
                 if await asyncio.to_thread(_is_cancelled, self._db_factory, self._job_id):
                     return True
         except Exception:
-            log.exception("Cancel listener failed; a cancel will not stop the running job")
+            log.exception("cover_cancel_listener.failed")
             return False
 
 
@@ -183,7 +182,7 @@ async def cover_runner_loop(app, registry: BackgroundLoopRegistry) -> None:
             await run_next_cover_job(app)
         except Exception as exc:
             registry.record_failure(BackgroundLoopName.COVER_RUNNER, exc)
-            log.exception("Cover runner tick failed")
+            log.exception("cover_runner_tick.failed")
         else:
             registry.record_success(BackgroundLoopName.COVER_RUNNER)
         await asyncio.sleep(COVER_RUNNER_POLL_INTERVAL_SECONDS)
@@ -237,7 +236,7 @@ async def run_claimed_cover_suggestion_job(app, job_id: str) -> None:
         await asyncio.to_thread(_remove_staging_directory, staging_dir)
         raise
     except Exception:
-        log.exception("Cover job %s failed", job_id)
+        log.exception("cover_job.failed", extra={"job_id": job_id})
         await asyncio.to_thread(_remove_staging_directory, staging_dir)
         await asyncio.to_thread(_end_with_problem, db_factory, job_id, _RUN_FAILED)
     finally:
@@ -260,7 +259,7 @@ async def run_until_cancelled(ctx, job_id: str, work: Callable[[], Coroutine]) -
                 ready_within=_CANCEL_CHANNEL_READY_WITHIN,
             ))
         except StoreError:
-            log.warning("Cancel channel unreachable; a cancel will not stop the running job")
+            log.warning("cover_cancel_channel.unreachable")
             listener.give_up()
         return await _run_until_heard(listener, work)
 
@@ -299,11 +298,14 @@ async def _draw(app, job_id: str, start: CoverStart) -> bytes | TurnProblem | No
         lambda: _picture_while_running(ctx.db, job_id, caller, start.album_data),
     )
     if picture.cancelled():
-        log.info(COVER_PICTURE_CANCELLED_LOG, job_id)
+        log.info("cover_picture.cancelled", extra={"job_id": job_id})
         return None
     error = picture.exception()
     if error is not None:
-        log.error("Cover job %s: the picture run raised %s", job_id, type(error).__qualname__)
+        log.error(
+            "cover_picture.failed",
+            extra={"job_id": job_id, "error_type": type(error).__name__},
+        )
         return _RUN_FAILED
     return picture.result()
 
@@ -314,7 +316,7 @@ async def _picture_while_running(
     # This task is registered before it runs: a cancel committed after the read below reaches
     # it through the cancel channel, and one committed before it leaves no request to send.
     if not await asyncio.to_thread(_is_still_running, db_factory, job_id):
-        log.info("Cover job %s was cancelled before its picture", job_id)
+        log.info("cover_job.cancelled", extra={"job_id": job_id})
         return None
     return await run_cover_picture(caller, album_data)
 
@@ -330,7 +332,14 @@ def _checked_picture(drawn: bytes | TurnProblem) -> Image.Image | TurnProblem:
 
 
 def _end_with_problem(db_factory, job_id: str, problem: TurnProblem) -> None:
-    log.warning("Cover job %s ended %s: %s", job_id, problem.problem.value, problem.detail)
+    log.warning(
+        "cover_job.problem_recorded",
+        extra={
+            "job_id": job_id,
+            "reason": problem.detail,
+            "problem": problem.problem.value,
+        },
+    )
     update_job(
         db_factory,
         job_id,

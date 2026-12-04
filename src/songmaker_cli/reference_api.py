@@ -72,6 +72,7 @@ from songmaker_cli.refusals import Refusal
 from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.settings import get_settings
 from songmaker_cli.stored_files import audio_media_type, ranged_object_response
+from songmaker_cli.stored_objects import delete_stored_file_object
 from songmaker_cli.timestamps import utcnow
 
 log = logging.getLogger(__name__)
@@ -98,7 +99,7 @@ class OpenedFileResponse(FileResponse):
             await super().__call__(scope, receive, send)
         except OSError as exc:
             log.error(  # NOSONAR(S8572) A traceback would name the path.
-                "Reference audio ended while it was sent: %s", type(exc).__name__,
+                "reference_audio_stream.failed", extra={"error_type": type(exc).__name__},
             )
 
 
@@ -297,22 +298,33 @@ def api_delete_reference(
         raise reference_not_found()
     recording_id = recording.id
     if not is_owner_storage_path(user.id, recording.storage_path):
-        log.error("Reference %s of user %s kept: corrupt_path", recording_id, user.id)
+        log.error(
+            "reference.kept",
+            extra={"reference_id": recording_id, "sub": user.id, "reason": "corrupt_path"},
+        )
         raise Refusal(500, "referenceRefusal.storage")
     try:
         storage_path = delete_reference_recording(session, recording)
     except IntegrityError:
         session.rollback()
-        log.info("Reference %s of user %s kept: in_use", recording_id, user.id)
+        log.info(
+            "reference.kept",
+            extra={"reference_id": recording_id, "sub": user.id, "reason": "in_use"},
+        )
         raise Refusal(409, "referenceRefusal.inUse") from None
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.REFERENCE, recording_id)
     session.commit()
-    outcome = remove_reference_file(
-        ctx.audio_dir, user.id, storage_path, store=ctx.object_store,
-    )
+    object_outcome = delete_stored_file_object(ctx.object_store, storage_path)
+    file_outcome = remove_reference_file(ctx.audio_dir, user.id, storage_path)
     log.log(
-        logging.WARNING if outcome is RemovalOutcome.FAILED else logging.INFO,
-        "Reference %s of user %s deleted: file %s", recording_id, user.id, outcome.value,
+        logging.WARNING if file_outcome is RemovalOutcome.FAILED else logging.INFO,
+        "reference.deleted",
+        extra={
+            "reference_id": recording_id,
+            "sub": user.id,
+            "object_outcome": object_outcome.value,
+            "file_outcome": file_outcome.value,
+        },
     )
     return Response(status_code=204)
 

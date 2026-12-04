@@ -121,7 +121,7 @@ async def keep_chat_job_heartbeat(
         try:
             write_chat_job_heartbeat(db_factory, job_id)
         except Exception:
-            log.warning("Chat heartbeat update failed for job %s", job_id, exc_info=True)
+            log.warning("chat_heartbeat.update_failed", extra={"job_id": job_id}, exc_info=True)
 
 
 async def stop_chat_job_heartbeat(task: asyncio.Task[None], job_id: str) -> None:
@@ -130,7 +130,7 @@ async def stop_chat_job_heartbeat(task: asyncio.Task[None], job_id: str) -> None
         try:
             await task
         except Exception:
-            log.warning("Chat heartbeat task failed for job %s", job_id, exc_info=True)
+            log.warning("chat_heartbeat.task_failed", extra={"job_id": job_id}, exc_info=True)
 
 
 async def cancel_chat_job(
@@ -233,7 +233,7 @@ async def end_running_chat_turns(within_seconds: float) -> None:
 def _forget_chat_turn(turn: asyncio.Task[None]) -> None:
     _running_chat_turns.discard(turn)
     if not turn.cancelled() and (crash := turn.exception()) is not None:
-        log.error("Co-writer turn ended with an error", exc_info=crash)
+        log.error("chat_turn.failed", exc_info=crash)
 
 
 async def _run_chat_turn(
@@ -390,7 +390,7 @@ def _prepare_chat_messages(
         fail_chat_job(session, job_id, message("chatFailure.requestCancelled"), "cancelled")
         raise
     except Exception:
-        log.exception("Co-writer chat setup failed")
+        log.exception("chat_setup.failed")
         fail_chat_job(session, job_id, message("chatFailure.setupFailed"), "setup_error")
         raise
     return PreparedChatTurn(
@@ -475,7 +475,7 @@ async def _chat_event_generator(
                 final_event = _complete_chat_turn(req, session, prepared, assistant_text)
             except Exception:
                 terminal = True
-                log.exception("Co-writer chat completion failed")
+                log.exception("chat_completion.failed")
                 yield _fail_turn_event(
                     session,
                     prepared.job_id,
@@ -493,16 +493,21 @@ async def _chat_event_generator(
 
 def _log_chat_turn(prepared: PreparedChatTurn, started: float) -> None:
     log.info(
-        "cowriter turn windowed=%s duration_ms=%d tail_budget=%d",
-        prepared.windowed,
-        int((time.monotonic() - started) * 1000),
-        prepared.tail_budget,
+        "chat_turn.answered",
+        extra={
+            "windowed": prepared.windowed,
+            "duration_ms": int((time.monotonic() - started) * 1000),
+            "tail_budget_tokens": prepared.tail_budget,
+        },
     )
 
 
 def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem) -> str:
     problem = turn_problem.problem
-    log.warning("Co-writer turn did not run (%s): %s", problem.value, turn_problem.detail)
+    log.warning(
+        "chat_turn.refused",
+        extra={"reason": turn_problem.detail, "problem": problem.value, "job_id": job_id},
+    )
     fail_chat_job(
         session,
         job_id,
@@ -519,7 +524,7 @@ def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem
 
 
 def _chat_failure_event(session: Session, job_id: str, exc: Exception) -> str:
-    log.error("Co-writer chat failed (%s)", type(exc).__name__)
+    log.error("chat_turn.failed", extra={"error_type": type(exc).__name__, "job_id": job_id})
     return _fail_turn_event(session, job_id, message("chatFailure.requestFailed"), "chat_error")
 
 
@@ -539,7 +544,7 @@ def _complete_chat_turn(
     # Locked before the append: a job the reaper failed must not answer a re-sent message twice.
     if lock_active_job(session, prepared.job_id) is None:
         session.rollback()
-        log.warning("Chat job %s was already terminal at completion", prepared.job_id)
+        log.warning("chat_job.already_terminal", extra={"job_id": prepared.job_id})
         return ChatTurnFailureFrame(status=_TURN_FAILED_STATUS, message="Reply came too late")
     assistant_message = append_message(
         session,
