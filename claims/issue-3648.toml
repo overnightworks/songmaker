@@ -1,8 +1,0 @@
-claim_id = "eb6c390a61a3477a80b271e5b05e5155"
-agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
-role = "builder"
-base = "60986833d3cf66490bbab9a9e46ecd7fe88e954d"
-branch = "claude/issue-3648-every-new-take-carries-an-evidence-recor"
-scope = [".importlinter", "docs/architecture.md", "docs/security.md", "frontend/src/lib/api", "quality/baseline.toml", "scripts/dead-symbols.allow", "scripts/generate_types.py", "src/songmaker_cli/api_models", "src/songmaker_cli/audio_files.py", "src/songmaker_cli/db", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/jobs", "src/songmaker_cli/stored_files.py", "src/songmaker_cli/take_evidence.py", "tests"]
-opened_commit = "fe3873698a69d9741f032f8516d84b910c8236a2"
-whole_reason = "One evidence record end to end: table, migration, writer in the take commit, owner route and its agent tool, which do not split without a record nobody can verify or a route with nothing to read."
