@@ -17,6 +17,7 @@ from support.generation_job_world import (
     run_async,
     seed_healthy_worker,
 )
+from support.log_fields import logged_field_values
 from support.job_owner import an_owner, given_owner_redis
 from support.score_jobs import ScoringRedis
 from support.web_app import SettledFakeAsyncRedis
@@ -749,7 +750,7 @@ def test_generation_job_selects_musician_line(
             assert (tmp_path / "audio" / generation.mp3_path).is_file()
             assert (tmp_path / "audio" / generation.wav_path).is_file()
         assert session.query(Job).filter_by(type="score", song_id="s1").count() == completed
-    assert "j1" in caplog.text
+    assert "j1" in logged_field_values(caplog, "job_id")
     assert cause in caplog.text
 
 
@@ -797,7 +798,7 @@ def test_generation_job_sanitizes_auto_load_response(
         assert job.status == "failed"
         assert job.error_type == "generation_unavailable"
         assert job.error_message == message("jobFailure.generationUnavailable")
-    assert "j1" in caplog.text
+    assert "j1" in logged_field_values(caplog, "job_id")
     assert cause in caplog.text
 
 
@@ -825,7 +826,7 @@ def test_s5_generation_job_worker_disappears_before_request(
         assert job.error_message == message("jobFailure.generationUnavailable")
         assert job.error_type == "generation_unavailable"
         assert session.query(Generation).count() == 0
-    assert "j1" in caplog.text
+    assert "j1" in logged_field_values(caplog, "job_id")
     assert any(
         record.exc_info is not None
         and isinstance(record.exc_info[1], BaseException)
@@ -2495,7 +2496,7 @@ def test_load_model_on_worker_5xx_logs_response_body_with_job_id(seeded_db, capl
         run_async(load_model_on_worker("w1-job", "w1", "sft",
             db_factory=seeded_db, owner=an_owner("o1")))
 
-    assert "w1-job" in caplog.text
+    assert "w1-job" in logged_field_values(caplog, "job_id")
     assert long_tail in caplog.text
     with seeded_db() as session:
         job = get_job(session, "w1-job")

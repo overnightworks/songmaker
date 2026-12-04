@@ -71,6 +71,7 @@ from ._runtime import (
     GenerationSetupError,
     ReferenceDeletedDuringTake,
     job_is_terminal,
+    log_job_stopped_terminal,
     sanitize_error,
     touch_heartbeat,
     update_job,
@@ -86,8 +87,6 @@ from .generation_request import GenerationJobRequest
 from .generation_wait import requeue_generation
 
 log = logging.getLogger(__name__)
-
-GENERATION_JOB_TERMINAL_LOG: Final = "Generation job %s stopping because job is terminal"
 
 PROGRESS_THROTTLE_SECONDS = 2.0
 
@@ -277,10 +276,12 @@ def load_song_meta(
         reference_recording_id = version.reference_recording_id
 
     log.debug(
-        "Loaded: '%s' (album=%s, params=%s)",
-        meta.title,
-        album_name,
-        meta.generation_params or "none",
+        "generation_meta.loaded",
+        extra={
+            "title": meta.title,
+            "album_name": album_name,
+            "generation_params": meta.generation_params or "none",
+        },
     )
     return meta, album_meta, reference_recording_id
 
@@ -363,7 +364,7 @@ def build_generation_context(
     meta, album_meta, reference_recording_id = load_song_meta(song_id, version_id, db_factory)
 
     model_name = resolve_model_mode(target_model)
-    log.debug("Target ACE-Step model: %s", model_name)
+    log.debug("generation_model.resolved", extra={"model_name": model_name})
 
     preset_params = load_preset_params(user_id, model_name, db_factory)
     ace_config = build_ace_config(
@@ -484,7 +485,7 @@ def post_process_generation(
         try:
             src_wav.unlink()
         except OSError:
-            log.warning("Failed to delete the take music fetched from the worker: %s", src_wav)
+            log.warning("fetched_take.delete_failed", extra={"wav_file": str(src_wav)})
 
 
 def persist_generation_row(
@@ -534,7 +535,7 @@ def persist_generation_row(
             cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
     if not written:
         return None
-    log.info("Generated: %s (seed=%s)", mp3_rel, seed)
+    log.info("generation.persisted", extra={"mp3_rel_path": mp3_rel, "seed": seed})
     return persisted_ids[0]
 
 
@@ -655,12 +656,12 @@ async def auto_score_generation(
     if not await kind_has_a_live_holder(
         WorkerLivenessSignal.SCORING, worker_kind_leases(redis, WorkerLivenessSignal.SCORING),
     ):
-        log.warning("Scoring worker not running; generation %s is left to the backfill", gen_id)
+        log.warning("auto_score.skipped", extra={"generation_id": gen_id})
         return
     try:
         job_id = await asyncio.to_thread(create_auto_score_job, db_factory, gen_id, song_id)
     except Exception:
-        log.exception("Auto-score job creation failed for generation %s", gen_id)
+        log.exception("auto_score_job.failed", extra={"generation_id": gen_id})
         return
     if job_id:
         await publish_queue_wake(app_wake_channel(redis), JobQueue.SCORE)
@@ -788,7 +789,10 @@ async def run_generation_job(
     repaint_params = task_params if isinstance(task_params, RepaintTaskParams) else None
     cover_params = task_params if isinstance(task_params, CoverTaskParams) else None
     task_type = (cover_params and "cover") or (repaint_params and "repaint") or "generate"
-    log.info("Generation job %s: song=%s, count=%d, task=%s", job_id, song_id, count, task_type)
+    log.info(
+        "generation_job.started",
+        extra={"job_id": job_id, "song_id": song_id, "count": count, "task_type": task_type},
+    )
 
     admitted_worker = None
     request = GenerationJobRequest(
@@ -817,7 +821,7 @@ async def run_generation_job(
         progress = GenerationProgressTracker(db_factory, job_id, count, owner)
         progress.mark_running()
         if job_is_terminal(db_factory, job_id):
-            log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
+            log_job_stopped_terminal(job_id)
             return
 
         tmp_copies = _temporary_generation_audio_paths(ctx)
@@ -827,7 +831,7 @@ async def run_generation_job(
             _remove_temporary_generation_audio(tmp_copies)
 
     except asyncio.CancelledError:
-        log.warning("Generation job %s cancelled (job timeout or worker shutdown)", job_id)
+        log.warning("generation_job.cancelled", extra={"job_id": job_id})
         update_job(
             db_factory,
             job_id,
@@ -837,7 +841,7 @@ async def run_generation_job(
         )
         raise
     except Exception as exc:
-        log.exception("Generation job failed: %s", exc)
+        log.exception("generation_job.failed", extra={"job_id": job_id})
         failure = generation_failure(exc, job_id)
         update_job(
             db_factory,
@@ -857,7 +861,7 @@ async def _admit_generation_worker_or_requeue(
     db_factory: sessionmaker[Session],
 ):
     if job_is_terminal(db_factory, request.job_id):
-        log.info(GENERATION_JOB_TERMINAL_LOG, request.job_id)
+        log_job_stopped_terminal(request.job_id)
         return None
     try:
         return await jobs.admit_generation_worker(
@@ -940,7 +944,7 @@ async def _generate_variants(
     completed = 0
     for index in range(count):
         if job_is_terminal(db_factory, job_id):
-            log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
+            log_job_stopped_terminal(job_id)
             return
         try:
             persisted_gen_id, error = await _generate_variant(
@@ -985,7 +989,7 @@ async def _generate_variant(
         handed_to_post_process = False
         try:
             if job_is_terminal(db_factory, job_id):
-                log.info(GENERATION_JOB_TERMINAL_LOG, job_id)
+                log_job_stopped_terminal(job_id)
                 return None, None
             progress.start_saving_take()
             handed_to_post_process = True
@@ -1008,10 +1012,17 @@ async def _generate_variant(
     except (ReferenceDeletedDuringTake, WorkerHeld):
         raise
     except (NoCapacityError, WorkerTaskFailed) as exc:
-        log.warning("Generation %d/%d failed: %s", index + 1, count, exc)
+        log.warning(
+            "generation_variant.failed",
+            extra={"job_id": job_id, "variant": index + 1, "count": count},
+            exc_info=exc,
+        )
         return None, exc
     except Exception as exc:
-        log.exception("Generation %d/%d failed: %s", index + 1, count, exc)
+        log.exception(
+            "generation_variant.failed",
+            extra={"job_id": job_id, "variant": index + 1, "count": count},
+        )
         return None, exc
 
 
@@ -1020,7 +1031,7 @@ def _discard_fetched_take(audio_path: str) -> None:
     try:
         path.unlink(missing_ok=True)
     except OSError:
-        log.warning("Failed to delete the take music fetched from the worker: %s", path)
+        log.warning("fetched_take.delete_failed", extra={"wav_file": str(path)})
 
 
 def cleanup_orphaned_files(audio_dir: Path, *rel_paths: str) -> None:
@@ -1030,4 +1041,4 @@ def cleanup_orphaned_files(audio_dir: Path, *rel_paths: str) -> None:
             if path.exists():
                 path.unlink()
         except OSError:
-            log.warning("Failed to clean orphaned file: %s", rel)
+            log.warning("orphaned_file.clean_failed", extra={"rel_path": str(rel)})

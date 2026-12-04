@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from support.log_fields import logged_field_values
 from support.job_owner import an_owner
 from support.lora_training_world import (
     FakeWorker,
@@ -672,7 +673,8 @@ def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
     assert not lora_training.completed_training_mode_path(
         seeded["audio_dir"], seeded["user_id"], seeded["lora_id"],
     ).exists()
-    assert "Ignoring stale completed LoRA training mode record for job job-1" in caplog.text
+    assert "job-1" in logged_field_values(caplog, "job_id")
+    assert "lora_training_mode_record.stale" in caplog.text
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.READY
@@ -716,7 +718,7 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
 
     assert (final_dir / "adapter_config.json").exists()
     assert previous_dir.exists()
-    assert "Failed to remove previous LoRA adapter" in caplog.text
+    assert "lora_adapter.remove_failed" in caplog.text
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.READY

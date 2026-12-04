@@ -68,7 +68,7 @@ def sanitize_error(
     default `jobFailure.workerReported` with that text as its cause. A setup error comes back as the
     message it carries.
     """
-    log.error("Job %s failed: %s", job_id, exc, exc_info=exc)
+    log.error("job.failed", extra={"job_id": job_id}, exc_info=exc)
     reported = reported or message("jobFailure.workerReported", cause=str(exc))
     if isinstance(exc, WorkerTaskFailed):
         return reported
@@ -86,6 +86,10 @@ def job_is_terminal(factory, job_id: str) -> bool:
         return job is None or job.status in JOB_TERMINAL_STATUSES
 
 
+def log_job_stopped_terminal(job_id: str) -> None:
+    log.info("job.stopped_terminal", extra={"job_id": job_id})
+
+
 def update_job(factory, job_id: str, status: JobStatus, **fields: Any) -> bool:
     update = JobStatusUpdate(status, **fields)
     last_exc: Exception | None = None
@@ -98,8 +102,8 @@ def update_job(factory, job_id: str, status: JobStatus, **fields: Any) -> bool:
         except Exception as exc:
             last_exc = exc
             if attempt == 0:
-                log.warning("Retrying job %s status update to %s", job_id, status)
-    log.exception("Failed to update job %s to %s after retry", job_id, status)
+                log.warning("job_status_update.retried", extra={"job_id": job_id, "status": status})
+    log.exception("job_status_update.failed", extra={"job_id": job_id, "status": status})
     raise RuntimeError(
         f"Job {job_id} status update to {status!r} failed after 2 attempts"
     ) from last_exc
@@ -111,7 +115,7 @@ def write_if_active(
     """Commit ``write`` under one lock of the job's row; a row that has ended writes nothing."""
     with factory() as session:
         if lock_active_job(session, job_id) is None:
-            log.warning("Job %s ended before its write landed; dropping it", job_id)
+            log.warning("job_write.dropped", extra={"job_id": job_id})
             return False
         write(session)
         session.commit()
@@ -139,8 +143,4 @@ def touch_heartbeat(factory, job_id: str) -> None:
             update_job_heartbeat(session, job_id)
             session.commit()
     except Exception:
-        log.exception(
-            "Heartbeat update failed for job %s — "
-            "worker may be falsely declared stale if DB stays unreachable",
-            job_id,
-        )
+        log.exception("job_heartbeat.failed", extra={"job_id": job_id})

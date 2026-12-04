@@ -6,6 +6,7 @@ import logging
 import os
 
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import USER_LORA_DATASET_DIRNAME
@@ -15,7 +16,7 @@ from songmaker_cli.jobs.lora_training import (
 )
 from songmaker_cli.messages import message
 
-ORPHAN_WARNING = "orphaned LoRA work dir"
+ORPHAN_WARNING = "lora_work_dirs.orphaned"
 
 
 def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -54,8 +55,8 @@ def test_orphan_audit_names_work_dirs_of_missing_loras_and_skips_loose_files(
 
     warnings = _warnings(caplog)
     assert len(warnings) == 1
-    assert ORPHAN_WARNING in warnings[0]
-    assert str(orphan_dataset) in warnings[0]
+    assert warnings == [ORPHAN_WARNING]
+    assert str(orphan_dataset) in logged_field_values(caplog, "work_dirs")[0]
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
@@ -81,4 +82,5 @@ def test_failed_cleanup_audits_the_work_dirs_it_could_not_remove(
     finally:
         dataset_dir.chmod(0o700)
 
-    assert any(ORPHAN_WARNING in m and str(dataset_dir) in m for m in _warnings(caplog))
+    assert ORPHAN_WARNING in _warnings(caplog)
+    assert any(str(dataset_dir) in work_dirs for work_dirs in logged_field_values(caplog, "work_dirs"))
