@@ -51,7 +51,7 @@
 "tests/songmaker_acestep_worker/test_wrapper_train_lora.py" = 1177
 "tests/songmaker_cli/jobs/test_lora_training.py" = 1708
 "tests/songmaker_cli/test_admin_api.py" = 908
-"tests/songmaker_cli/test_api.py" = 4343
+"tests/songmaker_cli/test_api.py" = 4336
 "tests/songmaker_cli/test_db.py" = 2404
 "tests/songmaker_cli/test_db_postgresql.py" = 831
 "tests/songmaker_cli/test_jobs.py" = 3000
@@ -61,7 +61,7 @@
 "tests/songmaker_cli/test_queue_streams.py" = 1929
 "tests/songmaker_cli/test_resource_event_api.py" = 1103
 "tests/songmaker_cli/test_scheduler.py" = 1273
-"tests/songmaker_cli/test_server.py" = 1631
+"tests/songmaker_cli/test_server.py" = 1607
 "tests/songmaker_cli/test_sharing_api.py" = 2385
 
 [function_lines."src/songmaker_acestep_worker/__main__.py"]

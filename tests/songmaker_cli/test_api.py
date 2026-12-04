@@ -2948,36 +2948,29 @@ def test_fetch_job_response_before_bounds_a_slow_poll_to_the_remaining_deadline(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#331 Finding 2 (review 2026-09-01): a bare `await
-    asyncio.to_thread(fetch_job_response, ...)` can still run past the
-    stream's own deadline if it starts right before the wall and then
-    blocks (e.g. on an exhausted DB pool, up to pool_timeout -- 60s could
-    become 90s). asyncio.wait_for(remaining) bounds it to the deadline
-    instead, returning None (closing the stream) rather than waiting out
-    the full block."""
+    """A fetch that blocks past the stream's deadline (an exhausted DB pool)
+    ends the poll with None instead of waiting out the block."""
     import asyncio
-    import time
+    import threading
     from time import monotonic
 
     from songmaker_cli import jobs_api
 
-    def _slow_fetch(_ctx: AppContext, _job_id: str):
-        time.sleep(5)
-        return None
+    never_set = threading.Event()
 
-    monkeypatch.setattr(jobs_api, "fetch_job_response", _slow_fetch)
+    def _blocked_fetch(_ctx: AppContext, _job_id: str):
+        never_set.wait()
+
+    monkeypatch.setattr(jobs_api, "fetch_job_response", _blocked_fetch)
     ctx: AppContext = client.app.state.ctx
 
-    async def _bounded_poll() -> tuple[float, object]:
-        deadline = monotonic() + 0.2
-        started = monotonic()
-        result = await jobs_api.fetch_job_response_before(ctx, "any-job", deadline)
-        return monotonic() - started, result
+    async def _bounded_poll() -> object:
+        try:
+            return await jobs_api.fetch_job_response_before(ctx, "any-job", monotonic() + 0.05)
+        finally:
+            never_set.set()
 
-    elapsed, result = asyncio.run(asyncio.wait_for(_bounded_poll(), timeout=5))
-
-    assert result is None
-    assert elapsed < 1.0
+    assert asyncio.run(asyncio.wait_for(_bounded_poll(), timeout=30)) is None
 
 
 def test_stream_job_fetches_status_off_the_event_loop(

@@ -44,6 +44,7 @@ from songmaker_cli.agent.mcp import (
 from songmaker_cli.app_context import (
     AppContext,
     build_web_auth_config,
+    naming_refused_webauth_setting,
     parse_trusted_proxies,
 )
 from songmaker_cli.audio_paths import AudioPathRejectedError
@@ -351,6 +352,7 @@ def _report_the_full_route(request: Request) -> None:
     set_route(request.scope, prefix + route.path)
 
 
+@naming_refused_webauth_setting()
 def create_app(
     audio_dir: Path,
     data_dir: Path,
