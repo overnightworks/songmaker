@@ -17,19 +17,19 @@ def add_take_evidence(
     mp3_sha256: str,
     recipe_document: str,
     recipe_sha256: str,
-) -> TakeEvidence:
+) -> None:
     """Add the record of a take's files and recipe; the caller's transaction commits it."""
-    evidence = TakeEvidence(
-        generation_id=generation_id,
-        raw_sha256=raw_sha256,
-        master_sha256=master_sha256,
-        mp3_sha256=mp3_sha256,
-        recipe_document=recipe_document,
-        recipe_sha256=recipe_sha256,
+    session.add(
+        TakeEvidence(
+            generation_id=generation_id,
+            raw_sha256=raw_sha256,
+            master_sha256=master_sha256,
+            mp3_sha256=mp3_sha256,
+            recipe_document=recipe_document,
+            recipe_sha256=recipe_sha256,
+        ),
     )
-    session.add(evidence)
     session.flush()
-    return evidence
 
 
 def latest_take_evidence(session: Session, generation_id: str) -> TakeEvidence | None:

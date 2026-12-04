@@ -20,17 +20,22 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _digest_column(name: str) -> sa.Column:
+    return sa.Column(name, sa.String(length=64), nullable=False)
+
+
 def upgrade() -> None:
-    op.create_table(
-        "take_evidence",
+    columns = [
         sa.Column("id", sa.String(length=36), nullable=False),
         sa.Column("generation_id", sa.String(length=36), nullable=False),
-        sa.Column("raw_sha256", sa.String(length=64), nullable=False),
-        sa.Column("master_sha256", sa.String(length=64), nullable=False),
-        sa.Column("mp3_sha256", sa.String(length=64), nullable=False),
+        *map(_digest_column, ("raw_sha256", "master_sha256", "mp3_sha256")),
         sa.Column("recipe_document", sa.Text(), nullable=False),
-        sa.Column("recipe_sha256", sa.String(length=64), nullable=False),
+        _digest_column("recipe_sha256"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+    ]
+    op.create_table(
+        "take_evidence",
+        *columns,
         sa.ForeignKeyConstraint(["generation_id"], ["generations.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
