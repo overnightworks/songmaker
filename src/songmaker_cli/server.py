@@ -520,6 +520,7 @@ def run_server(
 
     compose_agent_backend(app, settings, app.state.realm)
     log.info("server.started", extra={"port": port})
+    log.info("auth.enabled")
 
     if open_browser:
         import webbrowser
