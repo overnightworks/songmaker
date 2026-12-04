@@ -184,8 +184,8 @@ def test_a_publication_that_turns_unusable_mid_run_ends_it_with_the_report_so_fa
     first, second = world.add("a-first"), world.add("b-second")
     real_remove = reference_audio.remove_reference_file
 
-    def remove_then_break_the_publication(*arguments, **keywords):
-        outcome = real_remove(*arguments, **keywords)
+    def remove_then_break_the_publication(*arguments):
+        outcome = real_remove(*arguments)
         publish_countdown(world.factory, MALFORMED_PUBLICATION)
         return outcome
 
@@ -349,7 +349,7 @@ def test_a_crash_after_the_commit_leaves_the_file_to_the_next_remnant_run(
 ) -> None:
     file = world.add("old")
 
-    def crash(*_arguments, **_keywords):
+    def crash(*_arguments):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(reference_audio, "remove_reference_file", crash)

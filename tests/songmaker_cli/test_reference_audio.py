@@ -137,9 +137,7 @@ def test_remove_reference_file_removes_the_owners_file(tmp_path: Path) -> None:
     kept = _write_ref(audio_dir, "user-a", "other.wav")
     gone = _write_ref(audio_dir, "user-a", "clip.wav")
 
-    outcome = remove_reference_file(
-        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav", store=None,
-    )
+    outcome = remove_reference_file(audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav")
 
     assert outcome is RemovalOutcome.REMOVED
     assert not gone.exists()
@@ -154,9 +152,7 @@ def test_remove_reference_file_reports_an_absent_file_as_already_gone(
     if directory_exists:
         _write_ref(audio_dir, "user-a", "other.wav")
 
-    outcome = remove_reference_file(
-        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav", store=None,
-    )
+    outcome = remove_reference_file(audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav")
 
     assert outcome is RemovalOutcome.ALREADY_GONE
 
@@ -169,7 +165,7 @@ def test_remove_reference_file_fails_for_a_path_of_another_owner(
     own = _write_ref(audio_dir, "user-a", "x.wav")
 
     outcome = remove_reference_file(
-        audio_dir, "user-a", f"{owner_directory}/{REFERENCE_AUDIO_DIR}/x.wav", store=None,
+        audio_dir, "user-a", f"{owner_directory}/{REFERENCE_AUDIO_DIR}/x.wav",
     )
 
     assert outcome is RemovalOutcome.FAILED
@@ -184,7 +180,7 @@ def test_remove_reference_file_fails_for_an_owner_id_that_is_not_one_plain_name(
 
     stored = str(Path(owner_id) / REFERENCE_AUDIO_DIR / "x.wav")
 
-    outcome = remove_reference_file(audio_dir, owner_id, stored, store=None)
+    outcome = remove_reference_file(audio_dir, owner_id, stored)
 
     assert outcome is RemovalOutcome.FAILED
 
@@ -195,9 +191,7 @@ def test_remove_reference_file_fails_through_a_symlinked_ancestor(tmp_path: Path
     (audio_dir / "user-a").mkdir(parents=True)
     (audio_dir / "user-a" / REFERENCE_AUDIO_DIR).symlink_to(foreign.parent)
 
-    outcome = remove_reference_file(
-        audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav", store=None,
-    )
+    outcome = remove_reference_file(audio_dir, "user-a", f"user-a/{REFERENCE_AUDIO_DIR}/clip.wav")
 
     assert outcome is RemovalOutcome.FAILED
     assert foreign.exists()

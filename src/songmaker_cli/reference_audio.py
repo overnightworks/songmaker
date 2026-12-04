@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -41,11 +41,7 @@ from songmaker_cli.db.queries.reference_recordings import (
     reference_link_counts,
 )
 from songmaker_cli.settings import Settings
-from songmaker_cli.stored_files import delete_stored_file_object
 from songmaker_cli.timestamps import aware_timestamp
-
-if TYPE_CHECKING:
-    from songmaker_cli.object_store import ObjectStore
 
 REFERENCE_AUDIO_NOT_OWNED_DETAIL: Final = "reference audio path is not owned"
 
@@ -406,21 +402,14 @@ class RemovalOutcome(StrEnum):
     FAILED = "failed"
 
 
-def remove_reference_file(
-    audio_dir: Path, user_id: str, storage_path: str, *, store: ObjectStore | None,
-) -> RemovalOutcome:
-    """Unlink the owner's file through the ``O_NOFOLLOW`` walk, by descriptor, and, given a
-    store, delete its object.
+def remove_reference_file(audio_dir: Path, user_id: str, storage_path: str) -> RemovalOutcome:
+    """Unlink the owner's file through the ``O_NOFOLLOW`` walk, by descriptor.
 
     A symlinked ancestor, an invalid owner and any other ``OSError`` are ``FAILED``; the
-    daily reconciliation removes what stays. An object the store cannot delete stays as an
-    orphan the log names and does not change the outcome. `store=None` removes the claim file
-    only, for the music worker's crons.
+    daily reconciliation removes what stays.
     """
     if not is_owner_storage_path(user_id, storage_path):
         return RemovalOutcome.FAILED
-    if store is not None:
-        delete_stored_file_object(store, storage_path)
     try:
         with ExitStack() as stack:
             directory = _walk_reference_directory(stack, audio_dir, user_id, create=False)
@@ -583,7 +572,7 @@ def _delete_if_announced(
     except SQLAlchemyError as failure:
         _log_deletion_failure(reference, failure)
         return _FAILED
-    outcome = remove_reference_file(audio_dir, reference.user_id, storage_path, store=None)
+    outcome = remove_reference_file(audio_dir, reference.user_id, storage_path)
     log.log(
         logging.WARNING if outcome is RemovalOutcome.FAILED else logging.INFO,
         "Reference %s of user %s deleted after its announced date: file %s",
