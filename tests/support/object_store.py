@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from enum import StrEnum
 from types import ModuleType
 
 import boto3
@@ -30,6 +31,13 @@ from songmaker_cli.object_store import ObjectStore, StoredObject
 BUCKET_VARIABLE = "TEST_S3_BUCKET"
 UNCONFIGURED_BUCKET = "unconfigured"
 """A client builds without a store; a call to it fails, naming the missing endpoint."""
+
+
+class StoredFilePlace(StrEnum):
+    """Where a stored file is held: the audio directory (the claim) or the bucket."""
+
+    CLAIM = "claim"
+    BUCKET = "bucket"
 
 
 def configured_bucket() -> str:

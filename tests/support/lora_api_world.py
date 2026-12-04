@@ -124,6 +124,12 @@ def make_take(
     return take_id
 
 
+def take_stored_path(ctx: AppContext, take_id: str) -> str:
+    """The stored path the take's row names."""
+    with ctx.db() as session:
+        return session.get(Generation, take_id).mp3_path
+
+
 def client_for_user(ctx: AppContext, user_id: str, role: str = "user") -> TestClient:
     app = make_router_app(ctx, user=make_authenticated_user(user_id, role=role))
     return web_client(app)

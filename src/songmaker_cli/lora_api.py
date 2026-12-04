@@ -256,7 +256,7 @@ def api_add_sample_from_generation(
     if count_user_lora_samples(session, lora_id) >= USER_LORA_MAX_SAMPLES:
         raise Refusal(409, "voiceRefusal.sampleLimit", maximum=str(USER_LORA_MAX_SAMPLES))
 
-    destination: Path | None = None
+    relative_path: str | None = None
     try:
         sample = add_user_lora_sample(
             session,
@@ -277,8 +277,8 @@ def api_add_sample_from_generation(
         session.commit()
     except Exception:
         session.rollback()
-        if destination is not None:
-            destination.unlink(missing_ok=True)
+        if relative_path is not None:
+            delete_voice_sample_file(ctx.audio_dir, relative_path, ctx.object_store)
         raise
 
     return UserLoraSampleResponse.from_orm(sample)
@@ -331,7 +331,7 @@ def api_add_sample(
         raise Refusal(409, "voiceRefusal.sampleLimit", maximum=str(USER_LORA_MAX_SAMPLES))
 
     pending_path = ""
-    dest: Path | None = None
+    rel_path: str | None = None
     try:
         sample = add_user_lora_sample(
             session, lora_id, pending_path,
@@ -349,8 +349,8 @@ def api_add_sample(
         session.commit()
     except Exception:
         session.rollback()
-        if dest is not None:
-            dest.unlink(missing_ok=True)
+        if rel_path is not None:
+            delete_voice_sample_file(ctx.audio_dir, rel_path, ctx.object_store)
         raise
 
     return UserLoraSampleResponse.from_orm(sample)
