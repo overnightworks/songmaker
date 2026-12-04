@@ -664,10 +664,12 @@ def _register_protected_routes(router: APIRouter, routes: _WorkerRoutes) -> None
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     deps: WorkerDeps = app.state.deps
     registry = deps.registry_client
-    control_plane = registry.control_plane_url if registry is not None else "(disabled)"
     log.info(
-        "acestep_worker.starting",
-        extra={"worker_id": deps.worker_id, "control_plane": control_plane},
+        "acestep_worker.started",
+        extra={
+            "worker_id": deps.worker_id,
+            "registration": "enabled" if registry is not None else "disabled",
+        },
     )
     await lm_failure.retry_failed_load(deps)
 
