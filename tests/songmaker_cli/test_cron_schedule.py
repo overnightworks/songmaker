@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from redis.asyncio import Redis
+from support.app_processes import CRON_ENDED_EVENT
 from support.redis_clock import (
     Window,
     redis_ms,
@@ -28,8 +29,6 @@ from songmaker_cli.cron_schedule import (
     serve_due_crons,
 )
 from songmaker_cli.redis_client import create_async_redis
-
-CRON_ENDED_EVENT = "cron_job.ended"
 
 DAILY = (
     Cron.AUDIT_LOG_RETENTION,
