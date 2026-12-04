@@ -89,8 +89,12 @@ def _safe_json_dict(value: object, entity_type: str, entity_id: str) -> dict | N
     if isinstance(value, dict):
         return value
     log.error(
-        "Corrupted JSON dict in %s %s: expected dict, got %s",
-        entity_type, entity_id, type(value).__name__,
+        "stored_json.corrupted",
+        extra={
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "found_type": type(value).__name__,
+        },
     )
     return None
 

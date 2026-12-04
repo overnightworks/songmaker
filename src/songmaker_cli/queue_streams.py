@@ -115,7 +115,10 @@ class QueueStreamManifest(BaseModel):
         try:
             return cls.model_validate_json(raw)
         except ValidationError as exc:
-            log.warning("Queue stream manifest %s failed validation: %s", snapshot_id, exc)
+            log.warning(
+                "queue_stream_manifest.invalid",
+                extra={"snapshot_id": snapshot_id, "error_type": type(exc).__name__},
+            )
             return None
 
     def response(self, stream_url: str) -> QueueStreamManifestResponse:
@@ -473,8 +476,7 @@ def run_ffmpeg_concat(concat_path: Path, output_path: Path) -> None:
         raise HTTPException(504, "Queue stream build timed out") from exc  # unread: share
     except subprocess.CalledProcessError as exc:
         output_path.unlink(missing_ok=True)
-        detail = str.strip(exc.stderr or exc.stdout or "")
-        log.warning("ffmpeg queue stream build failed: %s", detail)
+        log.warning("queue_stream.build_failed", extra={"exit_code": exc.returncode})
         raise HTTPException(422, "Could not build queue stream") from exc  # unread: share
 
 
@@ -587,7 +589,7 @@ def check_queue_stream_rate_limit(request: Request, user: AuthenticatedUser) -> 
             policy=_QUEUE_STREAM_LIMITER_FAILURE_POLICY,
             limit=_consts.QUEUE_STREAM_AUTH_RATE_LIMIT,
             window_seconds=_consts.QUEUE_STREAM_AUTH_RATE_WINDOW_SECONDS,
-            unavailable_log_message="Queue stream rate limiter unavailable -- rejecting request",
+            limiter_name="queue_stream",
         )
     except RateLimitRejected as rejected:
         raise Refusal(

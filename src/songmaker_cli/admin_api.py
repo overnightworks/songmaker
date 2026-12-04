@@ -104,9 +104,7 @@ def state_from_dict(
     try:
         return WorkerEphemeralState.model_validate({**state, "queue_depth": queue_depth})
     except ValidationError:
-        log.warning(
-            "Ignoring invalid heartbeat from worker %s", worker_id or "unknown", exc_info=True,
-        )
+        log.warning("worker_heartbeat.invalid", extra={"worker_id": worker_id}, exc_info=True)
         return None
 
 

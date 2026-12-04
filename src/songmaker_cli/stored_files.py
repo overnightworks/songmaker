@@ -193,7 +193,7 @@ def delete_take_files(audio_dir: Path, paths: list[str], *, store: ObjectStore |
         try:
             delete_generation_files(audio_dir, relative_path)
         except Exception:
-            log.warning("Orphaned file after delete: %s", relative_path)
+            log.warning("take_file.orphaned", exc_info=True)
     if store is not None:
         _delete_take_objects(store, paths)
 
@@ -343,6 +343,10 @@ def _delete_cover_objects(store: ObjectStore, kind: CoverKind, entity_id: str) -
     try:
         keys = [stored.key for stored in store.list(prefix)]
     except Exception:
-        log.warning("Orphaned cover objects after delete under: %s", prefix, exc_info=True)
+        log.warning(
+            "cover_objects.orphaned",
+            extra={"cover_kind": kind.dirname, "entity_id": entity_id},
+            exc_info=True,
+        )
         return
     delete_stored_objects(store, keys)

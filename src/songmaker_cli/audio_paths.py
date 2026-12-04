@@ -21,7 +21,7 @@ class AudioFileNotFoundError(FileNotFoundError):
 
 
 def _logged_root_escape() -> AudioPathRejectedError:
-    log.warning("Audio path traversal denied")
+    log.warning("audio_path.rejected", extra={"reason": "escapes_root"})
     return AudioPathRejectedError("audio path escapes the audio root")
 
 
@@ -86,7 +86,7 @@ def require_canonical_audio_filename(filename: str) -> None:
     if audio_path.is_absolute() or ".." in audio_path.parts:
         raise _logged_root_escape()
     if audio_path.as_posix() != filename:
-        log.warning("non-canonical audio path rejected")
+        log.warning("audio_path.rejected", extra={"reason": "non_canonical"})
         raise AudioPathRejectedError("audio path is not in canonical form")
 
 
@@ -120,7 +120,7 @@ def canonical_audio_path(audio_dir: Path, filename: str) -> Path:
     if audio_path is None:
         raise _logged_root_escape()
     if audio_path.relative_to(_resolved_audio_root(audio_dir)).as_posix() != filename:
-        log.warning("non-canonical audio path rejected")
+        log.warning("audio_path.rejected", extra={"reason": "non_canonical"})
         raise AudioPathRejectedError("audio path is not in canonical form")
     return audio_path
 

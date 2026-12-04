@@ -53,7 +53,10 @@ def register_worker_endpoint(
         vram_total_gb=req.vram_total_gb,
     )
     db.commit()
-    log.info("Worker registered: %s @ %s:%d", req.worker_id, req.host, req.port)
+    log.info(
+        "worker.registered",
+        extra={"worker_id": req.worker_id, "host": req.host, "port": req.port},
+    )
     return WorkerRegisterResponse(
         worker_id=worker.id,
         registered_at=worker.registered_at.isoformat(),

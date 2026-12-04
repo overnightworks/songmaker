@@ -151,9 +151,9 @@ def run_cleanup_expired(
         commit_unused_stamps(session, purge.reference_candidates)
 
     for album_id in purge.album_ids:
-        log.info("cleanup_expired: hard-deleted album %s", album_id)
+        log.info("album.purged", extra={"album_id": album_id})
     for song_id in purge.orphan_song_ids:
-        log.info("cleanup_expired: hard-deleted orphan song %s", song_id)
+        log.info("orphan_song.purged", extra={"song_id": song_id})
 
     delete_take_files(audio_dir, purge.paths, store=None)
     for album_id in purge.album_ids:
@@ -164,8 +164,8 @@ def run_cleanup_expired(
     album_count, song_count = len(purge.album_ids), len(purge.orphan_song_ids)
     if album_count or song_count:
         log.info(
-            "cleanup_expired: hard-deleted %d album(s) and %d orphan song(s)",
-            album_count, song_count,
+            "expired_content.purged",
+            extra={"album_count": album_count, "song_count": song_count},
         )
     return album_count, song_count
 
@@ -185,13 +185,13 @@ def _remove_voice_directory(audio_dir: Path, user_id: str, lora_id: str) -> bool
         and directory.resolve() == lora_root(audio_dir.resolve(), user_id, lora_id)
     )
     if not in_own_place:
-        log.warning("voice_purge: voice %s has a directory outside its own place, kept", lora_id)
+        log.warning("voice_directory.kept", extra={"lora_id": lora_id})
         return False
     try:
         if directory.exists():
             shutil.rmtree(directory)
     except OSError:
-        log.warning("voice_purge: voice %s has a directory that stays", lora_id, exc_info=True)
+        log.warning("voice_directory.remove_failed", extra={"lora_id": lora_id}, exc_info=True)
         return False
     return True
 
@@ -216,7 +216,7 @@ def run_voice_purge(db_factory, audio_dir: Path, *, now: datetime) -> int:
     with db_factory() as session:
         deleted = delete_expired_user_loras(session, removed_ids, cutoff)
         session.commit()
-    log.info("voice_purge: hard-deleted %d voice(s)", deleted)
+    log.info("voices.purged", extra={"voice_count": deleted})
     return deleted
 
 
@@ -296,8 +296,8 @@ def run_generation_retention(
 
     if report.archived_count or report.deleted_count:
         log.info(
-            "generation_retention: archived=%d hard_deleted=%d",
-            report.archived_count, report.deleted_count,
+            "generation_retention.applied",
+            extra={"archived_count": report.archived_count, "deleted_count": report.deleted_count},
         )
     return report
 

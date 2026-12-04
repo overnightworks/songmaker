@@ -79,10 +79,7 @@ def _playlist_entries(playlist: Playlist) -> list[PlaylistEntry]:
     for an unfilled one-to-many, never ``None``)."""
     entries = playlist.entries
     if entries is None:
-        log.warning(
-            "Playlist %s has entries=None — ORM mapping bug, treating as empty",
-            playlist.id,
-        )
+        log.warning("playlist.entries_missing", extra={"playlist_id": playlist.id})
         return []
     return entries
 

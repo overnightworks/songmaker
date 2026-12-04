@@ -67,7 +67,7 @@ def check_rate_limit(
             policy=_SHARED_LIMITER_FAILURE_POLICY,
             limit=limit,
             window_seconds=window_seconds,
-            unavailable_log_message="Shared rate limiter unavailable -- allowing request",
+            limiter_name="shared",
         )
     except RateLimitRejected as rejected:
         raise HTTPException(  # unread: share

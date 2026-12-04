@@ -175,7 +175,7 @@ def _prepared_turn(
     try:
         return backend, agent().request(messages)
     except AgentFileError:
-        log.exception("The %s's agent file is refused", agent_name)
+        log.exception("agent_file.refused", extra={"agent_name": agent_name})
         return TurnProblem(AgentProblem.UNAVAILABLE, "agent file refused")
 
 

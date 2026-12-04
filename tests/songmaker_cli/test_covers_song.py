@@ -441,7 +441,7 @@ def test_cleanup_expired_unlinks_covers_and_logs_deletions_only_after_commit(
         with caplog.at_level(logging.INFO, logger="songmaker_cli.cleanup"):
             with pytest.raises(RuntimeError, match="commit failed"):
                 run_cleanup_expired(pg_factory, audio_dir)
-        assert "hard-deleted" not in caplog.text
+        assert not [record for record in caplog.records if record.getMessage().endswith(".purged")]
         assert live_album_dir.is_dir()
         assert expired_album_dir.is_dir()
         return
@@ -450,8 +450,8 @@ def test_cleanup_expired_unlinks_covers_and_logs_deletions_only_after_commit(
         album_count, song_count = run_cleanup_expired(pg_factory, audio_dir)
     assert album_count == 1
     assert song_count == 1
-    assert "expired-album" in caplog.text
-    assert "orphan-song" in caplog.text
+    assert logged_field_values(caplog, "album_id", event="album.purged") == ["expired-album"]
+    assert logged_field_values(caplog, "song_id", event="orphan_song.purged") == ["orphan-song"]
     assert not expired_album_dir.exists()
     assert not expired_song_dir.exists()
     assert not orphan_dir.exists()
