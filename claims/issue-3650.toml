@@ -1,0 +1,8 @@
+claim_id = "5b06951a9d0f4d0793e90378f88efc3a"
+agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
+role = "builder"
+base = "a762007a8f4d046cf20dfd54876e711a2d8b1b35"
+branch = "claude/issue-3650-references-conversations-and-covers-log"
+scope = ["src/songmaker_cli/conversation_api.py", "src/songmaker_cli/cover_runner.py", "src/songmaker_cli/cover_suggestions.py", "src/songmaker_cli/covers.py", "src/songmaker_cli/reference_api.py", "src/songmaker_cli/reference_audio.py", "tests/songmaker_cli/test_lora_api_stored_files.py", "tests/songmaker_cli/test_reference_api_stored_files.py"]
+opened_commit = "047c029bbbe88086cf72c9b2d5175a32b93d5f74"
+whole_reason = "One mechanical rule applied across the six files of one area, plus the two tests that assert its delete events."
