@@ -279,12 +279,12 @@ def test_failure_without_gpu_marker_remains_generic(detail: str) -> None:
         ("RuntimeError: " + "x" * 1000 + " CUDA out of memory", GpuOutOfMemoryError),
     ],
 )
-def test_poll_result_failure_caps_the_cause_and_logs_it_in_full(
+def test_poll_result_failure_caps_the_cause_and_logs_no_message_text(
     caplog: pytest.LogCaptureFixture,
     detail: str,
     error_type: type[GenerationFailedError],
 ) -> None:
-    """S7-01/S7-03: Classify before the cap and retain the full cause in logs."""
+    """Classify before the cap; the failure line carries no ACE-Step message text."""
     with caplog.at_level("ERROR", logger="songmaker_acestep_engine.client"):
         excinfo = _failed_generation(_failed_cache_entry(error=detail), error_type)
 
@@ -292,7 +292,9 @@ def test_poll_result_failure_caps_the_cause_and_logs_it_in_full(
     assert len(message) == MAX_CAUSE_CHARS
     assert message.startswith("RuntimeError: x")
     assert message.endswith("\u2026")
-    assert any(getattr(record, "detail", None) == detail for record in caplog.records)
+    failure_records = [r for r in caplog.records if r.getMessage() == "acestep_task.failed"]
+    assert failure_records
+    assert not any(detail in str(vars(record)) for record in failure_records)
 
 
 @pytest.mark.parametrize("audio_path", ["/v1/audio?path=test.wav", "output/song.wav"])

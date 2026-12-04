@@ -955,7 +955,7 @@ async def _remove_lora_workspace(workspace: Path) -> None:
     except FileNotFoundError:
         pass
     except OSError:
-        log.exception("lora_training_workspace.remove_failed", extra={"workspace": str(workspace)})
+        log.exception("lora_training_workspace.remove_failed")
 
 
 def _validate_train_lora_request(

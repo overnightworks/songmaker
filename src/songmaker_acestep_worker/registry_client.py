@@ -103,11 +103,8 @@ class RegistryClient:
                 last_error = exc
                 log.warning(
                     "worker_registration_attempt.failed",
-                    extra={
-                        "attempt": attempt,
-                        "cause": str(exc),
-                        "retry_delay_ms": round(delay * 1000),
-                    },
+                    extra={"attempt": attempt, "retry_delay_ms": round(delay * 1000)},
+                    exc_info=exc,
                 )
                 await self._sleeper(delay)
         raise RegistrationFailedError(

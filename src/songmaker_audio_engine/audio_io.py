@@ -77,7 +77,7 @@ def encode_mp3(
     try:
         subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
         os.replace(tmp_path, mp3_path)
-        log.info("mp3.encoded", extra={"mp3_file": str(mp3_path)})
+        log.info("mp3.encoded")
     except subprocess.CalledProcessError as exc:
         try:
             os.unlink(tmp_path)

@@ -100,15 +100,12 @@ def _report_poll_progress(
     elapsed = time.monotonic() - started_at
     log.info(
         "acestep_generation.progressed",
-        extra={
-            "progress_text": entry.progress_text or "",
-            "duration_ms": round(elapsed * 1000),
-        },
+        extra={"duration_ms": round(elapsed * 1000)},
     )
     items = entry.parse_result_items()
     progress = progress_from_result(items[0]) if items else None
     if progress is None:
-        log.warning("acestep_progress.missing", extra={"result": entry.result})
+        log.warning("acestep_progress.missing", extra={"task_id": entry.task_id})
         return
     on_progress(progress)
 
@@ -118,17 +115,14 @@ def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
     for item in entry.parse_result_items():
         detail = (item.error or item.status_message or "").strip()
         if detail:
-            log.error("acestep_task.failed", extra={"task_id": entry.task_id, "detail": detail})
+            log.error("acestep_task.failed", extra={"task_id": entry.task_id})
             error_type = (
                 GpuOutOfMemoryError
                 if any(marker in detail for marker in _GPU_MEMORY_FAILURE_MARKERS)
                 else GenerationFailedError
             )
             return error_type(_shorten_cause(detail))
-    log.error(
-        "acestep_task.failed_without_detail",
-        extra={"task_id": entry.task_id, "result": str(entry.result)[:500]},
-    )
+    log.error("acestep_task.failed_without_detail", extra={"task_id": entry.task_id})
     return GenerationFailedError(_NO_FAILURE_DETAIL)
 
 
@@ -379,13 +373,10 @@ class AceStepClient:
                 timeout=30,
             ) as resp:
                 resp.read()
-            log.info(
-                "lora.loaded",
-                extra={"lora_path": str(lora_path), "adapter_name": adapter_name},
-            )
+            log.info("lora.loaded", extra={"adapter_name": adapter_name})
             return True
         except OSError as exc:
-            log.warning("lora.load_failed", extra={"lora_path": str(lora_path), "cause": str(exc)})
+            log.warning("lora.load_failed", extra={"adapter_name": adapter_name}, exc_info=exc)
             return False
 
     def _unload_lora_best_effort(self) -> None:
@@ -400,7 +391,7 @@ class AceStepClient:
                 resp.read()
             log.info("lora.unloaded")
         except OSError as exc:
-            log.warning("lora.unload_failed", extra={"cause": str(exc)})
+            log.warning("lora.unload_failed", exc_info=exc)
 
     def _submit_task(self, config: AceStepConfig) -> str:
         """Submit a generation task to the server with retry.
@@ -425,9 +416,9 @@ class AceStepClient:
                         extra={
                             "attempt": attempt + 1,
                             "attempt_limit": SUBMIT_RETRIES,
-                            "cause": str(exc),
                             "retry_delay_ms": round(delay * 1000),
                         },
+                        exc_info=exc,
                     )
                     time.sleep(delay)
             except (json.JSONDecodeError, PydanticValidationError) as exc:
@@ -501,7 +492,7 @@ class AceStepClient:
                 raise
 
             except (OSError, json.JSONDecodeError, PydanticValidationError) as exc:
-                log.warning("acestep_poll.failed", extra={"cause": str(exc)})
+                log.warning("acestep_poll.failed", exc_info=exc)
 
             time.sleep(POLL_INTERVAL)
 
