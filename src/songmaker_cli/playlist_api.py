@@ -186,14 +186,14 @@ def api_delete_playlist(
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
 ) -> StatusResponse:
-    check_playlist_access(session, playlist_id, user)
+    owned_playlist_id = check_playlist_access(session, playlist_id, user).id
     try:
-        delete_playlist(session, playlist_id)
+        delete_playlist(session, owned_playlist_id)
     except ValueError:
         raise playlist_not_found()
-    record_audit(session, user.id, AuditAction.DELETE, ResourceType.PLAYLIST, playlist_id)
+    record_audit(session, user.id, AuditAction.DELETE, ResourceType.PLAYLIST, owned_playlist_id)
     session.commit()
-    remove_cover_files(ctx.audio_dir, PLAYLIST_COVERS, playlist_id, store=ctx.object_store)
+    remove_cover_files(ctx.audio_dir, PLAYLIST_COVERS, owned_playlist_id, store=ctx.object_store)
     return StatusResponse()
 
 
