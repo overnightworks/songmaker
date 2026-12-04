@@ -59,7 +59,7 @@ function refuse(take: PlaybackInfo, requestIndex: number): Promise<void> {
 	return Promise.resolve();
 }
 
-describe('the continuous deck, REQ-PLAYER-20 to REQ-PLAYER-23', () => {
+describe('the continuous deck', () => {
 	// Spec: REQ-PLAYER-20 -- a take loaded without saying whether to play starts playing.
 	it.each([
 		{ ask: 'nothing', opts: {}, pausedBefore: true, playsAfter: true },
@@ -75,8 +75,7 @@ describe('the continuous deck, REQ-PLAYER-20 to REQ-PLAYER-23', () => {
 		expect(fakeAudio.paused).toBe(!scenario.playsAfter);
 	});
 
-	// Spec: REQ-PLAYER-21 -- where the deck holds no take at the playhead, the position follows the audio clock.
-	it('follows the audio clock while the deck holds no take at the playhead', () => {
+	it('REQ-PLAYER-21: follows the audio clock while the deck holds no take at the playhead', () => {
 		playFirstWithSecondAppended();
 		holdTakes();
 
@@ -86,8 +85,7 @@ describe('the continuous deck, REQ-PLAYER-20 to REQ-PLAYER-23', () => {
 		expect(audioPlayer.currentTime).toBe(3);
 	});
 
-	// Spec: REQ-PLAYER-21 -- a load while the deck holds no take at the playhead starts a fresh deck.
-	it('starts a fresh deck for a load while the deck holds no take at the playhead', () => {
+	it('REQ-PLAYER-21: starts a fresh deck for a load while the deck holds no take at the playhead', () => {
 		audioPlayer.load(first);
 		const left = attachedDeck();
 
@@ -119,8 +117,7 @@ describe('the continuous deck, REQ-PLAYER-20 to REQ-PLAYER-23', () => {
 		expect(audioPlayer.current).toBe(third);
 	});
 
-	// Spec: REQ-PLAYER-23 -- a refused take ahead is skipped, and the take after it is appended in its place only while it was the last one handed to the deck.
-	it('appends the take after a refused one in its place when the refused one was handed last', async () => {
+	it('REQ-PLAYER-23: appends the take after a refused one in its place when the refused one was handed last', async () => {
 		const onTakeSkipped = vi.fn();
 		audioPlayer.swapCallbacks(
 			callbacks({ onTakeSkipped, takeAfter: (take) => (take === second ? third : null) })

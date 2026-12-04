@@ -80,8 +80,7 @@ describe('MemoryEditor', () => {
 		expect(onSave).toHaveBeenCalledExactlyOnceWith(scope, targetId, 'Edited by hand');
 	});
 
-	// Spec: REQ-COWRITER-15 -- album notes appear only when the bundle carries them.
-	it('shows no album field when the album has no notes', async () => {
+	it('REQ-COWRITER-15: shows no album field when the album has no notes', async () => {
 		const { target } = await renderEditor({ user: fullBundle.user, song: fullBundle.song });
 
 		expect(field(target, words['memory.userField'])).not.toBeNull();
@@ -96,8 +95,7 @@ describe('MemoryEditor', () => {
 		proposedBody: 'Prefers short lines, no rhymes'
 	};
 
-	// Spec: REQ-COWRITER-17 -- a proposal changes nothing until Accept, and Reject hands nothing to save.
-	it('hands a proposal to its owner only on Accept, and saves nothing on Reject or when ignored', async () => {
+	it('REQ-COWRITER-17: hands a proposal to its owner only on Accept, and saves nothing on Reject or when ignored', async () => {
 		const ignored = await renderEditor(fullBundle, [proposal]);
 		expect(ignored.onAccept).not.toHaveBeenCalled();
 		expect(ignored.onSave).not.toHaveBeenCalled();

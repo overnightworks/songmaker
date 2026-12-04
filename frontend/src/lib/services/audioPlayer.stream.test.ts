@@ -32,9 +32,8 @@ function startPlayingAt(seconds: number): void {
 	fakeAudio.fire('timeupdate');
 }
 
-describe('a queue stream, REQ-PLAYER-20 and REQ-PLAYER-24 to REQ-PLAYER-28', () => {
-	// Spec: REQ-PLAYER-20 -- a stream loaded without saying whether to play starts playing.
-	it('plays a stream that is loaded without saying whether to play', () => {
+describe('a queue stream', () => {
+	it('REQ-PLAYER-20: plays a stream that is loaded without saying whether to play', () => {
 		audioPlayer.loadStream(makeStreamManifest());
 		fakeAudio.fire('canplay');
 
@@ -74,8 +73,7 @@ describe('a queue stream, REQ-PLAYER-20 and REQ-PLAYER-24 to REQ-PLAYER-28', () 
 		expect(fakeAudio.paused).toBe(!plays);
 	});
 
-	// Spec: REQ-PLAYER-25 -- Previous on the first track of a windowed stream goes nowhere.
-	it('stays on the first track of a windowed stream when asked for the track before it', () => {
+	it('REQ-PLAYER-25: stays on the first track of a windowed stream when asked for the track before it', () => {
 		audioPlayer.loadStream({ ...makeStreamManifest(), windowed: true }, 0, { autoplay: false });
 
 		expect(audioPlayer.prevStreamTrack()).toBe(false);
@@ -83,8 +81,7 @@ describe('a queue stream, REQ-PLAYER-20 and REQ-PLAYER-24 to REQ-PLAYER-28', () 
 		expect(audioPlayer.current?.songTitle).toBe('First');
 	});
 
-	// Spec: REQ-PLAYER-26 -- a stream that was buffering shows playing again once its position moves.
-	it('shows a buffering stream as playing once its position moves', () => {
+	it('REQ-PLAYER-26: shows a buffering stream as playing once its position moves', () => {
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		startPlayingAt(1);
 		fakeAudio.fire('stalled');
@@ -96,8 +93,7 @@ describe('a queue stream, REQ-PLAYER-20 and REQ-PLAYER-24 to REQ-PLAYER-28', () 
 		expect(audioPlayer.status).toBe('playing');
 	});
 
-	// Spec: REQ-PLAYER-27 -- while the network is announced gone, a stream that fails waits for it and asks nothing of the server.
-	it('waits for the network instead of probing or reloading a stream that fails while it is gone', async () => {
+	it('REQ-PLAYER-27: waits for the network instead of probing or reloading a stream that fails while it is gone', async () => {
 		audioPlayer.swapCallbacks(callbacks({ networkFailureIsAnnounced: () => true }));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		startPlayingAt(12);
@@ -112,8 +108,7 @@ describe('a queue stream, REQ-PLAYER-20 and REQ-PLAYER-24 to REQ-PLAYER-28', () 
 		expect(fakeAudio.src).toBe(sourceBefore);
 	});
 
-	// Spec: REQ-PLAYER-28 -- the answer to a check of a stream the player has left changes nothing.
-	it('ignores the answer of a stream check that comes after another take was loaded', async () => {
+	it('REQ-PLAYER-28: ignores the answer of a stream check that comes after another take was loaded', async () => {
 		let answerProbe: (answer: { ok: boolean; status: number }) => void = () => {};
 		fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerProbe = resolve)));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });

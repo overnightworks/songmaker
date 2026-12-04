@@ -1,4 +1,4 @@
-// Spec: REQ-PLAYER-04 -- phone Now Playing shows, on its first screen and without scrolling, the title row (cover thumbnail, title, one subtitle line and the take menu, the AI notice under the title), the lyrics in a region that scrolls on its own, the judging card, the progress bar, the whole transport and the Queue row; the header names the surface, not the song.
+// Phone Now Playing shows, on its first screen and without scrolling, the title row (cover thumbnail, title, one subtitle line and the take menu, the AI notice under the title), the lyrics in a region that scrolls on its own, the judging card, the progress bar, the whole transport and the Queue row; the header names the surface, not the song.
 
 import { expect, test, type Locator, type Page } from './coverage-test';
 import { FlowGuard, MOBILE_VIEWPORT, ONLY_IN_SHELL, sameOriginHeaders } from './helpers';
