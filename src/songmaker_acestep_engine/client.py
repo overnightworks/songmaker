@@ -105,7 +105,7 @@ def _report_poll_progress(
     items = entry.parse_result_items()
     progress = progress_from_result(items[0]) if items else None
     if progress is None:
-        log.warning("acestep_progress.missing", extra={"task_id": entry.task_id})
+        log.warning("acestep_progress.went_missing", extra={"task_id": entry.task_id})
         return
     on_progress(progress)
 
@@ -561,7 +561,7 @@ class AceStepClient:
             if len(wav_bytes) < 44:
                 raise AudioDownloadError("Downloaded audio is empty or too small")
 
-            log.info("acestep_audio.downloaded", extra={"byte_count": len(wav_bytes)})
+            log.info("acestep_audio.downloaded", extra={"audio_bytes": len(wav_bytes)})
 
             return AceStepResult(wav_bytes=wav_bytes, seed=seed)
 

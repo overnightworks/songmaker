@@ -39,7 +39,7 @@ def master_audio(
 
     log.info(
         "mastering.started",
-        extra={"stereo_width": stereo_width, "target_lufs": target_lufs},
+        extra={"stereo_width_ratio": stereo_width, "target_lufs": target_lufs},
     )
     return master_stereo(
         left, right,
