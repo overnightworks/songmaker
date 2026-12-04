@@ -1,0 +1,8 @@
+claim_id = "973f7525d1d3464c9cd4966b70466947"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "009e9d78c1d66ec91d46bb6cc798d5d57c8fe87b"
+branch = "claude/issue-3641-references-voice-samples-and-adapters-ar"
+scope = ["docs/architecture.md", "quality/baseline.toml", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/lora_api.py", "src/songmaker_cli/reference_api.py", "src/songmaker_cli/reference_audio.py", "src/songmaker_cli/stored_files.py", "tests/songmaker_cli", "tests/support"]
+opened_commit = "da961873ddd700129109c9eecd90b7e0d3165756"
+whole_reason = "One read-both and delete-both rule for references, samples and adapters across their routes, the reconcile and their tests, as the approved plan sized B6."
