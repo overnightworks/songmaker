@@ -19,10 +19,10 @@ from support.queue_stream_audio import shared_playlist_stream, stub_audio_build
 from support.web_app import make_test_app, refusal_body, seed_session
 
 from songmaker_cli import queue_streams
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import User
 from songmaker_cli.object_store import ObjectStore
 from songmaker_cli.queue_streams import write_concat_file
-from songmaker_cli.stored_files import stored_file_key
 
 OWNER_ID = "user-a"
 MEASURED_SECONDS = 12.5

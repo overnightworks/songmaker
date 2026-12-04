@@ -729,8 +729,10 @@ a stalled store costs a request that much and no more; botocore's own default is
 for each.
 
 A take's audio is read from the same bucket first and from the audio directory (the claim)
-when the bucket holds no object of it. `stored_files.py` owns both the key, `files/` plus
-the row's stored relative path, refused unless the path is canonical, and the answer: the
+when the bucket holds no object of it. `audio_paths.py` owns the key, `files/` plus
+the row's stored relative path, refused unless the path is canonical, `stored_objects.py` the
+deletion of an object (free of the web layer, so `reference_audio`, which the scoring worker
+imports, uses it without pulling in fastapi or PIL), and `stored_files.py` the answer: the
 ownership or presentation check of the route comes first, then the path rule, then the
 bucket, then the claim. The ranged store response is the one queue streams use too. A store
 that cannot be reached is answered `503`, never from the claim, so every audio route is a
@@ -755,6 +757,22 @@ promote. `remove_cover_files` deletes the owner's whole prefix and
 row's change. `store=None` removes the claim files only: the music worker's expiry cron holds
 no store, and the cover runner's staging reconcile and publish rollback remove suggestion
 files that only the claim holds.
+
+A reference recording follows the same rules: its audio route serves `files/` plus the row's
+stored path (`{user}/refs/{name}`) from the bucket, else from the claim, after the ownership
+check and the owner-path check; `remove_reference_file` runs after the row's commit and removes
+the claim file and the object. A voice sample has no serving route. Copying a take into a
+sample (`copy_take_file`) reads the take from the bucket, else the claim, and still writes the
+sample to the claim; the sample delete route and a failed sample save (`delete_voice_sample_file`)
+remove the claim file and the object, the route after the row's commit. The announced-reference
+cron passes `store=None` and removes the claim file only.
+
+A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
+`lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the
+row's `storage_path` as an object key, then as the claim directory. The crashed-training
+reconciliation asks it: an object keeps the voice ready with the row unchanged, no object leaves
+the decision to the claim as before, and a store that cannot answer leaves the voice for the next
+tick.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album

@@ -18,6 +18,7 @@ from support.library_rows import a_song, a_take, a_version, an_album
 from support.object_store import an_unreachable_object_store
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.constants import ALBUM_COVER_SUGGESTIONS_DIRNAME
 from songmaker_cli.cover_suggestions import suggestion_png_path
 from songmaker_cli.covers import (
@@ -47,7 +48,6 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.object_store import ObjectStore
-from songmaker_cli.stored_files import stored_file_key
 
 OWNER_ID = "owner-id"
 CLAIM = "claim"
