@@ -5,10 +5,9 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-import sys
-import threading
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -334,79 +333,82 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
     assert [pool.contains(_ref(c)) for c in (held, other, newest)] == [True, False, True]
 
 
-@contextmanager
-def _presence_polled(current: list[InputPool | None], ref: InputRef) -> Iterator[list[bool]]:
-    """Poll `contains` from another thread while the event loop works; yield each miss.
+class _PresenceWatchedStore(OrderedDict[InputRef, int]):
+    """The pool's held inputs, asking the pool whether a held input is present after each step."""
 
-    `current` holds the one pool the input is known to be stored in, or None while it is not.
-    The poller reads it once per check, so it never pairs a stale pool with a fresh answer.
-    """
-    switch_interval = sys.getswitchinterval()
-    sys.setswitchinterval(1e-6)
-    polling = threading.Event()
-    polling.set()
-    misses: list[bool] = []
+    def __init__(self, pool_of: Callable[[], InputPool], watched: InputRef) -> None:
+        super().__init__()
+        self._pool_of = pool_of
+        self._watched = watched
+        self.misses = 0
 
-    def poll() -> None:
-        while polling.is_set():
-            pool = current[0]
-            if pool is not None and not pool.contains(ref):
-                misses.append(True)
+    def _watch(self, step: str) -> Callable[..., Any]:
+        unwatched = getattr(super(), step)
 
-    poller = threading.Thread(target=poll)
-    poller.start()
-    try:
-        yield misses
-    finally:
-        polling.clear()
-        poller.join()
-        sys.setswitchinterval(switch_interval)
+        def watched_step(*arguments: Any) -> Any:
+            was_held = self._watched in self
+            result = unwatched(*arguments)
+            if was_held and not self._pool_of().contains(self._watched):
+                self.misses += 1
+            return result
+
+        return watched_step
+
+    def __setitem__(self, key: InputRef, value: int) -> None:
+        self._watch("__setitem__")(key, value)
+
+    def pop(self, key: InputRef, *default: int) -> int:
+        return self._watch("pop")(key, *default)
+
+    def move_to_end(self, key: InputRef, last: bool = True) -> None:
+        self._watch("move_to_end")(key, last)
 
 
-def test_a_presence_check_from_another_thread_never_misses_an_input_whose_recency_is_refreshed(
+def _watched_pool(tmp_path: Path, ref: InputRef) -> tuple[InputPool, _PresenceWatchedStore]:
+    holder: list[InputPool] = []
+    watched = _PresenceWatchedStore(lambda: holder[0], ref)
+    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100, watched)
+    holder.append(pool)
+    return pool, watched
+
+
+def test_a_presence_check_never_misses_an_input_between_the_steps_that_refresh_its_recency(
     tmp_path: Path,
 ) -> None:
-    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
     held = _body_of(b"a")
     ref = _ref(held)
+    pool, watched = _watched_pool(tmp_path, ref)
     run(pool.store(ref, _chunks([held])))
 
-    with _presence_polled([pool], ref) as misses:
-        for _ in range(20_000):
-            pool.unpin(pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", "")))
+    pool.unpin(pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", "")))
+    run(pool.store(ref, _chunks([held])))
 
-    assert not misses
+    assert watched.misses == 0
 
 
-def test_a_presence_check_from_another_thread_never_misses_an_input_stored_by_overlapping_uploads(
+def test_a_presence_check_never_misses_an_input_between_the_steps_of_overlapping_uploads(
     tmp_path: Path,
 ) -> None:
     held = _body_of(b"a")
     ref = _ref(held)
-    current: list[InputPool | None] = [None]
+    pool, watched = _watched_pool(tmp_path, ref)
+    first_may_finish = asyncio.Event()
+
+    async def paused_body() -> AsyncIterator[bytes]:
+        yield held[:20]
+        await first_may_finish.wait()
+        yield held[20:]
 
     async def overlapping_uploads() -> None:
-        for attempt in range(6_000):
-            current[0] = None
-            pool = InputPool(tmp_path / f"pool-{attempt}", _INPUT_BOUND, 100)
-            first_may_finish = asyncio.Event()
+        first = asyncio.create_task(pool.store(ref, paused_body()))
+        await asyncio.sleep(0)
+        await pool.store(ref, _chunks([held]))
+        first_may_finish.set()
+        await first
 
-            async def paused_body() -> AsyncIterator[bytes]:
-                yield held[:20]
-                await first_may_finish.wait()
-                yield held[20:]
+    run(overlapping_uploads())
 
-            first = asyncio.create_task(pool.store(ref, paused_body()))
-            await asyncio.sleep(0)
-            await pool.store(ref, _chunks([held]))
-            current[0] = pool
-            first_may_finish.set()
-            await first
-
-    with _presence_polled(current, ref) as misses:
-        run(overlapping_uploads())
-
-    assert not misses
+    assert watched.misses == 0
 
 
 def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_the_pool(
