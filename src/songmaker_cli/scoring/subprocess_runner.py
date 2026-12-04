@@ -233,7 +233,7 @@ class ScorerProcess:
                 )
                 try:
                     conn.send(request)
-                    scores = self._poll_response(conn, scorers, config, on_progress)
+                    scores = self._poll_response(conn, config, on_progress)
                     self._tainted = scores.any_child_scorer_timed_out
                     return scores
                 except (BrokenPipeError, EOFError, ConnectionResetError):
@@ -245,7 +245,6 @@ class ScorerProcess:
     def _poll_response(
         self,
         conn: Connection,
-        scorers: list[str] | None,
         config: PipelineConfig,
         on_progress: Callable[[int, int, str], None],
     ) -> SongScores:
