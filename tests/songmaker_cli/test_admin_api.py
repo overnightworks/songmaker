@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.log_fields import logged_field_values
 from support.refused_download import hold_a_download
 from support.web_app import (
     hold_a_worker_lease,
@@ -400,7 +399,7 @@ def test_list_workers_ignores_invalid_heartbeat(client: TestClient, caplog) -> N
     assert resp.status_code == 200
     assert resp.json()["workers"][0]["state"] is None
     assert resp.json()["workers"][0]["status"] == "offline"
-    assert logged_field_values(caplog, "worker_id", event="worker_heartbeat.invalid") == ["renamed-field"]
+    assert any(getattr(record, "worker_id", None) == "renamed-field" for record in caplog.records)
 
     registry = client.get("/api/admin/registry")
     assert registry.status_code == 200

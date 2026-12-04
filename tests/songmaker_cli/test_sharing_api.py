@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
-from support.log_fields import logged_field_values
 from support.library_rows import a_song, a_take, a_version, an_album
+from support.log_fields import logged_field_values
 from support.web_app import (
     BUILT_SHELL,
     TEST_ORIGIN,

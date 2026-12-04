@@ -46,7 +46,8 @@ def decode_audio(ace_result) -> DecodedAudio:
         raise GenerationError(f"ACE-Step audio decode failed: {exc}") from exc
     duration = len(left) / sample_rate
     log.info(
-        "audio.decoded", extra={"duration_ms": round(duration * 1000), "sample_rate_hz": sample_rate},
+        "audio.decoded",
+        extra={"duration_ms": round(duration * 1000), "sample_rate_hz": sample_rate},
     )
     return DecodedAudio(left=left, right=right, sample_rate=sample_rate, duration=duration)
 
