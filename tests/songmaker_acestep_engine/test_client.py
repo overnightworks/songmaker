@@ -240,7 +240,7 @@ def test_poll_result_failure_reports_acestep_cause(
     result: str,
     expected_message: str,
 ) -> None:
-    """S7-03: Preserve diagnostic selection and missing-detail fallback."""
+    """Preserve diagnostic selection and missing-detail fallback."""
     excinfo = _failed_generation(result, GenerationFailedError)
 
     assert str(excinfo.value) == expected_message
@@ -257,7 +257,7 @@ def test_poll_result_failure_reports_acestep_cause(
 )
 @pytest.mark.parametrize("tail", ["", "\nGeneration stopped"])
 def test_gpu_memory_failure_classified_before_shortening(marker: str, tail: str) -> None:
-    """S7-01: Each precise GPU marker survives diagnostic shortening."""
+    """Each precise GPU marker survives diagnostic shortening."""
     detail = marker + tail
     excinfo = _failed_generation(_failed_cache_entry(error=detail), GpuOutOfMemoryError)
     assert str(excinfo.value) == detail.splitlines()[-1]
@@ -265,7 +265,7 @@ def test_gpu_memory_failure_classified_before_shortening(marker: str, tail: str)
 
 @pytest.mark.parametrize("detail", ["MemoryError", "out of memory", "Invalid model"])
 def test_failure_without_gpu_marker_remains_generic(detail: str) -> None:
-    """S7-02: Host memory and unrelated errors are not GPU failures."""
+    """Host memory and unrelated errors are not GPU failures."""
     excinfo = _failed_generation(_failed_cache_entry(error=detail), GenerationFailedError)
     assert type(excinfo.value) is GenerationFailedError
     assert str(excinfo.value) == detail

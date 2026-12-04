@@ -163,6 +163,7 @@ select = ["E", "F", "W", "I", "PLE2502"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = ["--durations=0", "--durations-min=1"]
 
 # ---------------------------------------------------------------
 # External tools (must be on system PATH):

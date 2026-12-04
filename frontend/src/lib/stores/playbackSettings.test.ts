@@ -17,20 +17,17 @@ beforeEach(() => {
 });
 
 describe('library take pool trio', () => {
-	// Spec: REQ-LIBRARY-01 -- the pools a musician can choose are one scale from Picks over + Keeps to All takes.
-	it('orders the trio Picks -> + Keeps -> All takes', () => {
+	it('REQ-LIBRARY-01: orders the trio Picks -> + Keeps -> All takes', () => {
 		expect(LIBRARY_TAKE_POOLS).toEqual(['picks', 'mix', 'all']);
 	});
 
-	// Spec: REQ-LIBRARY-01 -- the choices carry the labels Picks, + Keeps and All takes.
-	it('labels mix as "+ Keeps"', () => {
+	it('REQ-LIBRARY-01: labels mix as "+ Keeps"', () => {
 		expect(words[LIBRARY_TAKE_POOL_LABELS.mix]).toBe(words['nowPlaying.poolKeeps']);
 		expect(words[LIBRARY_TAKE_POOL_LABELS.picks]).toBe(words['nowPlaying.poolPicks']);
 		expect(words[LIBRARY_TAKE_POOL_LABELS.all]).toBe(words['nowPlaying.poolAll']);
 	});
 
-	// Spec: REQ-LIBRARY-02 -- with nothing stored in the browser profile the pool is Picks.
-	it('defaults to Picks', async () => {
+	it('REQ-LIBRARY-02: defaults to Picks', async () => {
 		vi.resetModules();
 		const fresh = await import('./playbackSettings');
 		expect(get(fresh.libraryTakePool)).toBe('picks');
@@ -43,12 +40,13 @@ describe('library take pool trio', () => {
 		expect(get(fresh.libraryTakePool)).toBe('picks');
 	});
 
-	// Spec: REQ-LISTENING-03 -- a reloaded browser profile restores the pool the musician chose last.
-	it.each(LIBRARY_TAKE_POOLS)('restores the stored %s pool on the next visit', async (pool) => {
-		setLibraryTakePool(pool);
-		vi.resetModules();
-		const fresh = await import('./playbackSettings');
-		expect(get(fresh.libraryTakePool)).toBe(pool);
+	it('REQ-LISTENING-03: restores each stored pool on the next visit', async () => {
+		for (const pool of LIBRARY_TAKE_POOLS) {
+			setLibraryTakePool(pool);
+			vi.resetModules();
+			const fresh = await import('./playbackSettings');
+			expect(get(fresh.libraryTakePool), `the ${pool} pool`).toBe(pool);
+		}
 	});
 
 	it('setLibraryTakePool persists the chosen pool', () => {

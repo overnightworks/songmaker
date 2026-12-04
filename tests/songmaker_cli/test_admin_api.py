@@ -193,7 +193,7 @@ def test_list_workers_propagates_loading_last_log_line(client: TestClient) -> No
 def test_list_workers_last_error_transport(
     client: TestClient, tmp_path: Path, heartbeat_kind: str,
 ) -> None:
-    """S15-04: List workers last error transport."""
+    """List workers last error transport."""
     import asyncio
     import json
 
@@ -253,7 +253,7 @@ def test_list_workers_last_error_transport(
 
 @pytest.mark.parametrize("role", ["anonymous", "user", "admin"])
 def test_last_error_worker_list_requires_admin(client: TestClient, role: str) -> None:
-    """S15-06: Last error worker list requires admin."""
+    """Last error worker list requires admin."""
     import asyncio
     import json
 
@@ -278,7 +278,7 @@ def test_last_error_worker_list_requires_admin(client: TestClient, role: str) ->
 def test_last_error_stays_out_of_public_and_musician_paths(
     client: TestClient, monitoring_headers,
 ) -> None:
-    """S15-06: Last error stays out of public and musician paths."""
+    """Last error stays out of public and musician paths."""
     import json
 
     from songmaker_acestep_worker.clock import utcnow

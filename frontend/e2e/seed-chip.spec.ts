@@ -95,8 +95,7 @@ async function pressGenerate(page: Page): Promise<Record<string, unknown>> {
 	return (await request).postDataJSON() as Record<string, unknown>;
 }
 
-// Spec: REQ-SEED-01
-test('Use seed puts the chip at Generate and Generate sends the seed while the chip stays (S5, S6)', async ({
+test('REQ-SEED-01: Use seed puts the chip at Generate and Generate sends the seed while the chip stays (S5, S6)', async ({
 	page
 }) => {
 	await openOwnSong(page);
@@ -106,8 +105,7 @@ test('Use seed puts the chip at Generate and Generate sends the seed while the c
 	await expect(chip(page)).toBeVisible();
 });
 
-// Spec: REQ-SEED-01
-test('Generate after the lyrics changed saves them and still sends the pinned seed', async ({
+test('REQ-SEED-01: Generate after the lyrics changed saves them and still sends the pinned seed', async ({
 	page
 }) => {
 	await openOwnSong(page);

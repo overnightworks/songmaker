@@ -103,7 +103,7 @@ describe('NowPlayingJudging', () => {
 		expect(note().value).toBe('Warm bridge');
 	});
 
-	it('saves the rating with the note when the slider is released, and not while dragging', async () => {
+	it('REQ-PLAYER-31: saves the rating with the note when the slider is released, and not while dragging', async () => {
 		await renderJudging(generation({ scores: { user_rating: 50, user_notes: 'Warm bridge' } }));
 
 		ratingSlider().value = '80';
@@ -114,7 +114,7 @@ describe('NowPlayingJudging', () => {
 		expect(rate).toHaveBeenCalledExactlyOnceWith('s1', 'g1', 80, 'Warm bridge');
 	});
 
-	it('saves the note after a pause in typing, not before', async () => {
+	it('REQ-PLAYER-31: saves the note after a pause in typing, not before', async () => {
 		await renderJudging(generation({ scores: { user_rating: 70, user_notes: '' } }));
 
 		typeNote('Loved');

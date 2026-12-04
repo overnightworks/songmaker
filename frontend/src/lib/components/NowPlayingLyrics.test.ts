@@ -613,9 +613,8 @@ function sungLines(): NodeListOf<HTMLElement> {
 	return target.querySelectorAll<HTMLElement>('.sung-line');
 }
 
-// Spec: REQ-PLAYER-03 -- a word sung differently carries a dotted mark whose tap shows one Sung line under its lyric line.
 describe('NowPlayingLyrics sung marks', () => {
-	it('underlines only the words sung differently, each a button named by the word', async () => {
+	it('REQ-PLAYER-03: underlines only the words sung differently, each a button named by the word', async () => {
 		await render(markedTake());
 
 		expect(marks().map((mark) => mark.textContent)).toEqual(['quietly', 'city']);
@@ -632,7 +631,7 @@ describe('NowPlayingLyrics sung marks', () => {
 		expect(target.querySelector('.lyrics-follow')).toBeNull();
 	});
 
-	it('opens the Sung line under the tapped word and closes it with a second tap', async () => {
+	it('REQ-PLAYER-30: opens the Sung line under the tapped word and closes it with a second tap', async () => {
 		await render(markedTake());
 		const [quietly] = marks();
 

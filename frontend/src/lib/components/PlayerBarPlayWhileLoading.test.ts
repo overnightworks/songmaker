@@ -164,8 +164,9 @@ function playLabel(): string | null | undefined {
 }
 
 describe('Play while the audio loads', () => {
-	// Spec: REQ-PLAYER-02 -- on every player surface a first Play press while the audio loads queues playback and a second press cancels it.
-	it.each(SURFACES)('on $name a second press cancels the queued play', async ({ render }) => {
+	async function secondPressCancelsQueuedPlay(
+		render: (target: HTMLElement) => ReturnType<typeof mount>
+	) {
 		component = render(target);
 		await tick();
 		const playSpy = vi.spyOn(audio, 'play');
@@ -179,5 +180,14 @@ describe('Play while the audio loads', () => {
 		audio.fire('canplay');
 		await tick();
 		expect(playSpy).not.toHaveBeenCalled();
-	});
+	}
+
+	it('REQ-PLAYER-02: on the transport bar a second press cancels the queued play', () =>
+		secondPressCancelsQueuedPlay(SURFACES[0].render));
+
+	it('REQ-PLAYER-02: on the Now Playing surface a second press cancels the queued play', () =>
+		secondPressCancelsQueuedPlay(SURFACES[1].render));
+
+	it('REQ-PLAYER-02: on the share player a second press cancels the queued play', () =>
+		secondPressCancelsQueuedPlay(SURFACES[2].render));
 });

@@ -340,7 +340,7 @@ def test_load_model_unknown_mode(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("status", [409, 502])
 def test_load_model_last_error_matches_response(tmp_path: Path, status: int) -> None:
-    """S15-01: Load model last error matches response."""
+    """Load model last error matches response."""
     from songmaker_acestep_worker.subprocess_runner import SubprocessStartError
     from songmaker_cli.acestep_state import read_worker_state
 
@@ -430,7 +430,7 @@ def last_error_worker(tmp_path: Path):
 
 
 def test_generate_last_error_matches_task_snapshot(last_error_worker) -> None:
-    """S15-02: Generate last error matches task snapshot."""
+    """Generate last error matches task snapshot."""
     async def go():
         async with last_error_worker() as (client, _, generate_then_publish):
             await generate_then_publish(client, "ACE-Step failed\noriginal worker detail")
@@ -442,7 +442,7 @@ def test_generate_last_error_matches_task_snapshot(last_error_worker) -> None:
 def test_last_error_survives_success_and_is_replaced(
     tmp_path: Path, success: str, last_error_worker,
 ) -> None:
-    """S15-03: Last error survives success and is replaced."""
+    """Last error survives success and is replaced."""
     async def go():
         async with last_error_worker() as (client, publish_pair, generate_then_publish):
             first = await generate_then_publish(client, "ACE-Step failed\noriginal worker detail")
@@ -855,7 +855,7 @@ def test_default_generate_runner_emits_the_engines_phase_and_fraction(
 def test_default_generate_runner_error_kind_over_get_and_stream(
     real_generate_worker, scenario: str, expected_kind: str | None, diagnostic: str | None,
 ) -> None:
-    """S7-04/S7-05/S7-06: Real runner, GET and reconnecting SSE share classification."""
+    """Real runner, GET and reconnecting SSE share classification."""
     async def go():
         async with real_generate_worker() as (client, deps, boundary, generate):
             if scenario == "submission":
@@ -897,7 +897,7 @@ def test_default_generate_runner_error_kind_over_get_and_stream(
 
 
 def test_gpu_memory_last_error_survives_audio_success_and_is_replaced(real_generate_worker) -> None:
-    """S7-08: Real failures retain heartbeat identity across a real WAV download."""
+    """Real failures retain heartbeat identity across a real WAV download."""
     from songmaker_cli.acestep_state import read_worker_state
 
     async def go():
@@ -936,7 +936,7 @@ def test_gpu_memory_last_error_survives_audio_success_and_is_replaced(real_gener
 
 
 def test_build_state_payload(tmp_path: Path) -> None:
-    """S15-04: Build state payload."""
+    """Build state payload."""
     from songmaker_acestep_worker.wrapper import build_state_payload
 
     deps, redis = make_deps(tmp_path)

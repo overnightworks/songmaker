@@ -1727,8 +1727,7 @@ describe('rebuilding a library queue from the playing take', () => {
 		});
 	});
 
-	// Spec: REQ-LISTENING-07 -- a bounded snapshot stops after its last loaded take and flags that more takes were not loaded.
-	it('does not wrap Mix next when the membership window is incomplete', async () => {
+	it('REQ-LISTENING-07: does not wrap Mix next when the membership window is incomplete', async () => {
 		vi.mocked(fetchLibraryPoolQueue).mockResolvedValueOnce(
 			makePoolQueue({
 				takes: [
@@ -3045,8 +3044,7 @@ describe('library take pool', () => {
 		expect(audioPlayer.load).not.toHaveBeenCalled();
 	});
 
-	// Spec: REQ-LISTENING-04 -- a pool change keeps the playing take and rebuilds the takes that follow.
-	it('changing pool mid-play rebuilds the library at the current take and time', async () => {
+	it('REQ-LISTENING-04: changing pool mid-play rebuilds the library at the current take and time', async () => {
 		const gen = makeGen({ ...genDefaults, id: 'g-cur' });
 		const song = makeSong({ ...queuedSongDefaults(), generations: [gen] });
 		audioPlayer.current = makePlayback(gen, song);
@@ -4057,8 +4055,7 @@ describe('restoring the last playback after a reload', () => {
 		expect(audioPlayer.current?.generation.id).toBe(savedTake.id);
 	});
 
-	// Spec: REQ-LISTENING-08 -- a reload brings the song's takes back as one queue, from the fetched song.
-	it('brings a song queue back whole, paused at its saved position, with no further request', async () => {
+	it('REQ-LISTENING-08: brings a song queue back whole, paused at its saved position, with no further request', async () => {
 		const sibling = makeGen({
 			...genDefaults,
 			id: '0b6f4f3e-7c1a-4d2b-9e5f-1a2b3c4d5e06',
