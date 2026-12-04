@@ -731,8 +731,9 @@ for each.
 A take's audio is read from the same bucket first and from the audio directory (the claim)
 when the bucket holds no object of it. `audio_paths.py` owns the key, `files/` plus
 the row's stored relative path, refused unless the path is canonical, `stored_objects.py` the
-deletion of an object (free of the web layer, so the reference cron reaches it), and
-`stored_files.py` the answer: the ownership or presentation check of the route comes first, then the path rule, then the
+deletion of an object (free of the web layer, so `reference_audio`, which the scoring worker
+imports, uses it without pulling in fastapi or PIL), and `stored_files.py` the answer: the
+ownership or presentation check of the route comes first, then the path rule, then the
 bucket, then the claim. The ranged store response is the one queue streams use too. A store
 that cannot be reached is answered `503`, never from the claim, so every audio route is a
 plain `def` that runs in a worker thread and a stalled store holds only that thread.
