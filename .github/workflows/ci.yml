@@ -445,6 +445,7 @@ jobs:
 
       - name: Coverage summary and floors
         env:
+          # These floors sit below 100 %; #2481 raises them to 100 %.
           LINE_FLOOR: "93"
           BRANCH_FLOOR: "97"
         run: |
