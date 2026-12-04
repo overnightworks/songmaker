@@ -1,0 +1,8 @@
+claim_id = "21615a3362d94d1985accacf27ba9b5f"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "0d1072f5c165c20d857f7f5d0662796087960e88"
+branch = "claude/issue-3634-covers-read-delete-both-places"
+scope = ["src/songmaker_cli/album_api.py", "src/songmaker_cli/api_helpers.py", "src/songmaker_cli/cover_runner.py", "src/songmaker_cli/cover_suggestions.py", "src/songmaker_cli/covers.py", "src/songmaker_cli/playlist_api.py", "src/songmaker_cli/shared_views_api.py", "src/songmaker_cli/sharing_api.py", "src/songmaker_cli/song_api.py", "src/songmaker_cli/stored_files.py"]
+opened_commit = "ff2d2e11043ef64b1b39492e4696e349e19a1088"
+whole_reason = "Every reader and deleter of a cover and a suggestion moves to both places together; the plan names the ten files as one slice, splitting suggestions off only if it measures over."
