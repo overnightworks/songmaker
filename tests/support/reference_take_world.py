@@ -5,11 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
+from support.take_evidence_builder import an_evidence_record
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.db.models import Album, Job, Song, User, Version
 from songmaker_cli.jobs._runtime import ReferenceDeletedDuringTake
-from songmaker_cli.jobs.generation import GenerationContext, persist_generation_row
+from songmaker_cli.jobs.generation import GenerationContext
+from songmaker_cli.jobs.take_persistence import persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
 
@@ -42,7 +44,8 @@ def persist_take_linking(
     try:
         return persist_generation_row(
             db_factory=factory, ctx=context, generation_id="take-a", seed=1,
-            cot_caption="", cot_lyrics="", delivered_batch_size=None, job_id="job-a",
+            cot_caption="", cot_lyrics="", delivered_batch_size=None,
+            evidence=an_evidence_record(), job_id="job-a",
         )
     except ReferenceDeletedDuringTake as failure:
         return str(failure)

@@ -49,7 +49,7 @@
 "frontend/src/routes/layout.test.ts" = 1395
 "frontend/src/routes/settings/users/+page.svelte" = 918
 "src/songmaker_acestep_worker/wrapper.py" = 816
-"src/songmaker_cli/jobs/generation.py" = 1031
+"src/songmaker_cli/jobs/generation.py" = 914
 "src/songmaker_cli/jobs/lora_training.py" = 1376
 "tests/songmaker_acestep_engine/test_client.py" = 818
 "tests/songmaker_acestep_worker/test_wrapper.py" = 1496
@@ -140,7 +140,7 @@
 "metrics_endpoint" = 69
 
 [function_lines."src/songmaker_cli/jobs/generation.py"]
-"post_process_generation" = 79
+"post_process_generation" = 71
 "run_generation_job" = 80
 
 [function_lines."src/songmaker_cli/jobs/lora_training.py"]

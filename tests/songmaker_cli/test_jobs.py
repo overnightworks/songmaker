@@ -997,7 +997,7 @@ def test_generation_event_failure_rolls_back_generation(
         patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_with_artifacts),
         patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
         patch(
-            "songmaker_cli.jobs.generation.create_generation_created_event",
+            "songmaker_cli.jobs.take_persistence.create_generation_created_event",
             side_effect=RuntimeError("event write failed"),
         ),
     ):

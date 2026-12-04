@@ -2,7 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Final
+
+FILE_CHUNK_BYTES: Final = 1 << 20
+
+
+def read_file_chunks(path: Path) -> Iterator[bytes]:
+    """The file's bytes in chunks, so a take of any length is read in constant memory."""
+    with path.open("rb") as stored:
+        while chunk := stored.read(FILE_CHUNK_BYTES):
+            yield chunk
 
 
 def read_audio_duration(audio_path: Path) -> float | None:

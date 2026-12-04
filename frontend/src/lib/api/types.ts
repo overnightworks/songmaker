@@ -960,6 +960,11 @@ export interface StatusResponse {
 	status: string;
 }
 
+export interface TakeEvidenceResponse {
+	status: 'intact' | 'changed' | 'unrecorded';
+	changed_parts: ('raw' | 'master' | 'mp3' | 'recipe')[];
+}
+
 export interface ThemeSettings {
 	theme: 'light' | 'dark' | 'system';
 }

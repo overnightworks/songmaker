@@ -141,6 +141,11 @@ from songmaker_cli.api_models.songs import (
     TitleUpdateRequest,
     VersionResponse,
 )
+from songmaker_cli.api_models.take_evidence import (
+    EvidencePart,
+    EvidenceStatus,
+    TakeEvidenceResponse,
+)
 from songmaker_cli.api_models.workers import (
     EvictModelOnWorkerRequest,
     LoadedModelDetail,
@@ -257,6 +262,8 @@ __all__ = [
     "DefaultConfigRequest",
     "DefaultConfigResponse",
     "EvictModelOnWorkerRequest",
+    "EvidencePart",
+    "EvidenceStatus",
     "GenerateRequest",
     "GenerationCreatedResourceEvent",
     "GenerationDefaultsRequest",
@@ -328,6 +335,7 @@ __all__ = [
     "SongSummaryResponse",
     "SongUpdateRequest",
     "StatusResponse",
+    "TakeEvidenceResponse",
     "StoredGenerationParams",
     "TitleUpdateRequest",
     "UnpinModelOnWorkerRequest",

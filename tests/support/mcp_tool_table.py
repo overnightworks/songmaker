@@ -69,6 +69,7 @@ READS_OF_ONE_RESOURCE = [
     Tool("list_cover_suggestions", "GET", "/api/albums/{album_id}/cover-suggestions",
          lambda s, o: {"album_id": f"album-{s}"}),
     Tool("get_take", "GET", "/api/generations/{gen_id}", _take_arguments),
+    Tool("get_take_evidence", "GET", "/api/generations/{gen_id}/evidence", _take_arguments),
     Tool("get_lora", "GET", "/api/loras/{lora_id}", lambda s, o: {"lora_id": f"lora-{s}"}),
     Tool("get_job", "GET", "/api/jobs/{job_id}", lambda s, o: {"job_id": f"job-{s}"}),
     Tool("get_conversation", "GET", "/api/conversations/{conversation_id}",

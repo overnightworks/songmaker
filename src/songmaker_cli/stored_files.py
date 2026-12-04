@@ -10,7 +10,7 @@ event loop.
 from __future__ import annotations
 
 import logging
-import shutil
+from collections.abc import Iterator
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn
@@ -19,6 +19,7 @@ from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from songmaker_cli.api_helpers import raise_cover_refusal
+from songmaker_cli.audio_files import read_file_chunks
 from songmaker_cli.audio_paths import (
     AudioFileNotFoundError,
     AudioPathRejectedError,
@@ -214,16 +215,28 @@ def fetch_stored_file(store: ObjectStore, stored_path: str, destination: Path) -
             local_file.write(chunk)
 
 
+def take_file_chunks(ctx: AppContext, stored_path: str) -> Iterator[bytes]:
+    """The take's file as chunks: from the bucket, else from the claim.
+
+    An unreachable bucket raises `ObjectStoreUnavailableError` and is never answered from the
+    claim; a take in neither place raises `AudioFileNotFoundError`.
+    """
+    try:
+        return ctx.object_store.open(stored_file_key(stored_path)).chunks()
+    except ObjectMissingError:
+        return read_file_chunks(resolve_audio_path(ctx.audio_dir, stored_path))
+
+
 def copy_take_file(ctx: AppContext, stored_path: str, destination: Path) -> None:
     """Copy the take's file to `destination`: from the bucket, else from the claim.
 
     An unreachable bucket raises `ObjectStoreUnavailableError` and is never answered from the
     claim; a take in neither place raises `AudioFileNotFoundError`.
     """
-    try:
-        fetch_stored_file(ctx.object_store, stored_path, destination)
-    except ObjectMissingError:
-        shutil.copyfile(resolve_audio_path(ctx.audio_dir, stored_path), destination)
+    chunks = take_file_chunks(ctx, stored_path)
+    with destination.open("wb") as local_file:
+        for chunk in chunks:
+            local_file.write(chunk)
 
 
 def delete_voice_sample_file(audio_dir: Path, relative_path: str, store: ObjectStore) -> None:

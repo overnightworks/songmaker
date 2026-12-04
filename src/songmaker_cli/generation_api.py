@@ -21,6 +21,7 @@ from songmaker_cli.api_helpers import (
     check_generation_access,
     check_generations_access,
     check_lora_ready_for_generation,
+    check_own_generation_access,
     check_song_access,
     create_job_with_rate_limit,
     generation_not_found,
@@ -42,6 +43,7 @@ from songmaker_cli.api_models import (
     ScoreRequest,
     ShareResponse,
     StatusResponse,
+    TakeEvidenceResponse,
 )
 from songmaker_cli.api_models.songs import ShareKind, public_share_url
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
@@ -69,6 +71,7 @@ from songmaker_cli.db.queries.jobs import (
     update_job_status,
 )
 from songmaker_cli.db.queries.settings import list_active_models
+from songmaker_cli.db.queries.take_evidence import latest_take_evidence
 from songmaker_cli.generation_params import BaseGenerationParams
 from songmaker_cli.job_payloads import GeneratePayload, ScorePayload
 from songmaker_cli.job_queue import JobQueue, publish_queue_wake
@@ -80,7 +83,8 @@ from songmaker_cli.jobs.generation_failure import (
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.scheduler import NO_ONLINE_ACESTEP_WORKERS_DETAIL, NoCapacityError
-from songmaker_cli.stored_files import delete_take_files
+from songmaker_cli.stored_files import delete_take_files, take_file_chunks
+from songmaker_cli.take_evidence import check_take, stored_stem, take_file_suffix
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 from songmaker_cli.worker_liveness import WorkerLiveness, read_kind_roster, worker_kind_liveness
@@ -209,6 +213,34 @@ def api_get_generation(
     response = GenerationResponse.from_orm(gen)
     session.commit()
     return response
+
+
+_TAKE_EVIDENCE_DESCRIPTION = (
+    "Check one of the person's own takes against the record written when it was made. intact: "
+    "its raw, master and MP3 files and its recipe still match. changed: the answer names the "
+    "parts that no longer match. unrecorded: the take was made before records existed."
+)
+
+
+@router.get(
+    "/generations/{gen_id}/evidence",
+    description=_TAKE_EVIDENCE_DESCRIPTION,
+    openapi_extra=agent_tool(name="get_take_evidence", effect=ToolEffect.READ_ONLY),
+    responses={404: {"description": "Generation does not exist"}},
+)
+def api_get_take_evidence(
+    gen_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    session: Session = Depends(get_db_session),
+    ctx: AppContext = Depends(get_app_context),
+) -> TakeEvidenceResponse:
+    gen = check_own_generation_access(session, gen_id, user)
+    stem = stored_stem(gen.mp3_path)
+    verdict = check_take(
+        latest_take_evidence(session, gen.id),
+        lambda part: take_file_chunks(ctx, stem + take_file_suffix(part)),
+    )
+    return TakeEvidenceResponse.from_orm(verdict)
 
 
 @router.delete(

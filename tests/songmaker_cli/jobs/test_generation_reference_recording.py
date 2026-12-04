@@ -421,7 +421,7 @@ def test_a_take_number_conflict_fails_the_job_as_unexpected_and_saves_no_take(
     _name_version_reference(seeded_db, REFERENCE_A)
     conflict = IntegrityError("INSERT", {}, Exception("uq_generation_song_number"))
 
-    with patch("songmaker_cli.jobs.generation.create_generation", side_effect=conflict):
+    with patch("songmaker_cli.jobs.take_persistence.create_generation", side_effect=conflict):
         _run_job(seeded_db, tmp_path)
 
     status, error, _ = _job_outcome(seeded_db)

@@ -73,6 +73,8 @@ the initial cursor reads finish in a function-local DB session before streaming
 begins. Polls use independent short sessions, and every connection ends after at
 most 60 seconds so session expiry or revocation is enforced on reconnect.
 
+A take's evidence record (`take_evidence`, written with the take) is as trustworthy as the database: whoever can change the row can change the record with the file it describes, and nothing outside the database vouches for it.
+
 ## Proxy trust
 
 `TRUSTED_PROXIES` is a comma-separated list of IP addresses and CIDR networks
