@@ -1,0 +1,7 @@
+claim_id = "ad5ad180efad47feb0c838f0c5026855"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "0d1072f5c165c20d857f7f5d0662796087960e88"
+branch = "claude/issue-3633-queue-stream-reads-both-places"
+scope = ["src/songmaker_cli/queue_streams.py"]
+opened_commit = "8dc21d3140476aeaebee7b52d3a2c67309776d66"
