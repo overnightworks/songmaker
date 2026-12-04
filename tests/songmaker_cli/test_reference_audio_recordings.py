@@ -18,6 +18,7 @@ from songmaker_cli.db.models import ReferenceRecording, User
 from songmaker_cli.reference_audio import (
     REFERENCE_AUDIO_STORAGE_DETAIL,
     ReferenceAudioStorageError,
+    StorageFailure,
     owner_reference_audio_root,
     store_reference_audio,
 )
@@ -132,6 +133,23 @@ def test_a_failed_unlink_leaves_an_uncounted_remnant_and_logs_only_ids_and_error
         assert forbidden not in caplog.text
 
 
+def test_a_file_that_cannot_be_written_is_refused_for_the_upload_step(ctx, caplog):
+    root = owner_reference_audio_root(ctx.audio_dir, "owner")
+    root.mkdir(parents=True)
+    root.chmod(0o500)
+    try:
+        with caplog.at_level(logging.ERROR, logger="songmaker_cli.reference_audio"):
+            with pytest.raises(ReferenceAudioStorageError):
+                _store(ctx)
+    finally:
+        root.chmod(0o700)
+    assert logged_field_values(
+        caplog, "reason", event="reference_audio_storage.refused",
+    ) == [StorageFailure.UPLOAD_FILE]
+    assert _rows(ctx) == []
+    assert _files(ctx) == []
+
+
 def test_a_commit_that_raises_before_committing_keeps_the_file_as_an_uncounted_remnant(
     ctx, caplog
 ):
@@ -145,6 +163,9 @@ def test_a_commit_that_raises_before_committing_keeps_the_file_as_an_uncounted_r
             _store(ctx, filename="private-name.wav")
     assert "owner" in logged_field_values(caplog, "sub")
     assert "OperationalError" in logged_field_values(caplog, "error_type")
+    assert logged_field_values(
+        caplog, "reason", event="reference_audio_storage.refused",
+    ) == [StorageFailure.DATABASE]
     for forbidden in ("unreachable", "private-name", "refs/", ".wav"):
         assert forbidden not in caplog.text
     event.remove(ctx.db, "before_commit", refuse)
