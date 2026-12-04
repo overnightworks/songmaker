@@ -224,7 +224,8 @@ def test_file_cleanup_cron_audits_orphans_and_expires_files(tmp_path, caplog, pg
         )
 
     assert expired_album is None
-    assert any(str(orphan) in message for message in caplog.messages)
+    orphan_records = [r for r in caplog.records if r.message == "orphaned_audio.found"]
+    assert [r.file_count for r in orphan_records] == [1]
 
 
 def test_stop_disposes_db() -> None:
