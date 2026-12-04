@@ -6,11 +6,9 @@ import logging
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, NoReturn, Protocol
 
-from fastapi import Depends, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import Depends, Query
 from slugify import slugify as _slugify
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -20,7 +18,6 @@ from webauth.ports import AuthenticatedUser
 from webauth.rate_limit import RedisRateLimitBackend
 
 from songmaker_cli.constants import (
-    COVER_NOT_FOUND,
     PAGE_DEFAULT_LIMIT,
     PAGE_MAX_LIMIT,
     RATE_LIMIT_WINDOW_SECONDS,
@@ -30,12 +27,7 @@ from songmaker_cli.constants import (
     SETTING_SCORING_RATE_LIMIT,
     LimiterFailurePolicy,
 )
-from songmaker_cli.covers import (
-    COVER_RESPONSE_HEADERS,
-    CoverRejectedError,
-    CoverRejection,
-    cover_media_type,
-)
+from songmaker_cli.covers import CoverRejectedError, CoverRejection
 from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction_ends
 from songmaker_cli.db.models import (
     ALBUM_SLUG_MAX_LENGTH,
@@ -114,29 +106,6 @@ def raise_cover_refusal(exc: CoverRejectedError) -> NoReturn:
             raise Refusal(422, "coverRefusal.invalidSongId") from exc
         case CoverRejection.INVALID_PLAYLIST_ID:
             raise Refusal(422, "coverRefusal.invalidPlaylistId") from exc
-
-
-def cover_file_response(
-    resolve_file: Callable[[Path, str, str | None, str], Path],
-    audio_dir: Path,
-    entity: Album | Song | Playlist,
-    variant: str,
-    version: str | None,
-) -> FileResponse:
-    """Serve an entity's stored cover, mapping resolver refusals to HTTP errors."""
-    if version is not None and version != entity.cover_key:
-        raise HTTPException(404, COVER_NOT_FOUND)  # unread: media
-    try:
-        path = resolve_file(audio_dir, entity.id, entity.cover_key, variant)
-    except CoverRejectedError as exc:
-        raise_cover_refusal(exc)
-    except FileNotFoundError:
-        raise HTTPException(404, COVER_NOT_FOUND)  # unread: media
-    return FileResponse(
-        path,
-        media_type=cover_media_type(variant, entity.cover_key or ""),
-        headers=COVER_RESPONSE_HEADERS,
-    )
 
 
 def _transaction_has_written(session: Session) -> bool:

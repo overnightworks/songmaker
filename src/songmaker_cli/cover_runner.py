@@ -160,7 +160,7 @@ def reconcile_reaped_cover_jobs(db_factory, audio_dir: Path) -> int:
         staging_dirs = [cover_staging_path(audio_dir, job_id) for job_id in ended_job_ids]
         suggestion_paths = delete_job_cover_suggestions(session, list(ended_job_ids))
         session.commit()
-    remove_cover_suggestion_files(audio_dir, suggestion_paths)
+    remove_cover_suggestion_files(audio_dir, suggestion_paths, store=None)
     for staging_dir in staging_dirs:
         shutil.rmtree(staging_dir, ignore_errors=True)
     return len(ended_job_ids)
@@ -456,7 +456,7 @@ def _publish_suggestion(
             session.commit()
     except Exception:
         if moved:
-            remove_cover_suggestion_files(audio_dir, [path])
+            remove_cover_suggestion_files(audio_dir, [path], store=None)
         raise
 
 

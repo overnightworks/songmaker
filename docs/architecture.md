@@ -745,6 +745,17 @@ no row is brought back. The take and version delete routes and the admin retenti
 the web's store; the music worker holds none and passes `store=None`, which removes the claim
 files only.
 
+Covers and cover suggestions follow the same rules (`stored_files.py`). A cover lives under
+its row's `cover_key` (`cover_object_path` in `covers.py`: the owner's id, the key, then
+`original.*`, `card.jpg` and `detail.jpg`); `cover_file_response` serves it from the bucket,
+else from the claim, and `cover_file_exists` makes the same check for the shared views. A
+suggestion is read from the bucket, else the claim, by the route that serves it and by the
+promote. `remove_cover_files` deletes the owner's whole prefix and
+`remove_cover_suggestion_files` the named suggestions, in both places after the commit of the
+row's change. `store=None` removes the claim files only: the music worker's expiry cron holds
+no store, and the cover runner's staging reconcile and publish rollback remove suggestion
+files that only the claim holds.
+
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
 cover editor, Edit details, the co-writer's Memory. `lib/stores/layers.ts`
