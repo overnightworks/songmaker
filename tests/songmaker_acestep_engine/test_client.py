@@ -292,9 +292,7 @@ def test_poll_result_failure_caps_the_cause_and_logs_no_message_text(
     assert len(message) == MAX_CAUSE_CHARS
     assert message.startswith("RuntimeError: x")
     assert message.endswith("\u2026")
-    failure_records = [r for r in caplog.records if r.getMessage() == "acestep_task.failed"]
-    assert failure_records
-    assert not any(detail in str(vars(record)) for record in failure_records)
+    assert [detail in str(vars(record)) for record in caplog.records] == [False]
 
 
 @pytest.mark.parametrize("audio_path", ["/v1/audio?path=test.wav", "output/song.wav"])
