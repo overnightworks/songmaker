@@ -361,7 +361,7 @@ def test_pick_worker_ignores_unreadable_heartbeat_instead_of_preferring_it(
     picked = _run(pick_worker(db_session, redis, "sft"))
 
     assert picked.id == "cold-worker"
-    assert any(record.args == ("renamed-field",) for record in caplog.records)
+    assert any(getattr(record, "worker_id", None) == "renamed-field" for record in caplog.records)
 
 
 # ── consume_task_stream ────────────────────────────────────────────
@@ -600,7 +600,7 @@ def test_consume_task_stream_empty_error_is_a_protocol_error_for_both_task_kinds
         with caplog.at_level("WARNING", logger="songmaker_cli.scheduler"):
             with pytest.raises(WorkerProtocolError, match="empty 'error'"):
                 _run(operation)
-    assert any("empty 'error'" in r.message for r in caplog.records)
+    assert any(r.message == "error_event.error_empty" for r in caplog.records)
 
 
 def test_consume_task_stream_reconnects_on_transport_drop(generation_worker_peer) -> None:

@@ -69,9 +69,6 @@
 [function_lines."src/songmaker_acestep_worker/wrapper.py"]
 "_register_protected_routes" = 76
 
-[function_lines."src/songmaker_cli/config.py"]
-"build_ace_config" = 59
-
 [function_lines."src/songmaker_cli/db/migrations/versions/2a5ce2401805_initial_schema_baseline.py"]
 "upgrade" = 173
 

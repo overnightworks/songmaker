@@ -115,7 +115,7 @@ def wait_for_redis(
     """
     from redis.exceptions import AuthenticationError, ConnectionError, TimeoutError
 
-    log.info("Waiting up to %ss for Redis at %s", STORE_STARTUP_WAIT_SECONDS, shown_url)
+    log.info("redis.awaited", extra={"wait_ms": round(STORE_STARTUP_WAIT_SECONDS * 1000)})
     deadline = now() + STORE_STARTUP_WAIT_SECONDS
     while True:
         try:
@@ -129,7 +129,7 @@ def wait_for_redis(
                 raise RuntimeError(REDIS_STARTUP_ERROR.format(url=shown_url)) from error
             sleep(STORE_STARTUP_RETRY_DELAY_SECONDS)
         else:
-            log.info("Redis answers at %s", shown_url)
+            log.info("redis.answered")
             return
 
 
@@ -211,7 +211,7 @@ def open_stream_slot(
     except HTTPException:
         raise
     except Exception as exc:
-        log.warning("%s limiter unavailable", stream.subject)
+        log.warning("stream_limiter.unavailable", extra={"subject": stream.subject})
         raise HTTPException(503, stream.unavailable_detail) from exc  # unread: sse
     if token is None:
         raise HTTPException(  # unread: sse
@@ -226,10 +226,10 @@ async def _release_slot(slots: Slots, token: str, *, subject: str) -> None:
     try:
         released = await slots.release(token)
     except Exception:
-        log.warning("%s hold release failed", subject)
+        log.warning("stream_hold_release.failed", extra={"subject": subject})
         return
     if not released:
-        log.warning("%s hold had already ended at its release", subject)
+        log.warning("stream_hold.ended_early", extra={"subject": subject})
 
 
 class SlotReleases:

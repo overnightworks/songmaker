@@ -30,8 +30,6 @@ from songmaker_cli.worker_base import logged_cron
 log = logging.getLogger(__name__)
 
 CRON_DEADLINES_KIND = "worker-crons"
-UNKNOWN_CRON_EVENT = "cron_job.unknown"
-RECUR_FAILED_AT_STOP_EVENT = "cron_job.recur_failed_at_stop"
 FILE_CLEANUP_MINUTES = 2
 CLAIM_FOR = timedelta(seconds=CRON_CLAIM_FOR_SECONDS)
 EVERY = timedelta(seconds=CRON_EVERY_SECONDS)
@@ -115,7 +113,7 @@ class _DueCrons:
         try:
             cron = Cron(due.key)
         except ValueError:
-            log.warning(UNKNOWN_CRON_EVENT, extra={"cron_key": due.key})
+            log.warning("cron_job.unknown_found", extra={"cron_key": due.key})
             await self._deadlines.cancel(due.key)
             return
         running = asyncio.ensure_future(logged_cron(cron.value, self._bodies[cron])())
@@ -146,7 +144,7 @@ class _DueCrons:
         try:
             await self._recur(cron, due)
         except Exception:
-            log.exception(RECUR_FAILED_AT_STOP_EVENT, extra={"cron_key": cron.value})
+            log.exception("cron_job.recur_failed", extra={"cron_key": cron.value})
 
     async def _recur(self, cron: Cron, due: Due) -> None:
         now = await redis_now(self._redis)

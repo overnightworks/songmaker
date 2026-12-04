@@ -120,9 +120,9 @@ def _record_background_loop_completion(
         exception = task.exception()
         registry.mark_dead(name, exception)
         if exception is not None:
-            log.error("Background loop %s ended", name, exc_info=exception)
+            log.error("background_loop.ended", extra={"loop_name": name}, exc_info=exception)
             return
-    log.error("Background loop %s ended", name)
+    log.error("background_loop.ended", extra={"loop_name": name})
 
 
 def start_background_loops(
@@ -166,7 +166,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     with ctx.db() as session:
         deleted = delete_expired_sessions(session)
         if deleted:
-            log.info("Startup: cleaned up %d expired sessions", deleted)
+            log.info("startup_sessions.cleaned", extra={"count": deleted})
         session.commit()
 
     await fail_jobs_of_dead_owners(ctx)
@@ -519,8 +519,7 @@ def run_server(
     from songmaker_cli.agent.backend import compose_agent_backend
 
     compose_agent_backend(app, settings, app.state.realm)
-    log.info("Songmaker server: http://localhost:%d", port)
-    log.info("Auth enabled (session-based)")
+    log.info("server.started", extra={"port": port})
 
     if open_browser:
         import webbrowser

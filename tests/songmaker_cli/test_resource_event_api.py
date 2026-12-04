@@ -713,7 +713,7 @@ def test_disconnect_releases_lease_off_loop_and_contains_failure(
         allow_release.set()
     assert close_duration < 0.1
     assert release_calls == ["slot-token"]
-    assert "Resource stream hold release failed" in caplog.text
+    assert any(getattr(r, "subject", None) == "Resource stream" for r in caplog.records)
 
 
 _HANG_GUARD_SECONDS = 30
