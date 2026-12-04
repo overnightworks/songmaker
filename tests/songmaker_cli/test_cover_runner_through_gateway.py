@@ -441,7 +441,8 @@ def test_every_stop_of_a_picture_run_is_one_of_the_agents_problems(
     assert job.error_type == problem.value
     assert logged_field_values(caplog, "problem") == [problem.value]
     [detail] = logged_field_values(caplog, "reason", event="cover_job.problem_recorded")
-    assert detail and detail != problem.value
+    assert detail
+    assert detail != problem.value
 
 
 def test_the_picture_deadline_reads_unavailable(world):

@@ -253,7 +253,8 @@ def test_a_turn_the_gateway_cannot_finish_ends_unavailable_and_stores_no_answer(
     assert problem["problem"] == "unavailable"
     assert logged_field_values(caplog, "problem") == ["unavailable"]
     [detail] = logged_field_values(caplog, "reason", event="chat_turn.refused")
-    assert detail and detail != "unavailable"
+    assert detail
+    assert detail != "unavailable"
     assert _types(events)[-1] == "error"
     assert world.stored_roles() == ["user"]
     with world.factory() as session:
