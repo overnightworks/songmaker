@@ -34,7 +34,10 @@ from songmaker_cli.stored_files import stored_file_key
 
 signed_in_to_store = reference_api_world.signed_in_to_store
 
-OBJECT_KEY = stored_file_key(f"owner-id/refs/{SECRET_FILENAME}")
+
+def _reference_object_key() -> str:
+    """The key of the seeded reference's object, under the prefix the running case isolates."""
+    return stored_file_key(f"owner-id/refs/{SECRET_FILENAME}")
 
 
 def test_a_reference_whose_object_exists_is_served_from_the_bucket(
@@ -120,7 +123,7 @@ def test_deleting_a_reference_removes_its_file_from_every_place_that_holds_it(
     assert response.status_code == 204
     assert reference_rows(client) == []
     assert reference_files(client) == []
-    assert not object_store.exists(OBJECT_KEY)
+    assert not object_store.exists(_reference_object_key())
 
 
 def _delete_with_the_orphan_logged(
@@ -160,5 +163,5 @@ def test_a_store_that_refuses_the_delete_leaves_the_row_gone_the_claim_clean_and
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with refusing_store(monkeypatch, [OBJECT_KEY]) as store:
+    with refusing_store(monkeypatch, [_reference_object_key()]) as store:
         _delete_with_the_orphan_logged(signed_in_to_store(store), store, caplog)
