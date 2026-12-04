@@ -64,21 +64,23 @@ function saveButtonOf(textarea: HTMLTextAreaElement | null): HTMLButtonElement {
 }
 
 describe('MemoryEditor', () => {
-	// Spec: REQ-COWRITER-15 -- each memory field shows its stored text and saves the musician's edit.
 	it.each([
 		[words['memory.userField'], 'user', 'u1', 'Prefers short lines'],
 		[words['memory.songField'], 'song', 's1', 'Chorus is locked'],
 		[words['memory.albumField'], 'album', 'a1', 'A night-city album']
-	])('shows %s and saves the edit of it', async (label, scope, targetId, stored) => {
-		const { target, onSave } = await renderEditor(fullBundle);
-		expect(field(target, label)?.value).toBe(stored);
+	])(
+		'REQ-COWRITER-15: shows %s and saves the edit of it',
+		async (label, scope, targetId, stored) => {
+			const { target, onSave } = await renderEditor(fullBundle);
+			expect(field(target, label)?.value).toBe(stored);
 
-		await type(field(target, label), 'Edited by hand');
-		saveButtonOf(field(target, label)).click();
-		await tick();
+			await type(field(target, label), 'Edited by hand');
+			saveButtonOf(field(target, label)).click();
+			await tick();
 
-		expect(onSave).toHaveBeenCalledExactlyOnceWith(scope, targetId, 'Edited by hand');
-	});
+			expect(onSave).toHaveBeenCalledExactlyOnceWith(scope, targetId, 'Edited by hand');
+		}
+	);
 
 	it('REQ-COWRITER-15: shows no album field when the album has no notes', async () => {
 		const { target } = await renderEditor({ user: fullBundle.user, song: fullBundle.song });

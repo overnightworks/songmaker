@@ -443,13 +443,8 @@ jobs:
           done
           uv run --no-sync coverage xml --rcfile=.github/workflows/coveragerc-ci.ini --data-file=reports/coverage-data -o reports/coverage.xml
 
-      - name: Coverage summary and floors
-        env:
-          # These floors sit below 100 %; #2481 raises them to 100 %.
-          LINE_FLOOR: "93"
-          BRANCH_FLOOR: "97"
+      - name: Coverage summary
         run: |
-          # coverage.py's fail_under judges lines and branches combined, so each floor is checked here.
           uv run --no-sync python - <<'PY'
           import os
           import xml.etree.ElementTree as ET
@@ -457,13 +452,10 @@ jobs:
           root = ET.parse("reports/coverage.xml").getroot()
           line_percent = 100 * int(root.get("lines-covered")) / int(root.get("lines-valid"))
           branch_percent = 100 * int(root.get("branches-covered")) / int(root.get("branches-valid"))
-          line_floor = int(os.environ["LINE_FLOOR"])
-          branch_floor = int(os.environ["BRANCH_FLOOR"])
-          summary = f"Line coverage {line_percent:.2f} % (floor {line_floor} %), branch coverage {branch_percent:.2f} % (floor {branch_floor} %)"
+          summary = f"Line coverage {line_percent:.2f} %, branch coverage {branch_percent:.2f} %"
           print(summary)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
               handle.write(summary + "\n")
-          raise SystemExit(0 if line_percent >= line_floor and branch_percent >= branch_floor else "coverage below a floor")
           PY
 
       - name: Upload combined backend coverage
@@ -573,7 +565,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@e1c07a1a9fc3bec8c7b06276d99e9422dcff78bf # v0.31.0
     with:
       coverage-artifact: coverage
     secrets:

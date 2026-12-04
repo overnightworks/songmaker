@@ -1,5 +1,7 @@
 # Co-Writer
 
+Ruled by the operator.
+
 For anyone building or reviewing the Co-Writer conversation and its tools: the ruled product sentences, each under the ID its test cites.
 
 - REQ-COWRITER-01: A signed-in musician has at most one active Co-Writer conversation; Songmaker does not require one conversation per song.

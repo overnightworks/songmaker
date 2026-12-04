@@ -1,5 +1,7 @@
 # Library and listening
 
+Ruled by the operator.
+
 For anyone building or reviewing library playback pools, shuffle and the player: the ruled product sentences, each under the ID its test cites.
 
 - REQ-LIBRARY-01: A musician can choose one library listening pool on one inclusivity scale: Picks, + Keeps (Picks and Keeps) or All takes.

@@ -40,12 +40,13 @@ describe('library take pool trio', () => {
 		expect(get(fresh.libraryTakePool)).toBe('picks');
 	});
 
-	// Spec: REQ-LISTENING-03 -- a reloaded browser profile restores the pool the musician chose last.
-	it.each(LIBRARY_TAKE_POOLS)('restores the stored %s pool on the next visit', async (pool) => {
-		setLibraryTakePool(pool);
-		vi.resetModules();
-		const fresh = await import('./playbackSettings');
-		expect(get(fresh.libraryTakePool)).toBe(pool);
+	it('REQ-LISTENING-03: restores each stored pool on the next visit', async () => {
+		for (const pool of LIBRARY_TAKE_POOLS) {
+			setLibraryTakePool(pool);
+			vi.resetModules();
+			const fresh = await import('./playbackSettings');
+			expect(get(fresh.libraryTakePool), `the ${pool} pool`).toBe(pool);
+		}
 	});
 
 	it('setLibraryTakePool persists the chosen pool', () => {

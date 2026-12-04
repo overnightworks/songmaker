@@ -60,20 +60,22 @@ function refuse(take: PlaybackInfo, requestIndex: number): Promise<void> {
 }
 
 describe('the continuous deck', () => {
-	// Spec: REQ-PLAYER-20 -- a take loaded without saying whether to play starts playing.
 	it.each([
 		{ ask: 'nothing', opts: {}, pausedBefore: true, playsAfter: true },
 		{ ask: 'to stay paused', opts: { autoplay: false }, pausedBefore: false, playsAfter: false }
-	])('moves to a take the deck holds and, asked $ask, plays: $playsAfter', (scenario) => {
-		playFirstWithSecondAppended();
-		if (scenario.pausedBefore) audioPlayer.pause();
-		fakeAudio.paused = scenario.pausedBefore;
+	])(
+		'REQ-PLAYER-20: moves to a take the deck holds and, asked $ask, plays: $playsAfter',
+		(scenario) => {
+			playFirstWithSecondAppended();
+			if (scenario.pausedBefore) audioPlayer.pause();
+			fakeAudio.paused = scenario.pausedBefore;
 
-		audioPlayer.load(second, scenario.opts);
+			audioPlayer.load(second, scenario.opts);
 
-		expect(audioPlayer.current).toBe(second);
-		expect(fakeAudio.paused).toBe(!scenario.playsAfter);
-	});
+			expect(audioPlayer.current).toBe(second);
+			expect(fakeAudio.paused).toBe(!scenario.playsAfter);
+		}
+	);
 
 	it('REQ-PLAYER-21: follows the audio clock while the deck holds no take at the playhead', () => {
 		playFirstWithSecondAppended();
@@ -96,11 +98,7 @@ describe('the continuous deck', () => {
 		expect(audioPlayer.current).toBe(second);
 	});
 
-	// Spec: REQ-PLAYER-22 -- a failure of a deck the player has left changes nothing the listener hears or sees.
-	it.each([
-		{ failure: 'a refused take', error: new TakeNotAppended(second, 'refused', 'answered 404') },
-		{ failure: 'a broken deck', error: new Error('source buffer broke') }
-	])('ignores $failure reported by a deck the player has left', async ({ error }) => {
+	async function ignoresFailureOfLeftDeck(error: Error): Promise<void> {
 		const onTakeSkipped = vi.fn();
 		audioPlayer.swapCallbacks(callbacks({ onTakeSkipped }));
 		audioPlayer.load(first);
@@ -115,7 +113,13 @@ describe('the continuous deck', () => {
 		expect(continuousDecks.attached).toHaveLength(2);
 		expect(fakeAudio.src).toBe('');
 		expect(audioPlayer.current).toBe(third);
-	});
+	}
+
+	it('REQ-PLAYER-22: ignores a refused take reported by a deck the player has left', () =>
+		ignoresFailureOfLeftDeck(new TakeNotAppended(second, 'refused', 'answered 404')));
+
+	it('REQ-PLAYER-22: ignores a broken deck reported by a deck the player has left', () =>
+		ignoresFailureOfLeftDeck(new Error('source buffer broke')));
 
 	it('REQ-PLAYER-23: appends the take after a refused one in its place when the refused one was handed last', async () => {
 		const onTakeSkipped = vi.fn();

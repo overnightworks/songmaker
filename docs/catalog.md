@@ -1,5 +1,7 @@
 # Catalog and take curation
 
+Ruled by the operator.
+
 For anyone building or reviewing how songs, versions, takes, Pick and Keep behave: the ruled product sentences, each under the ID its test cites.
 
 - REQ-CATALOG-01: Every song belongs to exactly one album.

@@ -1,5 +1,7 @@
 # Sharing and administration
 
+Ruled by the operator.
+
 For anyone building or reviewing public shares and administration: the ruled product sentences, each under the ID its test cites.
 
 - REQ-SHARE-01: A musician can enable a public share of an owned album, song, audio take, or playlist.

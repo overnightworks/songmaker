@@ -314,15 +314,6 @@ test_write_album_cover_restores_live_dir_if_publish_rename_fails = [["tests/song
 "test_write_album_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish" = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish"]]
 test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_orphaned_old_before_replace"]]
 
-[spec_citations]
-uncited = [
-    "REQ-LISTENING-03",
-    "REQ-PLAYER-02",
-    "REQ-PLAYER-22",
-    "REQ-PLAYER-24",
-    "REQ-SHARE-28",
-]
-
 [test_twins]
 "tests/conftest.py" = { helpers = 1 }
 "tests/scripts/test_check_backend_shard_identity.py" = { helpers = 1 }

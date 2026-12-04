@@ -41,36 +41,40 @@ describe('a queue stream', () => {
 		expect(audioPlayer.status).toBe('loading');
 	});
 
-	// Spec: REQ-PLAYER-24 -- moving to a track plays it when asked to or, if not told, when the stream was playing.
-	it.each([
-		{ ask: 'to play', opts: { autoplay: true }, playing: false, paused: false },
-		{ ask: 'nothing while it plays', opts: {}, playing: true, paused: false },
-		{ ask: 'nothing while it is paused', opts: {}, playing: false, paused: true }
-	])('goes to a track and, asked $ask, ends paused: $paused', ({ opts, playing, paused }) => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('canplay');
-		fakeAudio.paused = !playing;
+	it('REQ-PLAYER-24: goes to a track and plays it when asked to or, when not told, when the stream was playing', () => {
+		const cases = [
+			{ ask: 'to play', opts: { autoplay: true }, playing: false, paused: false },
+			{ ask: 'nothing while it plays', opts: {}, playing: true, paused: false },
+			{ ask: 'nothing while it is paused', opts: {}, playing: false, paused: true }
+		];
+		for (const { ask, opts, playing, paused } of cases) {
+			audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
+			fakeAudio.fire('canplay');
+			fakeAudio.paused = !playing;
 
-		expect(audioPlayer.seekToStreamTrack(1, opts)).toBe(true);
+			expect(audioPlayer.seekToStreamTrack(1, opts), ask).toBe(true);
 
-		expect(audioPlayer.current?.songTitle).toBe('Second');
-		expect(fakeAudio.currentTime).toBe(10);
-		expect(fakeAudio.paused).toBe(paused);
+			expect(audioPlayer.current?.songTitle, ask).toBe('Second');
+			expect(fakeAudio.currentTime, ask).toBe(10);
+			expect(fakeAudio.paused, ask).toBe(paused);
+		}
 	});
 
-	// Spec: REQ-PLAYER-24 -- moving to a track plays it when asked to or, if not told, when the stream was playing.
-	it.each([
-		{ ask: 'to play', opts: { autoplay: true }, plays: true },
-		{ ask: 'to stay paused', opts: { autoplay: false }, plays: false }
-	])('goes back a track and, asked $ask, plays: $plays', ({ opts, plays }) => {
-		audioPlayer.loadStream(makeStreamManifest(), 1, { autoplay: false });
-		fakeAudio.fire('canplay');
-		fakeAudio.paused = true;
+	it('REQ-PLAYER-24: goes back a track and plays it when asked to', () => {
+		const cases = [
+			{ ask: 'to play', opts: { autoplay: true }, plays: true },
+			{ ask: 'to stay paused', opts: { autoplay: false }, plays: false }
+		];
+		for (const { ask, opts, plays } of cases) {
+			audioPlayer.loadStream(makeStreamManifest(), 1, { autoplay: false });
+			fakeAudio.fire('canplay');
+			fakeAudio.paused = true;
 
-		expect(audioPlayer.prevStreamTrack(opts)).toBe(true);
+			expect(audioPlayer.prevStreamTrack(opts), ask).toBe(true);
 
-		expect(audioPlayer.current?.songTitle).toBe('First');
-		expect(fakeAudio.paused).toBe(!plays);
+			expect(audioPlayer.current?.songTitle, ask).toBe('First');
+			expect(fakeAudio.paused, ask).toBe(!plays);
+		}
 	});
 
 	it('REQ-PLAYER-25: stays on the first track of a windowed stream when asked for the track before it', () => {

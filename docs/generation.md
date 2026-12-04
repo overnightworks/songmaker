@@ -1,5 +1,7 @@
 # Creation and generation
 
+Ruled by the operator.
+
 For anyone building or reviewing how a take is generated and scored: the ruled product sentences, each under the ID its test cites.
 
 - REQ-CREATE-01: A musician can start audio generation for a song.
