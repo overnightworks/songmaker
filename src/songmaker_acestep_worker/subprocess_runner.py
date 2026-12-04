@@ -180,7 +180,6 @@ def _read_stderr_tail(handle: SubprocessHandle, max_chars: int = 500) -> str:
 
 def stream_subprocess_logs(
     *,
-    mode: str,
     process: subprocess.Popen[bytes],
     recent_lines: deque[str],
     on_log_line: LogLineSink | None,
@@ -194,7 +193,6 @@ def stream_subprocess_logs(
             if not line:
                 continue
             recent_lines.append(line)
-            log.info("acestep_subprocess.logged", extra={"mode": mode})
             if on_log_line is not None:
                 try:
                     on_log_line(line)
@@ -229,7 +227,6 @@ def start_acestep_subprocess(
     log_thread = threading.Thread(
         target=stream_subprocess_logs,
         kwargs={
-            "mode": mode,
             "process": process,
             "recent_lines": handle.recent_lines,
             "on_log_line": on_log_line,

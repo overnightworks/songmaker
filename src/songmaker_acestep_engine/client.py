@@ -94,14 +94,8 @@ def _completed_poll_result(entry: TaskQueryEntry, started_at: float) -> PollResu
 
 def _report_poll_progress(
     entry: TaskQueryEntry,
-    started_at: float,
     on_progress: Callable[[AceStepProgress], None],
 ) -> None:
-    elapsed = time.monotonic() - started_at
-    log.info(
-        "acestep_generation.progressed",
-        extra={"duration_ms": round(elapsed * 1000)},
-    )
     items = entry.parse_result_items()
     progress = progress_from_result(items[0]) if items else None
     if progress is None:
@@ -115,14 +109,20 @@ def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
     for item in entry.parse_result_items():
         detail = (item.error or item.status_message or "").strip()
         if detail:
-            log.error("acestep_task.failed", extra={"task_id": entry.task_id})
             error_type = (
                 GpuOutOfMemoryError
                 if any(marker in detail for marker in _GPU_MEMORY_FAILURE_MARKERS)
                 else GenerationFailedError
             )
+            log.error(
+                "acestep_task.failed",
+                extra={"task_id": entry.task_id, "error_type": error_type.__name__},
+            )
             return error_type(_shorten_cause(detail))
-    log.error("acestep_task.failed_without_detail", extra={"task_id": entry.task_id})
+    log.error(
+        "acestep_task.failed",
+        extra={"task_id": entry.task_id, "error_type": GenerationFailedError.__name__},
+    )
     return GenerationFailedError(_NO_FAILURE_DETAIL)
 
 
@@ -516,7 +516,7 @@ class AceStepClient:
         if entry.status == _TASK_STATUS_COMPLETE:
             return _completed_poll_result(entry, started_at)
 
-        _report_poll_progress(entry, started_at, on_progress)
+        _report_poll_progress(entry, on_progress)
         return None
 
     def _query_task_result(self, payload: bytes) -> TaskQueryResponse:

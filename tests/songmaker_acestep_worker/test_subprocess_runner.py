@@ -179,7 +179,7 @@ def _handle_after_child_output(process: MagicMock, *lines: bytes) -> SubprocessH
     process.stdout.readline.side_effect = [*(line + b"\n" for line in lines), b""]
     handle = SubprocessHandle(process=process, port=8101)
     stream_subprocess_logs(
-        mode="sft", process=process, recent_lines=handle.recent_lines, on_log_line=None,
+        process=process, recent_lines=handle.recent_lines, on_log_line=None,
     )
     return handle
 
@@ -605,7 +605,6 @@ def test_stream_subprocess_logs_keeps_recent_lines_and_calls_back() -> None:
     captured: list[str] = []
 
     stream_subprocess_logs(
-        mode="sft",
         process=proc,
         recent_lines=recent_lines,
         on_log_line=captured.append,
@@ -622,11 +621,21 @@ def test_stream_subprocess_logs_keeps_child_output_out_of_log_records(
     proc.stdout.readline.side_effect = [b"caption: secret lyrics\n", b""]
 
     with caplog.at_level("DEBUG"):
-        stream_subprocess_logs(
-            mode="sft", process=proc, recent_lines=deque(maxlen=50), on_log_line=None
-        )
+        stream_subprocess_logs(process=proc, recent_lines=deque(maxlen=50), on_log_line=None)
 
     assert "secret lyrics" not in repr([record.__dict__ for record in caplog.records])
+
+
+def test_stream_subprocess_logs_writes_no_log_record_per_child_output_line(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    proc = MagicMock()
+    proc.stdout.readline.side_effect = [b"line one\n", b"line two\n", b"line three\n", b""]
+
+    with caplog.at_level("DEBUG"):
+        stream_subprocess_logs(process=proc, recent_lines=deque(maxlen=50), on_log_line=None)
+
+    assert caplog.records == []
 
 
 def test_stream_subprocess_logs_swallows_callback_exception(tmp_path: Path) -> None:
@@ -636,7 +645,7 @@ def test_stream_subprocess_logs_swallows_callback_exception(tmp_path: Path) -> N
     def boom(_: str) -> None:
         raise RuntimeError("nope")
 
-    stream_subprocess_logs(mode="sft", process=proc, recent_lines=deque(), on_log_line=boom)
+    stream_subprocess_logs(process=proc, recent_lines=deque(), on_log_line=boom)
 
 
 def test_stream_subprocess_logs_skips_empty_lines() -> None:
@@ -644,7 +653,7 @@ def test_stream_subprocess_logs_skips_empty_lines() -> None:
     proc.stdout.readline.side_effect = [b"\n", b"  ok\n", b""]
     captured: list[str] = []
     stream_subprocess_logs(
-        mode="sft", process=proc, recent_lines=deque(), on_log_line=captured.append,
+        process=proc, recent_lines=deque(), on_log_line=captured.append,
     )
     assert captured == ["  ok"]
 
@@ -652,13 +661,13 @@ def test_stream_subprocess_logs_skips_empty_lines() -> None:
 def test_stream_subprocess_logs_no_stdout_returns() -> None:
     proc = MagicMock()
     proc.stdout = None
-    stream_subprocess_logs(mode="sft", process=proc, recent_lines=deque(), on_log_line=None)
+    stream_subprocess_logs(process=proc, recent_lines=deque(), on_log_line=None)
 
 
 def test_stream_subprocess_logs_swallows_outer_exception() -> None:
     proc = MagicMock()
     proc.stdout.readline.side_effect = RuntimeError("pipe exploded")
-    stream_subprocess_logs(mode="sft", process=proc, recent_lines=deque(), on_log_line=None)
+    stream_subprocess_logs(process=proc, recent_lines=deque(), on_log_line=None)
 
 
 def test_build_env_sets_pythonunbuffered() -> None:
