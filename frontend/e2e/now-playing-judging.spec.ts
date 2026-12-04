@@ -1,5 +1,3 @@
-// Spec: REQ-PLAYER-04 -- in the signed-in player's Now Playing, a judging card in the take column holds Pick, Keep, the rating slider and the note on every surface; they save without a Save button, the rating when the slider is released and the note after a pause in typing and when the field is left.
-//
 // Both shells walk the flow; the desktop also walks the docked panel and the full surface's card geometry.
 
 import { expect, test, type Page, type Request } from './coverage-test';
@@ -38,7 +36,7 @@ function isRating(request: Request): boolean {
 	return request.method() === 'POST' && request.url().endsWith('/rate');
 }
 
-test('the judging card stands in the take column with no Save button', async ({
+test('REQ-PLAYER-04: the judging card stands in the take column with no Save button', async ({
 	page
 }, testInfo) => {
 	const card = await openJudgingCard(page, shellOf(testInfo));
@@ -76,7 +74,9 @@ test(
 	}
 );
 
-test('releasing the slider saves the rating without a toast', async ({ page }, testInfo) => {
+test('REQ-PLAYER-31, REQ-PLAYER-32: releasing the slider saves the rating without a toast', async ({
+	page
+}, testInfo) => {
 	const card = await openJudgingCard(page, shellOf(testInfo));
 	const slider = card.getByRole('slider', { name: words['nowPlayingJudging.rating'] });
 	await slider.focus();
@@ -90,7 +90,7 @@ test('releasing the slider saves the rating without a toast', async ({ page }, t
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('a pause in typing saves the note and leaving the field saves the rest', async ({
+test('REQ-PLAYER-31: a pause in typing saves the note and leaving the field saves the rest', async ({
 	page
 }, testInfo) => {
 	const card = await openJudgingCard(page, shellOf(testInfo));

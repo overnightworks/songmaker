@@ -83,8 +83,7 @@ describe('a tap on a take row', () => {
 		return ctx.type === 'song' ? ctx.takes.map((take) => take.generation.id) : [];
 	}
 
-	// Spec: REQ-LISTENING-08 -- a tap on a take row plays that take and starts the song's queue on it.
-	it('a take row plays the tapped take in a queue of its song', () => {
+	it('REQ-LISTENING-08: a take row plays the tapped take in a queue of its song', () => {
 		const song = versionedSong();
 
 		playTake(song.generations[2], song);

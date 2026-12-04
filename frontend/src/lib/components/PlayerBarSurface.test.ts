@@ -99,8 +99,7 @@ async function pressAndSettle(control: HTMLButtonElement): Promise<void> {
 }
 
 describe('PlayerBar while a take is loaded', () => {
-	// Spec: REQ-PLAYER-01 -- the bar names the current song, and its Now Playing control opens the one surface and puts it away again.
-	it('names the song and opens and closes its one Now Playing surface', async () => {
+	it('REQ-PLAYER-01: names the song and opens and closes its one Now Playing surface', async () => {
 		expect(target.querySelector('.track-title')?.textContent).toBe('Opening Move');
 
 		await pressAndSettle(control(`button[aria-label="${words['transport.nowPlaying']}"]`));

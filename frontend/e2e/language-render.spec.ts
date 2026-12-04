@@ -1,4 +1,4 @@
-// The render pass of every further language (design's languages standard, LANG-7): each surface
+// The render pass of every further language (design's languages standard): each surface
 // opens once per language a browser asks for, at the phone width and at a desktop width, and the
 // page names that language, shows no catalog key and no unrendered value, and no text runs out of
 // its box. Behaviour stays with the other specs, which run in the source language.

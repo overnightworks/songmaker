@@ -170,7 +170,7 @@ def test_state_from_dict_reads_vram_measured(
 
 @pytest.mark.parametrize("has_error", [False, True])
 def test_last_error_reader_preserves_pair(redis, event_loop, has_error: bool) -> None:
-    """S15-04: Last error reader preserves pair."""
+    """Last error reader preserves pair."""
     from songmaker_cli.admin_api import state_from_dict
 
     payload = {"loaded": [], "gpu_healthy": True}

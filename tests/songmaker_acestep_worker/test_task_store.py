@@ -175,7 +175,7 @@ def test_done_event_carries_the_result_as_json() -> None:
 
 @pytest.mark.parametrize("kind", ["generate", "download", "train_lora"])
 def test_fail_terminal(kind: TaskKind) -> None:
-    """S7-07: Two-argument failure remains compatible for every task kind."""
+    """Two-argument failure remains compatible for every task kind."""
 
     async def go():
         store = TaskStore()
@@ -266,7 +266,7 @@ def test_a_stream_closes_cleanly_after_the_sweep_dropped_its_finished_task() -> 
 
 @pytest.mark.parametrize("error_kind", [None, "gpu_out_of_memory"])
 def test_subscribe_already_failed_yields_only_initial(error_kind: TaskErrorKind | None) -> None:
-    """S7-05/S7-06: Live and late subscribers receive the identical failure snapshot."""
+    """Live and late subscribers receive the identical failure snapshot."""
 
     async def go():
         store = TaskStore()
@@ -290,7 +290,7 @@ def test_subscribe_already_failed_yields_only_initial(error_kind: TaskErrorKind 
 
 @pytest.mark.parametrize("state", ["pending", "running", "done"])
 def test_error_kind_is_null_without_failure(state: str) -> None:
-    """S7-06: Non-failure snapshots and events explicitly serialize null."""
+    """Non-failure snapshots and events explicitly serialize null."""
 
     async def go():
         store = TaskStore()

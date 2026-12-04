@@ -292,71 +292,54 @@ date = 2026-11-13
 reason = "written by design-catalogs from frontend/src/lib/catalogs/en.po and de.po and proven by its --check in Backend static checks, which Backend (Python 3.14) needs"
 
 [[root.allow]]
-entry = "alembic.ini"
-reason = "Alembic's own configuration, which the tool finds at the root"
-
-[[root.allow]]
-entry = "docker/"
-reason = "the worker Dockerfiles and the test stack's compose files, built apart from the Python package"
-
-[[root.allow]]
-entry = "frontend/"
-reason = "the web client, built apart from the Python package"
-
-[[root.allow]]
-entry = "legal/"
-reason = "the app's own section of the central privacy notice and terms of use, which the central legal pages read from git"
-
-[[root.allow]]
 entry = "vendor/"
+ends = "#3570"
 reason = "the ACE-Step fork, a git submodule"
 
 [[layout.allow]]
 path = "frontend/src/lib/components/detail-back.test.ts"
 rule = "test-layout"
+ends = "#3569"
 reason = "proves how the detail views' back control walks the history controller across several components, which no single component owns"
 
 [[layout.allow]]
 path = "frontend/src/lib/components/frequent-hitbox.test.ts"
 rule = "test-layout"
+ends = "#3569"
 reason = "proves the touch target size of the controls that sit in many components, which no single component owns"
 
 [[layout.allow]]
 path = "frontend/src/lib/components/share/share-import-boundary.test.ts"
 rule = "test-layout"
+ends = "#3569"
 reason = "a grep gate over every source file that the share surface mounts, with no single subject"
 
 [[layout.allow]]
 path = "tests/test_dockerfiles.py"
 rule = "test-layout"
+ends = "#3571"
 reason = "proves the instructions of the Dockerfiles, which lie outside every package"
 
 [[layout.allow]]
 path = "tests/test_packaging_boundary.py"
 rule = "test-layout"
+ends = "#3571"
 reason = "proves the container extras against the image entrypoints, which span every package"
 
 [[layout.allow]]
 path = "tests/test_web_start_script.py"
 rule = "test-layout"
+ends = "#3571"
 reason = "proves the web image's start script under docker/scripts, which no package owns"
 
 [[layout.allow]]
 path = "tests/test_import_boundaries.py"
 rule = "test-layout"
+ends = "#3572"
 reason = "the planted-breach proof of the import contracts, which span every package"
-
-[[layout.allow]]
-path = "tests/test_postgresql_databases.py"
-rule = "test-layout"
-reason = "proves the test-database owner tests/support/postgresql.py, which mirrors no production module"
-
-[[layout.allow]]
-path = "tests/test_postgresql_url_owner.py"
-rule = "test-layout"
-reason = "a structural rule over tests/conftest.py, which mirrors no production module"
 
 [[layout.allow]]
 path = "tests/test_shard_selection.py"
 rule = "test-layout"
+ends = "#3572"
 reason = "proves the shard selection of tests/conftest.py, which lies outside every package"
