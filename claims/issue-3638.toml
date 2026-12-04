@@ -1,0 +1,8 @@
+claim_id = "425d6d1bc4c04001b4f24e4449ca2c07"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "009e9d78c1d66ec91d46bb6cc798d5d57c8fe87b"
+branch = "claude/issue-3638-scoring-and-the-worker-base-log-through"
+scope = ["src/songmaker_cli/scoring/audiobox_aesthetics.py", "src/songmaker_cli/scoring/bpm_accuracy.py", "src/songmaker_cli/scoring/emotional_dynamics.py", "src/songmaker_cli/scoring/pipeline.py", "src/songmaker_cli/scoring/spectral_quality.py", "src/songmaker_cli/scoring/subprocess_runner.py", "src/songmaker_cli/scoring/text_accuracy.py", "src/songmaker_cli/scoring_worker.py", "src/songmaker_cli/worker_base.py", "src/songmaker_cli/worker_liveness.py"]
+opened_commit = "36029d86c370c63ffd406e9763634b6be1a516a8"
+whole_reason = "One logging rule fixed across one package's log calls and their log-field tests; splitting further would only add landings."
