@@ -90,7 +90,10 @@ def test_a_reference_with_neither_object_nor_file_is_not_found(
 @pytest.mark.parametrize(
     ("person", "status_code"),
     [("owner", 503), ("other", 404)],
-    ids=["owner-is-answered-503-not-from-the-claim", "non-owner-is-answered-404-before-the-store-is-asked"],
+    ids=[
+        "owner-is-answered-503-not-from-the-claim",
+        "non-owner-is-answered-404-before-the-store-is-asked",
+    ],
 )
 def test_an_unreachable_store_answers_the_owner_503_and_a_non_owner_404(
     person: str, status_code: int, signed_in_to_store, monkeypatch: pytest.MonkeyPatch,
