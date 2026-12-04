@@ -76,7 +76,7 @@ from songmaker_cli.db.queries.jobs import (
     update_job_heartbeat,
     update_job_status,
 )
-from songmaker_cli.db.queries.sentinels import UNSET, _Unset, unset_if_none
+from songmaker_cli.db.queries.sentinels import UNSET, Unset, unset_if_none
 from songmaker_cli.db.queries.songs import (
     create_song,
     delete_song,
@@ -677,7 +677,7 @@ def test_generation_start_is_the_first_generating_phase_after_each_running_entry
     job = create_job(seeded_session, JobType.GENERATE)
     earlier_start = datetime(2020, 1, 1, tzinfo=timezone.utc)
 
-    def generation_started_after(status: JobStatus, phase: GenerationPhase | _Unset = UNSET):
+    def generation_started_after(status: JobStatus, phase: GenerationPhase | Unset = UNSET):
         update_job_status(seeded_session, job.id, JobStatusUpdate(status, phase=phase))
         seeded_session.commit()
         seeded_session.expire_all()
@@ -1824,7 +1824,7 @@ def test_reaper_does_not_overwrite_job_completed_between_read_and_update(
         candidate.completed_at = now
         db_session.flush()
 
-    monkeypatch.setattr(job_queries, "_before_stale_job_recovery_update", complete_candidate)
+    monkeypatch.setattr(job_queries, "before_stale_job_recovery_update", complete_candidate)
 
     assert recover_stale_jobs_by_age_and_type(db_session, now=now) == {}
     assert job.status == JobStatus.COMPLETED

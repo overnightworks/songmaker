@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 import songmaker_cli.constants as _consts
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
-from songmaker_cli.api_helpers import raise_audio_file_http_error
 from songmaker_cli.api_models import (
     QueueStreamManifestResponse,
     SharedAlbumResponse,
@@ -33,9 +32,9 @@ from songmaker_cli.api_models.songs import (
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
 from songmaker_cli.audio_paths import AudioFileNotFoundError
 from songmaker_cli.covers import (
-    album_cover_file_exists,
-    playlist_cover_file_exists,
-    song_cover_file_exists,
+    ALBUM_COVERS,
+    PLAYLIST_COVERS,
+    SONG_COVERS,
 )
 from songmaker_cli.db.queries.albums import get_album_by_slug
 from songmaker_cli.db.queries.generations import get_presented_generation
@@ -62,11 +61,12 @@ from songmaker_cli.shared_access import (
     get_shared_limiter,
     shared_audio_url_for_take,
 )
+from songmaker_cli.stored_files import cover_file_exists, raise_audio_file_http_error
 
 router = APIRouter()
 
 
-def _check_shared_stream_rate_limit(request: Request) -> None:
+def check_shared_stream_rate_limit(request: Request) -> None:
     check_rate_limit(
         request,
         get_shared_limiter(request, stream=True),
@@ -110,7 +110,7 @@ def get_shared_album(
     songs = sorted(album.songs, key=lambda s: s.track_number)
     picked_by_song = {s.id: presented_take(s.generations) for s in songs}
     cover = _offered_cover(
-        album_cover_file_exists(ctx.audio_dir, album.id, album.cover_key),
+        cover_file_exists(ctx, ALBUM_COVERS, album.id, album.cover_key),
         lambda: public_album_cover_urls(slug, album.cover_key),
     )
     song_items = []
@@ -165,7 +165,7 @@ def get_shared_album_stream(
     ctx: AppContext = Depends(get_app_context),
 ) -> QueueStreamManifestResponse:
     check_shared_rate_limit(request)
-    _check_shared_stream_rate_limit(request)
+    check_shared_stream_rate_limit(request)
     album = get_album_by_slug(db, slug)
     if not album:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
@@ -208,13 +208,13 @@ def get_shared_song(
     gen = presented_take(song.generations)
     media = share_pick_media(gen)
     cover = _offered_cover(
-        song_cover_file_exists(ctx.audio_dir, song.id, song.cover_key),
+        cover_file_exists(ctx, SONG_COVERS, song.id, song.cover_key),
         lambda: public_song_cover_urls(slug, song.cover_key),
     )
     song_album = song.album
     album_cover = _offered_cover(
         song_album is not None
-        and album_cover_file_exists(ctx.audio_dir, song_album.id, song_album.cover_key),
+        and cover_file_exists(ctx, ALBUM_COVERS, song_album.id, song_album.cover_key),
         lambda: public_album_cover_urls_at(
             f"/shared/song/{slug}/album-cover", song_album.cover_key
         ),
@@ -248,7 +248,7 @@ def get_shared_generation(
     album = gen.song.album
     album_cover = _offered_cover(
         album is not None
-        and album_cover_file_exists(ctx.audio_dir, album.id, album.cover_key),
+        and cover_file_exists(ctx, ALBUM_COVERS, album.id, album.cover_key),
         lambda: public_album_cover_urls_at(
             f"/shared/gen/{slug}/album-cover", album.cover_key
         ),
@@ -309,14 +309,14 @@ def _shared_entry_album_cover(ctx: AppContext, entry, slug: str):
     album = entry_album(entry)
     return _offered_cover(
         album is not None
-        and album_cover_file_exists(ctx.audio_dir, album.id, album.cover_key),
+        and cover_file_exists(ctx, ALBUM_COVERS, album.id, album.cover_key),
         lambda: shared_playlist_album_cover_urls(slug, album.id, album.cover_key),
     )
 
 
 def _shared_playlist_cover(ctx: AppContext, playlist, slug: str):
     return _offered_cover(
-        playlist_cover_file_exists(ctx.audio_dir, playlist.id, playlist.cover_key),
+        cover_file_exists(ctx, PLAYLIST_COVERS, playlist.id, playlist.cover_key),
         lambda: shared_playlist_cover_urls(slug, playlist.cover_key),
     )
 
@@ -353,7 +353,7 @@ def get_shared_playlist_stream(
     ctx: AppContext = Depends(get_app_context),
 ) -> QueueStreamManifestResponse:
     check_shared_rate_limit(request)
-    _check_shared_stream_rate_limit(request)
+    check_shared_stream_rate_limit(request)
     playlist = get_playlist_by_slug(db, slug)
     if not playlist:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share

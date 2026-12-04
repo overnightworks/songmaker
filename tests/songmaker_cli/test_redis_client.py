@@ -4,6 +4,7 @@ import asyncio
 import signal
 
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.redis_client import SlotReleases
 
@@ -51,5 +52,5 @@ def test_a_release_that_returns_false_or_raises_is_logged_and_harms_nothing(
     with caplog.at_level("WARNING", logger="songmaker_cli.redis_client"):
         asyncio.run(release_and_drain())
 
-    assert "Test stream" in caplog.text
+    assert logged_field_values(caplog, "subject") == ["Test stream"]
     assert "secret-token" not in caplog.text

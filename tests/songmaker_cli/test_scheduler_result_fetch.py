@@ -28,8 +28,8 @@ from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.scheduler import (
     DispatchOptions,
+    PickedWorker,
     WorkerTaskFailed,
-    _PickedWorker,
     dispatch_generation_on_worker,
 )
 from songmaker_cli.settings import GENERATION_RESULT_MAX_BYTES
@@ -81,7 +81,7 @@ def _generation_dispatch(worker: _Worker):
     options = DispatchOptions(
         transport=httpx.MockTransport(worker.handle), initial_reconnect_backoff_seconds=0.0,
     )
-    picked = _PickedWorker(id="w1", host="worker", port=8001, loaded_modes=["sft"], queue_depth=0)
+    picked = PickedWorker(id="w1", host="worker", port=8001, loaded_modes=["sft"], queue_depth=0)
     return dispatch_generation_on_worker(
         worker=picked, ace_config=AceStepConfig(prompt="p", lyrics="l"), target_mode="sft",
         options=options,

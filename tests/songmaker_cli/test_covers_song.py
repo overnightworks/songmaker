@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 from sqlalchemy.orm import Session
 from support.cover_escape import (
     SIBLING_DIRECTORY,
@@ -22,7 +20,8 @@ from support.cover_refusals import (
     COVER_UNSUPPORTED_TYPE,
     COVER_VARIANT_UNKNOWN,
 )
-from support.web_app import make_test_app, seed_session, seed_user, web_client
+from support.image_files import jpeg_bytes, png_bytes
+from support.web_app import authed_test_app, seed_user, web_client
 
 from songmaker_cli.cleanup import run_cleanup_expired
 from songmaker_cli.constants import (
@@ -41,10 +40,11 @@ from songmaker_cli.covers import (
     COVER_STAGING_DIRNAME_SUFFIX,
     COVER_VARIANT_ORIGINAL,
     SONG_COVER_DIRNAME,
+    SONG_COVERS,
     CoverRejectedError,
     CoverRejection,
-    remove_song_cover_files,
-    resolve_song_cover_file,
+    remove_claim_cover_files,
+    resolve_cover_file,
     write_album_cover,
     write_song_cover,
 )
@@ -54,28 +54,7 @@ from songmaker_cli.db.queries.songs import get_song, soft_delete_song
 from songmaker_cli.request_policies import build_body_size_policy
 from songmaker_cli.settings import get_settings
 
-ALICE_PASSWORD = "alicepass1"
-BOB_PASSWORD = "bobpass12"
-
 UNSAFE_COVER_SONG_IDS = ("", ".", "..", SIBLING_DIRECTORY, "a/b")
-
-
-def _jpeg_bytes(
-    size: tuple[int, int] = (32, 24),
-    color: tuple[int, int, int] = (200, 40, 40),
-) -> bytes:
-    buf = BytesIO()
-    Image.new("RGB", size, color).save(buf, format="JPEG", quality=90)
-    return buf.getvalue()
-
-
-def _png_bytes(
-    size: tuple[int, int] = (32, 24),
-    color: tuple[int, int, int] = (40, 80, 200),
-) -> bytes:
-    buf = BytesIO()
-    Image.new("RGB", size, color).save(buf, format="PNG")
-    return buf.getvalue()
 
 
 def _png_header(width: int, height: int) -> bytes:
@@ -109,15 +88,9 @@ def _seed_owners(session) -> None:
     )
 
 
-def _authed_app(tmp_path: Path, factory, username: str, password: str) -> tuple[TestClient, object]:
-    client, factory = make_test_app(tmp_path, seed_db=_seed_owners, factory=factory)
-    seed_session(client, username)
-    return client, factory
-
-
 @pytest.fixture
 def alice_app(tmp_path: Path, pg_factory) -> tuple[TestClient, object]:
-    return _authed_app(tmp_path, pg_factory, "alice", ALICE_PASSWORD)
+    return authed_test_app(tmp_path, pg_factory, "alice", _seed_owners)
 
 
 @pytest.mark.parametrize(
@@ -139,7 +112,7 @@ def test_cover_budget_exceeds_the_cover_ceiling_and_differs_from_the_audio_budge
 
 def test_write_song_cover_creates_original_and_derivatives(tmp_path: Path) -> None:
     audio_dir = tmp_path / "audio"
-    cover_key = write_song_cover(audio_dir, "alice-song", _png_bytes())
+    cover_key = write_song_cover(audio_dir, "alice-song", png_bytes())
     assert cover_key.endswith(f".{COVER_KEY_PNG}")
     song_dir = audio_dir / SONG_COVER_DIRNAME / "alice-song"
     assert (song_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").is_file()
@@ -154,7 +127,7 @@ def test_upload_jpeg_and_png_song_cover_and_get_variants(
     client, _ = alice_app
     jpeg = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert jpeg.status_code == 200, jpeg.text
     data = jpeg.json()
@@ -170,7 +143,7 @@ def test_upload_jpeg_and_png_song_cover_and_get_variants(
     assert original.status_code == 200
     png = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes(), "image/png")},
     )
     assert png.status_code == 200, png.text
     original = client.get("/api/songs/alice-song/cover?variant=original")
@@ -214,8 +187,8 @@ def test_upload_rejects_too_many_pixels(alice_app: tuple[TestClient, object]) ->
 
 
 def test_foreign_song_cover_is_404(tmp_path: Path, pg_factory) -> None:
-    client, _ = _authed_app(tmp_path, pg_factory, "bob", BOB_PASSWORD)
-    jpeg = _jpeg_bytes()
+    client, _ = authed_test_app(tmp_path, pg_factory, "bob", _seed_owners)
+    jpeg = jpeg_bytes()
     for method, path in (
         ("GET", "/api/songs/alice-song/cover"),
         ("POST", "/api/songs/alice-song/cover"),
@@ -236,7 +209,7 @@ def test_song_cover_json_is_own_urls_or_null_never_album(
     client, _ = alice_app
     album = client.post(
         "/api/albums/alice-album/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert album.status_code == 200, album.text
     assert album.json()["cover"] is not None
@@ -250,7 +223,7 @@ def test_song_cover_json_is_own_urls_or_null_never_album(
     assert client.get("/api/songs/alice-song/cover").status_code == 404
     uploaded = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes(), "image/png")},
     )
     assert uploaded.status_code == 200
     cover = uploaded.json()["cover"]
@@ -266,7 +239,7 @@ def test_public_song_cover_404s_when_song_has_no_own_file(
     client, _ = alice_app
     album = client.post(
         "/api/albums/alice-album/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert album.status_code == 200
     shared = client.post("/api/songs/alice-song/share")
@@ -279,7 +252,7 @@ def test_public_song_cover_404s_when_song_has_no_own_file(
     assert public.get(f"/shared/song/{slug}/cover").status_code == 404
     uploaded = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes(), "image/png")},
     )
     assert uploaded.status_code == 200
     owned_key = uploaded.json()["cover"]["card"].rsplit("v=", 1)[-1]
@@ -301,7 +274,7 @@ def test_replace_404s_old_public_version(
     client, _ = alice_app
     first = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes(), "image/png")},
     )
     assert first.status_code == 200, first.text
     old_key = first.json()["cover"]["card"].rsplit("v=", 1)[-1]
@@ -315,7 +288,7 @@ def test_replace_404s_old_public_version(
     assert png_path.is_file()
     second = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert second.status_code == 200, second.text
     new_key = second.json()["cover"]["card"].rsplit("v=", 1)[-1]
@@ -335,12 +308,12 @@ def test_delete_song_cover_does_not_remove_album_cover(
     client, _ = alice_app
     album = client.post(
         "/api/albums/alice-album/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert album.status_code == 200
     uploaded = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes(), "image/png")},
     )
     assert uploaded.status_code == 200
     deleted = client.delete("/api/songs/alice-song/cover")
@@ -354,7 +327,7 @@ def test_unknown_variant_is_422(alice_app: tuple[TestClient, object]) -> None:
     client, _ = alice_app
     client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     resp = client.get("/api/songs/alice-song/cover?variant=huge")
     assert resp.status_code == 422
@@ -367,7 +340,7 @@ def test_moving_song_does_not_move_cover_files(
     client, factory = alice_app
     uploaded = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert uploaded.status_code == 200
     with factory() as session:
@@ -390,7 +363,7 @@ def test_soft_delete_song_keeps_cover_files(
     client, _ = alice_app
     uploaded = client.post(
         "/api/songs/alice-song/cover",
-        files={"file": ("cover.jpg", _jpeg_bytes(), "image/jpeg")},
+        files={"file": ("cover.jpg", jpeg_bytes(), "image/jpeg")},
     )
     assert uploaded.status_code == 200
     song_dir = tmp_path / "audio" / SONG_COVER_DIRNAME / "alice-song"
@@ -433,11 +406,11 @@ def test_cleanup_expired_unlinks_covers_and_logs_deletions_only_after_commit(
         )
         session.commit()
 
-    write_album_cover(audio_dir, "expired-album", _jpeg_bytes())
-    write_album_cover(audio_dir, "live-album", _png_bytes())
-    write_song_cover(audio_dir, "expired-song", _jpeg_bytes())
-    write_song_cover(audio_dir, "orphan-song", _png_bytes())
-    write_song_cover(audio_dir, "live-song", _jpeg_bytes())
+    write_album_cover(audio_dir, "expired-album", jpeg_bytes())
+    write_album_cover(audio_dir, "live-album", png_bytes())
+    write_song_cover(audio_dir, "expired-song", jpeg_bytes())
+    write_song_cover(audio_dir, "orphan-song", png_bytes())
+    write_song_cover(audio_dir, "live-song", jpeg_bytes())
     expired_album_dir = audio_dir / "covers" / "expired-album"
     live_album_dir = audio_dir / "covers" / "live-album"
     expired_song_dir = audio_dir / SONG_COVER_DIRNAME / "expired-song"
@@ -491,7 +464,7 @@ def test_write_song_cover_rejects_unsafe_song_ids(tmp_path: Path, song_id: str) 
         tmp_path, Path(SONG_COVER_DIRNAME) / "alice-song",
     )
     song_id = unsafe_cover_id(song_id, sibling_marker)
-    image = _png_bytes()
+    image = png_bytes()
     with pytest.raises(CoverRejectedError) as rejected:
         write_song_cover(audio_dir, song_id, image)
     assert rejected.value.reason == CoverRejection.INVALID_SONG_ID
@@ -506,7 +479,7 @@ def test_remove_song_cover_files_rejects_unsafe_song_ids(
         tmp_path, Path(SONG_COVER_DIRNAME) / "alice-song",
     )
     song_id = unsafe_cover_id(song_id, sibling_marker)
-    remove_song_cover_files(audio_dir, song_id)
+    remove_claim_cover_files(audio_dir, SONG_COVERS, song_id)
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
 
 
@@ -519,7 +492,7 @@ def test_remove_song_cover_files_logs_its_category_without_the_rejected_id(
     rejected_id = "private-user-content/song"
 
     with caplog.at_level("WARNING", logger="songmaker_cli.covers"):
-        remove_song_cover_files(audio_dir, rejected_id)
+        remove_claim_cover_files(audio_dir, SONG_COVERS, rejected_id)
 
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
     assert rejected_id not in caplog.text
@@ -533,7 +506,7 @@ def test_remove_song_cover_files_does_not_rmtree_audio_dir(tmp_path: Path) -> No
     nested = audio_dir / "other"
     nested.mkdir()
     (nested / "file.txt").write_text("keep")
-    remove_song_cover_files(audio_dir, "..")
+    remove_claim_cover_files(audio_dir, SONG_COVERS, "..")
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
     assert (nested / "file.txt").read_text() == "keep"
 
@@ -547,8 +520,8 @@ def test_resolve_song_cover_file_rejects_unsafe_song_ids(
     )
     song_id = unsafe_cover_id(song_id, sibling_marker)
     with pytest.raises(FileNotFoundError):
-        resolve_song_cover_file(
-            audio_dir, song_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
+        resolve_cover_file(
+            audio_dir, SONG_COVERS, song_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
         )
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
 
@@ -557,7 +530,7 @@ def test_write_song_cover_restores_live_dir_if_publish_rename_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     audio_dir = tmp_path / "audio"
-    first_key = write_song_cover(audio_dir, "alice-song", _png_bytes())
+    first_key = write_song_cover(audio_dir, "alice-song", png_bytes())
     song_dir = audio_dir / SONG_COVER_DIRNAME / "alice-song"
     original = (song_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes()
     real_rename = Path.rename
@@ -569,20 +542,20 @@ def test_write_song_cover_restores_live_dir_if_publish_rename_fails(
         return real_rename(self, target)
 
     monkeypatch.setattr(Path, "rename", rename_fails_staging_publish)
-    image = _jpeg_bytes()
+    image = jpeg_bytes()
     with pytest.raises(OSError, match="simulated publish failure"):
         write_song_cover(audio_dir, "alice-song", image)
     assert song_dir.is_dir()
     assert (song_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes() == original
-    served = resolve_song_cover_file(
-        audio_dir, "alice-song", first_key, COVER_VARIANT_ORIGINAL,
+    served = resolve_cover_file(
+        audio_dir, SONG_COVERS, "alice-song", first_key, COVER_VARIANT_ORIGINAL,
     )
     assert served.is_file()
 
 
 def test_write_song_cover_replaces_when_leftover_old_exists(tmp_path: Path) -> None:
     audio_dir = tmp_path / "audio"
-    write_song_cover(audio_dir, "alice-song", _png_bytes())
+    write_song_cover(audio_dir, "alice-song", png_bytes())
     covers = audio_dir / SONG_COVER_DIRNAME
     final = covers / "alice-song"
     old = covers / f".alice-song{COVER_OLD_DIRNAME_SUFFIX}"
@@ -590,10 +563,10 @@ def test_write_song_cover_replaces_when_leftover_old_exists(tmp_path: Path) -> N
     (old / "stale.txt").write_text("stale")
     assert final.is_dir()
     assert old.is_dir()
-    cover_key = write_song_cover(audio_dir, "alice-song", _jpeg_bytes())
+    cover_key = write_song_cover(audio_dir, "alice-song", jpeg_bytes())
     assert not old.exists()
-    served = resolve_song_cover_file(
-        audio_dir, "alice-song", cover_key, COVER_VARIANT_ORIGINAL,
+    served = resolve_cover_file(
+        audio_dir, SONG_COVERS, "alice-song", cover_key, COVER_VARIANT_ORIGINAL,
     )
     assert served.is_file()
     assert served.name == f"{COVER_VARIANT_ORIGINAL}{COVER_JPEG_EXTENSION}"
@@ -603,7 +576,7 @@ def test_write_song_cover_restores_orphaned_old_before_replace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     audio_dir = tmp_path / "audio"
-    write_song_cover(audio_dir, "alice-song", _png_bytes())
+    write_song_cover(audio_dir, "alice-song", png_bytes())
     covers = audio_dir / SONG_COVER_DIRNAME
     final = covers / "alice-song"
     old = covers / f".alice-song{COVER_OLD_DIRNAME_SUFFIX}"
@@ -613,8 +586,8 @@ def test_write_song_cover_restores_orphaned_old_before_replace(
     def boom(*_args: object, **_kwargs: object) -> None:
         raise OSError("simulated save failure")
 
-    monkeypatch.setattr("songmaker_cli.covers._save_variants", boom)
-    image = _jpeg_bytes()
+    monkeypatch.setattr("songmaker_cli.covers.save_variants", boom)
+    image = jpeg_bytes()
     with pytest.raises(OSError, match="simulated save failure"):
         write_song_cover(audio_dir, "alice-song", image)
     assert final.is_dir()

@@ -4,7 +4,6 @@ import asyncio
 import hmac
 import json
 import logging
-import shutil
 from collections.abc import AsyncIterator, Callable
 from concurrent.futures import Future
 from contextlib import asynccontextmanager
@@ -42,6 +41,7 @@ from songmaker_acestep_worker.heartbeat import (
     reserve_gpu_hold,
 )
 from songmaker_acestep_worker.last_error import LastError
+from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import (
     CapacityError,
     ModelCache,
@@ -76,6 +76,12 @@ from songmaker_acestep_worker.settings import (
     DEFAULT_TRAINING_WORKSPACE_DIRNAME,
 )
 from songmaker_acestep_worker.subprocess_runner import SUBPROCESS_BIND_HOST, SubprocessStartError
+from songmaker_acestep_worker.task_inputs import (
+    AdmittedInputs,
+    AdmittedSamples,
+    InputPool,
+    register_input_routes,
+)
 from songmaker_acestep_worker.task_results import register_result_routes, write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 
@@ -117,31 +123,32 @@ class WorkerDeps:
     # gpu_util.check_gpu_health in production.
     gpu_health_checker: Callable[[], GpuHealth] = lambda: GpuHealth(GpuHealthStatus.OK)
     download_fn: DownloadFn = hf_snapshot_download
+    input_pool: InputPool = field(default_factory=InputPool)
 
 
-def _format_sse(event: WorkerTaskEvent) -> bytes:
+def format_sse(event: WorkerTaskEvent) -> bytes:
     payload = json.dumps(event.data, default=str)
     return f"event: {event.type}\ndata: {payload}\n\n".encode()
 
 
-async def _renew_gpu_hold_until_done(redis: Redis, worker_id: str, token: str) -> None:
+async def renew_gpu_hold_until_done(redis: Redis, worker_id: str, token: str) -> None:
     while True:
         await asyncio.sleep(DEFAULT_INTERVAL_SECONDS)
         if not await renew_gpu_hold(redis, worker_id, token):
             raise RuntimeError("GPU hold token was lost during LoRA training")
 
 
-async def _start_gpu_hold_renewal(
+async def start_gpu_hold_renewal(
     redis: Redis,
     worker_id: str,
     token: str,
 ) -> asyncio.Task[None]:
     if not await renew_gpu_hold(redis, worker_id, token):
         raise RuntimeError("GPU hold token was lost before LoRA training started")
-    return asyncio.create_task(_renew_gpu_hold_until_done(redis, worker_id, token))
+    return asyncio.create_task(renew_gpu_hold_until_done(redis, worker_id, token))
 
 
-async def _create_gpu_hold_handover_task(
+async def create_gpu_hold_handover_task(
     deps: WorkerDeps,
     token: str,
     *,
@@ -158,7 +165,7 @@ async def _create_gpu_hold_handover_task(
         return task_id
 
 
-async def _release_gpu_hold_handover(deps: WorkerDeps, token: str) -> None:
+async def release_gpu_hold_handover(deps: WorkerDeps, token: str) -> None:
     async with deps.gpu_hold_handover_lock:
         deps.gpu_hold_handover_tokens.discard(token)
         deps.gpu_hold_handover_tasks.pop(token, None)
@@ -170,7 +177,7 @@ async def _cancel_gpu_hold_renewal(renew_task: asyncio.Task[None]) -> None:
     try:
         await settle_child_task(renew_task)
     except Exception:
-        log.exception("GPU hold renewal failed while its owner cleaned up")
+        log.exception("gpu_hold_renewal.failed")
 
 
 async def build_state_payload(deps: WorkerDeps) -> dict[str, Any]:
@@ -202,7 +209,7 @@ async def build_state_payload(deps: WorkerDeps) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
-class _TrainLoraResources:
+class TrainLoraResources:
     loaded: Any
     renew_task: asyncio.Task[None]
     task_id: str
@@ -262,7 +269,7 @@ class _WorkerRoutes:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except SubprocessStartError as exc:
             self._deps.last_error = LastError(str(exc), utcnow())
-            log.exception("ACE-Step subprocess failed to start for %s", req.mode)
+            log.exception("acestep_subprocess.start_failed", extra={"mode": req.mode})
             await lm_failure.leave_if_lm_failed(self._deps, req.mode, exc)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         return LoadModelResponse(
@@ -292,13 +299,13 @@ class _WorkerRoutes:
         return PinModelResponse(mode=req.mode, pinned=list(snapshot.pinned))
 
     async def restart(self) -> RestartResponse:
-        log.info("Restart requested via /restart endpoint")
+        log.info("worker_restart.requested")
         await asyncio.sleep(0)
         return RestartResponse(status="restarting", pid=lm_failure.schedule_sigterm())
 
     async def generate(self, req: GenerateRequest) -> TaskCreatedResponse:
-        task_id, loaded = await _reserve_generation_task(self._deps, req)
-        runner = _run_generation_with_release(self._deps, req, task_id, loaded)
+        task_id, loaded, admitted = await _reserve_generation_task(self._deps, req)
+        runner = _run_generation_with_release(self._deps, req, task_id, loaded, admitted)
         spawn_background(runner)
         return TaskCreatedResponse(task_id=task_id)
 
@@ -330,13 +337,17 @@ class _WorkerRoutes:
     async def train_lora(self, req: TrainLoraRequest) -> TaskCreatedResponse:
         validated_request = _validated_train_lora_request(req, self._deps.shared_audio_root)
         runner = _configured_train_lora_runner(self._deps)
-        resources = await _acquire_train_lora_resources(self._deps, req)
-        _spawn_train_lora_runner(
-            self._deps,
-            req,
-            validated_request,
-            runner,
-            resources,
+        pool = self._deps.input_pool
+        samples = pool.admit_samples([sample.audio for sample in req.samples])
+        try:
+            resources = await _acquire_train_lora_resources(self._deps, req)
+        except BaseException:
+            pool.unpin_samples(samples)
+            raise
+        spawn_background(
+            _run_train_lora_then_release_samples(
+                self._deps, req, validated_request, runner, resources, samples,
+            ),
         )
         return TaskCreatedResponse(task_id=resources.task_id)
 
@@ -365,19 +376,26 @@ class _WorkerRoutes:
         )
 
 
-async def _reserve_generation_task(deps: WorkerDeps, req: GenerateRequest) -> tuple[str, Any]:
-    async with deps.gpu_hold_admission_lock:
-        if await gpu_hold_blocks_generation(deps.redis, deps.worker_id):
-            raise HTTPException(status_code=409, detail=GPU_HELD_DETAIL)
-        loaded = await deps.cache.acquire_for_use(req.mode)
-        if loaded is None:
-            raise HTTPException(
-                status_code=409,
-                detail=MODE_NOT_LOADED_DETAIL.format(mode=req.mode),
-            )
-        task_id = await deps.task_store.create("generate", phase=NOT_STARTED.phase)
-        deps.gpu_hold_generation_tasks.add(task_id)
-        return task_id, loaded
+async def _reserve_generation_task(
+    deps: WorkerDeps, req: GenerateRequest,
+) -> tuple[str, Any, AdmittedInputs]:
+    admitted = deps.input_pool.admit(req.inputs, req.config)
+    try:
+        async with deps.gpu_hold_admission_lock:
+            if await gpu_hold_blocks_generation(deps.redis, deps.worker_id):
+                raise HTTPException(status_code=409, detail=GPU_HELD_DETAIL)
+            loaded = await deps.cache.acquire_for_use(req.mode)
+            if loaded is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=MODE_NOT_LOADED_DETAIL.format(mode=req.mode),
+                )
+            task_id = await deps.task_store.create("generate", phase=NOT_STARTED.phase)
+            deps.gpu_hold_generation_tasks.add(task_id)
+            return task_id, loaded, admitted
+    except BaseException:
+        deps.input_pool.unpin(admitted)
+        raise
 
 
 async def _run_generation_with_release(
@@ -385,13 +403,14 @@ async def _run_generation_with_release(
     req: GenerateRequest,
     task_id: str,
     loaded: Any,
+    admitted: AdmittedInputs,
 ) -> None:
     try:
         await deps.generate_runner(
             deps.task_store,
             task_id,
             mode=req.mode,
-            config=req.config,
+            config=admitted.config,
             port=loaded.port,
             audio_output_dir=deps.audio_output_dir,
         )
@@ -399,6 +418,7 @@ async def _run_generation_with_release(
         if snapshot is not None and snapshot.state == "error" and snapshot.error is not None:
             deps.last_error = LastError(snapshot.error, snapshot.updated_at)
     finally:
+        deps.input_pool.release(admitted)
         await _release_generation_task(deps, req.mode, task_id)
 
 
@@ -432,7 +452,7 @@ def _configured_train_lora_runner(deps: WorkerDeps) -> TrainLoraRunner:
 async def _acquire_train_lora_resources(
     deps: WorkerDeps,
     request: TrainLoraRequest,
-) -> _TrainLoraResources:
+) -> TrainLoraResources:
     loaded = None
     renew_task = None
     try:
@@ -442,7 +462,7 @@ async def _acquire_train_lora_resources(
     except BaseException:
         await _clean_up_train_lora_setup(deps, request, loaded, renew_task)
         raise
-    return _TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
+    return TrainLoraResources(loaded=loaded, renew_task=renew_task, task_id=task_id)
 
 
 async def _acquire_training_model(deps: WorkerDeps, mode: str) -> Any:
@@ -457,13 +477,13 @@ async def _acquire_training_model(deps: WorkerDeps, mode: str) -> Any:
 
 async def _renew_training_hold(deps: WorkerDeps, token: str) -> asyncio.Task[None]:
     try:
-        return await _start_gpu_hold_renewal(deps.redis, deps.worker_id, token)
+        return await start_gpu_hold_renewal(deps.redis, deps.worker_id, token)
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 async def _claim_training_handover(deps: WorkerDeps, request: TrainLoraRequest) -> str:
-    task_id = await _create_gpu_hold_handover_task(
+    task_id = await create_gpu_hold_handover_task(
         deps,
         request.hold_token,
         train_epochs=request.train_epochs,
@@ -490,32 +510,15 @@ async def _clean_up_train_lora_setup(
             if loaded is not None:
                 await deps.cache.release(request.mode)
         finally:
-            await _release_gpu_hold_handover(deps, request.hold_token)
+            await release_gpu_hold_handover(deps, request.hold_token)
 
 
-def _spawn_train_lora_runner(
+async def run_train_lora_with_cleanup(
     deps: WorkerDeps,
     request: TrainLoraRequest,
     validated_request: TrainLoraRequest,
     runner: TrainLoraRunner,
-    resources: _TrainLoraResources,
-) -> None:
-    background_runner = _run_train_lora_with_cleanup(
-        deps,
-        request,
-        validated_request,
-        runner,
-        resources,
-    )
-    spawn_background(background_runner)
-
-
-async def _run_train_lora_with_cleanup(
-    deps: WorkerDeps,
-    request: TrainLoraRequest,
-    validated_request: TrainLoraRequest,
-    runner: TrainLoraRunner,
-    resources: _TrainLoraResources,
+    resources: TrainLoraResources,
 ) -> None:
     training_task = asyncio.create_task(
         runner(
@@ -525,6 +528,7 @@ async def _run_train_lora_with_cleanup(
             port=resources.loaded.port,
             checkpoint_dir=deps.checkpoint_dir,
             training_workspace_dirname=deps.training_workspace_dirname,
+            uploads=TrainingUploads(pool=deps.input_pool, result_dir=deps.audio_output_dir),
         ),
     )
     try:
@@ -534,6 +538,20 @@ async def _run_train_lora_with_cleanup(
             await _cancel_training_task(training_task)
         finally:
             await _clean_up_train_lora_run(deps, request, resources)
+
+
+async def _run_train_lora_then_release_samples(
+    deps: WorkerDeps,
+    request: TrainLoraRequest,
+    validated_request: TrainLoraRequest,
+    runner: TrainLoraRunner,
+    resources: TrainLoraResources,
+    samples: AdmittedSamples,
+) -> None:
+    try:
+        await run_train_lora_with_cleanup(deps, request, validated_request, runner, resources)
+    finally:
+        deps.input_pool.release_samples(samples)
 
 
 async def _await_training_or_renewal(
@@ -560,7 +578,7 @@ async def _cancel_training_task(training_task: asyncio.Task[None]) -> None:
 async def _clean_up_train_lora_run(
     deps: WorkerDeps,
     request: TrainLoraRequest,
-    resources: _TrainLoraResources,
+    resources: TrainLoraResources,
 ) -> None:
     try:
         await _cancel_gpu_hold_renewal(resources.renew_task)
@@ -575,12 +593,12 @@ async def _release_train_lora_resources(deps: WorkerDeps, request: TrainLoraRequ
         try:
             await release_gpu_hold(deps.redis, deps.worker_id, request.hold_token)
         finally:
-            await _release_gpu_hold_handover(deps, request.hold_token)
+            await release_gpu_hold_handover(deps, request.hold_token)
 
 
 async def _task_event_source(task_store: TaskStore, task_id: str) -> AsyncIterator[bytes]:
     async for event in task_store.subscribe(task_id):
-        yield _format_sse(event)
+        yield format_sse(event)
 
 
 def build_router(deps: WorkerDeps) -> APIRouter:
@@ -588,6 +606,7 @@ def build_router(deps: WorkerDeps) -> APIRouter:
     router = APIRouter(dependencies=[Depends(routes.verify_internal_token)])
     _register_protected_routes(router, routes)
     register_result_routes(router, deps.task_store)
+    register_input_routes(router, deps.input_pool)
     return router
 
 
@@ -673,11 +692,10 @@ def _register_protected_routes(router: APIRouter, routes: _WorkerRoutes) -> None
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     deps: WorkerDeps = app.state.deps
     registry = deps.registry_client
-    control_plane = registry.control_plane_url if registry is not None else "(disabled)"
+    registration = "enabled" if registry is not None else "disabled"
     log.info(
-        "acestep-worker %s starting; awaiting control plane at %s",
-        deps.worker_id,
-        control_plane,
+        "acestep_worker.started",
+        extra={"worker_id": deps.worker_id, "registration": registration},
     )
     await lm_failure.retry_failed_load(deps)
 
@@ -721,259 +739,15 @@ def create_app(deps: WorkerDeps) -> FastAPI:
     return app
 
 
-@dataclass(frozen=True)
-class _LoraTrainingPaths:
-    workspace: Path
-    dataset_dir: Path
-    output_dir: Path
-    export_dir: Path
-    requested_output_dir: Path
-
-
-def _lora_training_paths(
-    checkpoint_dir: Path,
-    training_workspace_dirname: str,
-    task_id: str,
-    request: TrainLoraRequest,
-) -> _LoraTrainingPaths:
-    workspace = checkpoint_dir / training_workspace_dirname / task_id
-    return _LoraTrainingPaths(
-        workspace=workspace,
-        dataset_dir=workspace / "dataset",
-        output_dir=workspace / "output",
-        export_dir=workspace / "export",
-        requested_output_dir=Path(request.output_dir),
-    )
-
-
-async def default_train_lora_runner(
-    task_store: TaskStore,
-    task_id: str,
-    *,
-    request: TrainLoraRequest,
-    port: int,
-    checkpoint_dir: Path,
-    training_workspace_dirname: str,
-) -> None:
-    from songmaker_acestep_engine.training_client import AceStepTrainingClient
-
-    await task_store.mark_running(task_id)
-    client = AceStepTrainingClient(host=SUBPROCESS_BIND_HOST, port=port)
-    paths = _lora_training_paths(
-        checkpoint_dir,
-        training_workspace_dirname,
-        task_id,
-        request,
-    )
-    try:
-        await _run_lora_training(task_store, task_id, request, client, paths)
-    except asyncio.CancelledError:
-        await _stop_training_after_cancel(client)
-        await task_store.fail(task_id, "cancelled")
-        raise
-    except Exception as exc:
-        log.exception("Training failed for task %s", task_id)
-        await _stop_training_after_failure(client)
-        await task_store.fail(task_id, f"{type(exc).__name__}: {exc}")
-    finally:
-        await _remove_lora_workspace(paths.workspace)
-
-
-async def _run_lora_training(
-    task_store: TaskStore,
-    task_id: str,
-    request: TrainLoraRequest,
-    client: Any,
-    paths: _LoraTrainingPaths,
-) -> None:
-    scan_result = await _stage_lora_dataset(task_store, task_id, request, client, paths)
-    await _await_preprocessing(task_store, task_id, request, client, paths.output_dir)
-    await _start_lora_training(task_store, task_id, request, client, paths.output_dir)
-    final_loss = await _await_lora_training(task_store, task_id, request, client)
-    await _export_lora_adapter(task_store, task_id, client, paths)
-    await _complete_lora_training(task_store, task_id, request, scan_result, final_loss, paths)
-
-
-async def _stage_lora_dataset(
-    task_store: TaskStore,
-    task_id: str,
-    request: TrainLoraRequest,
-    client: Any,
-    paths: _LoraTrainingPaths,
-) -> Any:
-    source_dataset_dir = Path(request.dataset_dir)
-    if paths.workspace.is_relative_to(source_dataset_dir):
-        raise ValueError(
-            f"LoRA workspace must not be nested in dataset: {source_dataset_dir}",
-        )
-    await asyncio.to_thread(shutil.rmtree, paths.workspace, ignore_errors=True)
-    await asyncio.to_thread(paths.workspace.mkdir, parents=True, exist_ok=True)
-    await _copytree_before_cleanup(source_dataset_dir, paths.dataset_dir)
-    await asyncio.to_thread(client.initialize_model, request.mode)
-    scan_result = await asyncio.to_thread(client.scan_dataset, str(paths.dataset_dir))
-    await task_store.update_progress(task_id, 0.02)
-    if scan_result.num_samples == 0:
-        raise RuntimeError(f"Dataset scan found 0 samples in {paths.dataset_dir}")
-    return scan_result
-
-
-async def _await_preprocessing(
-    task_store: TaskStore,
-    task_id: str,
-    request: TrainLoraRequest,
-    client: Any,
-    output_dir: Path,
-) -> None:
-    preprocess_handle = await asyncio.to_thread(
-        client.start_preprocess,
-        str(output_dir / "tensors"),
-    )
-    await task_store.update_progress(task_id, 0.05)
-    while True:
-        await asyncio.sleep(request.poll_interval_seconds)
-        status = await asyncio.to_thread(client.poll_preprocess, preprocess_handle.task_id)
-        if status.total > 0:
-            fraction = 0.05 + 0.15 * min(status.current / status.total, 1.0)
-            await task_store.update_progress(task_id, fraction)
-        if status.status == "completed":
-            return
-        if status.status == "failed":
-            raise RuntimeError(f"Preprocess failed: {status.error or status.progress}")
-
-
-async def _start_lora_training(
-    task_store: TaskStore,
-    task_id: str,
-    request: TrainLoraRequest,
-    client: Any,
-    output_dir: Path,
-) -> None:
-    await task_store.mark_training_started(task_id)
-    await asyncio.to_thread(client.start_lokr, _lokr_training_config(request, output_dir))
-    await task_store.update_progress(task_id, 0.20)
-
-
-def _lokr_training_config(request: TrainLoraRequest, output_dir: Path) -> Any:
-    from songmaker_acestep_engine.models import LoraTrainingConfig
-
-    return LoraTrainingConfig(
-        tensor_dir=str(output_dir / "tensors"),
-        output_dir=str(output_dir),
-        lokr_linear_dim=request.lokr_linear_dim,
-        lokr_linear_alpha=request.lokr_linear_alpha,
-        lokr_factor=request.lokr_factor,
-        lokr_decompose_both=request.lokr_decompose_both,
-        lokr_use_tucker=request.lokr_use_tucker,
-        lokr_use_scalar=request.lokr_use_scalar,
-        lokr_weight_decompose=request.lokr_weight_decompose,
-        learning_rate=request.learning_rate,
-        train_epochs=request.train_epochs,
-        train_batch_size=request.train_batch_size,
-        gradient_accumulation=request.gradient_accumulation,
-        save_every_n_epochs=request.save_every_n_epochs,
-        training_shift=request.training_shift,
-        training_seed=request.training_seed,
-        gradient_checkpointing=request.gradient_checkpointing,
-    )
-
-
-async def _await_lora_training(
-    task_store: TaskStore,
-    task_id: str,
-    request: TrainLoraRequest,
-    client: Any,
-) -> float | None:
-    total_epochs = max(request.train_epochs, 1)
-    final_loss: float | None = None
-    while True:
-        await asyncio.sleep(request.poll_interval_seconds)
-        status = await asyncio.to_thread(client.poll_training)
-        if status.current_loss is not None:
-            final_loss = status.current_loss
-        await task_store.update_progress(
-            task_id,
-            0.20 + 0.70 * min(status.current_epoch / total_epochs, 1.0),
-            current_epoch=status.current_epoch,
-        )
-        if status.error:
-            raise RuntimeError(f"Training failed: {status.error}")
-        if not status.is_training:
-            return final_loss
-
-
-async def _export_lora_adapter(
-    task_store: TaskStore,
-    task_id: str,
-    client: Any,
-    paths: _LoraTrainingPaths,
-) -> None:
-    export_result = await asyncio.to_thread(
-        client.export_training,
-        str(paths.output_dir),
-        str(paths.export_dir),
-    )
-    expected_source = (paths.output_dir / "final").resolve()
-    if Path(export_result.source).resolve() != expected_source:
-        raise RuntimeError(f"ACE-Step exported an unexpected source: {export_result.source}")
-    if Path(export_result.export_path).resolve() != paths.export_dir.resolve():
-        raise RuntimeError(f"ACE-Step exported to an unexpected path: {export_result.export_path}")
-    if not paths.export_dir.is_dir():
-        raise RuntimeError(f"ACE-Step export is missing: {paths.export_dir}")
-    await asyncio.to_thread(paths.requested_output_dir.parent.mkdir, parents=True, exist_ok=True)
-    await _copytree_before_cleanup(paths.export_dir, paths.requested_output_dir)
-    await task_store.update_progress(task_id, 0.99)
-
-
-async def _complete_lora_training(
-    task_store: TaskStore,
-    task_id: str,
-    request: TrainLoraRequest,
-    scan_result: Any,
-    final_loss: float | None,
-    paths: _LoraTrainingPaths,
-) -> None:
-    from songmaker_acestep_worker.models import TrainLoraTaskResult
-
-    await task_store.complete(
-        task_id,
-        TrainLoraTaskResult(
-            mode=request.mode,
-            adapter_dir=str(paths.requested_output_dir),
-            num_samples=scan_result.num_samples,
-            final_loss=final_loss,
-        ),
-    )
-
-
-async def _stop_training_after_cancel(client: Any) -> None:
-    try:
-        await asyncio.to_thread(client.stop_training)
-    except Exception:
-        log.warning("Failed to stop training during cancel", exc_info=True)
-
-
-async def _stop_training_after_failure(client: Any) -> None:
-    try:
-        await asyncio.to_thread(client.stop_training)
-    except Exception:
-        log.debug("Best-effort stop_training failed", exc_info=True)
-
-
-async def _remove_lora_workspace(workspace: Path) -> None:
-    try:
-        await asyncio.to_thread(shutil.rmtree, workspace)
-    except FileNotFoundError:
-        pass
-    except OSError:
-        log.exception("Failed to remove LoRA training workspace %s", workspace)
-
-
 def _validate_train_lora_request(
     request: TrainLoraRequest,
     shared_audio_root: Path,
 ) -> TrainLoraRequest:
-    dataset_dir = _shared_audio_path(request.dataset_dir, shared_audio_root, "dataset")
-    output_dir = _shared_audio_path(request.output_dir, shared_audio_root, "output")
+    shared = request.shared_directories
+    if shared is None:
+        return request
+    dataset_dir = _shared_audio_path(shared.dataset_dir, shared_audio_root, "dataset")
+    output_dir = _shared_audio_path(shared.output_dir, shared_audio_root, "output")
     return request.model_copy(
         update={
             "dataset_dir": str(dataset_dir),
@@ -982,8 +756,7 @@ def _validate_train_lora_request(
     )
 
 
-def _shared_audio_path(path: str, root: Path, kind: str) -> Path:
-    candidate = Path(path)
+def _shared_audio_path(candidate: Path, root: Path, kind: str) -> Path:
     if candidate.is_symlink():
         raise ValueError(f"LoRA {kind} path must not be a symlink: {candidate}")
     resolved_root = root.resolve()
@@ -995,20 +768,6 @@ def _shared_audio_path(path: str, root: Path, kind: str) -> Path:
     if kind == "output" and (resolved == resolved_root or resolved.exists()):
         raise ValueError(f"LoRA output path must be a new shared directory: {candidate}")
     return resolved
-
-
-async def _copytree_before_cleanup(source: Path, destination: Path) -> None:
-    copy_task = asyncio.create_task(
-        asyncio.to_thread(shutil.copytree, source, destination, symlinks=False),
-    )
-    try:
-        await asyncio.shield(copy_task)
-    except asyncio.CancelledError:
-        try:
-            await asyncio.shield(copy_task)
-        except Exception:
-            log.exception("LoRA copy failed while cancellation was pending")
-        raise
 
 
 async def default_generate_runner(
@@ -1039,7 +798,7 @@ async def default_generate_runner(
             for failure in filter(None, await asyncio.gather(
                 *map(asyncio.wrap_future, scheduled_updates), return_exceptions=True,
             )):
-                log.warning("Progress write failed for task %s: %r", task_id, failure)
+                log.warning("progress_write.failed", extra={"task_id": task_id}, exc_info=failure)
         out_path = write_result_file(audio_output_dir, task_id, result.wav_bytes)
         await task_store.complete(task_id, GenerationTaskResult(
             mode=mode,
@@ -1049,7 +808,7 @@ async def default_generate_runner(
             delivered_batch_size=result.delivered_batch_size,
         ), result_file=out_path)
     except Exception as exc:
-        log.exception("Generation failed for task %s", task_id)
+        log.exception("generation_task.failed", extra={"task_id": task_id})
         cause = str(exc) if isinstance(exc, AceStepError) else f"{type(exc).__name__}: {exc}"
         await task_store.fail(
             task_id, cause,

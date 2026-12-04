@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from logline.testing import configured
+from support.log_fields import logged_field_values
 from support.redis_proxy import redis_proxy
 
 from songmaker_cli.db.models import Album, Generation, Song, Version
@@ -410,10 +411,7 @@ def test_audit_reports_only_files_no_take_owns(
         session.commit()
     audio_dir = tmp_path / "audio"
     (audio_dir / "u1").mkdir(parents=True)
-    names = (
-        "g1.mp3", "g1.wav", "g1.raw.wav",
-        "g1.pre-remaster.wav", "g1.pre-remaster.mp3", "g9.raw.wav",
-    )
+    names = ("g1.mp3", "g1.wav", "g1.raw.wav", "g9.raw.wav")
     for name in names:
         (audio_dir / "u1" / name).write_bytes(b"fake")
     worker = _DummyWorker()
@@ -423,6 +421,4 @@ def test_audit_reports_only_files_no_take_owns(
     with caplog.at_level(logging.WARNING):
         worker.audit_orphaned_files()
 
-    reported = caplog.records[-1].getMessage()
-    assert "g9.raw.wav" in reported
-    assert "g1." not in reported
+    assert logged_field_values(caplog, "file_count") == [1]

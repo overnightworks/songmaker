@@ -10,7 +10,7 @@ import path from 'node:path';
 
 type Scope = { prefix: string; project: string; total: number };
 
-export type ShardChoice = { chosen: string[]; problems: string[] };
+type ShardChoice = { chosen: string[]; problems: string[] };
 
 const POSITIVE_INTEGER = '[1-9][0-9]*';
 

@@ -121,10 +121,12 @@ const translated = {
     "libraryWall.orderPlayed": "Zuletzt gehört",
     "libraryWall.libraryLoading": "Bibliothek wird geladen…",
     "libraryWall.libraryFailed": "Die Bibliothek konnte nicht geladen werden.",
-    "libraryWall.libraryEmpty": (gaps: { readonly home: string }) => "Noch keine Alben. Mit + Neu auf " + gaps.home + " legst du eins an.",
+    "libraryWall.libraryEmpty": "Noch keine Alben. Mit + Neu legst du eins an.",
+    "libraryWall.libraryEmptyNarrow": (gaps: { readonly home: string }) => "Noch keine Alben. Mit + Neu auf " + gaps.home + " legst du eins an.",
     "libraryWall.playlistsLoading": "Playlists werden geladen…",
     "libraryWall.playlistsFailed": "Playlists konnten nicht geladen werden",
-    "libraryWall.playlistsEmpty": (gaps: { readonly home: string }) => "Noch keine Playlists. Mit + Neu auf " + gaps.home + " legst du eine an.",
+    "libraryWall.playlistsEmpty": "Noch keine Playlists. Mit + Neu legst du eine an.",
+    "libraryWall.playlistsEmptyNarrow": (gaps: { readonly home: string }) => "Noch keine Playlists. Mit + Neu auf " + gaps.home + " legst du eine an.",
     "libraryWall.retry": "Erneut versuchen",
     "libraryWall.openAlbum": (gaps: { readonly title: string }) => "Album " + gaps.title + " öffnen",
     "libraryWall.openPlaylist": (gaps: { readonly title: string }) => "Playlist " + gaps.title + " öffnen",
@@ -972,6 +974,7 @@ const translated = {
     "cowriter.deleteFailed": "Gespräch konnte nicht gelöscht werden",
     "cowriter.archivedBanner": ["Archiviert – ", { marker: "link", text: "beginne ein neues Gespräch" }, ", um zu antworten."] as readonly (string | { readonly marker: "link"; readonly text: string })[],
     "cowriter.albumFallback": "Album",
+    "cowriter.mentionListLabel": "Vorschläge für Erwähnungen",
     "cowriter.noMatches": "Keine Treffer",
     "cowriter.memoryUnavailable": "Das Gedächtnis ist nicht verfügbar",
     "cowriter.memorySaveFailed": "Gedächtnis konnte nicht gespeichert werden",
@@ -1506,6 +1509,7 @@ const translated = {
     "generate.selectModel": "Wähl zuerst ein Modell",
     "generate.startFailed": "Generierung fehlgeschlagen",
     "jobWait.voiceTraining": "Wartet auf ein LoRA-Training auf dieser GPU.",
+    "jobWait.gpuStateUnsettled": "Wartet, bis der Zustand der GPU nach einem Neustart geprüft ist.",
     "jobWait.queuedGenerations": "Wartet auf eingereihte Generierungen auf dieser GPU.",
     "jobFailure.audioDownloadFailed": "Das generierte Audio konnte nicht heruntergeladen werden",
     "jobFailure.serverUnreachable": "Der ACE-Step-Server ist nicht erreichbar",
@@ -1598,6 +1602,7 @@ const translated = {
     "player.nothingToPlay": "Noch nichts zum Abspielen",
     "player.startFailed": (gaps: { readonly source: string }) => gaps.source + " fehlgeschlagen",
     "player.pressPlayToRetry": "Drück auf Abspielen, um es noch einmal zu versuchen",
+    "player.startBlocked": "Die Verbindung ist zu schwach.",
     "player.play": "Abspielen",
     "player.playlistLoading": "Playlist wird geladen…",
     "player.picksQueueFailed": "Warteschlange der Album-Takes fehlgeschlagen. Drück auf Abspielen, um es noch einmal zu versuchen.",
@@ -1701,5 +1706,5 @@ const translated = {
     "logoutPage.logOut": "Abmelden",
 } satisfies Words;
 // A translation that leaves out a gap of its source fails here.
-({} as Words) satisfies typeof translated;
+({}) as Words satisfies typeof translated;
 export const words: Words = translated;

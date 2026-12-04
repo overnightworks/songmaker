@@ -29,6 +29,13 @@ if TYPE_CHECKING:
 
 DELETE_OBJECTS_PER_CALL: Final = 1000
 STREAM_CHUNK_BYTES: Final = 64 * 1024
+# botocore waits 60 s for each of connect and read and retries a failed call on its own, so a
+# stalled store would hold a request thread for minutes. A same-host store answers in
+# milliseconds: two seconds to connect, ten to receive the next bytes (per read, so a long
+# object streams on), and one retry for a connection reset in between.
+CONNECT_TIMEOUT_SECONDS: Final = 2
+READ_TIMEOUT_SECONDS: Final = 10
+TOTAL_ATTEMPTS: Final = 2
 _MISSING_KEY_CODES: Final = frozenset({"NoSuchKey", "404"})
 _UNSATISFIABLE_RANGE_CODE: Final = "InvalidRange"
 
@@ -89,7 +96,15 @@ class ObjectStore:
 
     def __init__(self, bucket: str) -> None:
         self._bucket = bucket
-        self._client = boto3.client("s3", config=Config(s3={"addressing_style": "path"}))
+        self._client = boto3.client(
+            "s3",
+            config=Config(
+                s3={"addressing_style": "path"},
+                connect_timeout=CONNECT_TIMEOUT_SECONDS,
+                read_timeout=READ_TIMEOUT_SECONDS,
+                retries={"total_max_attempts": TOTAL_ATTEMPTS, "mode": "standard"},
+            ),
+        )
 
     def put_file(self, key: str, path: Path, *, content_type: str) -> None:
         with _unavailable_as_error():
@@ -117,13 +132,30 @@ class ObjectStore:
             raise _store_error(exc) from exc
         return ObjectBody(answer["Body"], answer["ContentLength"], answer.get("ContentRange"))
 
-    def delete(self, keys: list[str]) -> None:
+    def exists(self, key: str) -> bool:
+        try:
+            with _unavailable_as_error():
+                self._client.head_object(Bucket=self._bucket, Key=key)
+        except ClientError as exc:
+            if isinstance(_store_error(exc), ObjectMissingError):
+                return False
+            raise
+        return True
+
+    def delete(self, keys: list[str]) -> list[str]:
+        """Remove the keys and return those the store refused inside an otherwise answered call.
+
+        A call the store refuses whole raises. An absent key is not refused.
+        """
+        refused: list[str] = []
         for batch in batched(keys, DELETE_OBJECTS_PER_CALL):
             with _unavailable_as_error():
-                self._client.delete_objects(
+                answer = self._client.delete_objects(
                     Bucket=self._bucket,
                     Delete={"Objects": [{"Key": key} for key in batch], "Quiet": True},
                 )
+            refused.extend(entry["Key"] for entry in answer.get("Errors", []))
+        return refused
 
     def list(self, prefix: str) -> Iterator[StoredObject]:
         pages = self._client.get_paginator("list_objects_v2").paginate(

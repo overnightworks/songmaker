@@ -100,10 +100,12 @@ export type Words = {
     readonly "libraryWall.orderPlayed": string;
     readonly "libraryWall.libraryLoading": string;
     readonly "libraryWall.libraryFailed": string;
-    readonly "libraryWall.libraryEmpty": (gaps: { readonly home: string }) => string;
+    readonly "libraryWall.libraryEmpty": string;
+    readonly "libraryWall.libraryEmptyNarrow": (gaps: { readonly home: string }) => string;
     readonly "libraryWall.playlistsLoading": string;
     readonly "libraryWall.playlistsFailed": string;
-    readonly "libraryWall.playlistsEmpty": (gaps: { readonly home: string }) => string;
+    readonly "libraryWall.playlistsEmpty": string;
+    readonly "libraryWall.playlistsEmptyNarrow": (gaps: { readonly home: string }) => string;
     readonly "libraryWall.retry": string;
     readonly "libraryWall.openAlbum": (gaps: { readonly title: string }) => string;
     readonly "libraryWall.openPlaylist": (gaps: { readonly title: string }) => string;
@@ -769,6 +771,7 @@ export type Words = {
     readonly "cowriter.deleteFailed": string;
     readonly "cowriter.archivedBanner": readonly (string | { readonly marker: "link"; readonly text: string })[];
     readonly "cowriter.albumFallback": string;
+    readonly "cowriter.mentionListLabel": string;
     readonly "cowriter.noMatches": string;
     readonly "cowriter.memoryUnavailable": string;
     readonly "cowriter.memorySaveFailed": string;
@@ -1233,6 +1236,7 @@ export type Words = {
     readonly "generate.selectModel": string;
     readonly "generate.startFailed": string;
     readonly "jobWait.voiceTraining": string;
+    readonly "jobWait.gpuStateUnsettled": string;
     readonly "jobWait.queuedGenerations": string;
     readonly "jobFailure.audioDownloadFailed": string;
     readonly "jobFailure.serverUnreachable": string;
@@ -1325,6 +1329,7 @@ export type Words = {
     readonly "player.nothingToPlay": string;
     readonly "player.startFailed": (gaps: { readonly source: string }) => string;
     readonly "player.pressPlayToRetry": string;
+    readonly "player.startBlocked": string;
     readonly "player.play": string;
     readonly "player.playlistLoading": string;
     readonly "player.picksQueueFailed": string;
@@ -1531,10 +1536,12 @@ export const words: Words = {
     "libraryWall.orderPlayed": "Last played",
     "libraryWall.libraryLoading": "Loading library…",
     "libraryWall.libraryFailed": "Could not load library.",
-    "libraryWall.libraryEmpty": (gaps: { readonly home: string }) => "No albums yet. + New on " + gaps.home + " makes one.",
+    "libraryWall.libraryEmpty": "No albums yet. + New makes one.",
+    "libraryWall.libraryEmptyNarrow": (gaps: { readonly home: string }) => "No albums yet. + New on " + gaps.home + " makes one.",
     "libraryWall.playlistsLoading": "Loading playlists…",
     "libraryWall.playlistsFailed": "Failed to load playlists",
-    "libraryWall.playlistsEmpty": (gaps: { readonly home: string }) => "No playlists yet. + New on " + gaps.home + " makes one.",
+    "libraryWall.playlistsEmpty": "No playlists yet. + New makes one.",
+    "libraryWall.playlistsEmptyNarrow": (gaps: { readonly home: string }) => "No playlists yet. + New on " + gaps.home + " makes one.",
     "libraryWall.retry": "Retry",
     "libraryWall.openAlbum": (gaps: { readonly title: string }) => "Open album " + gaps.title,
     "libraryWall.openPlaylist": (gaps: { readonly title: string }) => "Open playlist " + gaps.title,
@@ -2382,6 +2389,7 @@ export const words: Words = {
     "cowriter.deleteFailed": "Failed to delete conversation",
     "cowriter.archivedBanner": ["Archived — ", { marker: "link", text: "start a new conversation" }, " to reply."] as readonly (string | { readonly marker: "link"; readonly text: string })[],
     "cowriter.albumFallback": "Album",
+    "cowriter.mentionListLabel": "Mention suggestions",
     "cowriter.noMatches": "No matches",
     "cowriter.memoryUnavailable": "Memory unavailable",
     "cowriter.memorySaveFailed": "Failed to save memory",
@@ -2916,6 +2924,7 @@ export const words: Words = {
     "generate.selectModel": "Select a model first",
     "generate.startFailed": "Generation failed",
     "jobWait.voiceTraining": "Waiting for LoRA training on this GPU.",
+    "jobWait.gpuStateUnsettled": "Waiting while the GPU's state is checked after a restart.",
     "jobWait.queuedGenerations": "Waiting for queued generations on this GPU.",
     "jobFailure.audioDownloadFailed": "Failed to download generated audio",
     "jobFailure.serverUnreachable": "ACE-Step server not reachable",
@@ -3008,6 +3017,7 @@ export const words: Words = {
     "player.nothingToPlay": "Nothing to play yet",
     "player.startFailed": (gaps: { readonly source: string }) => gaps.source + " failed",
     "player.pressPlayToRetry": "Press play to retry",
+    "player.startBlocked": "The connection is too weak.",
     "player.play": "Play",
     "player.playlistLoading": "Loading playlist…",
     "player.picksQueueFailed": "Picks queue failed. Press play to retry.",

@@ -6,41 +6,27 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
 from support.job_owner import an_owner, create_job_of_owner
+from support.object_store import an_unreachable_object_store
 from support.web_app import (
-    make_app_context,
     make_fake_async_redis,
-    make_fake_redis,
     settle_owner_leases,
 )
 
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
-from songmaker_cli.constants import USER_LORA_DATASET_DIRNAME, LoraStatus
+from songmaker_cli.audio_paths import USER_LORAS_DIRNAME, lora_relative_root, stored_file_key
+from songmaker_cli.constants import USER_LORA_DATASET_DIRNAME, USER_LORA_OUTPUT_DIRNAME, LoraStatus
 from songmaker_cli.db.models import AuditLog, Job, User, UserLora
 from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lifecycle import (
-    _run_stale_job_reaper_tick,
     fail_jobs_of_dead_owners,
     reconcile_crashed_loras,
+    run_stale_job_reaper_tick,
 )
 from songmaker_cli.messages import message
 from songmaker_cli.worker_liveness import owner_leases
-
-
-@pytest.fixture
-def ctx(tmp_path: Path, pg_factory) -> AppContext:
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir()
-    return make_app_context(
-        db=pg_factory,
-        audio_dir=audio_dir,
-        data_dir=tmp_path / "data",
-        redis=make_fake_redis(),
-    )
 
 
 def _create_stuck_lora(
@@ -48,6 +34,7 @@ def _create_stuck_lora(
     lora_id: str, status: LoraStatus,
     job_status: str | None,
     owner_name: str | None = None,
+    storage_path: str | None = None,
 ) -> None:
     with ctx.db() as session:
         if session.query(User).filter_by(id="u1").first() is None:
@@ -64,7 +51,8 @@ def _create_stuck_lora(
         session.add(
             UserLora(
                 id=lora_id, user_id="u1", name=lora_id, slug=lora_id,
-                status=status, training_job_id=job_id,
+                status=status, training_job_id=job_id, storage_path=storage_path,
+                model_mode="turbo",
             ),
         )
         session.commit()
@@ -84,6 +72,68 @@ def test_reconciles_when_job_terminal(ctx) -> None:
         lora = get_user_lora(s, "L1", include_deleted_rows=True)
         assert lora.status == LoraStatus.FAILED
         assert lora.error_message == message("voiceFailure.crashed")
+
+
+def _create_stuck_lora_naming_an_adapter_object(ctx: AppContext, lora_id: str) -> str:
+    object_path = str(lora_relative_root("u1", lora_id) / "adapters" / "adapter.safetensors")
+    _create_stuck_lora(
+        ctx, lora_id=lora_id, status=LoraStatus.TRAINING, job_status=JobStatus.FAILED,
+        storage_path=object_path,
+    )
+    return object_path
+
+
+def _status_of(ctx: AppContext, lora_id: str) -> LoraStatus:
+    with ctx.db() as session:
+        return get_user_lora(session, lora_id, include_deleted_rows=True).status
+
+
+def test_a_voice_whose_adapter_is_a_stored_object_stays_ready_with_that_adapter(
+    ctx, object_store,
+) -> None:
+    storage_path = _create_stuck_lora_naming_an_adapter_object(ctx, "L-object")
+    object_store.put_bytes(
+        stored_file_key(storage_path), b"adapter", content_type="application/octet-stream",
+    )
+
+    assert reconcile_crashed_loras(ctx) == 1
+
+    with ctx.db() as session:
+        lora = get_user_lora(session, "L-object", include_deleted_rows=True)
+    assert lora.status == LoraStatus.READY
+    assert lora.storage_path == storage_path
+    assert lora.model_mode == "turbo"
+    assert lora.error_message is None
+
+
+def test_a_voice_whose_adapter_key_names_no_object_and_no_claim_fails(ctx, object_store) -> None:
+    _create_stuck_lora_naming_an_adapter_object(ctx, "L-gone")
+
+    assert reconcile_crashed_loras(ctx) == 1
+
+    assert _status_of(ctx, "L-gone") == LoraStatus.FAILED
+
+
+def test_a_voice_whose_adapter_is_a_claim_path_without_that_directory_fails(
+    ctx, object_store,
+) -> None:
+    _create_stuck_lora(
+        ctx, lora_id="L-claim", status=LoraStatus.TRAINING, job_status=JobStatus.FAILED,
+        storage_path=str(lora_relative_root("u1", "L-claim") / USER_LORA_OUTPUT_DIRNAME),
+    )
+
+    assert reconcile_crashed_loras(ctx) == 1
+
+    assert _status_of(ctx, "L-claim") == LoraStatus.FAILED
+
+
+def test_a_voice_stays_unreconciled_while_the_store_cannot_be_asked(ctx, monkeypatch) -> None:
+    _create_stuck_lora_naming_an_adapter_object(ctx, "L-unreachable")
+    ctx.object_store = an_unreachable_object_store(monkeypatch)
+
+    assert reconcile_crashed_loras(ctx) == 0
+
+    assert _status_of(ctx, "L-unreachable") == LoraStatus.TRAINING
 
 
 def test_reconciliation_is_idempotent_and_records_one_audit(ctx) -> None:
@@ -249,7 +299,7 @@ def test_reaper_tick_reconciles_when_worker_process_died_without_terminalizing_t
         )
         session.commit()
 
-    recovered, reconciled = _run_stale_job_reaper_tick(ctx, now=now)
+    recovered, reconciled = run_stale_job_reaper_tick(ctx, now=now)
 
     assert recovered == 1
     assert reconciled == 1

@@ -88,7 +88,7 @@ def _removed(path: Path | None) -> bool:
     try:
         path.unlink(missing_ok=True)
     except OSError:
-        log.warning("Failed to remove task result %s", path.name, exc_info=True)
+        log.warning("task_result.remove_failed", exc_info=True)
         return False
     return True
 
@@ -280,4 +280,4 @@ class TaskStore:
             try:
                 await self.cleanup_terminal()
             except Exception:
-                log.exception("Terminal task sweep failed")
+                log.exception("terminal_task_sweep.failed")

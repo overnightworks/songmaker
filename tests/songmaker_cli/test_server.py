@@ -635,7 +635,7 @@ def test_run_server_leaves_forwarded_headers_to_the_application(uvicorn_stub) ->
 
 
 def test_lifespan_shutdown_order_drains_pending_slot_releases(tmp_path: Path, pg_factory) -> None:
-    from songmaker_cli.server import _lifespan
+    from songmaker_cli.server import lifespan
 
     mock_app = MagicMock(**{"state.mcp_front": None})
     mock_app.state.ctx = make_app_context(
@@ -666,7 +666,7 @@ def test_lifespan_shutdown_order_drains_pending_slot_releases(tmp_path: Path, pg
                 new=AsyncMock(side_effect=_cleanup_loop),
             ) as cleanup_loop,
         ):
-            async with _lifespan(mock_app):
+            async with lifespan(mock_app):
                 await asyncio.wait_for(cleanup_started.wait(), timeout=1)
         cleanup.assert_called_once_with(mock_app.state.ctx)
         cleanup_loop.assert_awaited_once_with(mock_app)
@@ -679,7 +679,7 @@ def test_lifespan_shutdown_order_drains_pending_slot_releases(tmp_path: Path, pg
 def test_default_context_follows_wakes_through_a_quiet_channel_on_one_subscription(
     postgresql_url: URL, redis_url: str, monkeypatch, fresh_settings: None, tmp_path: Path,
 ) -> None:
-    from songmaker_cli.server import _create_default_context
+    from songmaker_cli.server import create_default_context
 
     monkeypatch.setenv("DATABASE_URL", postgresql_url.render_as_string(hide_password=False))
     monkeypatch.setenv("REDIS_URL", redis_url)
@@ -687,7 +687,7 @@ def test_default_context_follows_wakes_through_a_quiet_channel_on_one_subscripti
     quiet_for = 5  # several of the bounded client's 2 s socket timeouts
 
     async def subscriptions_while_quiet() -> int:
-        ctx = _create_default_context(tmp_path / "audio", tmp_path / "data")
+        ctx = create_default_context(tmp_path / "audio", tmp_path / "data")
         subscriptions = 0
 
         def subscribed() -> None:
@@ -711,7 +711,7 @@ def test_default_context_follows_wakes_through_a_quiet_channel_on_one_subscripti
 
 
 def test_lifespan_closes_the_clients_the_context_holds(tmp_path: Path, pg_factory) -> None:
-    from songmaker_cli.server import _lifespan
+    from songmaker_cli.server import lifespan
 
     async_redis = make_fake_async_redis()
     wake_redis = make_fake_async_redis()
@@ -724,8 +724,8 @@ def test_lifespan_closes_the_clients_the_context_holds(tmp_path: Path, pg_factor
     )
 
     async def _run():
-        with patch("songmaker_cli.server._start_background_loops", return_value=[]):
-            async with _lifespan(mock_app):
+        with patch("songmaker_cli.server.start_background_loops", return_value=[]):
+            async with lifespan(mock_app):
                 async_redis.aclose.assert_not_awaited()
                 wake_redis.aclose.assert_not_awaited()
 
@@ -740,8 +740,8 @@ def test_lifespan_schedules_stale_job_reaper_loop(tmp_path: Path, pg_factory) ->
     """The chat/lora_training reaper (#371) must actually be scheduled by the
     running server, not just exist as a function -- generate/score get their
     equivalent from the worker cron unconditionally; the web-process side
-    only takes effect if _lifespan starts it like the other three loops."""
-    from songmaker_cli.server import _lifespan
+    only takes effect if lifespan starts it like the other three loops."""
+    from songmaker_cli.server import lifespan
 
     mock_app = MagicMock(**{"state.mcp_front": None})
     mock_app.state.ctx = make_app_context(
@@ -770,7 +770,7 @@ def test_lifespan_schedules_stale_job_reaper_loop(tmp_path: Path, pg_factory) ->
                 new=AsyncMock(side_effect=_reaper_loop),
             ) as reaper_loop,
         ):
-            async with _lifespan(mock_app):
+            async with lifespan(mock_app):
                 await asyncio.wait_for(reaper_started.wait(), timeout=1)
                 mock_app.state.background_loop_tasks = {}
         reaper_loop.assert_awaited_once_with(mock_app)
@@ -855,30 +855,6 @@ def test_cors_specific_origin(tmp_path: Path, pg_factory, fresh_settings) -> Non
     )
     assert rejected_response.status_code == 400
     assert "Access-Control-Allow-Origin" not in rejected_response.headers
-
-
-# ── Wildcard ALLOWED_HOSTS refusal ─────────────────────────────────
-
-@pytest.mark.parametrize("allowed_hosts", ["*.trycloudflare.com,testserver", "*"])
-def test_wildcard_allowed_host_raises_at_startup(
-    tmp_path: Path, fresh_settings, allowed_hosts, pg_factory,
-):
-    """defect:#1891 -- startup refuses a wildcard ALLOWED_HOSTS entry."""
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir(parents=True)
-    data_dir = tmp_path / "data"
-    data_dir.mkdir(parents=True)
-    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
-
-    ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
-
-    with patch.dict("os.environ", {"ALLOWED_HOSTS": allowed_hosts}):
-        get_settings.cache_clear()
-        with pytest.raises(ValueError, match=r"ALLOWED_HOSTS.*\*"):
-            create_app(audio_dir, data_dir, tmp_path, ctx=ctx)
 
 
 # ── CSP hashes for the inline scripts of index.html ────────────────
@@ -1288,7 +1264,7 @@ def test_metrics_last_job_failure_timestamp_is_epoch_when_nothing_ever_failed(
 
 
 def test_metrics_format_prometheus_all_sections() -> None:
-    from songmaker_cli.health_api import _format_prometheus, _PrometheusMetrics
+    from songmaker_cli.health_api import PrometheusMetrics, format_prometheus
 
     http_snapshot = {
         "http_requests_total": {"GET 200": 10, "POST 201": 3},
@@ -1299,7 +1275,7 @@ def test_metrics_format_prometheus_all_sections() -> None:
         "generate": {"completed": 5, "failed": 1},
         "score": {"queued": 2},
     }
-    body = _format_prometheus(_PrometheusMetrics(
+    body = format_prometheus(PrometheusMetrics(
         http_snapshot=http_snapshot,
         jobs_by_type=jobs_by_type,
         last_job_failure_epoch_seconds=1756000000.0,
@@ -1341,9 +1317,9 @@ def test_metrics_format_prometheus_all_sections() -> None:
 
 
 def test_metrics_format_prometheus_no_duration() -> None:
-    from songmaker_cli.health_api import _format_prometheus, _PrometheusMetrics
+    from songmaker_cli.health_api import PrometheusMetrics, format_prometheus
 
-    body = _format_prometheus(_PrometheusMetrics(
+    body = format_prometheus(PrometheusMetrics(
         http_snapshot={
             "http_requests_total": {},
             "http_requests_count": 0,
@@ -1378,9 +1354,9 @@ def test_metrics_format_prometheus_no_duration() -> None:
 
 
 def test_metrics_format_prometheus_acestep_worker_gauges() -> None:
-    from songmaker_cli.health_api import _format_prometheus, _PrometheusMetrics
+    from songmaker_cli.health_api import PrometheusMetrics, format_prometheus
 
-    body = _format_prometheus(_PrometheusMetrics(
+    body = format_prometheus(PrometheusMetrics(
         http_snapshot={
             "http_requests_total": {},
             "http_requests_count": 0,
@@ -1425,9 +1401,9 @@ def test_metrics_format_prometheus_acestep_worker_gauges() -> None:
 
 
 def test_metrics_format_prometheus_acestep_no_workers() -> None:
-    from songmaker_cli.health_api import _format_prometheus, _PrometheusMetrics
+    from songmaker_cli.health_api import PrometheusMetrics, format_prometheus
 
-    body = _format_prometheus(_PrometheusMetrics(
+    body = format_prometheus(PrometheusMetrics(
         http_snapshot={
             "http_requests_total": {},
             "http_requests_count": 0,

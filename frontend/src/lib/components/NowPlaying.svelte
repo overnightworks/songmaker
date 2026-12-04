@@ -34,6 +34,7 @@
 		nowPlayingDockable,
 		nowPlayingPanel,
 		nowPlayingSurface,
+		playIdleStart,
 		playNextSong,
 		playPrevSong,
 		shuffleEnabled,
@@ -41,6 +42,12 @@
 		toggleShuffle,
 		windowEnded
 	} from '#lib/stores/player.ts';
+	import {
+		pendingStart,
+		playStartNotice,
+		transportOfTheStart,
+		waitingStartOf
+	} from '#lib/stores/playStartState.ts';
 	import {
 		buildQueueViewModel,
 		libraryQueueSkippedComplete,
@@ -116,11 +123,32 @@
 		return playing ? { ...playing, open: () => leaveFor(() => openSource(playing)) } : null;
 	});
 
+	// A start still on its way is named in place of the take it silenced, with
+	// Loading where the take's label stands, as the bar names it.
+	const loadingStart = $derived(waitingStartOf($playStartNotice, $pendingStart)?.song ?? null);
+	const shownInfo = $derived(
+		loadingStart
+			? {
+					...info,
+					songTitle: loadingStart.songTitle,
+					albumTitle: loadingStart.albumTitle,
+					artist: loadingStart.artist,
+					lyrics: ''
+				}
+			: info
+	);
+	const startTransport = $derived(
+		loadingStart
+			? transportOfTheStart(info, $playStartNotice, audioPlayer.transport, $pendingStart)
+			: null
+	);
 	const albumLine = $derived(
-		[info.albumTitle, info.artist].filter((part) => part.length > 0).join(' · ')
+		[shownInfo.albumTitle, shownInfo.artist].filter((part) => part.length > 0).join(' · ')
 	);
 	const takeLabel = $derived(
-		nowPlayingTakeLabel(info.generation.version_number, info.generation.generation_number)
+		loadingStart
+			? pageText('player.loading')
+			: nowPlayingTakeLabel(info.generation.version_number, info.generation.generation_number)
 	);
 	const coverUrl = $derived.by(() => {
 		const song = songs.find((item) => item.id === info.songId);
@@ -134,7 +162,7 @@
 	// store-level derived so the async load stays a visible effect, and a
 	// rejected fetch reports through the same toast pattern other song loads
 	// use — the panel itself just stays absent until the take resolves.
-	const song = $derived(songs.find((s) => s.id === info.songId) ?? null);
+	const song = $derived(loadingStart ? null : (songs.find((s) => s.id === info.songId) ?? null));
 	const playingGeneration = $derived(
 		song?.generations.find((g) => g.id === info.generation.id) ?? null
 	);
@@ -370,7 +398,9 @@
 <svelte:window onkeydown={onJudgingKeydown} />
 
 <NowPlayingFrame
-	{info}
+	info={shownInfo}
+	transportOverride={startTransport}
+	onTogglePlay={loadingStart ? () => void playIdleStart() : undefined}
 	{coverUrl}
 	{surface}
 	bind:stacked={stackedLayout}

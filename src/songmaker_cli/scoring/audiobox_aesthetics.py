@@ -39,14 +39,14 @@ def clear_cache() -> None:
                 try:
                     _predictor.model.cpu()
                 except Exception:
-                    log.warning("Moving AudioBox model to CPU failed", exc_info=True)
+                    log.warning("audiobox_model_move.failed", exc_info=True)
         _predictor = None
         _predictor_device = None
     gc.collect()
-    log.info("Cleared AudioBox model cache")
+    log.info("audiobox_cache.cleared")
 
 
-def _force_cpu_env() -> AbstractContextManager[None]:
+def force_cpu_env() -> AbstractContextManager[None]:
     """Temporarily hide CUDA devices to force CPU model loading.
 
     Must be used under _predictor_lock for thread safety.
@@ -67,15 +67,15 @@ def score_audiobox(
 ) -> AudioBoxScore:
     """Score audio quality using Meta's AudioBox Aesthetics model."""
     effective_config = config if isinstance(config, PipelineConfig) else PipelineConfig()
-    predictor = _get_predictor(
+    predictor = get_predictor(
         effective_config.audiobox_checkpoint_path(), device=effective_config.device,
     )
     result = predictor.forward([{"path": str(mp3_path)}])  # type: ignore[union-attr]
 
     scores = result[0]
     log.info(
-        "AudioBox: CE=%.1f CU=%.1f PC=%.1f PQ=%.1f",
-        scores["CE"], scores["CU"], scores["PC"], scores["PQ"],
+        "audiobox_score.computed",
+        extra={axis: scores[axis] for axis in ("CE", "CU", "PC", "PQ")},
     )
 
     return AudioBoxScore(
@@ -86,7 +86,7 @@ def score_audiobox(
     )
 
 
-def _get_predictor(
+def get_predictor(
     checkpoint: Path,
     device: str = "cpu",
 ) -> object:
@@ -101,11 +101,11 @@ def _get_predictor(
     with _predictor_lock:
         if _predictor_device != device:
             if device == "cpu":
-                log.info("Loading AudioBox Aesthetics model on CPU...")
-                with _force_cpu_env():
+                log.info("audiobox_model.started", extra={"device": "cpu"})
+                with force_cpu_env():
                     _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             else:
-                log.info("Loading AudioBox Aesthetics model on %s...", device)
+                log.info("audiobox_model.started", extra={"device": device})
                 _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             _predictor_device = device
     return _predictor

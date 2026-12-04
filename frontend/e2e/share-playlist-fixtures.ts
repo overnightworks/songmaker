@@ -6,7 +6,7 @@ import { requiredAdminUsername } from './required-env';
 import { BASE_URL, TAKE_FIXTURE, archiveOwnedAlbum, runMarker, runTakeSeeder } from './seed';
 
 export const PLAYLIST_TITLE = 'E2E Shared Journey';
-export const PLAYLIST_SLUG = 'proof-playlist';
+const PLAYLIST_SLUG = 'proof-playlist';
 export const PLAYLIST_API = `/shared/playlist/${PLAYLIST_SLUG}`;
 export const PLAYLIST_URL = `${BASE_URL}/share/playlist/${PLAYLIST_SLUG}`;
 export const songTitle = (position: number) => `Journey ${position}`;
@@ -17,7 +17,7 @@ export const coverOf = (position: number): AlbumCoverUrls => ({
 	detail: `${PLAYLIST_API}/album-covers/${position}?variant=detail`
 });
 
-export function repeatedAudio(copies = 40): Buffer {
+function repeatedAudio(copies = 40): Buffer {
 	const take = readFileSync(TAKE_FIXTURE);
 	const firstFrame = take.indexOf(Buffer.from([0xff, 0xf3, 0x40]));
 	if (firstFrame < 0) throw new Error('The audio fixture has no MPEG frame');
@@ -60,7 +60,7 @@ async function rangeableAudio(route: Route, audio: Buffer): Promise<void> {
 	});
 }
 
-export async function refusePlaylistStream(page: Page, api = PLAYLIST_API): Promise<void> {
+async function refusePlaylistStream(page: Page, api = PLAYLIST_API): Promise<void> {
 	await page.route(`**${api}/stream`, (route) =>
 		route.fulfill({ status: 404, json: { detail: 'Stream unavailable' } })
 	);

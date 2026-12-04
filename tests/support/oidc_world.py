@@ -56,7 +56,7 @@ class World:
 
 
 @pytest.fixture
-def world(tmp_path: Path, pg_factory) -> World:
+def oidc_world(tmp_path: Path, pg_factory) -> World:
     client, factory = make_test_app(tmp_path, factory=pg_factory)
     issuer = a_fake_issuer()
     issuer.serve(client.app)

@@ -12,8 +12,8 @@ import pytest
 from songmaker_cli.errors import GenerationError
 from songmaker_cli.generate import (
     DecodedAudio,
-    _decode_audio,
-    _write_output,
+    decode_audio,
+    write_output,
 )
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
@@ -23,7 +23,7 @@ def test_decode_audio_success(make_stereo_wav_bytes: Callable[..., bytes]) -> No
 
     wav_bytes = make_stereo_wav_bytes()
     result = AceStepResult(wav_bytes=wav_bytes, seed=1)
-    audio = _decode_audio(result)
+    audio = decode_audio(result)
     assert audio.sample_rate == 44100
     assert audio.duration > 0
 
@@ -33,7 +33,7 @@ def test_decode_audio_empty() -> None:
 
     result = AceStepResult(wav_bytes=b"not wav", seed=1)
     with pytest.raises(GenerationError, match="decode failed"):
-        _decode_audio(result)
+        decode_audio(result)
 
 
 def test_write_output(tmp_path: Path, locked_ffmpeg: Path) -> None:
@@ -46,7 +46,7 @@ def test_write_output(tmp_path: Path, locked_ffmpeg: Path) -> None:
     meta = SongMeta(title="Song", prompt="rock", lyrics="hello")
     album_meta = AlbumMeta(title="Album", artist="Artist")
 
-    _write_output(audio, 42, mp3_path, wav_path, meta, album_meta)
+    write_output(audio, 42, mp3_path, wav_path, meta, album_meta)
 
     assert mp3_path.exists()
     assert mp3_path.stat().st_size > 0
@@ -66,7 +66,7 @@ def test_write_output_mastering_error(tmp_path: Path) -> None:
     album_meta = AlbumMeta(title="Album", artist="Artist")
 
     with pytest.raises(GenerationError, match="empty"):
-        _write_output(audio, 42, mp3_path, wav_path, meta, album_meta)
+        write_output(audio, 42, mp3_path, wav_path, meta, album_meta)
 
 
 def test_write_output_encode_error(tmp_path: Path) -> None:
@@ -81,4 +81,4 @@ def test_write_output_encode_error(tmp_path: Path) -> None:
 
     with patch("shutil.which", return_value=None):
         with pytest.raises(GenerationError, match="ffmpeg not found"):
-            _write_output(audio, 42, mp3_path, wav_path, meta, album_meta)
+            write_output(audio, 42, mp3_path, wav_path, meta, album_meta)

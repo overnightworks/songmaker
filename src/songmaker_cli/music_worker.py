@@ -27,10 +27,10 @@ from songmaker_cli.job_payloads import (
 from songmaker_cli.job_queue import ClaimedJob, JobQueue
 from songmaker_cli.job_types import JobFunction, JobType, WorkerLivenessSignal
 from songmaker_cli.jobs import (
-    download_model_on_worker as _download_model_on_worker_impl,
+    download_model_on_worker as download_model_on_worker_impl,
 )
 from songmaker_cli.jobs import (
-    load_model_on_worker as _load_model_on_worker_impl,
+    load_model_on_worker as load_model_on_worker_impl,
 )
 from songmaker_cli.jobs import (
     run_generation_job,
@@ -94,12 +94,12 @@ class MusicWorker(WorkerBase):
                     training_config=self._settings.lora_training_config,
                 )
             case LoadModelPayload():
-                await _load_model_on_worker_impl(
+                await load_model_on_worker_impl(
                     job_id, payload.worker_id, payload.mode,
                     db_factory=self.get_db_factory(), owner=self.owner,
                 )
             case DownloadModelPayload():
-                await _download_model_on_worker_impl(
+                await download_model_on_worker_impl(
                     job_id, payload.mode,
                     db_factory=self.get_db_factory(), owner=self.owner,
                     redis=redis,
@@ -141,7 +141,7 @@ class MusicWorker(WorkerBase):
         from songmaker_cli.cleanup import run_generation_retention
 
         report = await asyncio.to_thread(
-            run_generation_retention, self.get_db_factory(), self.audio_dir(),
+            run_generation_retention, self.get_db_factory(), self.audio_dir(), store=None,
         )
         return report.archived_count + report.deleted_count
 

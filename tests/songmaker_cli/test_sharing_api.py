@@ -217,7 +217,7 @@ def test_shared_queue_manifest_rejects_resources_that_no_longer_exist(scope: str
     from fastapi import HTTPException
 
     from songmaker_cli.queue_streams import QueueStreamManifest
-    from songmaker_cli.sharing_api import _validate_shared_queue_manifest
+    from songmaker_cli.sharing_api import validate_shared_queue_manifest
 
     manifest = QueueStreamManifest.model_construct(
         snapshot_id="snapshot",
@@ -234,7 +234,7 @@ def test_shared_queue_manifest_rejects_resources_that_no_longer_exist(scope: str
         patch("songmaker_cli.sharing_api.get_album_by_slug", return_value=None),
     ):
         with pytest.raises(HTTPException) as exc_info:
-            _validate_shared_queue_manifest(manifest, db)
+            validate_shared_queue_manifest(manifest, db)
 
     expected_detail = "Not found" if scope != "unexpected" else "Queue stream not found"
     assert exc_info.value.status_code == 404
@@ -251,7 +251,6 @@ def test_shared_queue_manifest_rejects_resources_that_no_longer_exist(scope: str
     ],
 )
 def test_missing_shared_resources_raise_not_found(endpoint: str) -> None:
-    import asyncio
     from functools import partial
     from unittest.mock import MagicMock, patch
 
@@ -266,17 +265,15 @@ def test_missing_shared_resources_raise_not_found(endpoint: str) -> None:
     if endpoint == "album-stream":
         action = partial(get_shared_album_stream, "missing", request, db, ctx)
     elif endpoint == "song-cover":
-        coroutine = get_shared_song_cover("missing", request, db=db, ctx=ctx)
-        action = partial(asyncio.run, coroutine)
+        action = partial(get_shared_song_cover, "missing", request, db=db, ctx=ctx)
     elif endpoint == "playlist-cover":
-        coroutine = get_shared_playlist_cover("missing", request, db=db, ctx=ctx)
-        action = partial(asyncio.run, coroutine)
+        action = partial(get_shared_playlist_cover, "missing", request, db=db, ctx=ctx)
     else:
         action = partial(get_shared_playlist_stream, "missing", request, db, ctx)
     with (
         patch("songmaker_cli.sharing_api.check_shared_rate_limit"),
         patch("songmaker_cli.shared_views_api.check_shared_rate_limit"),
-        patch("songmaker_cli.shared_views_api._check_shared_stream_rate_limit"),
+        patch("songmaker_cli.shared_views_api.check_shared_stream_rate_limit"),
         patch("songmaker_cli.shared_views_api.get_album_by_slug", return_value=None),
         patch("songmaker_cli.sharing_api.get_song_by_slug", return_value=None),
         patch("songmaker_cli.sharing_api.get_playlist_by_slug", return_value=None),

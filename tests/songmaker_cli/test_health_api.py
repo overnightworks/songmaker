@@ -39,8 +39,8 @@ from songmaker_cli.db.models import AceStepWorker, Job
 from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.health_api import (
     PROM_NEVER_FAILED_TIMESTAMP,
-    _format_prometheus,
-    _PrometheusMetrics,
+    PrometheusMetrics,
+    format_prometheus,
 )
 from songmaker_cli.health_types import BackgroundLoopName
 from songmaker_cli.job_types import AgentProblem, JobStatus, JobType
@@ -552,7 +552,7 @@ def test_prometheus_output_is_byte_identical(
     prometheus_output_before_refactor, without_probes,
 ) -> None:
     # defect:#1590 — cleanup loop replaces TTL reconciliation.
-    metrics = _PrometheusMetrics(
+    metrics = PrometheusMetrics(
         http_snapshot={
             "http_requests_total": {"POST 201": 3, "GET 200": 10},
             "http_request_duration_total_ms": 456.7,
@@ -591,4 +591,4 @@ def test_prometheus_output_is_byte_identical(
             background_loop_consecutive_failures={},
             background_loop_alive={},
         )
-    assert _format_prometheus(metrics).encode() == prometheus_output_before_refactor
+    assert format_prometheus(metrics).encode() == prometheus_output_before_refactor

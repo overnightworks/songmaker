@@ -12,7 +12,7 @@ from support.queue_stream_audio import stub_audio_build
 from support.web_app import make_test_app, seed_session
 
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
-from songmaker_cli.queue_streams import _library_skip
+from songmaker_cli.queue_streams import library_skip
 
 
 def _seed_library_ordering_ties(session) -> None:
@@ -148,7 +148,7 @@ def test_library_skip_classifies_missing_path(tmp_path: Path) -> None:
     generation = Generation(id="g-no-path", song_id="s2", mp3_path=None)
     ctx = type("Context", (), {"audio_dir": tmp_path / "audio"})()
 
-    skip = _library_skip(ctx, generation)
+    skip = library_skip(ctx, generation)
 
     assert skip is not None
     assert skip.model_dump() == {
@@ -158,13 +158,15 @@ def test_library_skip_classifies_missing_path(tmp_path: Path) -> None:
     }
 
 
-def test_library_skip_rejects_fifo_before_open(tmp_path: Path, monkeypatch) -> None:
+def test_library_skip_rejects_fifo_before_open(
+    tmp_path: Path, monkeypatch, object_store,
+) -> None:
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     fifo_path = audio_dir / "take.mp3"
     os.mkfifo(fifo_path)
     generation = Generation(id="g-fifo", song_id="s2", mp3_path="take.mp3")
-    ctx = type("Context", (), {"audio_dir": audio_dir})()
+    ctx = type("Context", (), {"audio_dir": audio_dir, "object_store": object_store})()
     original_open = Path.open
 
     def guarded_open(path: Path, *args, **kwargs):
@@ -174,7 +176,7 @@ def test_library_skip_rejects_fifo_before_open(tmp_path: Path, monkeypatch) -> N
 
     monkeypatch.setattr(Path, "open", guarded_open)
 
-    skip = _library_skip(ctx, generation)
+    skip = library_skip(ctx, generation)
 
     assert skip is not None
     assert skip.reason == "missing_file"
@@ -182,14 +184,14 @@ def test_library_skip_rejects_fifo_before_open(tmp_path: Path, monkeypatch) -> N
 
 @pytest.mark.parametrize("failure", ["open", "read", "probe"])
 def test_library_skip_maps_file_failures_to_unreadable(
-    tmp_path: Path, monkeypatch, failure: str
+    tmp_path: Path, monkeypatch, failure: str, object_store,
 ) -> None:
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     audio_path = audio_dir / "take.mp3"
     audio_path.write_bytes(b"audio")
     generation = Generation(id="g-broken", song_id="s-broken", mp3_path="take.mp3")
-    ctx = type("Context", (), {"audio_dir": audio_dir})()
+    ctx = type("Context", (), {"audio_dir": audio_dir, "object_store": object_store})()
     original_open = Path.open
 
     class FailingReader:
@@ -228,7 +230,7 @@ def test_library_skip_maps_file_failures_to_unreadable(
             fail_probe,
         )
 
-    skip = _library_skip(ctx, generation)
+    skip = library_skip(ctx, generation)
 
     assert skip is not None
     assert skip.model_dump() == {

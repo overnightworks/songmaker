@@ -53,6 +53,16 @@ describe('SongRow', () => {
 		).toEqual(names);
 	});
 
+	it('shows a spinner in place of the take count and says it is busy while its song loads', async () => {
+		const row = await renderRow({ pending: true });
+
+		expect({
+			spinner: row.querySelector('.song-row-meta .spinner') !== null,
+			meta: row.querySelector('.song-row-meta')?.textContent?.trim(),
+			busy: row.querySelector('.song-row-body')?.getAttribute('aria-busy')
+		}).toEqual({ spinner: true, meta: '', busy: 'true' });
+	});
+
 	it('turns the box violet with the playing mark while its song plays (#1354 rule 22)', async () => {
 		audioPlayer.status = 'playing';
 		const row = await renderRow({ current: true });

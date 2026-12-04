@@ -6,13 +6,14 @@ beforeEach(() => {
 	localStorage.clear();
 });
 
-// Spec: REQ-LISTENING-03 -- a reloaded browser profile restores the Shuffle state the musician chose last.
-it.each([true, false])('restores Shuffle %s on the next visit', async (enabled) => {
-	setShuffle(enabled);
-	vi.resetModules();
-	const { shuffleEnabled } = await import('./player');
+it('REQ-LISTENING-03: restores the Shuffle state of the last visit, on or off', async () => {
+	for (const enabled of [true, false]) {
+		setShuffle(enabled);
+		vi.resetModules();
+		const { shuffleEnabled } = await import('./player');
 
-	expect(get(shuffleEnabled)).toBe(enabled);
+		expect(get(shuffleEnabled), `Shuffle ${enabled}`).toBe(enabled);
+	}
 });
 
 it('imports with the defaults when browser storage throws', async () => {

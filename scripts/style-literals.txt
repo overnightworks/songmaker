@@ -16,7 +16,6 @@ lib/components/LibraryTileContent.svelte 4
 lib/components/LibraryWall.svelte 3
 lib/components/LoraDetail.svelte 21
 lib/components/MemoryEditor.svelte 9
-lib/components/MentionDropdown.svelte 3
 lib/components/MenuPopover.svelte 2
 lib/components/ModelRegistryPanel.svelte 10
 lib/components/ModelsServiceRow.svelte 6

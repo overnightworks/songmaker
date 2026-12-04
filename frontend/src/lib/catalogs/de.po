@@ -406,6 +406,10 @@ msgid "Could not load library."
 msgstr "Die Bibliothek konnte nicht geladen werden."
 
 msgctxt "libraryWall.libraryEmpty"
+msgid "No albums yet. + New makes one."
+msgstr "Noch keine Alben. Mit + Neu legst du eins an."
+
+msgctxt "libraryWall.libraryEmptyNarrow"
 msgid "No albums yet. + New on {home} makes one."
 msgstr "Noch keine Alben. Mit + Neu auf {home} legst du eins an."
 
@@ -418,6 +422,10 @@ msgid "Failed to load playlists"
 msgstr "Playlists konnten nicht geladen werden"
 
 msgctxt "libraryWall.playlistsEmpty"
+msgid "No playlists yet. + New makes one."
+msgstr "Noch keine Playlists. Mit + Neu legst du eine an."
+
+msgctxt "libraryWall.playlistsEmptyNarrow"
 msgid "No playlists yet. + New on {home} makes one."
 msgstr "Noch keine Playlists. Mit + Neu auf {home} legst du eine an."
 
@@ -3274,6 +3282,10 @@ msgctxt "cowriter.albumFallback"
 msgid "Album"
 msgstr "Album"
 
+msgctxt "cowriter.mentionListLabel"
+msgid "Mention suggestions"
+msgstr "Vorschläge für Erwähnungen"
+
 msgctxt "cowriter.noMatches"
 msgid "No matches"
 msgstr "Keine Treffer"
@@ -5244,6 +5256,10 @@ msgctxt "jobWait.voiceTraining"
 msgid "Waiting for LoRA training on this GPU."
 msgstr "Wartet auf ein LoRA-Training auf dieser GPU."
 
+msgctxt "jobWait.gpuStateUnsettled"
+msgid "Waiting while the GPU's state is checked after a restart."
+msgstr "Wartet, bis der Zustand der GPU nach einem Neustart geprüft ist."
+
 msgctxt "jobWait.queuedGenerations"
 msgid "Waiting for queued generations on this GPU."
 msgstr "Wartet auf eingereihte Generierungen auf dieser GPU."
@@ -5624,6 +5640,10 @@ msgstr "{source} fehlgeschlagen"
 msgctxt "player.pressPlayToRetry"
 msgid "Press play to retry"
 msgstr "Drück auf Abspielen, um es noch einmal zu versuchen"
+
+msgctxt "player.startBlocked"
+msgid "The connection is too weak."
+msgstr "Die Verbindung ist zu schwach."
 
 msgctxt "player.play"
 msgid "Play"

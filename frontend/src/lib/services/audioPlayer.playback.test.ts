@@ -56,8 +56,7 @@ describe('one take on the element', () => {
 		});
 	});
 
-	// Spec: REQ-PLAYER-29 -- a stalled take is fetched again only while it still waits for its data.
-	it('leaves a ready take alone when its element reports a stall', () => {
+	it('REQ-PLAYER-29: leaves a ready take alone when its element reports a stall', () => {
 		audioPlayer.load(makeInfo(), { autoplay: false });
 		fakeAudio.fire('canplay');
 		const source = fakeAudio.src;
@@ -71,8 +70,7 @@ describe('one take on the element', () => {
 		});
 	});
 
-	// Spec: REQ-PLAYER-29 -- a stalled take is fetched again only while it still waits for its data.
-	it('does not reload a take that began playing before its stall check came', () => {
+	it('REQ-PLAYER-29: does not reload a take that began playing before its stall check came', () => {
 		audioPlayer.load(makeInfo());
 		const source = fakeAudio.src;
 
@@ -85,8 +83,7 @@ describe('one take on the element', () => {
 		});
 	});
 
-	// Spec: REQ-PLAYER-29 -- the address a stalled take is fetched at keeps the query it carried.
-	it('fetches a stalled take at a URL with a query again, keeping the query', () => {
+	it('REQ-PLAYER-29: fetches a stalled take at a URL with a query again, keeping the query', () => {
 		audioPlayer.loadUrl(makeInfo(), '/shared/s/audio?token=abc');
 		fakeAudio.fire('play');
 		fakeAudio.fire('waiting');
@@ -107,8 +104,7 @@ describe('one take on the element', () => {
 	});
 
 	describe('a take the second deck stands ready with', () => {
-		// Spec: REQ-PLAYER-20 -- a take loaded without saying whether to play starts playing.
-		it('plays when it was preloaded before anything played', () => {
+		it('REQ-PLAYER-20: plays when it was preloaded before anything played', () => {
 			const preloaded = takeInfo('g1', 'a1/first.mp3');
 			audioPlayer.preload(preloaded);
 			fakeAudio.readyState = HTMLMediaElement.HAVE_FUTURE_DATA;

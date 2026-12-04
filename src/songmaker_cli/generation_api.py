@@ -22,7 +22,6 @@ from songmaker_cli.api_helpers import (
     check_generations_access,
     check_lora_ready_for_generation,
     check_song_access,
-    cleanup_generation_files,
     create_job_with_rate_limit,
     generation_not_found,
     vanished_take_is_not_found,
@@ -81,6 +80,7 @@ from songmaker_cli.jobs.generation_failure import (
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.scheduler import NO_ONLINE_ACESTEP_WORKERS_DETAIL, NoCapacityError
+from songmaker_cli.stored_files import delete_take_files
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 from songmaker_cli.worker_liveness import WorkerLiveness, read_kind_roster, worker_kind_liveness
@@ -229,7 +229,7 @@ def api_delete_generation(
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.GENERATION, gen_id)
     session.commit()
     commit_unused_stamps(session, candidates)
-    cleanup_generation_files(ctx.audio_dir, paths)
+    delete_take_files(ctx.audio_dir, paths, store=ctx.object_store)
     return StatusResponse()
 
 
@@ -256,7 +256,7 @@ def api_bulk_delete_generations(
         record_audit(session, user.id, AuditAction.DELETE, ResourceType.GENERATION, gen_id)
     session.commit()
     commit_unused_stamps(session, candidates)
-    cleanup_generation_files(ctx.audio_dir, deletion.paths)
+    delete_take_files(ctx.audio_dir, deletion.paths, store=ctx.object_store)
     return BulkDeleteResponse(deleted=len(deletion.deleted_ids))
 
 
@@ -307,14 +307,9 @@ async def api_generate_song(
         session, user.id, AuditAction.GENERATE, ResourceType.SONG,
         song_id, f"count={req.count}",
     )
-    rejection = _commit_job_or_fail_it(session, job, shortfall)
     log.info("Generate: song=%s, count=%d, job=%s, model=%s",
              song.id, req.count, job.id, active_model_id)
-    if rejection is not None:
-        return rejection
-
-    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
-    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
+    return await _finish_music_admission(session, ctx, job, shortfall)
 
 
 @router.get(
@@ -438,13 +433,8 @@ async def api_repaint_generation(
         session, user.id, AuditAction.REPAINT, ResourceType.GENERATION, gen_id,
         f"range={req.repainting_start:.2f}-{req.repainting_end:.2f}",
     )
-    rejection = _commit_job_or_fail_it(session, job, shortfall)
     log.info("Repaint generation job enqueued")
-    if rejection is not None:
-        return rejection
-
-    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
-    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
+    return await _finish_music_admission(session, ctx, job, shortfall)
 
 
 _COVER_TAKE_DESCRIPTION = (
@@ -507,13 +497,8 @@ async def api_cover_generation(
         session, user.id, AuditAction.COVER, ResourceType.GENERATION, gen_id,
         f"strength={req.audio_cover_strength:.2f}",
     )
-    rejection = _commit_job_or_fail_it(session, job, shortfall)
     log.info("Cover generation job enqueued")
-    if rejection is not None:
-        return rejection
-
-    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
-    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
+    return await _finish_music_admission(session, ctx, job, shortfall)
 
 
 _SCORE_TAKE_DESCRIPTION = (
@@ -625,6 +610,17 @@ async def _capacity_shortfall(session: Session, ctx: AppContext) -> NoCapacityEr
     if not await _has_online_acestep_worker(session, ctx.async_redis):
         return NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
     return None
+
+
+async def _finish_music_admission(
+    session: Session, ctx: AppContext, job: Job, shortfall: NoCapacityError | None,
+) -> JobResponse | JSONResponse:
+    """End a music job's admission: commit or fail it with 503, else wake the queue and answer."""
+    rejection = _commit_job_or_fail_it(session, job, shortfall)
+    if rejection is not None:
+        return rejection
+    await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
+    return JobResponse.from_orm(job, queue_position=get_queue_position(session, job))
 
 
 def _commit_job_or_fail_it(

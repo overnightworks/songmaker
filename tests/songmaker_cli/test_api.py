@@ -45,7 +45,7 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.job_types import JobStatus, WorkerLivenessSignal
-from songmaker_cli.jobs.generation import _load_song_meta
+from songmaker_cli.jobs.generation import load_song_meta
 from songmaker_cli.messages import Message, message
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware
 from songmaker_cli.request_policies import API_CACHE_CONTROL
@@ -969,7 +969,7 @@ def test_update_song_language_reaches_the_next_generation(client: TestClient) ->
     assert resp.status_code == 200
     assert resp.json()["vocal_language"] == "en"
     version_id = client.get("/api/songs/s1/versions").json()[0]["id"]
-    meta, _, _ = _load_song_meta("s1", version_id, client.app.state.ctx.db)
+    meta, _, _ = load_song_meta("s1", version_id, client.app.state.ctx.db)
     assert build_ace_config(meta).vocal_language == "en"
 
 
@@ -2072,7 +2072,7 @@ def test_score_generation_submits_job(client: TestClient) -> None:
 
 
 def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None:
-    from songmaker_cli.jobs._runtime import _write_chat_job_heartbeat
+    from songmaker_cli.conversation_api import write_chat_job_heartbeat
 
     factory = client.app.state.ctx.db
     old = datetime.now(timezone.utc) - timedelta(minutes=10)
@@ -2088,7 +2088,7 @@ def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None
         )
         session.commit()
 
-    _write_chat_job_heartbeat(factory, "chat-heartbeat")
+    write_chat_job_heartbeat(factory, "chat-heartbeat")
 
     with factory() as session:
         job = session.query(Job).filter_by(id="chat-heartbeat").one()
@@ -2098,7 +2098,7 @@ def test_chat_heartbeat_writer_updates_an_active_job(client: TestClient) -> None
 def test_chat_heartbeat_timer_continues_after_a_write_failure() -> None:
     from unittest.mock import patch
 
-    from songmaker_cli.jobs import _runtime
+    from songmaker_cli import conversation_api
 
     sleeps = 0
 
@@ -2108,12 +2108,12 @@ def test_chat_heartbeat_timer_continues_after_a_write_failure() -> None:
         if sleeps == 2:
             raise asyncio.CancelledError
 
-    with patch.object(_runtime.asyncio, "sleep", _next_tick), patch.object(
-        _runtime,
-        "_write_chat_job_heartbeat",
+    with patch.object(conversation_api.asyncio, "sleep", _next_tick), patch.object(
+        conversation_api,
+        "write_chat_job_heartbeat",
         side_effect=RuntimeError("database unavailable"),
     ) as write:
-        heartbeat = _runtime._keep_chat_job_heartbeat(
+        heartbeat = conversation_api.keep_chat_job_heartbeat(
             lambda: None,
             "chat-heartbeat",
             interval_seconds=0,
@@ -2539,7 +2539,7 @@ def test_cancel_job_other_user_blocked(tmp_path: Path, pg_factory) -> None:
 # same way support/resource_event_world.py's _authenticated_clients builds one.
 # Tests that hit the real route (client.stream/.get on /jobs/{id}/stream)
 # call _authenticate_job_stream_client first; tests that drive
-# _job_event_generator directly never go through auth at all and don't
+# job_event_generator directly never go through auth at all and don't
 # need it.
 
 
@@ -2624,7 +2624,7 @@ def test_stream_job_sends_updates(client: TestClient) -> None:
     import json
 
     from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
-    from songmaker_cli.jobs_api import _job_event_generator
+    from songmaker_cli.jobs_api import job_event_generator
 
     ctx: AppContext = client.app.state.ctx
     with ctx.db() as session:
@@ -2633,7 +2633,7 @@ def test_stream_job_sends_updates(client: TestClient) -> None:
         job_id = job.id
 
     async def _collect_updates() -> list[dict]:
-        stream = _job_event_generator(ctx, job_id)
+        stream = job_event_generator(ctx, job_id)
         first = json.loads((await anext(stream)).removeprefix("data: "))
         with ctx.db() as session:
             update_job_status(session, job_id, JobStatusUpdate("completed", progress=1.0))
@@ -2673,7 +2673,7 @@ def test_stream_job_emits_a_change_without_a_status_or_progress_change(
     import json
 
     from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
-    from songmaker_cli.jobs_api import _job_event_generator
+    from songmaker_cli.jobs_api import job_event_generator
 
     ctx: AppContext = client.app.state.ctx
     with ctx.db() as session:
@@ -2684,7 +2684,7 @@ def test_stream_job_emits_a_change_without_a_status_or_progress_change(
         job_id = job.id
 
     async def collect_updates() -> list[dict]:
-        stream = _job_event_generator(ctx, job_id)
+        stream = job_event_generator(ctx, job_id)
         first = json.loads((await anext(stream)).removeprefix("data: "))
         with ctx.db() as session:
             update_job_status(session, job_id, JobStatusUpdate(status, **after))
@@ -2710,7 +2710,7 @@ def test_stream_job_sends_heartbeat_without_status_change(
 
     from songmaker_cli import jobs_api
     from songmaker_cli.db.queries.jobs import create_job
-    from songmaker_cli.jobs_api import _job_event_generator
+    from songmaker_cli.jobs_api import job_event_generator
 
     monkeypatch.setattr(jobs_api, "SSE_HEARTBEAT_SECONDS", 0)
     monkeypatch.setattr(jobs_api, "SSE_POLL_INTERVAL_SECONDS", 0)
@@ -2722,7 +2722,7 @@ def test_stream_job_sends_heartbeat_without_status_change(
         job_id = job.id
 
     async def _collect_frames() -> list[str]:
-        stream = _job_event_generator(ctx, job_id)
+        stream = job_event_generator(ctx, job_id)
         first = await anext(stream)
         second = await anext(stream)
         await stream.aclose()
@@ -2736,7 +2736,7 @@ def test_stream_job_sends_heartbeat_without_status_change(
 
 def test_stream_job_reraises_client_cancellation(client: TestClient) -> None:
     from songmaker_cli.db.queries.jobs import create_job
-    from songmaker_cli.jobs_api import _job_event_generator
+    from songmaker_cli.jobs_api import job_event_generator
 
     ctx: AppContext = client.app.state.ctx
     with ctx.db() as session:
@@ -2745,7 +2745,7 @@ def test_stream_job_reraises_client_cancellation(client: TestClient) -> None:
         job_id = job.id
 
     async def _cancel_stream() -> None:
-        stream = _job_event_generator(ctx, job_id)
+        stream = job_event_generator(ctx, job_id)
         await anext(stream)
         next_frame = asyncio.create_task(anext(stream))
         await asyncio.sleep(0)
@@ -2926,7 +2926,7 @@ def test_stream_job_does_not_pin_the_only_pool_connection_for_the_stream_lifetim
         # sleeping between polls). Job B's status must still be fetchable
         # through the same one-connection pool right now, not after A closes.
         response_b = await asyncio.wait_for(
-            asyncio.to_thread(jobs_api._fetch_job_response, ctx, job_b_id),
+            asyncio.to_thread(jobs_api.fetch_job_response, ctx, job_b_id),
             timeout=2,
         )
 
@@ -2948,36 +2948,29 @@ def test_fetch_job_response_before_bounds_a_slow_poll_to_the_remaining_deadline(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """#331 Finding 2 (review 2026-09-01): a bare `await
-    asyncio.to_thread(_fetch_job_response, ...)` can still run past the
-    stream's own deadline if it starts right before the wall and then
-    blocks (e.g. on an exhausted DB pool, up to pool_timeout -- 60s could
-    become 90s). asyncio.wait_for(remaining) bounds it to the deadline
-    instead, returning None (closing the stream) rather than waiting out
-    the full block."""
+    """A fetch that blocks past the stream's deadline (an exhausted DB pool)
+    ends the poll with None instead of waiting out the block."""
     import asyncio
-    import time
+    import threading
     from time import monotonic
 
     from songmaker_cli import jobs_api
 
-    def _slow_fetch(_ctx: AppContext, _job_id: str):
-        time.sleep(5)
-        return None
+    never_set = threading.Event()
 
-    monkeypatch.setattr(jobs_api, "_fetch_job_response", _slow_fetch)
+    def _blocked_fetch(_ctx: AppContext, _job_id: str):
+        never_set.wait()
+
+    monkeypatch.setattr(jobs_api, "fetch_job_response", _blocked_fetch)
     ctx: AppContext = client.app.state.ctx
 
-    async def _bounded_poll() -> tuple[float, object]:
-        deadline = monotonic() + 0.2
-        started = monotonic()
-        result = await jobs_api._fetch_job_response_before(ctx, "any-job", deadline)
-        return monotonic() - started, result
+    async def _bounded_poll() -> object:
+        try:
+            return await jobs_api.fetch_job_response_before(ctx, "any-job", monotonic() + 0.05)
+        finally:
+            never_set.set()
 
-    elapsed, result = asyncio.run(asyncio.wait_for(_bounded_poll(), timeout=5))
-
-    assert result is None
-    assert elapsed < 1.0
+    assert asyncio.run(asyncio.wait_for(_bounded_poll(), timeout=30)) is None
 
 
 def test_stream_job_fetches_status_off_the_event_loop(
@@ -2999,17 +2992,17 @@ def test_stream_job_fetches_status_off_the_event_loop(
         session.commit()
         job_id = job.id
 
-    real_fetch = jobs_api._fetch_job_response
+    real_fetch = jobs_api.fetch_job_response
     observed_threads: list[int] = []
 
     def _observing_fetch(ctx: AppContext, job_id: str):
         observed_threads.append(threading.get_ident())
         return real_fetch(ctx, job_id)
 
-    monkeypatch.setattr(jobs_api, "_fetch_job_response", _observing_fetch)
+    monkeypatch.setattr(jobs_api, "fetch_job_response", _observing_fetch)
 
     async def _first_frame() -> None:
-        stream = jobs_api._job_event_generator(ctx, job_id)
+        stream = jobs_api.job_event_generator(ctx, job_id)
         await anext(stream)
         await stream.aclose()
 
@@ -3040,7 +3033,7 @@ def test_stream_job_deadline_closes_a_stream_that_never_reaches_terminal(
         get_job,
         update_job_status,
     )
-    from songmaker_cli.jobs_api import _job_event_generator
+    from songmaker_cli.jobs_api import job_event_generator
 
     monkeypatch.setattr(jobs_api, "JOB_STREAM_CONNECTION_SECONDS", 0.05)
     monkeypatch.setattr(jobs_api, "SSE_POLL_INTERVAL_SECONDS", 0.01)
@@ -3055,7 +3048,7 @@ def test_stream_job_deadline_closes_a_stream_that_never_reaches_terminal(
     async def _drain_until_closed() -> list[dict]:
         return [
             json.loads(frame.removeprefix("data: "))
-            async for frame in _job_event_generator(ctx, job_id)
+            async for frame in job_event_generator(ctx, job_id)
         ]
 
     frames = asyncio.run(asyncio.wait_for(_drain_until_closed(), timeout=5))
@@ -3172,7 +3165,7 @@ def test_stream_job_heartbeat_survives_the_lease_and_deadline_changes(
 
     from songmaker_cli import jobs_api
     from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
-    from songmaker_cli.jobs_api import _job_event_generator
+    from songmaker_cli.jobs_api import job_event_generator
 
     monkeypatch.setattr(jobs_api, "SSE_HEARTBEAT_SECONDS", 0)
     monkeypatch.setattr(jobs_api, "SSE_POLL_INTERVAL_SECONDS", 0)
@@ -3185,7 +3178,7 @@ def test_stream_job_heartbeat_survives_the_lease_and_deadline_changes(
         job_id = job.id
 
     async def _collect_frames() -> list[str]:
-        stream = _job_event_generator(ctx, job_id)
+        stream = job_event_generator(ctx, job_id)
         first = await anext(stream)
         second = await anext(stream)
         await stream.aclose()
@@ -3530,23 +3523,23 @@ def test_the_composition_call_refuses_a_request_body_over_the_limit(
 
 
 def test_sanitize_error_known_type() -> None:
-    from songmaker_cli.jobs import _sanitize_error
+    from songmaker_cli.jobs import sanitize_error
 
-    assert _sanitize_error(ConnectionError("x"), "j1").sentence() == "ACE-Step server not reachable"
-    assert _sanitize_error(TimeoutError("x"), "j1").sentence() == "Generation timed out"
-    assert _sanitize_error(RuntimeError("x"), "j1").sentence() == "Internal error during processing"
+    assert sanitize_error(ConnectionError("x"), "j1").sentence() == "ACE-Step server not reachable"
+    assert sanitize_error(TimeoutError("x"), "j1").sentence() == "Generation timed out"
+    assert sanitize_error(RuntimeError("x"), "j1").sentence() == "Internal error during processing"
 
 
 def test_sanitize_error_unknown_type() -> None:
-    from songmaker_cli.jobs import _sanitize_error
+    from songmaker_cli.jobs import sanitize_error
 
-    assert _sanitize_error(KeyError("x"), "j1").sentence() == "An unexpected error occurred"
+    assert sanitize_error(KeyError("x"), "j1").sentence() == "An unexpected error occurred"
 
 
 def test_sanitize_error_generation_setup() -> None:
-    from songmaker_cli.jobs import GenerationSetupError, _sanitize_error
+    from songmaker_cli.jobs import GenerationSetupError, sanitize_error
 
-    setup = _sanitize_error(GenerationSetupError(message("jobFailure.songNotFound")), "j1")
+    setup = sanitize_error(GenerationSetupError(message("jobFailure.songNotFound")), "j1")
     assert setup.sentence() == "Song not found"
 
 
@@ -3711,15 +3704,15 @@ def test_list_active_models(client: TestClient) -> None:
 
 def test_build_model_response_raises_on_unregistered_model() -> None:
     """If a row in available_models has an id that's not in
-    _BUILTIN_DEFAULTS / ACESTEP_PROFILES, that's a registration bug —
+    BUILTIN_DEFAULTS / ACESTEP_PROFILES, that's a registration bug —
     fail loudly instead of silently returning empty defaults."""
     from types import SimpleNamespace
 
-    from songmaker_cli.settings_api import _build_model_response
+    from songmaker_cli.settings_api import build_model_response
 
     fake_model = SimpleNamespace(id="acestep-quantum-v999", is_active=True)
     with pytest.raises(RuntimeError, match="missing from get_builtin_defaults"):
-        _build_model_response(fake_model)
+        build_model_response(fake_model)
 
 
 def test_create_preset_inactive_model_rejected(client: TestClient) -> None:

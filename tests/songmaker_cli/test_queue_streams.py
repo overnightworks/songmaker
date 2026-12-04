@@ -19,7 +19,7 @@ from support.library_rows import (
     loose_song,
     loose_take,
 )
-from support.queue_stream_audio import stub_audio_build
+from support.queue_stream_audio import shared_playlist_stream, stub_audio_build
 from support.route_budget import queries_without_session_auth
 from support.web_app import (
     make_authenticated_user,
@@ -160,7 +160,7 @@ def test_queue_stream_rate_limiter_failure_is_503(monkeypatch) -> None:
 
     limiter = BrokenLimiter()
     monkeypatch.setattr(
-        "songmaker_cli.queue_streams._get_queue_stream_limiter",
+        "songmaker_cli.queue_streams.get_queue_stream_limiter",
         lambda _request: limiter,
     )
     user = make_authenticated_user("owner-id", username="owner")
@@ -186,32 +186,6 @@ def _seed_versioned_lyrics(session) -> None:
     a_take(session, "g-none", "s1", owner="owner-id", generation_number=3, seed=3)
 
 
-def _shared_playlist_snapshot(client: TestClient, generation_ids: list[str]):
-    with client.app.state.ctx.db() as session:
-        playlist = session.get(Playlist, "snapshot-playlist")
-        if playlist is None:
-            generation = session.get(Generation, generation_ids[0])
-            playlist = Playlist(
-                id="snapshot-playlist", title="Snapshot proof", slug="snapshot-proof",
-                created_by=generation.song.album.created_by,
-            )
-            session.add(playlist)
-            session.flush()
-        for entry in list(playlist.entries):
-            session.delete(entry)
-        session.flush()
-        for position, generation_id in enumerate(generation_ids):
-            session.add(PlaylistEntry(
-                id=f"snapshot-entry-{position}", playlist_id=playlist.id,
-                generation_id=generation_id, position=position,
-            ))
-        session.commit()
-    share = client.post("/api/playlists/snapshot-playlist/share")
-    assert share.status_code == 200
-    slug = share.json()["share_slug"]
-    return web_client(client.app, cookies={}).post(f"/shared/playlist/{slug}/stream")
-
-
 def test_queue_stream_track_uses_generation_version_lyrics(tmp_path, monkeypatch, pg_factory):
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_versioned_lyrics)
@@ -221,7 +195,7 @@ def test_queue_stream_track_uses_generation_version_lyrics(tmp_path, monkeypatch
         (audio_root / name).write_bytes(b"source")
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g-old"])
+    resp = shared_playlist_stream(client, ["g-old"])
     assert resp.status_code == 200
     from songmaker_cli.queue_streams import load_queue_stream_manifest
 
@@ -251,7 +225,7 @@ def test_queue_stream_missing_version_lyrics_are_null(
         (audio_root / name).write_bytes(b"source")
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g-empty", "g-none"])
+    resp = shared_playlist_stream(client, ["g-empty", "g-none"])
     assert resp.status_code == 200
     from songmaker_cli.queue_streams import load_queue_stream_manifest
 
@@ -274,7 +248,7 @@ def test_queue_stream_audio_reports_missing_snapshot_audio(
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    stream = _shared_playlist_snapshot(client, ["g1"])
+    stream = shared_playlist_stream(client, ["g1"])
     snapshot_id = stream.json()["snapshot_id"]
     client.app.state.ctx.object_store.delete([queue_stream_audio_object_key(snapshot_id)])
 
@@ -291,7 +265,7 @@ def test_queue_stream_audio_is_served_whole_or_by_range_and_never_cached(
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
     public = web_client(client.app, cookies={})
-    url = _shared_playlist_snapshot(client, ["g1"]).json()["stream_url"]
+    url = shared_playlist_stream(client, ["g1"]).json()["stream_url"]
 
     whole = public.get(url)
     ranged = public.get(url, headers={"Range": "bytes=4-7"})
@@ -386,7 +360,7 @@ def test_queue_stream_request_no_longer_sweeps_expired_snapshots(
         queue_stream_audio_object_key(stale_id), b"stale", content_type="audio/mpeg",
     )
 
-    resp = _shared_playlist_snapshot(client, ["g1"])
+    resp = shared_playlist_stream(client, ["g1"])
 
     assert resp.status_code == 200
     stale_keys = {
@@ -628,7 +602,7 @@ def test_queue_stream_cache_quota_keeps_new_snapshot(
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g1"])
+    resp = shared_playlist_stream(client, ["g1"])
 
     assert resp.status_code == 200
     data = resp.json()
@@ -645,7 +619,7 @@ def test_queue_stream_windowed_by_track_count(tmp_path: Path, monkeypatch, pg_fa
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g1", "g2"])
+    resp = shared_playlist_stream(client, ["g1", "g2"])
 
     assert resp.status_code == 200
     data = resp.json()
@@ -663,7 +637,7 @@ def test_queue_stream_accepts_duration_at_cap(tmp_path: Path, monkeypatch, pg_fa
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g1"])
+    resp = shared_playlist_stream(client, ["g1"])
 
     assert resp.status_code == 200
     assert resp.json()["total_duration"] == 10
@@ -684,7 +658,7 @@ def test_queue_stream_rejects_duration_above_cap_before_ffmpeg(tmp_path, monkeyp
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    response = _shared_playlist_snapshot(client, ["g1", "g2"])
+    response = shared_playlist_stream(client, ["g1", "g2"])
 
     assert response.status_code == 422
     assert response.json()["detail"] == QUEUE_STREAM_DURATION_LIMIT_DETAIL
@@ -700,12 +674,12 @@ def test_queue_stream_cache_identity_includes_count_windowing(tmp_path, monkeypa
     seed_session(client, "owner")
 
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_TRACKS", 1)
-    windowed = _shared_playlist_snapshot(client, ["g1", "g2"])
+    windowed = shared_playlist_stream(client, ["g1", "g2"])
     assert windowed.status_code == 200
     assert windowed.json()["windowed"] is True
 
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_TRACKS", 2)
-    complete = _shared_playlist_snapshot(client, ["g1"])
+    complete = shared_playlist_stream(client, ["g1"])
     assert complete.status_code == 200
     assert complete.json()["windowed"] is False
     assert complete.json()["snapshot_id"] != windowed.json()["snapshot_id"]
@@ -717,7 +691,7 @@ def test_queue_stream_not_windowed_when_within_limits(tmp_path, monkeypatch, pg_
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g1", "g2"])
+    resp = shared_playlist_stream(client, ["g1", "g2"])
 
     assert resp.status_code == 200
     assert resp.json()["windowed"] is False
@@ -731,7 +705,7 @@ def test_legacy_manifest_without_windowed_field_loads_as_unwindowed(
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    first = _shared_playlist_snapshot(client, ["g1"])
+    first = shared_playlist_stream(client, ["g1"])
     assert first.status_code == 200
     snapshot_id = first.json()["snapshot_id"]
 
@@ -739,7 +713,7 @@ def test_legacy_manifest_without_windowed_field_loads_as_unwindowed(
     manifest.pop("windowed", None)
     _store_manifest(client, snapshot_id, manifest)
 
-    second = _shared_playlist_snapshot(client, ["g1"])
+    second = shared_playlist_stream(client, ["g1"])
     assert second.status_code == 200
     assert second.json()["windowed"] is False
 
@@ -754,7 +728,7 @@ def test_queue_stream_first_track_too_long_raises_422(tmp_path, monkeypatch, pg_
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g1"])
+    resp = shared_playlist_stream(client, ["g1"])
 
     assert resp.status_code == 422
 
@@ -1147,7 +1121,7 @@ def test_expired_queue_stream_snapshot_is_rejected(tmp_path: Path, monkeypatch, 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
-    resp = _shared_playlist_snapshot(client, ["g1"])
+    resp = shared_playlist_stream(client, ["g1"])
     data = resp.json()
     manifest = _stored_manifest(client, data["snapshot_id"])
     manifest["expires_at"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
@@ -1206,7 +1180,7 @@ def test_corrupt_manifest_file_returns_404_not_500(
     _write_audio_files(tmp_path)
     seed_session(client, "owner")
 
-    resp = _shared_playlist_snapshot(client, ["g1"])
+    resp = shared_playlist_stream(client, ["g1"])
     assert resp.status_code == 200
     snapshot_id = resp.json()["snapshot_id"]
     _store_manifest(client, snapshot_id, corrupt_manifest_text)
@@ -1399,14 +1373,14 @@ def test_library_pool_queue_scan_is_bounded_and_marks_unscanned_tail(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 2)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1465,7 +1439,7 @@ def test_library_pool_queue_default_scan_limit_is_explicitly_partial(
 
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 1_500)
     monkeypatch.setattr(queue_streams, "list_songs", lambda *_args, **_kwargs: songs)
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
 
     resp = client.get("/api/library/pool-queue", params={"shuffle": False})
 
@@ -1486,14 +1460,14 @@ def test_library_pool_queue_scan_stops_after_one_more_than_track_limit(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 10)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 1)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1513,14 +1487,14 @@ def test_library_pool_queue_shuffles_before_bounded_scan(tmp_path, monkeypatch, 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
     monkeypatch.setattr(queue_streams.random, "shuffle", _reverse_in_place)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1541,14 +1515,14 @@ def test_library_pool_queue_start_is_first_and_scanned_once_with_small_budget(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     seed_session(client, "usera")
@@ -1571,14 +1545,14 @@ def test_library_pool_queue_unplayable_start_is_scanned_once_with_small_budget(
 
     monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
     monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_TRACKS", 5)
-    original_skip = queue_streams._library_skip
+    original_skip = queue_streams.library_skip
     scanned: list[str] = []
 
     def recording_skip(ctx, generation):
         scanned.append(generation.id)
         return original_skip(ctx, generation)
 
-    monkeypatch.setattr(queue_streams, "_library_skip", recording_skip)
+    monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     (tmp_path / "audio" / "user-a" / "g4.mp3").unlink()
@@ -1896,7 +1870,7 @@ def test_library_pool_queue_rate_limiter_failure_is_503(tmp_path, monkeypatch, p
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     seed_session(client, "usera")
     monkeypatch.setattr(
-        "songmaker_cli.queue_streams._get_queue_stream_limiter", lambda _request: BrokenLimiter(),
+        "songmaker_cli.queue_streams.get_queue_stream_limiter", lambda _request: BrokenLimiter(),
     )
 
     resp = client.get("/api/library/pool-queue", params={"pool": "mix"})

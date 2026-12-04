@@ -31,7 +31,7 @@
 ## Owners
 
 - Deployment is agreed with platform's head.
-- The GPU is shared with speech-runtime; its use is agreed with speech-runtime's head.
+- The GPU is shared with speech; its use is agreed with speech's head.
 
 ## Documents
 

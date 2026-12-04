@@ -31,8 +31,7 @@ test.beforeEach(async ({ context }, testInfo) => {
 async function looks(page: Page) {
 	return page.evaluate(() => ({
 		chosen: document.documentElement.dataset.theme ?? null,
-		copy: localStorage.getItem('songmaker.theme'),
-		legacy: localStorage.getItem('theme')
+		copy: localStorage.getItem('songmaker.theme')
 	}));
 }
 
@@ -175,9 +174,7 @@ test("19: a share page viewed without an account paints from this browser's copy
 	await context.close();
 });
 
-test('23 and 24: a legacy theme key paints nothing, is removed, and is not taken over', async ({
-	page
-}) => {
+test('23 and 24: a legacy theme key paints nothing and is not taken over', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.addInitScript(() => {
 		if (!localStorage.getItem('seeded-legacy')) {
@@ -188,7 +185,7 @@ test('23 and 24: a legacy theme key paints nothing, is removed, and is not taken
 
 	await page.goto(HOME_PATH);
 
-	await expect.poll(() => looks(page)).toMatchObject({ chosen: null, legacy: null });
+	await expect.poll(() => looks(page)).toMatchObject({ chosen: null });
 	const api = await signedInApi(account);
 	expect(await (await api.get(THEME_PATH)).json()).toEqual({ theme: 'system' });
 	await api.dispose();

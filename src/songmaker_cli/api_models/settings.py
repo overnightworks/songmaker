@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 
 from songmaker_cli.api_models.fields import ComputedTimestamp
-from songmaker_cli.api_models.songs import _VALID_MODEL_MODES, GenerationParams
+from songmaker_cli.api_models.songs import VALID_MODEL_MODES, GenerationParams
 from songmaker_cli.constants import MEMORY_MAX_LENGTH
 from songmaker_cli.job_types import AgentProblem
 from songmaker_cli.theme_types import ThemeChoice
@@ -22,9 +22,9 @@ class GenerationDefaultsRequest(RootModel[dict[str, GenerationParams]]):
     @classmethod
     def _validate_keys(cls, values: object) -> object:
         if isinstance(values, dict):
-            invalid = set(values.keys()) - _VALID_MODEL_MODES
+            invalid = set(values.keys()) - VALID_MODEL_MODES
             if invalid:
-                msg = f"Unknown model modes: {sorted(invalid)}. Valid: {sorted(_VALID_MODEL_MODES)}"
+                msg = f"Unknown model modes: {sorted(invalid)}. Valid: {sorted(VALID_MODEL_MODES)}"
                 raise ValueError(msg)
         return values
 
@@ -38,8 +38,8 @@ class PresetCreateRequest(BaseModel):
     @field_validator("model_mode")
     @classmethod
     def _validate_model_mode(cls, v: str) -> str:
-        if v not in _VALID_MODEL_MODES:
-            msg = f"model_mode must be one of {sorted(_VALID_MODEL_MODES)}"
+        if v not in VALID_MODEL_MODES:
+            msg = f"model_mode must be one of {sorted(VALID_MODEL_MODES)}"
             raise ValueError(msg)
         return v
 

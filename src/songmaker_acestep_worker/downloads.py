@@ -71,7 +71,7 @@ async def hf_snapshot_download(repo_id: str, local_dir: Path) -> None:
     )
 
 
-async def _poll_progress(
+async def poll_progress(
     task_store: TaskStore,
     task_id: str,
     target_dir: Path,
@@ -101,7 +101,7 @@ async def run_download(
     expected_size = ESTIMATED_MODEL_SIZE_BYTES.get(mode, 0)
     await task_store.mark_running(task_id)
     progress_task = asyncio.create_task(
-        _poll_progress(task_store, task_id, target_dir, expected_size)
+        poll_progress(task_store, task_id, target_dir, expected_size)
     )
     try:
         await download_fn(f"ACE-Step/{config_path}", target_dir)
@@ -111,20 +111,20 @@ async def run_download(
             DownloadTaskResult(mode=mode, size_bytes=actual_size),
         )
     except Exception as exc:
-        log.exception("Download failed for mode %s", mode)
+        log.exception("model_download.failed", extra={"mode": mode})
         await task_store.fail(task_id, f"{type(exc).__name__}: {exc}")
     finally:
         progress_task.cancel()
         await settle_child_task(progress_task)
 
 
-_background_tasks: set[asyncio.Task[None]] = set()
+background_tasks: set[asyncio.Task[None]] = set()
 
 
 def spawn_background(coro: Awaitable[None]) -> asyncio.Task[None]:
     task = asyncio.create_task(coro)
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
+    background_tasks.add(task)
+    task.add_done_callback(background_tasks.discard)
     return task
 
 

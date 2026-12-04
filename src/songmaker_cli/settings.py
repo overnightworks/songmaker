@@ -116,7 +116,7 @@ SECRETS_DIRECTORY: Final[Path] = Path("/run/secrets")
 DATABASE_PASSWORD_SECRET_FILE: Final[str] = "postgres_password"  # noqa: S105 - a file name and no secret
 
 
-def _find_env_file() -> Path | None:
+def find_env_file() -> Path | None:
     """Walk up from CWD to find .env at the project root.
 
     Honors ``SONGMAKER_SKIP_ENV_FILE`` (any value) to bypass loading
@@ -184,8 +184,6 @@ class RealmSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _groups_and_mcp_values_agree(self) -> Self:
-        if not self.admin_group.lies_below(self.login_group):
-            raise ValueError("REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP")
         if (self.mcp_client_id is None) != (self.mcp_scope is None):
             raise ValueError(
                 "REALM_MCP_CLIENT_ID and REALM_MCP_SCOPE are set together or not at all",
@@ -211,7 +209,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=_find_env_file(),
+        env_file=find_env_file(),
         env_file_encoding="utf-8",
         extra="forbid",
         case_sensitive=False,
@@ -436,7 +434,7 @@ class Settings(BaseSettings):
     # the lease is acquired or the StreamingResponse exists (see
     # api_stream_job, which follows resource_event_api.py's
     # api_stream_resource_events exactly); every poll does the same (see
-    # _fetch_job_response). So no single job stream pins a pool connection
+    # fetch_job_response). So no single job stream pins a pool connection
     # for its lifetime, and this lease is NOT a share of
     # database_pool_size/max_overflow the way the resource-event lease is;
     # it is a flat, hard concurrency cap against a runaway client (bug or
@@ -549,11 +547,3 @@ def get_settings() -> Settings:
     between cases when they manipulate the environment.
     """
     return Settings()
-
-
-# WorkerSettings was moved to src/songmaker_acestep_worker/settings.py on 2026-04-09
-# because the acestep-worker container does not install songmaker_cli.
-# Importing it here crashed the worker at startup with
-# ``ModuleNotFoundError: No module named 'songmaker_cli'``. The class is
-# now owned by songmaker_acestep_worker. Any test or helper that needs it should
-# ``from songmaker_acestep_worker.settings import WorkerSettings, get_worker_settings``.

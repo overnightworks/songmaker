@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.api_models.loras import UserLoraResponse
 from songmaker_cli.constants import LoraStatus
@@ -55,5 +56,5 @@ def test_a_failure_reason_whose_key_the_catalog_lacks_fails_that_response_and_lo
     with pytest.raises(KeyError):
         UserLoraResponse.from_orm(voice)
 
-    assert "lora-1" in caplog.text
-    assert "voiceFailure.retired" in caplog.text
+    assert any("lora-1" in str(owner) for owner in logged_field_values(caplog, "owner"))
+    assert "voiceFailure.retired" in logged_field_values(caplog, "key")

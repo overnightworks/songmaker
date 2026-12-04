@@ -3,26 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from http import HTTPStatus
-from pathlib import Path
-from typing import Final
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
-from songmaker_cli.api_helpers import (
-    audio_file_response,
-    cover_file_response,
-    raise_audio_file_http_error,
-)
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
-from songmaker_cli.audio_paths import (
-    AudioFileNotFoundError,
-    canonical_audio_path,
-    require_existing_audio_path,
-)
 from songmaker_cli.constants import (
     COVER_NOT_FOUND,
     COVER_VARIANT_DETAIL,
@@ -30,9 +17,10 @@ from songmaker_cli.constants import (
     HTTP_NOT_FOUND,
 )
 from songmaker_cli.covers import (
-    resolve_cover_file,
-    resolve_playlist_cover_file,
-    resolve_song_cover_file,
+    ALBUM_COVERS,
+    PLAYLIST_COVERS,
+    SONG_COVERS,
+    CoverKind,
 )
 from songmaker_cli.db.models import Album, Playlist, Song
 from songmaker_cli.db.queries.albums import get_album_by_slug
@@ -47,7 +35,7 @@ from songmaker_cli.db.queries.sharing import (
     shared_song_take_stored_path,
 )
 from songmaker_cli.db.queries.songs import get_song_by_slug
-from songmaker_cli.object_store import ObjectMissingError, ObjectRangeError
+from songmaker_cli.object_store import ObjectMissingError
 from songmaker_cli.queue_streams import (
     QUEUE_STREAM_AUDIO_CONTENT_TYPE,
     QUEUE_STREAM_AUDIO_NOT_FOUND_DETAIL,
@@ -62,13 +50,15 @@ from songmaker_cli.shared_access import (
     entry_album,
     generation_id_of_shared_audio_name,
 )
+from songmaker_cli.stored_files import (
+    QUEUE_STREAM_AUDIO_CACHE_CONTROL,
+    RANGE_NOT_SATISFIABLE_DETAIL,
+    cover_file_response,
+    ranged_object_response,
+    take_response,
+)
 
 router = APIRouter()
-
-# A queue-stream snapshot expires within hours and its share can be revoked, so
-# no cache may keep it past the request.
-QUEUE_STREAM_AUDIO_CACHE_CONTROL: Final = "no-store"
-QUEUE_STREAM_AUDIO_RANGE_DETAIL: Final = "Requested range not satisfiable"
 
 
 def _presented_audio_response(
@@ -78,7 +68,7 @@ def _presented_audio_response(
     slug: str,
     filename: str,
     stored_path_of_presented_take: Callable[[Session, str, str], str | None],
-) -> FileResponse:
+) -> Response:
     """Serve the take a public share presents under an audio name."""
     check_shared_rate_limit(request)
     generation_id = generation_id_of_shared_audio_name(filename)
@@ -87,34 +77,25 @@ def _presented_audio_response(
     )
     if stored_filename is None:
         raise HTTPException(404, HTTP_NOT_FOUND)  # unread: share
-    return _shared_audio_file_response(ctx, stored_filename)
-
-
-def _shared_audio_file_response(ctx: AppContext, stored_filename: str) -> FileResponse:
-    audio_path = canonical_audio_path(ctx.audio_dir, stored_filename)
-    try:
-        audio_path = require_existing_audio_path(audio_path)
-    except AudioFileNotFoundError as exc:
-        raise_audio_file_http_error(exc, public=True)
-    return audio_file_response(audio_path)
+    return take_response(ctx, stored_filename, request.headers.get("range"), public=True)
 
 
 def _shared_cover_response(
     request: Request,
     resolve_entity: Callable[[], Album | Song | Playlist | None],
-    audio_dir: Path,
+    ctx: AppContext,
     variant: str,
     version: str | None,
-    resolve_file: Callable[[Path, str, str | None, str], Path] = resolve_cover_file,
-) -> FileResponse:
+    kind: CoverKind = ALBUM_COVERS,
+) -> Response:
     check_shared_rate_limit(request)
     entity = resolve_entity()
     if entity is None:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
-    return cover_file_response(resolve_file, audio_dir, entity, variant, version)
+    return cover_file_response(ctx, kind, entity, variant, version)
 
 
-def _validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -> None:
+def validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -> None:
     scope = manifest.scope
     slug = manifest.scope_id
     tracks = manifest.tracks
@@ -152,16 +133,16 @@ def _validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) 
     responses={404: {"description": "Shared album or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_album_cover(
+def get_shared_album_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _shared_cover_response(
-        request, lambda: get_album_by_slug(db, slug), ctx.audio_dir, variant, v,
+        request, lambda: get_album_by_slug(db, slug), ctx, variant, v,
     )
 
 
@@ -176,7 +157,7 @@ def get_shared_audio(
     request: Request,
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _presented_audio_response(
         request, db, ctx, slug, filename, shared_album_take_stored_path,
     )
@@ -187,19 +168,19 @@ def get_shared_audio(
     responses={404: {"description": "Shared song, album, or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_song_album_cover(
+def get_shared_song_album_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     def resolve_album() -> Album | None:
         song = get_song_by_slug(db, slug)
         return song.album if song else None
 
-    return _shared_cover_response(request, resolve_album, ctx.audio_dir, variant, v)
+    return _shared_cover_response(request, resolve_album, ctx, variant, v)
 
 
 @router.get(
@@ -207,17 +188,16 @@ async def get_shared_song_album_cover(
     responses={404: {"description": "Shared song or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_song_cover(
+def get_shared_song_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _shared_cover_response(
-        request, lambda: get_song_by_slug(db, slug), ctx.audio_dir, variant, v,
-        resolve_song_cover_file,
+        request, lambda: get_song_by_slug(db, slug), ctx, variant, v, SONG_COVERS,
     )
 
 
@@ -232,7 +212,7 @@ def get_shared_song_audio(
     request: Request,
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _presented_audio_response(
         request, db, ctx, slug, filename, shared_song_take_stored_path,
     )
@@ -243,19 +223,19 @@ def get_shared_song_audio(
     responses={404: {"description": "Shared generation, album, or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_generation_album_cover(
+def get_shared_generation_album_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     def resolve_album() -> Album | None:
         generation = get_presented_generation(db, slug)
         return generation.song.album if generation else None
 
-    return _shared_cover_response(request, resolve_album, ctx.audio_dir, variant, v)
+    return _shared_cover_response(request, resolve_album, ctx, variant, v)
 
 
 @router.get(
@@ -269,12 +249,12 @@ def get_shared_gen_audio(
     request: Request,
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     check_shared_rate_limit(request)
     gen = get_presented_generation(db, slug)
     if not gen or generation_id_of_shared_audio_name(filename) != gen.id:
         raise HTTPException(404, HTTP_NOT_FOUND)  # unread: share
-    return _shared_audio_file_response(ctx, gen.mp3_path)
+    return take_response(ctx, gen.mp3_path, request.headers.get("range"), public=True)
 
 
 @router.get(
@@ -282,17 +262,16 @@ def get_shared_gen_audio(
     responses={404: {"description": "Shared playlist or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_playlist_cover(
+def get_shared_playlist_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _shared_cover_response(
-        request, lambda: get_playlist_by_slug(db, slug), ctx.audio_dir, variant, v,
-        resolve_playlist_cover_file,
+        request, lambda: get_playlist_by_slug(db, slug), ctx, variant, v, PLAYLIST_COVERS,
     )
 
 
@@ -301,7 +280,7 @@ async def get_shared_playlist_cover(
     responses={404: {"description": "Shared playlist, album, or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_playlist_album_cover(
+def get_shared_playlist_album_cover(
     slug: str,
     album_id: str,
     request: Request,
@@ -309,7 +288,7 @@ async def get_shared_playlist_album_cover(
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     def resolve_album() -> Album:
         playlist = get_playlist_by_slug(db, slug)
         if not playlist:
@@ -323,7 +302,7 @@ async def get_shared_playlist_album_cover(
             raise HTTPException(404, COVER_NOT_FOUND)  # unread: share
         return album
 
-    return _shared_cover_response(request, resolve_album, ctx.audio_dir, variant, v)
+    return _shared_cover_response(request, resolve_album, ctx, variant, v)
 
 
 @router.get(
@@ -337,7 +316,7 @@ def get_shared_playlist_audio(
     request: Request,
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _presented_audio_response(
         request, db, ctx, slug, filename, shared_playlist_take_stored_path,
     )
@@ -347,7 +326,7 @@ def get_shared_playlist_audio(
     "/shared/queue-streams/{snapshot_id}/audio",
     responses={
         404: {"description": QUEUE_STREAM_NOT_FOUND_DETAIL},
-        416: {"description": QUEUE_STREAM_AUDIO_RANGE_DETAIL},
+        416: {"description": RANGE_NOT_SATISFIABLE_DETAIL},
         503: {"description": "The object store cannot be reached"},
     },
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
@@ -360,7 +339,7 @@ def get_shared_queue_stream_audio(
 ) -> StreamingResponse:
     check_shared_rate_limit(request)
     manifest = load_queue_stream_manifest(ctx, snapshot_id)
-    _validate_shared_queue_manifest(manifest, db)
+    validate_shared_queue_manifest(manifest, db)
     return _queue_stream_audio_response(ctx, snapshot_id, request.headers.get("range"))
 
 
@@ -369,21 +348,12 @@ def _queue_stream_audio_response(
 ) -> StreamingResponse:
     """Stream the snapshot's audio from the bucket, a byte range of it when the player asks."""
     try:
-        audio = ctx.object_store.open(queue_stream_audio_object_key(snapshot_id), byte_range)
+        return ranged_object_response(
+            ctx.object_store,
+            queue_stream_audio_object_key(snapshot_id),
+            byte_range,
+            media_type=QUEUE_STREAM_AUDIO_CONTENT_TYPE,
+            cache_control=QUEUE_STREAM_AUDIO_CACHE_CONTROL,
+        )
     except ObjectMissingError as exc:
         raise HTTPException(404, QUEUE_STREAM_AUDIO_NOT_FOUND_DETAIL) from exc  # unread: share
-    except ObjectRangeError as exc:
-        raise HTTPException(416, QUEUE_STREAM_AUDIO_RANGE_DETAIL) from exc  # unread: share
-    headers = {
-        "Cache-Control": QUEUE_STREAM_AUDIO_CACHE_CONTROL,
-        "Accept-Ranges": "bytes",
-        "Content-Length": str(audio.length),
-    }
-    if audio.content_range is not None:
-        headers["Content-Range"] = audio.content_range
-    return StreamingResponse(
-        audio.chunks(),
-        status_code=HTTPStatus.OK if audio.content_range is None else HTTPStatus.PARTIAL_CONTENT,
-        media_type=QUEUE_STREAM_AUDIO_CONTENT_TYPE,
-        headers=headers,
-    )

@@ -7,12 +7,12 @@ computed server-side, once per request, from the DB.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 from sqlalchemy import event
+from support.query_counting import count_queries
 from support.route_budget import queries_without_session_auth
 from support.web_app import make_test_app, seed_session
 
@@ -27,19 +27,6 @@ from songmaker_cli.db.models import (
 )
 
 _ADMIN_USER = "admin"
-
-
-def _count_queries(engine, *substrings: str) -> tuple[list[str], Callable]:
-    """Register a query-count probe; caller removes it via the returned handle."""
-    queries: list[str] = []
-
-    def _record(conn, cursor, statement, parameters, context, executemany) -> None:
-        lowered = statement.lower()
-        if all(s.lower() in lowered for s in substrings):
-            queries.append(statement)
-
-    event.listen(engine, "before_cursor_execute", _record)
-    return queries, _record
 
 
 def _add_song_with_generation(
@@ -156,7 +143,7 @@ def test_list_albums_computes_picked_count_in_one_aggregate_query(picks_client) 
     with factory() as probe_session:
         engine = probe_session.get_bind()
 
-    queries, handle = _count_queries(engine, "from songs", "join generations", "is_picked")
+    queries, handle = count_queries(engine, "from songs", "join generations", "is_picked")
     try:
         resp = client.get("/api/albums")
     finally:
@@ -175,7 +162,7 @@ def test_list_albums_computes_has_playable_take_in_one_aggregate_query(picks_cli
     with factory() as probe_session:
         engine = probe_session.get_bind()
 
-    queries, handle = _count_queries(engine, "distinct songs.album_id", "join generations")
+    queries, handle = count_queries(engine, "distinct songs.album_id", "join generations")
     try:
         resp = client.get("/api/albums")
     finally:
@@ -196,8 +183,8 @@ def test_list_albums_computes_song_count_in_one_aggregate_query(picks_client) ->
     with factory() as probe_session:
         engine = probe_session.get_bind()
 
-    all_queries, all_handle = _count_queries(engine)
-    queries, handle = _count_queries(engine, "from songs", "count(songs.id)")
+    all_queries, all_handle = count_queries(engine)
+    queries, handle = count_queries(engine, "from songs", "count(songs.id)")
     try:
         resp = client.get("/api/albums")
     finally:

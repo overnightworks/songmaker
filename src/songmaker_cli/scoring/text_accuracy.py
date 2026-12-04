@@ -28,7 +28,7 @@ def clear_cache() -> None:
         _whisper_model = None
         _whisper_model_key = None
     gc.collect()
-    log.info("Cleared Whisper model cache")
+    log.info("whisper_cache.cleared")
 
 
 @register("text_accuracy")
@@ -49,7 +49,7 @@ def score_text_accuracy(
     model_dir = effective_config.whisper_model_path()
     device = effective_config.whisper_device or effective_config.device
     language = (meta.vocal_language or None) if meta else None
-    model = _get_whisper_model(model_dir, device=device)
+    model = get_whisper_model(model_dir, device=device)
 
     lyrics_text = meta.lyrics if meta else ""
     intended_lines = tuple(
@@ -59,7 +59,7 @@ def score_text_accuracy(
     )
 
     initial_prompt = " ".join(intended_lines) if intended_lines else None
-    _, cues, detected_language = _transcribe(
+    _, cues, detected_language = transcribe(
         mp3_path,
         language,
         model,
@@ -67,17 +67,19 @@ def score_text_accuracy(
     )
 
     trans_lines = tuple(cue.text for cue in cues)
-    ratio = _word_level_accuracy(intended_lines, trans_lines) if intended_lines else 0.0
+    ratio = word_level_accuracy(intended_lines, trans_lines) if intended_lines else 0.0
 
     log.info(
-        "Text accuracy: %.0f%% (%d intended, %d transcribed)",
-        ratio * 100,
-        len(intended_lines),
-        len(trans_lines),
+        "text_score.computed",
+        extra={
+            "ratio_percent": ratio * 100,
+            "intended_line_count": len(intended_lines),
+            "transcribed_line_count": len(trans_lines),
+        },
     )
 
-    if _is_hallucination(trans_lines):
-        log.warning("Whisper hallucination detected — no real vocals in %s", mp3_path.name)
+    if is_hallucination(trans_lines):
+        log.warning("whisper_hallucination.detected")
         trans_lines = ()
         cues = []
 
@@ -102,13 +104,13 @@ def _is_vocalization_word(word: str) -> bool:
     )
 
 
-def _is_vocalization(line: str) -> bool:
+def is_vocalization(line: str) -> bool:
     """Check if a line is only non-lyric vocalizations (oh, ah, la la, etc.)."""
     words = clean_lyrics(line).split()
     return all(_is_vocalization_word(word) for word in words) if words else True
 
 
-def _word_level_accuracy(
+def word_level_accuracy(
     intended: tuple[str, ...],
     transcribed: tuple[str, ...],
 ) -> float:
@@ -123,9 +125,9 @@ def _word_level_accuracy(
         return 0.0
 
     intended_words = " ".join(
-        clean_lyrics(line) for line in intended if not _is_vocalization(line)
+        clean_lyrics(line) for line in intended if not is_vocalization(line)
     ).split()
-    trans_words = " ".join(clean_lyrics(t) for t in transcribed if not _is_vocalization(t)).split()
+    trans_words = " ".join(clean_lyrics(t) for t in transcribed if not is_vocalization(t)).split()
 
     if not intended_words:
         return 0.0
@@ -156,7 +158,7 @@ _HALLUCINATION_PHRASES = frozenset(
 )
 
 
-def _is_hallucination(lines: tuple[str, ...]) -> bool:
+def is_hallucination(lines: tuple[str, ...]) -> bool:
     """Detect Whisper hallucinations — repeated filler phrases with no real content."""
     if len(lines) < 3:
         return False
@@ -198,7 +200,7 @@ def clean_lyrics(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _get_whisper_model(
+def get_whisper_model(
     model_dir: Path,
     device: str = "cpu",
 ) -> object:
@@ -211,7 +213,10 @@ def _get_whisper_model(
     cache_key = f"{model_dir}:{device}"
     with _whisper_cache_lock:
         if _whisper_model_key != cache_key:
-            log.info("Loading Whisper model (%s) on %s (%s)...", model_dir, device, compute_type)
+            log.info(
+                "whisper_model.started",
+                extra={"device": device, "compute_type": compute_type},
+            )
             _whisper_model = WhisperModel(
                 str(model_dir),
                 device=device,
@@ -271,7 +276,7 @@ def _cue_from_whisper_segment(segment: object) -> WhisperCue | None:
     )
 
 
-def _transcribe(
+def transcribe(
     mp3_path: Path,
     language: str | None,
     model: object,
@@ -279,7 +284,7 @@ def _transcribe(
 ) -> tuple[str, list[WhisperCue], str | None]:
     from songmaker_cli.constants import WHISPER_BEAM_SIZE, WHISPER_TEMPERATURE
 
-    log.info("Transcribing %s...", mp3_path.name)
+    log.info("transcription.started")
     kwargs: dict[str, object] = {
         "language": language,
         "condition_on_previous_text": False,
@@ -296,5 +301,5 @@ def _transcribe(
     full_text = " ".join(cue.text for cue in cues)
     detected_language = getattr(info, "language", None)
     if detected_language:
-        log.info("Detected language: %s", detected_language)
+        log.info("language.detected", extra={"language": detected_language})
     return full_text, cues, detected_language

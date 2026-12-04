@@ -51,5 +51,5 @@ def stored_sentence(stored: Message | None, owner: str) -> str | None:
     try:
         return stored.sentence()
     except (KeyError, TypeError):
-        log.exception("%s holds the message key %s, which has no sentence", owner, stored.key)
+        log.exception("stored_message.key_unknown", extra={"owner": owner, "key": stored.key})
         raise

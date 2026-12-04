@@ -24,8 +24,7 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries.albums import restore_album
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.jobs import _persist_generation_row
-from songmaker_cli.jobs.generation import GenerationContext
+from songmaker_cli.jobs.generation import GenerationContext, persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 from songmaker_cli.settings import get_settings
 
@@ -120,13 +119,13 @@ class _World:
             path.write_bytes(b"audio")
 
     def record_unlinks(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        real = cleanup.cleanup_generation_files
+        real = cleanup.delete_take_files
 
-        def record(audio_dir, paths) -> None:
+        def record(audio_dir, paths, *, store) -> None:
             self.unlinked.extend(paths)
-            real(audio_dir, paths)
+            real(audio_dir, paths, store=store)
 
-        monkeypatch.setattr(cleanup, "cleanup_generation_files", record)
+        monkeypatch.setattr(cleanup, "delete_take_files", record)
 
     def purge(self, now: datetime | None = None) -> Callable[[], tuple[int, int]]:
         return lambda: run_cleanup_expired(self.pg_factory, self.audio_dir, now=now)
@@ -149,7 +148,7 @@ class _World:
             audio_dir=self.audio_dir, user_id=OWNER, reference_recording_id=None,
             model_name="turbo",
         )
-        return lambda: _persist_generation_row(
+        return lambda: persist_generation_row(
             db_factory=self.pg_factory, ctx=context, generation_id=take, seed=1,
             cot_caption="", cot_lyrics="", delivered_batch_size=None, job_id=job_id,
         )

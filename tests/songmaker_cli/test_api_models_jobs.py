@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.api_models.jobs import JobResponse
 from songmaker_cli.db.models import Job
@@ -56,6 +57,11 @@ def test_running_lora_training_estimate_follows_the_workers_epoch_reports(
             id="voice-training",
         ),
         pytest.param(
+            message("jobWait.gpuStateUnsettled"),
+            "Waiting while the GPU's state is checked after a restart.",
+            id="gpu-state-unsettled",
+        ),
+        pytest.param(
             message("jobWait.queuedGenerations"), "Waiting for queued generations on this GPU.",
             id="queued-generations",
         ),
@@ -85,8 +91,8 @@ def test_a_queue_wait_whose_key_the_catalog_lacks_fails_that_response_and_logs_j
     with pytest.raises(KeyError):
         JobResponse.from_orm(job)
 
-    assert "job-1" in caplog.text
-    assert "jobWait.retired" in caplog.text
+    assert any("job-1" in str(owner) for owner in logged_field_values(caplog, "owner"))
+    assert "jobWait.retired" in logged_field_values(caplog, "key")
 
 
 @pytest.mark.parametrize(

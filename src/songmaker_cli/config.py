@@ -55,19 +55,19 @@ def _migrate_file_defaults(
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
     with db_factory() as session:
-        for mode in _BUILTIN_DEFAULTS:
+        for mode in BUILTIN_DEFAULTS:
             if mode in data:
                 save_global_defaults(session, mode, data[mode])
         session.commit()
     path.unlink()
-    log.info("Migrated generation defaults from %s to database", path)
+    log.info("generation_defaults.migrated")
     return data
 
 
 def load_generation_defaults(db_factory: sessionmaker[Session], data_dir: Path) -> dict:
     result: dict = {}
     with db_factory() as session:
-        for mode in _BUILTIN_DEFAULTS:
+        for mode in BUILTIN_DEFAULTS:
             params = get_global_defaults(session, mode)
             if params is not None:
                 result[mode] = params
@@ -78,11 +78,11 @@ def load_generation_defaults(db_factory: sessionmaker[Session], data_dir: Path) 
 
 def save_generation_defaults(db_factory: sessionmaker[Session], data: dict) -> None:
     with db_factory() as session:
-        for mode in _BUILTIN_DEFAULTS:
+        for mode in BUILTIN_DEFAULTS:
             if mode in data:
                 save_global_defaults(session, mode, data[mode])
         session.commit()
-    log.info("Saved generation defaults to database")
+    log.info("generation_defaults.saved")
 
 
 _SHARED_DEFAULTS: dict[str, object] = {
@@ -109,7 +109,7 @@ _SHARED_DEFAULTS: dict[str, object] = {
     "audio_cover_strength": 1.0,
 }
 
-_BUILTIN_DEFAULTS: dict[str, dict[str, object]] = {
+BUILTIN_DEFAULTS: dict[str, dict[str, object]] = {
     "turbo": {"inference_steps": 8, "guidance_scale": 0.0, **_SHARED_DEFAULTS},
     "sft": {"inference_steps": 50, "guidance_scale": 0.0, **_SHARED_DEFAULTS},
     "xl-turbo": {"inference_steps": 8, "guidance_scale": 0.0, **_SHARED_DEFAULTS},
@@ -119,10 +119,10 @@ _BUILTIN_DEFAULTS: dict[str, dict[str, object]] = {
 
 
 def get_builtin_defaults() -> dict[str, dict[str, object]]:
-    return _BUILTIN_DEFAULTS
+    return BUILTIN_DEFAULTS
 
 
-_MODEL_NAME_TO_MODE: dict[str, str] = {
+MODEL_NAME_TO_MODE: dict[str, str] = {
     "acestep-v15-turbo": "turbo",
     "acestep-v15-sft": "sft",
     "acestep-v15-xl-turbo": "xl-turbo",
@@ -137,14 +137,14 @@ def resolve_model_mode(model_name: str) -> str:
     Raises:
         ValueError: if ``model_name`` is not a known builtin mode or full name.
     """
-    if model_name in _MODEL_NAME_TO_MODE:
-        return _MODEL_NAME_TO_MODE[model_name]
-    if model_name in _BUILTIN_DEFAULTS:
+    if model_name in MODEL_NAME_TO_MODE:
+        return MODEL_NAME_TO_MODE[model_name]
+    if model_name in BUILTIN_DEFAULTS:
         return model_name
     raise ValueError(
         f"Unknown model: {model_name!r}. "
-        f"Must be one of {sorted(_BUILTIN_DEFAULTS)} "
-        f"or {sorted(_MODEL_NAME_TO_MODE)}",
+        f"Must be one of {sorted(BUILTIN_DEFAULTS)} "
+        f"or {sorted(MODEL_NAME_TO_MODE)}",
     )
 
 
@@ -206,18 +206,13 @@ def build_ace_config(
     is validated as :class:`BaseGenerationParams` here.
     """
     model_key = resolve_model_mode(model_name)
-    builtin_layer = BaseGenerationParams.model_validate(_BUILTIN_DEFAULTS[model_key])
+    builtin_layer = BaseGenerationParams.model_validate(BUILTIN_DEFAULTS[model_key])
     user_defaults_dict = (global_defaults or {}).get(model_key)
     user_defaults_layer = _coerce_to_params(user_defaults_dict)
     preset_layer = _coerce_to_params(preset_params)
     song_layer = meta.generation_params
 
-    log.debug(
-        "build_ace_config: model=%s (%s), preset=%s, user_defaults=%s, song_params=%s",
-        model_name, model_key,
-        preset_layer or "none", user_defaults_layer or "none",
-        song_layer or "none",
-    )
+    log.debug("ace_config.built", extra={"model_name": model_name, "model_key": model_key})
 
     fields: dict[str, object] = {
         "prompt": meta.prompt,

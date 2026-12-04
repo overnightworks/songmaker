@@ -29,6 +29,7 @@ from starlette.middleware import Middleware
 from webauth.ports import WallClock
 from webauth.web_auth import (
     IssuerCalls,
+    OidcSignIn,
     WebAuth,
     WebAuthSettings,
     WebAuthStores,
@@ -43,6 +44,7 @@ from songmaker_cli.agent.mcp import (
 from songmaker_cli.app_context import (
     AppContext,
     build_web_auth_config,
+    naming_refused_webauth_setting,
     parse_trusted_proxies,
 )
 from songmaker_cli.audio_paths import AudioPathRejectedError
@@ -118,12 +120,12 @@ def _record_background_loop_completion(
         exception = task.exception()
         registry.mark_dead(name, exception)
         if exception is not None:
-            log.error("Background loop %s ended", name, exc_info=exception)
+            log.error("background_loop.ended", extra={"loop_name": name}, exc_info=exception)
             return
-    log.error("Background loop %s ended", name)
+    log.error("background_loop.ended", extra={"loop_name": name})
 
 
-def _start_background_loops(
+def start_background_loops(
     app: FastAPI, registry: BackgroundLoopRegistry,
 ) -> list[tuple[BackgroundLoopName, asyncio.Task]]:
     loop_tasks = [
@@ -157,14 +159,14 @@ def _start_background_loops(
 
 
 @asynccontextmanager
-async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     from songmaker_cli.db.queries.auth import delete_expired_sessions
     ctx: AppContext = app.state.ctx
     registry = ctx.background_loops
     with ctx.db() as session:
         deleted = delete_expired_sessions(session)
         if deleted:
-            log.info("Startup: cleaned up %d expired sessions", deleted)
+            log.info("startup_sessions.cleaned", extra={"deleted_count": deleted})
         session.commit()
 
     await fail_jobs_of_dead_owners(ctx)
@@ -179,7 +181,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
             ctx.owner_leases, ctx.owner_id,
             on_new_start=partial(reconcile_ended_covers, ctx),
         ) as ctx.owner:
-            loop_tasks = _start_background_loops(app, registry)
+            loop_tasks = start_background_loops(app, registry)
             try:
                 async with running_mcp_front(app):
                     yield
@@ -303,9 +305,6 @@ def build_web_auth(
     return WebAuth.build(
         WebAuthSettings(
             config=replace(build_web_auth_config(ctx, settings), wall_clock=wall_clock),
-            client=client,
-            sign_in_paths=SIGN_IN_PATHS,
-            keeps_id_token=True,
             max_sessions=settings.max_concurrent_sessions_per_user,
             security_headers=build_security_headers_policy(script_hashes),
             csrf_origin=build_csrf_origin_policy(),
@@ -316,8 +315,6 @@ def build_web_auth(
             sign_in=DatabaseSignInTransaction(ctx.db),
             sessions=DatabaseSessionTransaction(ctx.db),
         ),
-        groups=build_admission_config(client, realm),
-        pages=sign_in_pages(),
         front=parse_trusted_proxies(settings),
         outside=(
             # The deadline bounds the whole raw exchange of the one SSE path it governs; gzip
@@ -331,7 +328,14 @@ def build_web_auth(
             Middleware(CORSMiddleware, **_cors_middleware_kwargs(settings.cors_origin)),
         ),
         inside=(Middleware(HttpMetricsMiddleware),),
-        issuer_calls=issuer_calls,
+        oidc=OidcSignIn(
+            client=client,
+            sign_in_paths=SIGN_IN_PATHS,
+            keeps_id_token=True,
+            groups=build_admission_config(client, realm),
+            pages=sign_in_pages(),
+            issuer_calls=issuer_calls,
+        ),
     )
 
 
@@ -348,6 +352,7 @@ def _report_the_full_route(request: Request) -> None:
     set_route(request.scope, prefix + route.path)
 
 
+@naming_refused_webauth_setting()
 def create_app(
     audio_dir: Path,
     data_dir: Path,
@@ -361,10 +366,10 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        lifespan=_lifespan, dependencies=[Depends(_report_the_full_route)],
+        lifespan=lifespan, dependencies=[Depends(_report_the_full_route)],
     )
     if ctx is None:
-        ctx = _create_default_context(audio_dir, data_dir)
+        ctx = create_default_context(audio_dir, data_dir)
 
     app.state.ctx = ctx
     from songmaker_cli.redis_client import RedisHttpMetrics
@@ -431,7 +436,7 @@ def _include_routers(app: FastAPI) -> None:
         app.include_router(router)
 
 
-def _create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
+def create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
     from songmaker_cli.db.database_url import connection_url_from_settings
     from songmaker_cli.db.engine import init_db
     from songmaker_cli.object_store import object_store_of
@@ -514,8 +519,8 @@ def run_server(
     from songmaker_cli.agent.backend import compose_agent_backend
 
     compose_agent_backend(app, settings, app.state.realm)
-    log.info("Songmaker server: http://localhost:%d", port)
-    log.info("Auth enabled (session-based)")
+    log.info("server.started", extra={"port": port})
+    log.info("auth.enabled")
 
     if open_browser:
         import webbrowser

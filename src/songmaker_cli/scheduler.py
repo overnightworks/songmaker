@@ -41,10 +41,9 @@ from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_acestep_engine.thread_handoff import acquire_in_thread
 from songmaker_cli.acestep_state import (
-    admit_generation as admit_generation_occupancy,
-)
-from songmaker_cli.acestep_state import (
-    gpu_hold_is_free,
+    GpuHoldCause,
+    admit_generation,
+    gpu_hold_cause,
     read_queue_depth,
     read_worker_state,
     worker_is_online,
@@ -77,7 +76,14 @@ class NoCapacityError(RuntimeError):
 
 
 class AllWorkersHeld(RuntimeError):
-    """Raised when online workers exist but every one has a LoRA hold."""
+    """Raised when online workers exist but every one has a LoRA hold, or an unsettled one.
+
+    ``cause`` is ``LIVE`` when any hold is live.
+    """
+
+    def __init__(self, detail: str, cause: GpuHoldCause = GpuHoldCause.LIVE) -> None:
+        super().__init__(detail)
+        self.cause = cause
 
 
 class WorkerTaskFailed(RuntimeError):
@@ -146,7 +152,7 @@ class FetchedGeneration(GenerationTaskResultDTO):
 
 
 @dataclass
-class _PickedWorker:
+class PickedWorker:
     """One job's view of a worker: its heartbeat at admission plus the loads this job made."""
 
     id: str
@@ -180,9 +186,9 @@ class DispatchOptions:
 async def _list_online_workers(
     db: Session,
     redis: Redis,
-) -> list[_PickedWorker]:
+) -> list[PickedWorker]:
     identities = list_worker_identities(db)
-    online: list[_PickedWorker] = []
+    online: list[PickedWorker] = []
     for ident in identities:
         state = await read_worker_state(redis, ident.id)
         if not worker_is_online(state):
@@ -191,14 +197,14 @@ async def _list_online_workers(
             heartbeat = WorkerEphemeralState.model_validate(state)
         except ValidationError:
             log.warning(
-                "Ignoring unreadable ACE-Step worker heartbeat for worker %s",
-                ident.id,
+                "worker_heartbeat.unreadable",
+                extra={"worker_id": ident.id},
                 exc_info=True,
             )
             continue
         queue_depth = await read_queue_depth(redis, ident.id)
         online.append(
-            _PickedWorker(
+            PickedWorker(
                 id=ident.id,
                 host=ident.host,
                 port=ident.port,
@@ -209,7 +215,7 @@ async def _list_online_workers(
     return online
 
 
-def _pick_from(workers: list[_PickedWorker], target_mode: str) -> _PickedWorker:
+def pick_from(workers: list[PickedWorker], target_mode: str) -> PickedWorker:
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
     loaded = [w for w in workers if target_mode in w.loaded_modes]
@@ -221,20 +227,28 @@ async def pick_worker(
     db: Session,
     redis: Redis,
     target_mode: str,
-) -> _PickedWorker:
+) -> PickedWorker:
     workers = await _list_online_workers(db, redis)
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
-    available = [worker for worker in workers if await gpu_hold_is_free(redis, worker.id)]
+    causes = {worker.id: await gpu_hold_cause(redis, worker.id) for worker in workers}
+    available = [worker for worker in workers if causes[worker.id] is None]
     if not available:
-        raise AllWorkersHeld("All online ACE-Step workers are held for LoRA training")
-    return _pick_from(available, target_mode)
+        live = GpuHoldCause.LIVE in causes.values()
+        cause = GpuHoldCause.LIVE if live else GpuHoldCause.UNSETTLED
+        raise AllWorkersHeld("All online ACE-Step workers are held for LoRA training", cause)
+    return pick_from(available, target_mode)
+
+
+async def worker_hold_cause(redis: Redis, worker_id: str) -> GpuHoldCause:
+    """Why the worker answered held, read once; a hold gone since the answer counts as live."""
+    return await gpu_hold_cause(redis, worker_id) or GpuHoldCause.LIVE
 
 
 async def pick_any_online_worker(
     db: Session,
     redis: Redis,
-) -> _PickedWorker:
+) -> PickedWorker:
     workers = await _list_online_workers(db, redis)
     if not workers:
         raise NoCapacityError(NO_ONLINE_ACESTEP_WORKERS_DETAIL)
@@ -284,8 +298,8 @@ def worker_response_cause(response: httpx.Response) -> str:
     return response.text
 
 
-async def _ensure_loaded(
-    worker: _PickedWorker,
+async def ensure_loaded(
+    worker: PickedWorker,
     target_mode: str,
     options: DispatchOptions,
     on_progress: GenerationProgressCallback | None = None,
@@ -296,15 +310,14 @@ async def _ensure_loaded(
 
 
 async def _load_model(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     target_mode: str,
     options: DispatchOptions,
     on_progress: GenerationProgressCallback | None,
 ) -> None:
     log.info(
-        "Worker %s does not have %s loaded — issuing /load_model",
-        worker.id,
-        target_mode,
+        "worker_model.load_requested",
+        extra={"worker_id": worker.id, "target_mode": target_mode},
     )
     await _maybe_invoke(on_progress, AceStepPhase.LOADING_MODEL, 0.0)
     async with httpx.AsyncClient(
@@ -326,8 +339,8 @@ async def _load_model(
     worker.record_loaded(target_mode)
 
 
-async def _submit_generation(
-    worker: _PickedWorker,
+async def submit_generation(
+    worker: PickedWorker,
     ace_config: AceStepConfig,
     target_mode: str,
     options: DispatchOptions,
@@ -365,8 +378,8 @@ def _answers_gpu_held(response: httpx.Response) -> bool:
     return worker_response_cause(response) == GPU_HELD_DETAIL
 
 
-async def _iterate_task_events(
-    worker: _PickedWorker,
+async def iterate_task_events(
+    worker: PickedWorker,
     task_id: str,
     *,
     options: DispatchOptions = DispatchOptions(),
@@ -398,7 +411,7 @@ async def _iterate_task_events(
 
 
 async def _worker_task_events(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     options: DispatchOptions,
 ) -> AsyncIterator[tuple[str, dict]]:
@@ -428,33 +441,38 @@ async def _worker_task_events(
 
 
 def _sse_reconnect_delay(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     reconnects: int,
     options: DispatchOptions,
     error: Exception,
 ) -> float:
     if reconnects > options.max_sse_reconnects:
-        log.error("SSE reconnect budget exhausted for task %s on %s", task_id, worker.id)
+        log.error(
+            "sse_reconnect_budget.exhausted",
+            extra={"task_id": task_id, "worker_id": worker.id},
+        )
         raise error
     backoff = min(
         options.initial_reconnect_backoff_seconds * (2 ** (reconnects - 1)),
         options.max_reconnect_backoff_seconds,
     )
     log.warning(
-        "SSE drop on %s task %s (attempt %d/%d): %s — reconnecting in %.1fs",
-        worker.id,
-        task_id,
-        reconnects,
-        options.max_sse_reconnects,
-        error,
-        backoff,
+        "sse_stream.dropped",
+        extra={
+            "worker_id": worker.id,
+            "task_id": task_id,
+            "attempt_count": reconnects,
+            "max_attempt_count": options.max_sse_reconnects,
+            "backoff_ms": round(backoff * 1000),
+        },
+        exc_info=error,
     )
     return backoff
 
 
 async def _consume_task_stream[_TaskResultT: BaseModel](
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     result_type: type[_TaskResultT],
@@ -477,7 +495,7 @@ async def _consume_task_stream[_TaskResultT: BaseModel](
     (the worker is required to always attach a cause).
     """
     try:
-        async for event_type, data in _iterate_task_events(worker, task_id, options=options):
+        async for event_type, data in iterate_task_events(worker, task_id, options=options):
             await _maybe_invoke(on_heartbeat)
             result = await _consume_stream_event(
                 event_type,
@@ -506,7 +524,7 @@ def _discard_take_file(opened: tuple[Path, BinaryIO]) -> None:
 
 
 async def _fetch_generation_result(
-    worker: _PickedWorker, task_id: str, options: DispatchOptions,
+    worker: PickedWorker, task_id: str, options: DispatchOptions,
 ) -> Path:
     """Copy the worker's take into a file of music's own, then free it on the worker.
 
@@ -527,7 +545,7 @@ async def _fetch_generation_result(
 
 
 async def _stream_generation_result(
-    worker: _PickedWorker, task_id: str, take: BinaryIO, options: DispatchOptions,
+    worker: PickedWorker, task_id: str, take: BinaryIO, options: DispatchOptions,
 ) -> None:
     # A content-encoded body could expand past the limit inside the decoder, before any
     # byte is counted: music asks for identity, refuses anything else and counts raw bytes.
@@ -559,7 +577,7 @@ async def _stream_generation_result(
 
 
 async def _release_generation_result(
-    worker: _PickedWorker, task_id: str, options: DispatchOptions,
+    worker: PickedWorker, task_id: str, options: DispatchOptions,
 ) -> None:
     """Free the worker's copy; a failure only delays the worker's own expiry sweep.
 
@@ -577,7 +595,11 @@ async def _release_generation_result(
         ):
             response.raise_for_status()
     except httpx.HTTPError as exc:
-        log.warning("Worker %s kept the result of task %s: %s", worker.id, task_id, exc)
+        log.warning(
+            "worker_result.kept",
+            extra={"worker_id": worker.id, "task_id": task_id},
+            exc_info=exc,
+        )
 
 
 async def _consume_stream_event[_TaskResultT: BaseModel](
@@ -620,10 +642,10 @@ def _generation_progress_events(
         try:
             phase = AceStepPhase(data.get("phase"))
         except ValueError:
-            log.warning("Worker generate progress event without a known phase: %r", data)
+            log.warning("progress_event.phase_unknown")
             return
         if "progress" not in data:
-            log.warning("Worker generate progress event without a progress value: %r", data)
+            log.warning("progress_event.progress_missing")
             return
         await _maybe_invoke(on_progress, phase, float(data["progress"]))
 
@@ -659,13 +681,13 @@ def _raise_worker_event_error(
         raise WorkerProtocolError("Worker error event missing 'error' field")
     message = data["error"]
     if not message:
-        log.warning("Worker error event has empty 'error' field")
+        log.warning("error_event.error_empty")
         raise WorkerProtocolError("Worker error event has an empty 'error' field")
     raise error_classifier(data)(message)
 
 
 async def consume_task_stream(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     on_progress: GenerationProgressCallback | None = None,
@@ -694,7 +716,7 @@ async def consume_task_stream(
 
 
 async def consume_download_task_stream(
-    worker: _PickedWorker,
+    worker: PickedWorker,
     task_id: str,
     *,
     on_progress: ProgressCallback | None = None,
@@ -725,31 +747,35 @@ async def admit_generation_worker(
     job_id: str,
     redis: Redis,
     db_factory: sessionmaker[Session],
-) -> _PickedWorker:
+) -> PickedWorker:
     with db_factory() as session:
         worker = await pick_worker(session, redis, target_mode)
-    if not await admit_generation_occupancy(redis, worker.id, job_id):
-        raise AllWorkersHeld("ACE-Step worker became held before generation admission")
+    refused_on = await admit_generation(redis, worker.id, job_id)
+    if refused_on is not None:
+        raise AllWorkersHeld("ACE-Step worker became held before generation admission", refused_on)
     return worker
 
 
 async def dispatch_generation_on_worker(
     *,
-    worker: _PickedWorker,
+    worker: PickedWorker,
     ace_config: AceStepConfig,
     target_mode: str,
     on_progress: GenerationProgressCallback | None = None,
     on_heartbeat: HeartbeatCallback | None = None,
     options: DispatchOptions = DispatchOptions(),
 ) -> FetchedGeneration:
-    await _ensure_loaded(worker, target_mode, options, on_progress)
+    await ensure_loaded(worker, target_mode, options, on_progress)
     try:
-        task_id = await _submit_generation(worker, ace_config, target_mode, options)
+        task_id = await submit_generation(worker, ace_config, target_mode, options)
     except WorkerModeNotLoaded:
-        log.info("Worker %s no longer has %s loaded — reloading it once", worker.id, target_mode)
+        log.info(
+            "worker_model.reload_requested",
+            extra={"worker_id": worker.id, "target_mode": target_mode},
+        )
         await _load_model(worker, target_mode, options, on_progress)
         try:
-            task_id = await _submit_generation(worker, ace_config, target_mode, options)
+            task_id = await submit_generation(worker, ace_config, target_mode, options)
         except WorkerModeNotLoaded as exc:
             raise WorkerGenerationUnavailable(str(exc)) from exc
     result = await consume_task_stream(

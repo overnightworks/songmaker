@@ -479,7 +479,7 @@ export function containing(title: string): RegExp {
 
 const PLAYING_AUDIO_KEY = 'playingAudio';
 
-export interface PlayingAudioState {
+interface PlayingAudioState {
 	time: number;
 	paused: boolean;
 	src: string;
@@ -573,7 +573,7 @@ export interface ExpectedRefusal {
  * What the app's sign-in start answers: a 303 to the identity provider's
  * authorization endpoint, whose host is the stack's issuer.
  */
-export interface SignInStart {
+interface SignInStart {
 	requested: URL;
 	status: number;
 	location: URL;
@@ -619,9 +619,6 @@ export function nextSignInStart(page: Page): Promise<SignInStart> {
 		}));
 }
 
-/** The refusals a session or rate limit answers with. */
-export const SESSION_REFUSAL_STATUSES: readonly number[] = [401, 403, 429];
-
 export interface FlowGuardOptions {
 	refusalsExpectedOn?: readonly ExpectedRefusal[];
 	// A flow that calls `loseNetwork` drives that loss on purpose, so neither the failed request
@@ -632,7 +629,7 @@ export interface FlowGuardOptions {
 const REFUSED_RESOURCE_CONSOLE_MESSAGE =
 	/^Failed to load resource: the server responded with a status of (\d{3})\b/;
 
-export function coversPath(refusal: ExpectedRefusal, pathname: string): boolean {
+function coversPath(refusal: ExpectedRefusal, pathname: string): boolean {
 	return refusal.path.endsWith('/') ? pathname.startsWith(refusal.path) : pathname === refusal.path;
 }
 

@@ -30,7 +30,7 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => {
 			created_at: '2026-01-01T00:00:00+00:00'
 		})),
 		deleteConversation: vi.fn(),
-		fetchMemory: vi.fn().mockResolvedValue(null),
+		fetchMemory: vi.fn(async () => null),
 		saveUserMemory: vi.fn(async (body: string) => ({
 			scope: 'user',
 			target_id: 'u1',
@@ -50,6 +50,7 @@ import {
 	archivedBannerButtonOf,
 	chatListOf,
 	chatViewOf,
+	thinkingLineOf,
 	chatMessagesOf,
 	composerOf,
 	sendButtonOf,
@@ -63,9 +64,6 @@ import {
 } from '#lib/api/client.ts';
 
 const TRY_AGAIN = words['problemLine.tryAgain'];
-function thinkingLine(target: ParentNode): string {
-	return target.querySelector('[role="status"]')?.textContent ?? '';
-}
 function errorText(target: HTMLElement): string | undefined {
 	return target.querySelector<HTMLElement>('.turn-error .text')?.textContent ?? undefined;
 }
@@ -75,6 +73,7 @@ const mounted: Array<ReturnType<typeof mount>> = [];
 beforeEach(() => {
 	fetchConversations.mockReset().mockResolvedValue([]);
 	fetchConversationMessages.mockReset().mockResolvedValue({ messages: [] });
+	vi.mocked(fetchMemory).mockReset();
 });
 
 afterEach(async () => {
@@ -197,6 +196,7 @@ async function openMemoryFromMenu(target: HTMLElement): Promise<void> {
 
 const memorySection = (target: HTMLElement) =>
 	target.querySelector(`section[aria-label="${words['cowriter.memory']}"]`);
+const userMemory = (body: string) => ({ user: { scope: 'user' as const, target_id: 'u1', body } });
 function userMemoryField(target: HTMLElement): HTMLTextAreaElement | null {
 	return target.querySelector<HTMLTextAreaElement>('textarea[aria-label="User memory"]');
 }
@@ -501,9 +501,7 @@ describe('CoWriterPanel conversation line (#1063)', () => {
 	});
 
 	it('keeps Memory in its ⋯ menu rather than a row above the chat, moves focus into the memory editor it opens, and returns focus to ⋯ on close', async () => {
-		vi.mocked(fetchMemory).mockResolvedValueOnce({
-			user: { scope: 'user', target_id: 'u1', body: 'Prefers short lines' }
-		});
+		vi.mocked(fetchMemory).mockResolvedValueOnce(userMemory('Prefers short lines'));
 		const target = await render();
 		expect(
 			Array.from(target.querySelectorAll('button'), (button) => button.textContent?.trim())
@@ -524,9 +522,7 @@ describe('CoWriterPanel conversation line (#1063)', () => {
 	});
 
 	it('closes Memory on Escape from inside the editor without leaving the song', async () => {
-		vi.mocked(fetchMemory).mockResolvedValueOnce({
-			user: { scope: 'user', target_id: 'u1', body: 'Prefers short lines' }
-		});
+		vi.mocked(fetchMemory).mockResolvedValueOnce(userMemory('Prefers short lines'));
 		const target = await render();
 		await openMemoryFromMenu(target);
 		await vi.waitFor(() => expect(userMemoryField(target)).not.toBeNull());
@@ -542,9 +538,7 @@ describe('CoWriterPanel conversation line (#1063)', () => {
 	});
 
 	async function renderWithOneWaitingProposal(): Promise<HTMLElement> {
-		vi.mocked(fetchMemory).mockResolvedValue({
-			user: { scope: 'user', target_id: 'u1', body: 'Prefers short lines' }
-		});
+		vi.mocked(fetchMemory).mockResolvedValue(userMemory('Prefers short lines'));
 		fetchConversations.mockResolvedValue([activeConversation('c1')]);
 		fetchConversationMessages.mockResolvedValue(
 			conversation(
@@ -919,7 +913,7 @@ describe('CoWriterPanel failed turns', () => {
 			expect(target.querySelector('.turn-error svg')).not.toBeNull();
 			const actions = target.querySelectorAll('.turn-error button, .turn-error a');
 			expect(Array.from(actions, (el) => el.textContent?.trim())).toEqual(action ? [action] : []);
-			expect(thinkingLine(target)).toBe('');
+			expect(thinkingLineOf(target)).toBe('');
 			expect(chatMessagesOf(target, 'person')).toHaveLength(1);
 		}
 	);
@@ -977,7 +971,7 @@ describe('CoWriterPanel failed turns', () => {
 		await vi.waitFor(() => expect(target.querySelector('.retry-turn')).not.toBeNull());
 		await sendTurn(target, 'newer message');
 		await vi.waitFor(() => expect(streamCoWriterTurn).toHaveBeenCalledTimes(2));
-		await vi.waitFor(() => expect(thinkingLine(target)).toBe(''));
+		await vi.waitFor(() => expect(thinkingLineOf(target)).toBe(''));
 
 		const retries = target.querySelectorAll<HTMLButtonElement>('.retry-turn');
 		expect(retries).toHaveLength(1);
@@ -995,7 +989,7 @@ describe('CoWriterPanel failed turns', () => {
 			await vi.waitFor(() =>
 				expect(errorText(target)).toContain(words['cowriterProblem.noAnswer'])
 			);
-			expect(thinkingLine(target)).toBe('');
+			expect(thinkingLineOf(target)).toBe('');
 			expect(chatMessagesOf(target, 'person')).toHaveLength(1);
 			expect(target.querySelector<HTMLButtonElement>('.retry-turn')).not.toBeNull();
 		}
@@ -1046,7 +1040,7 @@ describe('CoWriterPanel failed turns', () => {
 				'Codex CLI is temporarily unavailable'
 			)
 		);
-		expect(thinkingLine(target)).toBe('');
+		expect(thinkingLineOf(target)).toBe('');
 		expect(chatMessagesOf(target, 'person')).toHaveLength(1);
 		expect(target.querySelector<HTMLButtonElement>('.retry-turn')?.textContent).toBe(TRY_AGAIN);
 
@@ -1103,7 +1097,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 		await vi.waitFor(() =>
 			expect(chatMessagesOf(target, 'person')[0]?.textContent).toContain('Ja bitte')
 		);
-		expect(thinkingLine(target)).not.toBe('');
+		expect(thinkingLineOf(target)).not.toBe('');
 
 		await vi.advanceTimersByTimeAsync(COWRITER_RUNNING_TURN_POLL_MS);
 		expect(target.textContent).not.toContain('Erledigt.');
@@ -1112,7 +1106,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 		await vi.waitFor(() =>
 			expect(chatMessagesOf(target, 'helper')[0]?.textContent).toContain('Erledigt.')
 		);
-		expect(thinkingLine(target)).toBe('');
+		expect(thinkingLineOf(target)).toBe('');
 		expect(target.querySelector('.turn-error')).toBeNull();
 		expect(onturncompleted).toHaveBeenCalledTimes(1);
 	});
@@ -1125,7 +1119,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 
 		await vi.waitFor(() => expect(errorText(target)).toContain(words['cowriterProblem.noAnswer']));
 		expect(chatMessagesOf(target, 'person')[0]?.textContent).toContain('Ja bitte');
-		expect(thinkingLine(target)).toBe('');
+		expect(thinkingLineOf(target)).toBe('');
 		expect(target.querySelector<HTMLButtonElement>('.retry-turn')).not.toBeNull();
 	});
 
@@ -1163,7 +1157,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 				words['cowriter.historyUnavailable']
 			)
 		);
-		expect(thinkingLine(target)).toBe('');
+		expect(thinkingLineOf(target)).toBe('');
 	});
 
 	async function sendInAnOpenConversation(onturncompleted = vi.fn()): Promise<HTMLElement> {
@@ -1188,7 +1182,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 			const target = await sendInAnOpenConversation(onturncompleted);
 
 			await vi.waitFor(() => expect(fetchConversationMessages).toHaveBeenCalledTimes(2));
-			await vi.waitFor(() => expect(thinkingLine(target)).not.toBe(''));
+			await vi.waitFor(() => expect(thinkingLineOf(target)).not.toBe(''));
 			expect(target.querySelector('.turn-error')).toBeNull();
 			expect(chatMessagesOf(target, 'person')[0]?.textContent).toContain('Ja bitte');
 
@@ -1196,7 +1190,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 			await vi.waitFor(() =>
 				expect(chatMessagesOf(target, 'helper')[0]?.textContent).toContain('Erledigt.')
 			);
-			expect(thinkingLine(target)).toBe('');
+			expect(thinkingLineOf(target)).toBe('');
 			expect(target.querySelector('.turn-error')).toBeNull();
 			expect(chatMessagesOf(target, 'person')).toHaveLength(1);
 			expect(streamCoWriterTurn).toHaveBeenCalledTimes(1);
@@ -1253,7 +1247,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 			expect(chatMessagesOf(target, 'helper')[0]?.textContent).toContain('Erledigt.')
 		);
 		expect(target.querySelector('.turn-error')).toBeNull();
-		expect(thinkingLine(target)).toBe('');
+		expect(thinkingLineOf(target)).toBe('');
 		expect(onturncompleted).toHaveBeenCalledTimes(1);
 	});
 
@@ -1363,7 +1357,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 		await vi.waitFor(() =>
 			expect(chatMessagesOf(target, 'person')[0]?.textContent).toContain('Refrain kürzer')
 		);
-		await vi.waitFor(() => expect(thinkingLine(target)).not.toBe(''));
+		await vi.waitFor(() => expect(thinkingLineOf(target)).not.toBe(''));
 		expect(composerOf(target)?.value).toBe('Ja bitte');
 		expect(target.querySelector('.turn-error')).toBeNull();
 
@@ -1386,7 +1380,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 		const target = await sendInAnOpenConversation();
 
 		await vi.waitFor(() => expect(fetchConversationMessages).toHaveBeenCalledTimes(2));
-		await vi.waitFor(() => expect(thinkingLine(target)).not.toBe(''));
+		await vi.waitFor(() => expect(thinkingLineOf(target)).not.toBe(''));
 		expect(chatMessagesOf(target, 'person')).toHaveLength(1);
 		expect(composerOf(target)?.value).toBe('');
 	});
@@ -1398,7 +1392,7 @@ describe('CoWriterPanel returning while a turn runs (#1014)', () => {
 		const target = await render();
 
 		await vi.waitFor(() => expect(errorText(target)).toContain(words['cowriterProblem.noAnswer']));
-		expect(thinkingLine(target)).toBe('');
+		expect(thinkingLineOf(target)).toBe('');
 		streamCoWriterTurn.mockReturnValue(turnEvents([]));
 		await sendTurn(target, 'Noch einmal');
 		expect(streamCoWriterTurn).toHaveBeenCalledWith(
@@ -1737,13 +1731,6 @@ describe('CoWriterPanel proposal target (#238)', () => {
 	});
 });
 
-function typeIntoChat(target: HTMLElement, text: string): void {
-	const input = composerOf(target);
-	if (!input) throw new Error('Expected the chat textarea');
-	input.value = text;
-	input.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
 function pressEscapeIn(element: Element | null): void {
 	element?.dispatchEvent(
 		new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
@@ -1763,7 +1750,10 @@ describeBackClosesOverlay({
 
 describeBackClosesOverlay({
 	name: 'the co-writer Memory editor',
-	render: () => render(),
+	render: () => {
+		vi.mocked(fetchMemory).mockResolvedValue(userMemory('Prefers short lines'));
+		return render();
+	},
 	open: async (target) => {
 		await openMemoryFromMenu(target);
 		await historyComesToRest();
@@ -1778,23 +1768,5 @@ describeBackClosesOverlay({
 					?.click()
 		},
 		{ way: 'Escape', close: (target) => pressEscapeIn(userMemoryField(target)) }
-	]
-});
-
-describeBackClosesOverlay({
-	name: 'the @-mention list',
-	render: () => render({ allSongs: [song({ id: 's2', slug: 'open-song', title: 'Open Song' })] }),
-	open: (target) => typeIntoChat(target, '@Op'),
-	isShown: (target) => target.querySelector('.mention-dropdown') !== null,
-	closeWays: [
-		{
-			way: 'Escape',
-			close: (target) => pressEscapeIn(composerOf(target))
-		},
-		{
-			way: 'choosing a song',
-			close: (target) => target.querySelector<HTMLButtonElement>('.mention-option')?.click()
-		},
-		{ way: 'typing past the mention', close: (target) => typeIntoChat(target, 'plain words') }
 	]
 });

@@ -21,10 +21,11 @@ from typing import TYPE_CHECKING
 
 import httpx2
 from agents.agent_file import TurnRequest
-from agents.backend import AgentBackend, TurnEvent, TurnPerson, TurnStopped
+from agents.backend import TurnEvent, TurnPerson, TurnStopped
 from agents.backend.fake_gateway import FakeGateway, Reply, completion
 from agents.backend.gateway import GatewayBackend
 from agents.config import AgentConfig, ChatGateway
+from agents.turn import RejectionCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 from support.fake_oidc_issuer import FakeIssuer, Person, a_fake_issuer
 from support.realm import AI_GROUP
@@ -122,6 +123,9 @@ class ScriptedBackend:
     def __init__(self, behavior: Behavior) -> None:
         self.run = behavior
 
+    async def admission(self, _person: TurnPerson) -> RejectionCode | None:
+        return None
+
 
 def held_until(release, text: str) -> Behavior:
     """Say a first word, wait for ``release``, then finish with ``text``."""
@@ -162,7 +166,7 @@ class RecordedTurn:
 
 
 class _RecordingBackend:
-    def __init__(self, inner: AgentBackend, turns: list[RecordedTurn]) -> None:
+    def __init__(self, inner: GatewayBackend | ScriptedBackend, turns: list[RecordedTurn]) -> None:
         self._inner = inner
         self._turns = turns
 
@@ -173,6 +177,9 @@ class _RecordingBackend:
         async with aclosing(self._inner.run(request, person)) as events:
             async for event in events:
                 yield event
+
+    async def admission(self, person: TurnPerson) -> RejectionCode | None:
+        return await self._inner.admission(person)
 
 
 @dataclass
@@ -214,11 +221,9 @@ class CowriterStack:
     def unset(self) -> None:
         """Leave the app as a deployment without ``agent`` composes it."""
         self.app.state.agent_backend = None
-        self.app.state.agent_api_group = None
 
-    def _compose(self, backend: AgentBackend) -> None:
+    def _compose(self, backend: _RecordingBackend) -> None:
         self.app.state.agent_backend = backend
-        self.app.state.agent_api_group = self.config.api_group
 
 
 def attach_cowriter_gateway(

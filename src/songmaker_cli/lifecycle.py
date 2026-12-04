@@ -49,7 +49,7 @@ from songmaker_cli.worker_liveness import read_worker_liveness as read_liveness_
 log = logging.getLogger(__name__)
 
 QUEUE_STREAM_CLEANUP_INTERVAL_SECONDS: Final = 4 * 60 * 60
-_QUEUE_STREAM_CLEANUP_EVERY_N_TICKS: Final = max(
+QUEUE_STREAM_CLEANUP_EVERY_N_TICKS: Final = max(
     1, QUEUE_STREAM_CLEANUP_INTERVAL_SECONDS // RESOURCE_EVENT_CLEANUP_INTERVAL_SECONDS
 )
 # The web process owns stale-job recovery for every job type.
@@ -57,7 +57,6 @@ TICK_LOCK_FAMILY: Final = "tick"
 TICK_LOCK_LASTS: Final = timedelta(seconds=60)
 JOB_REAPER_LOCK_NAME: Final = "job-reaper"
 SCORE_BACKFILL_LOCK_NAME: Final = "score-backfill"
-OWNER_REAPER_FAILURE_MESSAGE: Final = "Owner-gone pass failed"
 
 
 def tick_locks(redis: Client) -> Locks:
@@ -81,7 +80,7 @@ def cleanup_expired_resource_events(ctx: AppContext) -> int:
         deleted = delete_resource_events_before(session, cutoff)
         session.commit()
     if deleted:
-        log.info("Resource event cleanup: deleted %d expired event(s)", deleted)
+        log.info("resource_events.cleaned", extra={"deleted_count": deleted})
     return deleted
 
 
@@ -89,7 +88,7 @@ async def resource_event_cleanup_loop(app: FastAPI) -> None:
     """Run periodic background maintenance for the server lifetime.
 
     Sweeps expired resource-event history every tick and the queue-stream
-    snapshot cache every ``_QUEUE_STREAM_CLEANUP_EVERY_N_TICKS`` ticks. The
+    snapshot cache every ``QUEUE_STREAM_CLEANUP_EVERY_N_TICKS`` ticks. The
     queue-stream sweep used to run inline on every snapshot request, holding
     that request's DB session for the duration; it now runs here instead so
     request latency is decoupled from cache-directory size.
@@ -107,21 +106,21 @@ async def resource_event_cleanup_loop(app: FastAPI) -> None:
             await asyncio.to_thread(cleanup_expired_resource_events, ctx)
         except Exception as exc:
             error = exc
-            log.exception("Resource event cleanup failed")
-        if tick % _QUEUE_STREAM_CLEANUP_EVERY_N_TICKS == 0:
+            log.exception("resource_event_cleanup.failed")
+        if tick % QUEUE_STREAM_CLEANUP_EVERY_N_TICKS == 0:
             try:
                 await asyncio.to_thread(cleanup_expired_queue_streams, ctx)
             except Exception as exc:
                 if error is None:
                     error = exc
-                log.exception("Queue stream cleanup failed")
+                log.exception("queue_stream_cleanup.failed")
         if error is None:
             registry.record_success(BackgroundLoopName.RESOURCE_EVENT_CLEANUP)
         else:
             registry.record_failure(BackgroundLoopName.RESOURCE_EVENT_CLEANUP, error)
 
 
-def _pick_unscored_generations(session: Session, limit: int) -> list[tuple[str, str]]:
+def pick_unscored_generations(session: Session, limit: int) -> list[tuple[str, str]]:
     """Return (generation_id, song_id) for up to ``limit`` scoreless generations.
 
     Oldest first, so a long-standing backlog (issue #222: generations that
@@ -137,7 +136,7 @@ def _backfill_attempt_key(gen_id: str) -> str:
     return f"{SCORE_BACKFILL_ATTEMPTS_KEY_PREFIX}:{gen_id}"
 
 
-async def _record_backfill_attempt(redis: AsyncRedis, gen_id: str) -> None:
+async def record_backfill_attempt(redis: AsyncRedis, gen_id: str) -> None:
     """Bump ``gen_id``'s backfill attempt counter and refresh its TTL.
 
     Tracking only covers attempts the backfill loop itself makes — the
@@ -154,7 +153,7 @@ async def _record_backfill_attempt(redis: AsyncRedis, gen_id: str) -> None:
     await redis.sadd(SCORE_BACKFILL_TRACKED_SET_KEY, gen_id)
 
 
-async def _exhausted_backfill_ids(redis: AsyncRedis, gen_ids: list[str]) -> set[str]:
+async def exhausted_backfill_ids(redis: AsyncRedis, gen_ids: list[str]) -> set[str]:
     """Ids that already hit ``SCORE_BACKFILL_MAX_ATTEMPTS``.
 
     These are skipped until their attempt counter's TTL lapses, so a
@@ -174,7 +173,7 @@ async def _exhausted_backfill_ids(redis: AsyncRedis, gen_ids: list[str]) -> set[
     }
 
 
-async def _clear_resolved_backfill_attempts(ctx: AppContext, redis: AsyncRedis) -> None:
+async def clear_resolved_backfill_attempts(ctx: AppContext, redis: AsyncRedis) -> None:
     """Drop attempt-tracking for a tracked generation that now has a score.
 
     Covers both a backfill dispatch that eventually succeeded and a
@@ -221,14 +220,14 @@ async def backfill_unscored_generations(
         SCORE_BACKFILL_BATCH_SIZE,
         SCORE_BACKFILL_CANDIDATE_POOL_SIZE,
     )
-    from songmaker_cli.jobs import _auto_score_generation
+    from songmaker_cli.jobs.generation import auto_score_generation
 
-    await _clear_resolved_backfill_attempts(ctx, redis)
+    await clear_resolved_backfill_attempts(ctx, redis)
 
     with ctx.db() as session:
-        candidates = _pick_unscored_generations(session, SCORE_BACKFILL_CANDIDATE_POOL_SIZE)
+        candidates = pick_unscored_generations(session, SCORE_BACKFILL_CANDIDATE_POOL_SIZE)
 
-    exhausted = await _exhausted_backfill_ids(redis, [gen_id for gen_id, _song_id in candidates])
+    exhausted = await exhausted_backfill_ids(redis, [gen_id for gen_id, _song_id in candidates])
     eligible = [
         (gen_id, song_id) for gen_id, song_id in candidates if gen_id not in exhausted
     ][:SCORE_BACKFILL_BATCH_SIZE]
@@ -237,11 +236,11 @@ async def backfill_unscored_generations(
     first_error: Exception | None = None
     for gen_id, song_id in eligible:
         try:
-            await _record_backfill_attempt(redis, gen_id)
-            await _auto_score_generation(redis, ctx.db, gen_id, song_id)
+            await record_backfill_attempt(redis, gen_id)
+            await auto_score_generation(redis, ctx.db, gen_id, song_id)
             dispatched += 1
         except Exception as exc:
-            log.exception("Score backfill failed for generation %s — continuing", gen_id)
+            log.exception("score_backfill.generation_failed", extra={"generation_id": gen_id})
             if first_error is None:
                 first_error = exc
     return BackfillResult(dispatched=dispatched, first_error=first_error)
@@ -269,10 +268,10 @@ async def score_backfill_loop(app: FastAPI) -> None:
             else:
                 registry.record_success(BackgroundLoopName.SCORE_BACKFILL)
             if result.dispatched:
-                log.info("Score backfill: dispatched %d generation(s)", result.dispatched)
+                log.info("score_backfill.dispatched", extra={"dispatched_count": result.dispatched})
         except Exception as exc:
             registry.record_failure(BackgroundLoopName.SCORE_BACKFILL, exc)
-            log.exception("Score backfill tick failed")
+            log.exception("score_backfill_tick.failed")
 
 
 def read_worker_liveness(
@@ -320,7 +319,7 @@ def _recover_stale_jobs(
         session.commit()
     recovered_count = sum(recovered.values())
     if recovered_count:
-        log.warning("Recovered %d stale job(s)", recovered_count)
+        log.warning("stale_jobs.recovered", extra={"recovered_count": recovered_count})
     return recovered_count
 
 
@@ -348,10 +347,10 @@ def reconcile_admitted_generations(ctx: AppContext) -> int:
             for worker_id in worker_ids
         )
     except RedisError:
-        log.warning("The queue depth could not be reconciled; the next pass retries", exc_info=True)
+        log.warning("queue_depth.reconcile_failed", exc_info=True)
         return 0
     if removed:
-        log.warning("Removed %d admission(s) of ended generation(s) from the queue depth", removed)
+        log.warning("queue_depth_admissions.removed", extra={"removed_count": removed})
     return removed
 
 
@@ -369,13 +368,13 @@ def reconcile_crashed_loras(ctx: AppContext) -> int:
     """
     from songmaker_cli.jobs.lora_training import reconcile_crashed_loras as reconcile
 
-    reconciled = reconcile(ctx.db, ctx.audio_dir)
+    reconciled = reconcile(ctx.db, ctx.audio_dir, ctx.object_store)
     if reconciled:
-        log.info("Reconciled %d crashed LoRA(s)", reconciled)
+        log.info("crashed_loras.reconciled", extra={"reconciled_count": reconciled})
     return reconciled
 
 
-def _run_stale_job_reaper_tick(
+def run_stale_job_reaper_tick(
     ctx: AppContext,
     *,
     now: datetime | None = None,
@@ -408,10 +407,10 @@ async def stale_job_reaper_loop(app: FastAPI) -> None:
                 registry.record_success(BackgroundLoopName.STALE_JOB_REAPER)
                 continue
             rosters = await read_kind_rosters(ctx.kind_leases)
-            await asyncio.to_thread(_run_stale_job_reaper_tick, ctx, rosters=rosters)
+            await asyncio.to_thread(run_stale_job_reaper_tick, ctx, rosters=rosters)
         except Exception as exc:
             registry.record_failure(BackgroundLoopName.STALE_JOB_REAPER, exc)
-            log.exception("Stale job reaper tick failed")
+            log.exception("stale_job_reaper_tick.failed")
         else:
             registry.record_success(BackgroundLoopName.STALE_JOB_REAPER)
 
@@ -510,7 +509,7 @@ async def record_own_owner_lease_health(ctx: AppContext, registry: BackgroundLoo
             raise OwnerLeaseNotAliveError(ctx.owner_id)
     except (StoreError, OwnerLeaseNotAliveError) as exc:
         registry.record_failure(BackgroundLoopName.OWNER_LEASE, exc)
-        log.warning("The owner lease of this process is not alive", exc_info=True)
+        log.warning("owner_lease.lost", exc_info=True)
     else:
         registry.record_success(BackgroundLoopName.OWNER_LEASE)
 
@@ -531,12 +530,12 @@ async def owner_gone_reaper_loop(app: FastAPI) -> None:
             await fail_jobs_of_dead_owners(ctx)
         except Exception as exc:
             registry.record_failure(BackgroundLoopName.OWNER_GONE_REAPER, exc)
-            log.exception(OWNER_REAPER_FAILURE_MESSAGE)
+            log.exception("owner_gone_pass.failed")
         else:
             registry.record_success(BackgroundLoopName.OWNER_GONE_REAPER)
 
 
-def _cleanup_sessions(ctx: AppContext) -> int:
+def cleanup_sessions(ctx: AppContext) -> int:
     """Commit expired-session removal without changing surviving sessions."""
     from songmaker_cli.db.queries.auth import delete_expired_sessions
 
@@ -557,17 +556,17 @@ async def session_cleanup_loop(
     while True:
         await wait(SESSION_CLEANUP_INTERVAL_SECONDS)
         try:
-            purged = await asyncio.to_thread(_cleanup_sessions, ctx)
+            purged = await asyncio.to_thread(cleanup_sessions, ctx)
             if purged:
-                log.info("Session cleanup: purged %d expired sessions from DB", purged)
+                log.info("sessions.purged", extra={"purged_count": purged})
         except Exception as exc:
             consecutive_failures = registry.record_failure(BackgroundLoopName.SESSION_CLEANUP, exc)
             if consecutive_failures >= BACKGROUND_LOOP_FAILURE_THRESHOLD:
                 log.exception(
-                    "Session cleanup failed %d consecutive times",
-                    consecutive_failures,
+                    "session_cleanup.failed_repeatedly",
+                    extra={"consecutive_failure_count": consecutive_failures},
                 )
             else:
-                log.warning("Session cleanup failed", exc_info=True)
+                log.warning("session_cleanup.failed", exc_info=True)
         else:
             registry.record_success(BackgroundLoopName.SESSION_CLEANUP)

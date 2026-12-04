@@ -91,22 +91,20 @@ class _GroupsRefusedError(Exception):
 
 
 def compose_agent_backend(app: FastAPI, settings: Settings, realm: RealmSettings) -> None:
-    """Hold the gateway backend and its API group on the app's state; no ``agent`` holds none.
+    """Hold the gateway backend on the app's state; no ``agent`` holds none.
 
     The group is the realm's ``REALM_AI_GROUP``, which a configured gateway requires.
     """
     agent = settings.agent
     app.state.agent_backend = None
-    app.state.agent_api_group = None
     if agent is not None:
         config = AgentConfig(gateway=agent.gateway, api_group=str(realm.require_ai_group()))
         tools = cowriter_hand_tools(app.state.ctx.db)
         app.state.agent_backend = GatewayBackend(config, tools=tools)
-        app.state.agent_api_group = config.api_group
 
 
 @functools.cache
-def _cowriter_agent() -> AgentDefinition:
+def cowriter_agent() -> AgentDefinition:
     return load_agent(files("songmaker_cli") / "agents" / _AGENT_FILE, cowriter_tool_declarations())
 
 
@@ -115,23 +113,23 @@ def _cover_agent() -> AgentDefinition:
     return load_agent(files("songmaker_cli") / "agents" / _COVER_AGENT_FILE, [])
 
 
-def cover_admission(caller: TurnCaller) -> TurnProblem | None:
+async def cover_admission(caller: TurnCaller) -> TurnProblem | None:
     """Whether ``caller`` may ask for a cover now: none, or the problem that refuses the click.
 
-    It repeats the gateway client's own group comparison once, because the client offers no
-    admission call; the job's run checks again at its start. Call it with no transaction open
-    on the caller's session row, and off the event loop: it renews the session at the issuer.
+    The backend decides by the rule a turn decides by; the job's run checks again at its start.
+    Call it with no transaction open on the caller's session row: it renews the session at the
+    issuer on a worker thread.
     """
-    api_group = getattr(caller.app.state, "agent_api_group", None)
-    if getattr(caller.app.state, "agent_backend", None) is None or api_group is None:
+    backend = getattr(caller.app.state, "agent_backend", None)
+    if backend is None:
         return TurnProblem(AgentProblem.UNAVAILABLE, _NO_AGENT_CONFIGURED)
     try:
-        groups = _read_groups(caller)
+        rejection = await backend.admission(_person_of(caller))
     except _GroupsRefusedError as refused:
         return _problem_of_refusal(refused.refusal)
-    if api_group not in groups:
-        return TurnProblem(AgentProblem.NOT_ENABLED, "outside api group")
-    return None
+    if rejection is None:
+        return None
+    return TurnProblem(AgentProblem.NOT_ENABLED, "outside api group")
 
 
 async def run_cover_picture(caller: TurnCaller, album_data: str) -> bytes | TurnProblem:
@@ -156,7 +154,7 @@ async def run_cowriter_turn(
     caller: TurnCaller, messages: list[TurnMessage],
 ) -> AsyncIterator[TurnOutcome]:
     """Run one turn; the stream ends with exactly one ``TurnAnswer`` or ``TurnProblem``."""
-    prepared = _prepared_turn(caller.app, _cowriter_agent, "co-writer", messages)
+    prepared = _prepared_turn(caller.app, cowriter_agent, "co-writer", messages)
     if isinstance(prepared, TurnProblem):
         yield prepared
     else:

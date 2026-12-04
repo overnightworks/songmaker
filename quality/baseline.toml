@@ -1,5 +1,11 @@
 # Measured by `quality check --fix`. Entries only ever go down.
 
+[ccn."frontend/e2e/helpers.ts"]
+"constructor" = 27
+
+[ccn."frontend/src/lib/services/audioPlayer.svelte.ts"]
+"attachListeners" = 44
+
 [ccn."src/songmaker_cli/scoring/pipeline.py"]
 "run_scoring_pipeline" = 16
 
@@ -11,18 +17,18 @@
 "test_shared_song_audio_authorization_matches_presented_share_selection" = 17
 
 [file_lines]
-"frontend/e2e/back-closes-overlay.spec.ts" = 1201
-"frontend/e2e/helpers.ts" = 819
+"frontend/e2e/back-closes-overlay.spec.ts" = 1192
+"frontend/e2e/helpers.ts" = 816
 "frontend/e2e/library.spec.ts" = 1231
 "frontend/e2e/seed.ts" = 1173
 "frontend/e2e/song-versions.spec.ts" = 837
 "frontend/src/lib/components/CoWriterPanel.svelte" = 1310
-"frontend/src/lib/components/CoWriterPanel.test.ts" = 1800
-"frontend/src/lib/components/LibraryWall.test.ts" = 925
+"frontend/src/lib/components/CoWriterPanel.test.ts" = 1772
+"frontend/src/lib/components/LibraryWall.test.ts" = 924
 "frontend/src/lib/components/LoraDetail.svelte" = 952
 "frontend/src/lib/components/NowPlaying.test.ts" = 1010
 "frontend/src/lib/components/NowPlayingFrame.svelte" = 1033
-"frontend/src/lib/components/PlayerBar.test.ts" = 1615
+"frontend/src/lib/components/PlayerBar.test.ts" = 1614
 "frontend/src/lib/components/SongDetailView.svelte" = 915
 "frontend/src/lib/components/SongDetailView.test.ts" = 1419
 "frontend/src/lib/components/WorkerPoolPanel.test.ts" = 919
@@ -33,45 +39,82 @@
 "frontend/src/lib/services/audioPlayer.test.ts" = 3419
 "frontend/src/lib/share/sharePlayback.test.ts" = 684
 "frontend/src/lib/stores/jobs.test.ts" = 891
-"frontend/src/lib/stores/libraryContext.test.ts" = 2085
+"frontend/src/lib/stores/libraryContext.test.ts" = 2084
 "frontend/src/lib/stores/libraryContext.ts" = 1178
 "frontend/src/lib/stores/navigation.test.ts" = 2964
-"frontend/src/lib/stores/player.test.ts" = 4780
-"frontend/src/lib/stores/player.ts" = 1791
+"frontend/src/lib/stores/player.test.ts" = 4761
+"frontend/src/lib/stores/player.ts" = 1757
 "frontend/src/lib/stores/resourceSync.test.ts" = 2019
 "frontend/src/lib/stores/resourceSync.ts" = 1054
 "frontend/src/routes/layout.test.ts" = 1395
 "frontend/src/routes/settings/users/+page.svelte" = 918
-"src/songmaker_acestep_worker/wrapper.py" = 1057
-"src/songmaker_cli/jobs/generation.py" = 1036
-"src/songmaker_cli/jobs/lora_training.py" = 1449
-"src/songmaker_cli/queue_streams.py" = 825
-"tests/songmaker_acestep_engine/test_client.py" = 818
+"src/songmaker_acestep_worker/wrapper.py" = 816
+"src/songmaker_cli/jobs/generation.py" = 1031
+"src/songmaker_cli/jobs/lora_training.py" = 1376
 "tests/songmaker_acestep_worker/test_wrapper.py" = 1496
-"tests/songmaker_acestep_worker/test_wrapper_train_lora.py" = 1177
-"tests/songmaker_cli/jobs/test_lora_training.py" = 1713
+"tests/songmaker_acestep_worker/test_wrapper_train_lora.py" = 1165
+"tests/songmaker_cli/jobs/test_lora_training.py" = 1706
 "tests/songmaker_cli/test_admin_api.py" = 908
-"tests/songmaker_cli/test_api.py" = 4343
+"tests/songmaker_cli/test_api.py" = 4336
 "tests/songmaker_cli/test_db.py" = 2404
 "tests/songmaker_cli/test_db_postgresql.py" = 831
-"tests/songmaker_cli/test_jobs.py" = 3023
+"tests/songmaker_cli/test_jobs.py" = 3000
 "tests/songmaker_cli/test_library_api.py" = 1621
 "tests/songmaker_cli/test_lora_api.py" = 1138
-"tests/songmaker_cli/test_playlist_api.py" = 1059
-"tests/songmaker_cli/test_queue_streams.py" = 1929
-"tests/songmaker_cli/test_resource_event_api.py" = 1103
-"tests/songmaker_cli/test_scheduler.py" = 1278
-"tests/songmaker_cli/test_server.py" = 1631
-"tests/songmaker_cli/test_sharing_api.py" = 2385
+"tests/songmaker_cli/test_playlist_api.py" = 1054
+"tests/songmaker_cli/test_queue_streams.py" = 1903
+"tests/songmaker_cli/test_resource_event_api.py" = 1098
+"tests/songmaker_cli/test_scheduler.py" = 1273
+"tests/songmaker_cli/test_server.py" = 1607
+"tests/songmaker_cli/test_sharing_api.py" = 2382
+
+[function_lines."frontend/e2e/helpers.ts"]
+"constructor" = 73
+
+[function_lines."frontend/e2e/seed.ts"]
+"seedLibrary" = 80
+
+[function_lines."frontend/e2e/share-playlist-fixtures.ts"]
+"createRealPlaylist" = 82
+
+[function_lines."frontend/src/lib/actions/kineticScroll.ts"]
+"kineticScroll" = 309
+
+[function_lines."frontend/src/lib/components/CoWriterPanel.svelte"]
+"runTurn" = 71
+
+[function_lines."frontend/src/lib/services/audioPlayer-test-fixtures.ts"]
+"continuousDeckModule" = 88
+
+[function_lines."frontend/src/lib/services/audioPlayer.svelte.ts"]
+"attachListeners" = 120
+
+[function_lines."frontend/src/lib/services/referencePreview.svelte.ts"]
+"createReferencePreview" = 66
+
+[function_lines."frontend/src/lib/stores/addressLoad.svelte.ts"]
+"createAddressLoad" = 74
+
+[function_lines."frontend/src/lib/stores/adminPolling.ts"]
+"createPollingStore" = 90
+
+[function_lines."frontend/src/lib/stores/connectivity.ts"]
+"reloadWhileUnreachable" = 68
+
+[function_lines."frontend/src/lib/stores/resourceSync.test.ts"]
+"setup" = 92
+
+[function_lines."frontend/src/lib/test-utils/library-history.ts"]
+"describeBackClosesOverlay" = 88
+
+[function_lines."frontend/src/lib/utils/visualizer.ts"]
+"drawFrame" = 71
 
 [function_lines."src/songmaker_acestep_worker/__main__.py"]
 "build_deps" = 67
 
 [function_lines."src/songmaker_acestep_worker/wrapper.py"]
 "_register_protected_routes" = 76
-
-[function_lines."src/songmaker_cli/config.py"]
-"build_ace_config" = 59
 
 [function_lines."src/songmaker_cli/db/migrations/versions/2a5ce2401805_initial_schema_baseline.py"]
 "upgrade" = 173
@@ -93,7 +136,6 @@
 "update_song" = 62
 
 [function_lines."src/songmaker_cli/health_api.py"]
-"_format_prometheus" = 104
 "metrics_endpoint" = 69
 
 [function_lines."src/songmaker_cli/jobs/generation.py"]
@@ -107,7 +149,7 @@
 "_run_download_attempt" = 80
 
 [function_lines."src/songmaker_cli/jobs/scoring.py"]
-"run_scoring_job" = 90
+"run_scoring_job" = 88
 
 [function_lines."src/songmaker_cli/lora_api.py"]
 "api_add_sample" = 61
@@ -119,9 +161,8 @@
 "create_app" = 68
 
 [function_lines."tests/songmaker_acestep_worker/test_wrapper_train_lora.py"]
-"test_default_train_lora_runner_dispatches" = 140
-"test_default_train_lora_runner_fails_on_preprocess_error" = 63
-"test_train_lora_pins_mode_from_eviction" = 60
+"test_default_train_lora_runner_dispatches" = 138
+"test_default_train_lora_runner_fails_on_preprocess_error" = 61
 "test_train_lora_releases_handover_claim_after_setup_failure" = 61
 
 [function_lines."tests/songmaker_cli/jobs/test_lora_training.py"]
@@ -167,7 +208,6 @@ main = [["scripts/seed_e2e_filler_albums.py", "main"]]
 
 [clones."src/songmaker_cli/album_api.py"]
 api_delete_album_cover = [["src/songmaker_cli/song_api.py", "api_delete_song_cover"]]
-api_get_album_cover = [["src/songmaker_cli/playlist_api.py", "api_get_playlist_cover"], ["src/songmaker_cli/song_api.py", "api_get_song_cover"]]
 api_upload_album_cover = [["src/songmaker_cli/song_api.py", "api_upload_song_cover"]]
 
 [clones."src/songmaker_cli/api_models/loras.py"]
@@ -219,12 +259,8 @@ get_playlist_by_slug = [["src/songmaker_cli/db/queries/songs.py", "get_song_by_s
 set_playlist_cover_key = [["src/songmaker_cli/db/queries/songs.py", "set_song_cover_key"]]
 
 [clones."src/songmaker_cli/playlist_api.py"]
-api_delete_playlist = [["src/songmaker_cli/song_api.py", "api_delete_song"], ["src/songmaker_cli/song_api.py", "api_unshare_song"]]
 api_get_playlist_cover = [["src/songmaker_cli/song_api.py", "api_get_song_cover"]]
 api_unshare_playlist = [["src/songmaker_cli/song_api.py", "api_delete_song"], ["src/songmaker_cli/song_api.py", "api_unshare_song"]]
-
-[clones."src/songmaker_cli/queue_streams.py"]
-_get_queue_stream_limiter = [["src/songmaker_cli/resource_event_api.py", "_get_open_limiter"]]
 
 [clones."tests/scripts/test_check_dead_symbols.py"]
 test_gate_takes_no_path_from_the_command_line = [["tests/scripts/test_check_style_literals.py", "test_gate_takes_no_path_from_the_command_line"]]
@@ -234,8 +270,6 @@ test_soft_delete_album_cascades_to_live_songs = [["tests/songmaker_cli/test_db.p
 test_soft_delete_song_hides_single_song = [["tests/songmaker_cli/test_db.py", "test_delete_album"]]
 
 [clones."tests/songmaker_cli/test_album_api.py"]
-_count_queries = [["tests/songmaker_cli/test_song_api.py", "_count_queries"]]
-"_count_queries._record" = [["tests/songmaker_cli/test_song_api.py", "_count_queries._record"]]
 "test_archive_other_users_album_is_404._seed" = [["tests/songmaker_cli/test_request_policies_upload_limits.py", "_seed_owner"]]
 test_list_albums_picked_count_counts_n_picked_songs = [["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_archived_take"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_n_takes"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_one_take"]]
 test_list_albums_picked_count_counts_one_picked_song = [["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_archived_take"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_n_takes"], ["tests/songmaker_cli/test_song_api.py", "test_list_songs_generation_count_counts_one_take"]]
@@ -258,28 +292,12 @@ test_rename_album_strips_whitespace = [["tests/songmaker_cli/test_lora_api.py", 
 test_song_detail_response_uncompressed_without_client_support = [["tests/songmaker_cli/test_server_middleware.py", "test_tiny_json_response_is_not_gzip_compressed"]]
 
 [clones."tests/songmaker_cli/test_conversation_api.py"]
-_seed_owned = [["tests/songmaker_cli/test_conversation_api_memory.py", "_seed"], ["tests/songmaker_cli/test_conversation_api_mentions.py", "_seed"]]
-client = [["tests/songmaker_cli/test_conversation_api_memory.py", "client"], ["tests/songmaker_cli/test_conversation_api_takes.py", "client"]]
 stranger_client = [["tests/songmaker_cli/test_conversation_api_memory.py", "stranger_client"]]
-
-[clones."tests/songmaker_cli/test_conversation_api_memory.py"]
-_seed = [["tests/songmaker_cli/test_conversation_api_mentions.py", "_seed"]]
-_stream_events = [["tests/songmaker_cli/test_conversation_api_mentions.py", "_stream_events"], ["tests/songmaker_cli/test_conversation_api_takes.py", "_stream_events"], ["tests/songmaker_cli/test_cowriter_settings_api.py", "_stream_events"]]
-client = [["tests/songmaker_cli/test_conversation_api_takes.py", "client"]]
-
-[clones."tests/songmaker_cli/test_conversation_api_mentions.py"]
-_stream_events = [["tests/songmaker_cli/test_conversation_api_takes.py", "_stream_events"], ["tests/songmaker_cli/test_cowriter_settings_api.py", "_stream_events"]]
-
-[clones."tests/songmaker_cli/test_conversation_api_takes.py"]
-_stream_events = [["tests/songmaker_cli/test_cowriter_settings_api.py", "_stream_events"]]
 
 [clones."tests/songmaker_cli/test_cover_runner.py"]
 _png_bytes = [["tests/songmaker_cli/test_playlist_api.py", "_png_bytes"]]
 
 [clones."tests/songmaker_cli/test_covers_album.py"]
-_authed_app = [["tests/songmaker_cli/test_covers_song.py", "_authed_app"]]
-_jpeg_bytes = [["tests/songmaker_cli/test_covers_song.py", "_jpeg_bytes"]]
-_png_bytes = [["tests/songmaker_cli/test_covers_song.py", "_png_bytes"]]
 "_png_header.chunk" = [["tests/songmaker_cli/test_covers_song.py", "_png_header.chunk"]]
 test_foreign_album_cover_is_404 = [["tests/songmaker_cli/test_covers_song.py", "test_foreign_song_cover_is_404"]]
 test_remove_album_cover_files_does_not_rmtree_audio_dir = [["tests/songmaker_cli/test_covers_song.py", "test_remove_song_cover_files_does_not_rmtree_audio_dir"]]
@@ -294,8 +312,108 @@ test_write_album_cover_restores_live_dir_if_publish_rename_fails = [["tests/song
 "test_write_album_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish" = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish"]]
 test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_orphaned_old_before_replace"]]
 
-[clones."tests/songmaker_cli/test_lifecycle_job_reaper.py"]
-ctx = [["tests/songmaker_cli/test_lifecycle_queue_stream_cleanup.py", "ctx"], ["tests/songmaker_cli/test_lifecycle_reconciliation.py", "ctx"]]
-
-[clones."tests/songmaker_cli/test_lifecycle_queue_stream_cleanup.py"]
-ctx = [["tests/songmaker_cli/test_lifecycle_reconciliation.py", "ctx"]]
+[test_twins]
+"tests/conftest.py" = { helpers = 1 }
+"tests/scripts/test_check_backend_shard_identity.py" = { helpers = 1 }
+"tests/scripts/test_check_no_silent_fallbacks.py" = { twins = 3 }
+"tests/scripts/test_check_refusal_keys.py" = { twins = 2 }
+"tests/scripts/test_check_style_literals.py" = { twins = 1 }
+"tests/scripts/test_merge_po.py" = { helpers = 1 }
+"tests/songmaker_acestep_engine/test_client.py" = { twins = 2 }
+"tests/songmaker_acestep_engine/test_client_lora.py" = { twins = 1 }
+"tests/songmaker_acestep_worker/conftest.py" = { helpers = 1 }
+"tests/songmaker_acestep_worker/test_downloads.py" = { twins = 1, helpers = 1 }
+"tests/songmaker_acestep_worker/test_heartbeat.py" = { helpers = 1 }
+"tests/songmaker_acestep_worker/test_model_cache.py" = { helpers = 3 }
+"tests/songmaker_acestep_worker/test_registry_client.py" = { helpers = 1 }
+"tests/songmaker_acestep_worker/test_subprocess_runner.py" = { twins = 1, helpers = 1 }
+"tests/songmaker_acestep_worker/test_task_store.py" = { helpers = 1 }
+"tests/songmaker_acestep_worker/test_wrapper.py" = { twins = 2 }
+"tests/songmaker_acestep_worker/test_wrapper_train_lora.py" = { helpers = 1 }
+"tests/songmaker_cli/agent/test_mcp_person_tools.py" = { twins = 1 }
+"tests/songmaker_cli/db/queries/test_conversations.py" = { helpers = 1 }
+"tests/songmaker_cli/db/queries/test_reference_recordings_attach_lock_postgres.py" = { helpers = 3 }
+"tests/songmaker_cli/db/queries/test_reference_recordings_unused_stamp_postgres.py" = { helpers = 4 }
+"tests/songmaker_cli/db/queries/test_songs_move_track.py" = { twins = 1 }
+"tests/songmaker_cli/db/queries/test_workers.py" = { helpers = 1 }
+"tests/songmaker_cli/db/test_migrations_coherence_verdict.py" = { helpers = 3 }
+"tests/songmaker_cli/db/test_migrations_constrained_decoding.py" = { helpers = 2 }
+"tests/songmaker_cli/db/test_migrations_job_owner.py" = { helpers = 1 }
+"tests/songmaker_cli/db/test_migrations_reference_recordings.py" = { helpers = 2 }
+"tests/songmaker_cli/db/test_migrations_revisions.py" = { twins = 1 }
+"tests/songmaker_cli/db/test_migrations_user_kind.py" = { helpers = 1 }
+"tests/songmaker_cli/db/test_migrations_user_theme.py" = { helpers = 1 }
+"tests/songmaker_cli/db/test_soft_delete.py" = { helpers = 1 }
+"tests/songmaker_cli/jobs/test_generation_number_lock_postgres.py" = { helpers = 1 }
+"tests/songmaker_cli/jobs/test_lora_training.py" = { helpers = 1 }
+"tests/songmaker_cli/jobs/test_lora_training_export_handoff.py" = { helpers = 1 }
+"tests/songmaker_cli/test_acestep_state.py" = { twins = 1 }
+"tests/songmaker_cli/test_admin_api.py" = { twins = 4, helpers = 1 }
+"tests/songmaker_cli/test_album_api.py" = { twins = 3 }
+"tests/songmaker_cli/test_api.py" = { twins = 27, helpers = 4 }
+"tests/songmaker_cli/test_auth_api.py" = { helpers = 1 }
+"tests/songmaker_cli/test_auth_dependencies.py" = { twins = 2 }
+"tests/songmaker_cli/test_cleanup_generation_retention_lock_postgres.py" = { helpers = 3 }
+"tests/songmaker_cli/test_cleanup_purge_lock_postgres.py" = { helpers = 1 }
+"tests/songmaker_cli/test_config.py" = { twins = 2 }
+"tests/songmaker_cli/test_conversation_api.py" = { helpers = 1 }
+"tests/songmaker_cli/test_conversation_api_gateway_turn.py" = { helpers = 1 }
+"tests/songmaker_cli/test_conversation_api_memory.py" = { helpers = 1 }
+"tests/songmaker_cli/test_conversation_api_takes.py" = { helpers = 1 }
+"tests/songmaker_cli/test_cover_runner_through_gateway.py" = { helpers = 1 }
+"tests/songmaker_cli/test_covers_album.py" = { helpers = 2 }
+"tests/songmaker_cli/test_covers_confinement.py" = { helpers = 1 }
+"tests/songmaker_cli/test_covers_song.py" = { helpers = 2 }
+"tests/songmaker_cli/test_db.py" = { twins = 2, helpers = 2 }
+"tests/songmaker_cli/test_health_api_readiness_across_processes.py" = { helpers = 1 }
+"tests/songmaker_cli/test_internal_api.py" = { helpers = 1 }
+"tests/songmaker_cli/test_job_queue_processes.py" = { helpers = 1 }
+"tests/songmaker_cli/test_jobs.py" = { helpers = 1 }
+"tests/songmaker_cli/test_library_api.py" = { helpers = 2 }
+"tests/songmaker_cli/test_library_api_search.py" = { twins = 1 }
+"tests/songmaker_cli/test_library_api_search_order.py" = { helpers = 1 }
+"tests/songmaker_cli/test_lifecycle_scoring_backfill.py" = { helpers = 1 }
+"tests/songmaker_cli/test_lora_api.py" = { twins = 5 }
+"tests/songmaker_cli/test_music_worker.py" = { helpers = 1 }
+"tests/songmaker_cli/test_oidc_client_person_token_paths.py" = { helpers = 1 }
+"tests/songmaker_cli/test_playlist_api.py" = { helpers = 1 }
+"tests/songmaker_cli/test_playlist_api_album_add_lock_postgres.py" = { helpers = 2 }
+"tests/songmaker_cli/test_playlist_api_playlist_add.py" = { helpers = 1 }
+"tests/songmaker_cli/test_queue_stream_takes.py" = { helpers = 1 }
+"tests/songmaker_cli/test_queue_streams.py" = { twins = 2, helpers = 1 }
+"tests/songmaker_cli/test_redis_client.py" = { helpers = 1 }
+"tests/songmaker_cli/test_redis_client_metrics.py" = { helpers = 1 }
+"tests/songmaker_cli/test_redis_client_stream_slots.py" = { helpers = 1 }
+"tests/songmaker_cli/test_reference_api_delete_postgres.py" = { helpers = 4 }
+"tests/songmaker_cli/test_reference_audio.py" = { twins = 2 }
+"tests/songmaker_cli/test_reference_audio_announced_deletion_postgres.py" = { helpers = 5 }
+"tests/songmaker_cli/test_reference_audio_reconciliation.py" = { helpers = 2 }
+"tests/songmaker_cli/test_reference_audio_reconciliation_postgres.py" = { helpers = 2 }
+"tests/songmaker_cli/test_refusals_library.py" = { twins = 1 }
+"tests/songmaker_cli/test_refusals_not_found.py" = { twins = 1 }
+"tests/songmaker_cli/test_request_policies_rate_limit.py" = { twins = 2 }
+"tests/songmaker_cli/test_resource_event_api.py" = { helpers = 5 }
+"tests/songmaker_cli/test_resource_event_api_stream_bounds.py" = { helpers = 3 }
+"tests/songmaker_cli/test_scheduler.py" = { twins = 2, helpers = 1 }
+"tests/songmaker_cli/test_scheduler_worker_http_peer.py" = { helpers = 1 }
+"tests/songmaker_cli/test_scoring_scorers.py" = { twins = 5 }
+"tests/songmaker_cli/test_scoring_scorers_extended.py" = { twins = 2 }
+"tests/songmaker_cli/test_scoring_worker.py" = { helpers = 1 }
+"tests/songmaker_cli/test_server.py" = { twins = 3 }
+"tests/songmaker_cli/test_server_middleware.py" = { twins = 1, helpers = 1 }
+"tests/songmaker_cli/test_server_owner_recovery.py" = { helpers = 1 }
+"tests/songmaker_cli/test_settings.py" = { twins = 2 }
+"tests/songmaker_cli/test_sharing_api.py" = { twins = 2 }
+"tests/songmaker_cli/test_song_api.py" = { twins = 2 }
+"tests/songmaker_cli/test_worker_base.py" = { helpers = 2 }
+"tests/songmaker_cli/test_worker_liveness.py" = { twins = 1 }
+"tests/songmaker_cli/test_worker_liveness_readiness.py" = { helpers = 2 }
+"tests/support/acestep_http.py" = { helpers = 1 }
+"tests/support/fake_oidc_issuer.py" = { helpers = 1 }
+"tests/support/fake_training_worker.py" = { helpers = 1 }
+"tests/support/gateway_server.py" = { helpers = 1 }
+"tests/support/https_issuer.py" = { helpers = 1 }
+"tests/support/queue_stream_audio.py" = { helpers = 1 }
+"tests/support/web_app.py" = { helpers = 1 }
+"tests/support/wrapper_deps.py" = { helpers = 3 }
+"tests/test_packaging_boundary.py" = { twins = 1 }

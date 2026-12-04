@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
+from songmaker_acestep_worker.task_inputs import AUDIO_SUFFIXES, InputRef, InputRole
 
 TaskKind = Literal["generate", "download", "train_lora"]
 TaskState = Literal["pending", "running", "done", "error"]
@@ -65,6 +67,7 @@ class GenerateRequest(BaseModel):
 
     mode: str
     config: AceStepConfig
+    inputs: dict[InputRole, InputRef] = Field(default_factory=dict)
 
 
 class DownloadModelRequest(BaseModel):
@@ -103,7 +106,7 @@ class GenerationTaskResult(BaseModel):
 
 class TrainLoraTaskResult(BaseModel):
     mode: str
-    adapter_dir: str
+    adapter_dir: str | None = None
     num_samples: int = 0
     final_loss: float | None = None
 
@@ -150,10 +153,38 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
+class TrainingSample(BaseModel):
+    """An uploaded audio input with the caption and lyrics that describe it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    audio: InputRef
+    caption: str
+    lyrics: str
+
+    @field_validator("audio")
+    @classmethod
+    def _require_audio_suffix(cls, audio: InputRef) -> InputRef:
+        if audio.suffix not in AUDIO_SUFFIXES:
+            raise ValueError(f"A training sample must be audio, not {audio.suffix}")
+        return audio
+
+
+class SharedDirectories(NamedTuple):
+    """The shared-root directories of a path-based training: its dataset and its adapter."""
+
+    dataset_dir: Path
+    output_dir: Path
+
+
 class TrainLoraRequest(BaseModel):
+    """Either uploaded `samples` (the adapter returns as the task's result file), or a
+    `dataset_dir` and `output_dir` under the shared root (the adapter lands in `output_dir`)."""
+
     mode: str
-    dataset_dir: str
-    output_dir: str
+    dataset_dir: str | None = None
+    output_dir: str | None = None
+    samples: list[TrainingSample] = Field(default_factory=list)
     hold_token: str
     lokr_linear_dim: int
     lokr_linear_alpha: int
@@ -171,3 +202,20 @@ class TrainLoraRequest(BaseModel):
     training_seed: int
     gradient_checkpointing: bool
     poll_interval_seconds: float
+
+    @property
+    def shared_directories(self) -> SharedDirectories | None:
+        """The directories of a path-based training; None when it uploads its samples."""
+        if self.dataset_dir is None or self.output_dir is None:
+            return None
+        return SharedDirectories(Path(self.dataset_dir), Path(self.output_dir))
+
+    @model_validator(mode="after")
+    def _require_one_handoff(self) -> TrainLoraRequest:
+        paths = (self.dataset_dir, self.output_dir)
+        names_one_form = paths == (None, None) if self.samples else None not in paths
+        if not names_one_form:
+            raise ValueError(
+                "A training names uploaded samples, or a dataset_dir with an output_dir, not both",
+            )
+        return self

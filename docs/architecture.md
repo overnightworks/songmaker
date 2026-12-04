@@ -224,9 +224,11 @@ of albums alone, without Listen
 `kind="playlists"` for a wall of playlists alone), with no filter chips
 (#1102; `1354_rule_7` and `1354_rule_9` in `docs/navigation.md`). The head line reads the page
 name and its count once loaded ("Library · 12"), then one switch, A–Z · Last
-played, and on the desktop the + New menu; an empty wall says so in one line
-that points to Home's + New ("No albums yet. + New on Home makes one.", "No
-playlists yet. + New on Home makes one."), and the rail's groups stay with 0
+played, and on the desktop the + New menu; an empty wall says so in one line:
+on the desktop, where the head carries + New, "No albums yet. + New makes one."
+and "No playlists yet. + New makes one."; on the phone, which has no + New in the
+head, the line points to Home's + New ("No albums yet. + New on Home makes one.",
+"No playlists yet. + New on Home makes one."). The rail's groups stay with 0
 items. A first visit opens in A–Z and the choice is
 remembered on this device (`libraryWallOrder` in `stores/ui.ts`; a stored
 order it does not know, such as an earlier Recent or Added, opens in A–Z).
@@ -690,6 +692,9 @@ Shared album and playlist streams release the request session before building
 count-windowed snapshots. Admission in `queue_streams.py` caps measured audio
 at six hours; a longer queue receives 422 rather than a shortened stream. A
 take whose duration cannot be read refuses the shared stream with 422.
+`queue_stream_takes.py` finds each take in the bucket first, else on the claim: a bucket take's
+duration is its row's (unreadable exactly when the row has none) and ffmpeg reads it from a
+temporary copy; a claim take is probed by reading it.
 The ffmpeg timeout is 336 seconds, derived from that cap, the measured-rate
 policy and its reserve. `tests/songmaker_cli/test_queue_streams.py` proves admission before
 ffmpeg and request-session release through the shared builders;
@@ -713,14 +718,61 @@ snapshot lives eight hours. The sweep (in the maintenance loop, whose failure sh
 `/health/details`) removes
 the objects of expired or unreadable manifests, then every object under the prefix of no
 live snapshot older than 24 hours, then evicts the oldest snapshots once their audio
-exceeds 1 GiB; a build's own new snapshot is never evicted. The bucket has no backup:
-a snapshot is rebuilt by the next request for its queue.
+exceeds 1 GiB; a build's own new snapshot is never evicted. A lost snapshot is rebuilt
+by the next request for its queue.
 A store that cannot be reached (a refused connection, a timeout, a DNS failure) is
 `ObjectStoreUnavailableError` of `object_store.py`; one handler in `server.py` answers it on
 every route with `503` and `objectStoreRefusal.unavailable`, and the web starts and serves
-everything else meanwhile. Readiness ignores the store, because every pod shares it.
+everything else meanwhile. Readiness ignores the store, because every pod shares it. The client's bounds are named
+constants in `object_store.py`: a short connect and read timeout and two attempts in all, so
+a stalled store costs a request that much and no more; botocore's own default is a minute
+for each.
+
+A take's audio is read from the same bucket first and from the audio directory (the claim)
+when the bucket holds no object of it. `audio_paths.py` owns the key, `files/` plus
+the row's stored relative path, refused unless the path is canonical, `stored_objects.py` the
+deletion of an object (free of the web layer, so `reference_audio`, which the scoring worker
+imports, uses it without pulling in fastapi or PIL), and `stored_files.py` the answer: the
+ownership or presentation check of the route comes first, then the path rule, then the
+bucket, then the claim. The ranged store response is the one queue streams use too. A store
+that cannot be reached is answered `503`, never from the claim, so every audio route is a
+plain `def` that runs in a worker thread and a stalled store holds only that thread.
 `tests/songmaker_cli/test_queue_streams_cache.py` proves each rule against a real
 Garage, as `tests/songmaker_cli/test_object_store.py` does the adapter.
+
+A playlist's playable check asks the same two places (`take_is_present`). Deleting a take
+(`delete_take_files`) runs after the commit that deletes its rows and removes its files from
+the claim and from the bucket; a file it cannot remove stays as an orphan its log names, and
+no row is brought back. The take and version delete routes and the admin retention run pass
+the web's store; the music worker holds none and passes `store=None`, which removes the claim
+files only.
+
+Covers and cover suggestions follow the same rules (`stored_files.py`). A cover lives under
+its row's `cover_key` (`cover_object_path` in `covers.py`: the owner's id, the key, then
+`original.*`, `card.jpg` and `detail.jpg`); `cover_file_response` serves it from the bucket,
+else from the claim, and `cover_file_exists` makes the same check for the shared views. A
+suggestion is read from the bucket, else the claim, by the route that serves it and by the
+promote. `remove_cover_files` deletes the owner's whole prefix and
+`remove_cover_suggestion_files` the named suggestions, in both places after the commit of the
+row's change. `store=None` removes the claim files only: the music worker's expiry cron holds
+no store, and the cover runner's staging reconcile and publish rollback remove suggestion
+files that only the claim holds.
+
+A reference recording follows the same rules: its audio route serves `files/` plus the row's
+stored path (`{user}/refs/{name}`) from the bucket, else from the claim, after the ownership
+check and the owner-path check; `remove_reference_file` runs after the row's commit and removes
+the claim file and the object. A voice sample has no serving route. Copying a take into a
+sample (`copy_take_file`) reads the take from the bucket, else the claim, and still writes the
+sample to the claim; the sample delete route and a failed sample save (`delete_voice_sample_file`)
+remove the claim file and the object, the route after the row's commit. The announced-reference
+cron passes `store=None` and removes the claim file only.
+
+A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
+`lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the
+row's `storage_path` as an object key, then as the claim directory. The crashed-training
+reconciliation asks it: an object keeps the voice ready with the row unchanged, no object leaves
+the decision to the claim as before, and a store that cannot answer leaves the voice for the next
+tick.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
@@ -775,7 +827,7 @@ songmaker's own exported models; `lib/api` declares no wire shape of its own: ES
 hand-written interface or object type there, and a frontend-only call shape
 carries a line marker with its reason.
 The co-writer's answer arrives in pieces, and the bubble shows the round being written: the first piece after a tool call starts the text anew (`lib/utils/cowriter-stream.ts`), so the words shown at the end are the stored answer.
-`CoWriterPanel.svelte` renders the chat through the design kit's `HelperChat` (messages, thinking line, tool-call rows, composer) and keeps what the kit has no seat for: its header with the conversations menu, the AI notice, the memory editor, the mention list and bar, the problem line with its retry, and the reading-place memory.
+`CoWriterPanel.svelte` renders the chat through the design kit's `HelperChat` (messages, thinking line, tool-call rows, composer) and keeps what the kit has no seat for: its header with the conversations menu, the AI notice, the memory editor, the mention candidates, their keys and the bar (the kit draws the list), the problem line with its retry, and the reading-place memory.
 
 `lib/api/` is the transport: it reports what the server answered. A 429 goes to
 the `rateLimited` reaction that `routes/+layout.svelte` installs through
@@ -1217,6 +1269,8 @@ client of a preflight CORS answers itself, as it does that of every other reques
 `ALLOWED_HOSTS` is the Origin allowlist only, so a foreign Host is decided like a listed one. Library refusals carry security
 headers; CORS preflights remain outside the library stack.
 
+A setting `create_app` hands webauth (the composition call, the protected resource, the install) and webauth refuses stops `create_app` with one sentence, `<SETTING> is refused: <rule>`, that names songmaker's own setting and webauth's rule, never the value (`app_context.naming_refused_webauth_setting`, whose map is the one owner of which setting supplies which webauth field). A field with no songmaker setting reads `webauth refused <field>: <rule>`.
+
 The gateway turn's tools are hand tools (`agent/tools.py`), one per `COWRITER_TOOLS` entry; each acts only for the turn's principal. No co-writer turn or cover runs on a Claude CLI, so no song content reaches one. Trust and the named gaps: [Co-writer turn through the gateway](security.md#co-writer-turn-through-the-gateway).
 
 A person's own agent, or an agent that signs in with its own client and holds its own account (kind `agent`, webauth's agent group), reaches songmaker over MCP: `server.create_app` registers every route, `agent/mcp.py` reads the `agent_tool` marks from `app.openapi()` and turns them into tools (every other route carries `not_an_agent_tool` with the reason of its `Exclusion`, and an undecided route stops the build), while MCP is on, `/mcp` is added next, and `auth.install` after the last route places the middleware with webauth's `ProtectedResource` in the bearer gate and serves the resource metadata route. Each tool call is an in-process request through the whole stack, so a marked route is checked exactly as for a browser. The reach includes the person's own conversations and notes, starting a new conversation, ending a share and moving an album or a song to the trash; it excludes final and bulk deletion, sharing (except an agent account's share of its own song), publishing, admin and what sends outward. Trust and recipients: [MCP endpoint for a person's own agent](security.md#mcp-endpoint-for-a-persons-own-agent).
@@ -1304,12 +1358,12 @@ On SIGTERM `run_server`'s `_DrainingServer` first sets the shutting-down state o
 `ctx.background_loops` and then runs uvicorn's own shutdown, whose
 `timeout_graceful_shutdown` is `WEB_DRAIN_SECONDS` (default 20, below the platform's
 30 s grace with the teardown after it). The job and resource-event streams end at once and
-reconnect from the store; the co-writer reply stays open. `server._lifespan` then gives the
+reconnect from the store; the co-writer reply stays open. `server.lifespan` then gives the
 running co-writer turns what is left of the bound, counted from the signal, and cancels the
 rest: such a turn is stored as failed with `chatFailure.serverRestarted`, not
 `chatFailure.clientCancelled`.
 
-After stopping its background loops, `server._lifespan` awaits
+After stopping its background loops, `server.lifespan` awaits
 `ctx.slot_releases.drain()` so pending stream-slot releases finish before
 the event loop closes.
 
@@ -1788,7 +1842,7 @@ generations were stored has an owner without a generation and is judged by its o
 built by `worker_liveness.owner_leases` for every process from the same spans: a lease lasts
 `OWNER_LEASE_TTL_SECONDS` (15 s) and is renewed every `OWNER_LEASE_REFRESH_SECONDS` (5 s) by
 `worker_liveness.keep_owner_lease` (`Leases.kept`), in a web process from the end of start-up to
-the end of `_lifespan`, in a worker from after its database has opened to its `stop()`. A
+the end of `lifespan`, in a worker from after its database has opened to its `stop()`. A
 web process holds one bounded asyncio client (`AppContext.async_redis`), which serves the leases,
 the wake publishing, the tick locks, the stream slots and every Redis read of the web (the GPU
 workers' heartbeats, queue depths and failure markers, the score backfill's attempt counters), so
@@ -1970,7 +2024,7 @@ heartbeat, while its container still reads as starting. An empty ACE-Step regist
   writing began) is ignored. The value only rises, a phase
   change is written at once while writes within a phase are throttled to one
   per two seconds, and saving the take sits at its phase start, so the job
-  stays below 1.0 until `_finalize_generation_job` writes 1.0 after the take
+  stays below 1.0 until `finalize_generation_job` writes 1.0 after the take
   row exists. The tracker also retains the selected take failure, asking
   `jobs/generation_failure.py` for precedence and the visible running pair.
   Every RUNNING write carries that pair, so later progress cannot erase an OOM.

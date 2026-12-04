@@ -30,6 +30,7 @@ import {
 	LIBRARY_URL
 } from './helpers';
 import {
+	archiveOwnedAlbum,
 	deleteVoiceProofData,
 	readSeededLibrary,
 	runMarker,
@@ -976,16 +977,6 @@ async function seedAlbumWithoutTakes(page: Page): Promise<{ id: string; title: s
 	return { id: album.id, title };
 }
 
-async function deleteAlbum(page: Page, albumId: string): Promise<void> {
-	const response = await page.request.delete(`/api/albums/${albumId}`, {
-		headers: await sameOriginHeaders(page)
-	});
-	expect(
-		response.ok(),
-		`DELETE /api/albums/${albumId} failed: ${await response.text()}`
-	).toBeTruthy();
-}
-
 // This flow belongs to the mobile shell.
 test(
 	'Back closes the share warning on the phone and keeps the album',
@@ -1017,7 +1008,7 @@ test(
 			await expect(page).not.toHaveURL(albumAddress);
 			guard.assertClean();
 		} finally {
-			await deleteAlbum(page, album.id);
+			await archiveOwnedAlbum(page.request, album.id);
 		}
 	}
 );

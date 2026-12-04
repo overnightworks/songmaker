@@ -57,7 +57,7 @@ def _query_nvml(device_index: int) -> _NvmlQuery:
     try:
         import pynvml
     except ImportError:
-        log.debug("pynvml not available")
+        log.debug("pynvml.import_failed")
         return _NvmlQuery(health=GpuHealth(GpuHealthStatus.NOT_INSTALLED), stats=None)
 
     try:
@@ -78,11 +78,11 @@ def _query_nvml(device_index: int) -> _NvmlQuery:
         try:
             pynvml.nvmlShutdown()
         except pynvml.NVMLError as exc:
-            log.warning("NVML shutdown failed: %s", exc)
+            log.warning("nvml_shutdown.failed", exc_info=exc)
 
 
 def _unavailable_query(exc: Exception) -> _NvmlQuery:
-    log.warning("NVML query failed: %s", exc)
+    log.warning("nvml_query.failed", exc_info=exc)
     return _NvmlQuery(
         health=GpuHealth(GpuHealthStatus.UNAVAILABLE, detail=str(exc)),
         stats=None,

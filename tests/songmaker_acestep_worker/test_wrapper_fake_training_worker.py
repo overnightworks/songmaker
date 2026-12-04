@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 from support.web_app import make_test_app
-from support.wrapper_deps import settled_fake_redis
+from support.wrapper_deps import input_ref, settled_fake_redis
 
 from songmaker_acestep_worker.heartbeat import worker_state_key
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
@@ -24,6 +24,7 @@ _fixture_module = importlib.util.module_from_spec(_fixture_spec)
 sys.modules[_fixture_spec.name] = _fixture_module
 _fixture_spec.loader.exec_module(_fixture_module)
 
+FAKE_ADAPTER_BYTES = _fixture_module.FAKE_ADAPTER_BYTES
 FAKE_WORKER_ID = _fixture_module.FAKE_WORKER_ID
 FakeTrainingWorkerSettings = _fixture_module.FakeTrainingWorkerSettings
 build_fake_worker_deps = _fixture_module.build_fake_worker_deps
@@ -31,11 +32,10 @@ create_fake_training_worker_app = _fixture_module.create_fake_training_worker_ap
 fake_generation_wav_bytes = _fixture_module.fake_generation_wav_bytes
 
 
-def _training_request(dataset_dir: Path, output_dir: Path, hold_token: str) -> dict[str, object]:
+def _training_request(hold_token: str, **handoff: object) -> dict[str, object]:
     return {
         "mode": "sft",
-        "dataset_dir": str(dataset_dir),
-        "output_dir": str(output_dir),
+        **handoff,
         "hold_token": hold_token,
         "lokr_linear_dim": 64,
         "lokr_linear_alpha": 128,
@@ -137,7 +137,9 @@ def test_fake_worker_emits_epoch_progress_and_an_adapter_result(
         assert hold.status_code == 200
         task = client.post(
             "/tasks/train_lora",
-            json=_training_request(dataset_dir, output_dir, hold.json()["token"]),
+            json=_training_request(
+                hold.json()["token"], dataset_dir=str(dataset_dir), output_dir=str(output_dir),
+            ),
             headers=headers,
         )
         assert task.status_code == 200
@@ -152,6 +154,46 @@ def test_fake_worker_emits_epoch_progress_and_an_adapter_result(
     done = next(data for event_type, data in events if event_type == "done")
     assert done["result"]["adapter_dir"] == str(output_dir)
     assert (output_dir / "adapter_model.safetensors").is_file()
+
+
+def test_fake_worker_returns_the_adapter_of_uploaded_samples_as_a_result_file(
+    tmp_path: Path, internal_token: str,
+) -> None:
+    settings = FakeTrainingWorkerSettings(
+        redis_url="redis://unused",
+        internal_token=internal_token,
+        audio_dir=tmp_path,
+        output_dir=tmp_path / "worker-output",
+        control_plane_url="",
+    )
+    app = create_fake_training_worker_app(settings, redis=settled_fake_redis())
+    headers = {INTERNAL_TOKEN_HEADER: settings.internal_token}
+    clip = b"clip"
+    audio = input_ref(clip)
+    sample = {"audio": audio.model_dump(mode="json"), "caption": "voice", "lyrics": "la"}
+
+    with TestClient(app) as client:
+        assert client.post("/load_model", json={"mode": "sft"}, headers=headers).status_code == 200
+        upload = client.put(
+            f"/inputs/{audio.sha256}",
+            params={"suffix": audio.suffix.value},
+            content=clip,
+            headers=headers,
+        )
+        hold = client.post("/gpu_hold/reserve", headers=headers)
+        task = client.post(
+            "/tasks/train_lora",
+            json=_training_request(hold.json()["token"], samples=[sample]),
+            headers=headers,
+        )
+        task_id = task.json()["task_id"]
+        stream = client.get(f"/tasks/{task_id}/stream", headers=headers)
+        result = client.get(f"/tasks/{task_id}/result", headers=headers)
+
+    assert upload.status_code == 204
+    done = next(data for event_type, data in _events(stream.text) if event_type == "done")
+    assert done["result"]["num_samples"] == 1
+    assert (result.status_code, result.content) == (200, FAKE_ADAPTER_BYTES)
 
 
 def test_fake_generation_wav_is_deterministic_and_binds_every_input() -> None:

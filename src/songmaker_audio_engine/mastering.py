@@ -114,7 +114,7 @@ def multiband_compress(
     accumulated_right = np.zeros_like(right)
 
     for (low_hz, high_hz), ratio, threshold in zip(bands, ratios, thresholds):
-        band_left, band_right = _extract_band(
+        band_left, band_right = extract_band(
             left, right, low_hz, high_hz, nyquist,
         )
         band_left = _compress_signal(band_left, threshold, ratio, sample_rate)
@@ -132,7 +132,7 @@ def measure_lufs(
 ) -> float:
     """Measure integrated LUFS using pyloudnorm (ITU-R BS.1770-4)."""
     if len(left) == 0 or len(right) == 0:
-        log.warning("LUFS measurement skipped: empty audio channel")
+        log.warning("lufs_measurement.skipped_empty_channel")
         return -70.0
 
     stereo = np.column_stack([left, right])
@@ -140,7 +140,7 @@ def measure_lufs(
     lufs = meter.integrated_loudness(stereo)
 
     if lufs == float("-inf") or np.isnan(lufs):
-        log.warning("LUFS measurement returned %s, falling back to -70.0", lufs)
+        log.warning("lufs_measurement.fell_back")
         return -70.0
 
     return float(lufs)
@@ -289,7 +289,7 @@ except ImportError:
     _envelope_follower = _envelope_follower_python
 
 
-def _extract_band(
+def extract_band(
     left: NDArray[np.float64],
     right: NDArray[np.float64],
     low_hz: float,

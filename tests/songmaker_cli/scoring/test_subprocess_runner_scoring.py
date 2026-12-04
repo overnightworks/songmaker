@@ -6,6 +6,7 @@ import multiprocessing
 import os
 import signal
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,8 +22,8 @@ from songmaker_cli.scoring.subprocess_runner import (
     ScoreResponse,
     ScorerProcess,
     ShutdownRequest,
-    _child_main,
-    _cleanup_gpu_and_exit,
+    child_main,
+    cleanup_gpu_and_exit,
     get_scorer_process,
     set_scorer_process,
 )
@@ -130,7 +131,7 @@ def test_error_response_pickles() -> None:
 
 def _run_child_with_messages(messages: list, timeout: float = 10.0) -> list:
     parent_conn, child_conn = _ctx.Pipe()
-    proc = _ctx.Process(target=_child_main, args=(child_conn,))
+    proc = _ctx.Process(target=child_main, args=(child_conn,))
     proc.start()
     child_conn.close()
 
@@ -152,7 +153,7 @@ def _run_child_with_messages(messages: list, timeout: float = 10.0) -> list:
 
 def test_child_handles_shutdown() -> None:
     parent_conn, child_conn = _ctx.Pipe()
-    proc = _ctx.Process(target=_child_main, args=(child_conn,))
+    proc = _ctx.Process(target=child_main, args=(child_conn,))
     proc.start()
     child_conn.close()
 
@@ -250,7 +251,7 @@ def test_child_publishes_progress_and_a_terminal_pipeline_result(
     monkeypatch.setattr(pipeline, "run_scoring_pipeline", run_pipeline)
     monkeypatch.setattr("songmaker_cli.scoring.subprocess_runner.signal.signal", lambda *_: None)
 
-    _child_main(conn)  # type: ignore[arg-type]
+    child_main(conn)  # type: ignore[arg-type]
 
     assert conn.closed is True
     assert conn.sent[0] == ScoreProgressUpdate(completed=1, total=1, scorer_name="silence")
@@ -297,7 +298,7 @@ def test_child_logs_a_score_job_under_its_job_id(
     monkeypatch.setattr(pipeline, "run_scoring_pipeline", run_pipeline)
     monkeypatch.setattr("songmaker_cli.scoring.subprocess_runner.signal.signal", lambda *_: None)
     try:
-        _child_main(conn)  # type: ignore[arg-type]
+        child_main(conn)  # type: ignore[arg-type]
     finally:
         structlog.contextvars.clear_contextvars()
 
@@ -328,7 +329,7 @@ def test_sigterm_ends_the_scorer_child_with_exit_zero_and_frees_gpu_cache_only_w
     monkeypatch.setitem(sys.modules, "torch", fake_torch if torch_imports else None)
 
     with pytest.raises(SystemExit) as exit_info:
-        _cleanup_gpu_and_exit(signal.SIGTERM, None)
+        cleanup_gpu_and_exit(signal.SIGTERM, None)
 
     assert exit_info.value.code == 0
     assert bool(cache_frees) is cache_freed
@@ -344,7 +345,7 @@ def test_child_stops_cleanly_when_its_parent_connection_closes(
     monkeypatch.setattr(pipeline.default_registry, "ensure_loaded", lambda: None)
     monkeypatch.setattr("songmaker_cli.scoring.subprocess_runner.signal.signal", lambda *_: None)
 
-    _child_main(conn)  # type: ignore[arg-type]
+    child_main(conn)  # type: ignore[arg-type]
 
     assert conn.sent == []
     assert conn.closed is False
@@ -357,8 +358,8 @@ _TEST_MARKER_KEY = "SONGMAKER_TEST_NON_SECRET_MARKER"
 
 def test_scorer_child_drops_secret_env_keys_at_spawn(monkeypatch) -> None:
     """The scorer child inherits the full parent env at spawn (multiprocessing
-    has no env= parameter), so _child_main must scrub secrets itself, first
-    thing. Drives the real _child_main (via _run_child_with_messages) rather
+    has no env= parameter), so child_main must scrub secrets itself, first
+    thing. Drives the real child_main (via _run_child_with_messages) rather
     than a test-only stand-in, so deleting the scrub call site fails this.
     """
     probed_keys = (*SECRET_ENV_KEYS, _TEST_MARKER_KEY)
@@ -773,24 +774,25 @@ def test_concurrent_score_calls_are_serialized(tmp_path: Path) -> None:
         sp.shutdown()
 
 
+@pytest.fixture
+def restore_scorer_process() -> Iterator[None]:
+    try:
+        original = get_scorer_process()
+    except RuntimeError:
+        original = None
+    yield
+    set_scorer_process(original)
+
+
+@pytest.mark.usefixtures("restore_scorer_process")
 def test_get_scorer_process_raises_when_unset() -> None:
-    original = None
-    import songmaker_cli.scoring.subprocess_runner as mod
-    original = mod._scorer_process
-    mod._scorer_process = None
-    try:
-        with pytest.raises(RuntimeError, match="not initialized"):
-            get_scorer_process()
-    finally:
-        mod._scorer_process = original
+    set_scorer_process(None)
+    with pytest.raises(RuntimeError, match="not initialized"):
+        get_scorer_process()
 
 
+@pytest.mark.usefixtures("restore_scorer_process")
 def test_set_and_get_scorer_process() -> None:
-    import songmaker_cli.scoring.subprocess_runner as mod
-    original = mod._scorer_process
-    try:
-        sp = ScorerProcess()
-        set_scorer_process(sp)
-        assert get_scorer_process() is sp
-    finally:
-        mod._scorer_process = original
+    sp = ScorerProcess()
+    set_scorer_process(sp)
+    assert get_scorer_process() is sp

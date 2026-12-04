@@ -41,7 +41,7 @@ from songmaker_acestep_engine.settings import get_engine_settings
 log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
-class _PollResult:
+class PollResult:
     audio_path: str
     seed: int
     cot_caption: str = ""
@@ -58,21 +58,21 @@ _TASK_STATUS_FAILED: Final[int] = 2
 DOWNLOAD_DEADLINE_SECONDS: Final[float] = 60.0
 _DOWNLOAD_CHUNK_SIZE: Final[int] = 65536
 _NO_FAILURE_DETAIL: Final[str] = "generation failed (no detail from ACE-Step)"
-_MAX_CAUSE_CHARS: Final[int] = 300
+MAX_CAUSE_CHARS: Final[int] = 300
 _GPU_MEMORY_FAILURE_MARKERS: Final[tuple[str, ...]] = (
     "Insufficient free VRAM",
     "CUDA out of memory",
     "OutOfMemoryError",
     "Insufficient KV cache to schedule sequence",
 )
-_AUDIO_UPLOAD_FIELDS: Final[tuple[tuple[str, str], ...]] = (
+AUDIO_UPLOAD_FIELDS: Final[tuple[tuple[str, str], ...]] = (
     ("src_audio_path", "ctx_audio"),
     ("reference_audio_path", "ref_audio"),
 )
 _JSON_CONTENT_TYPE: Final[str] = "application/json"
 
 
-def _completed_poll_result(entry: TaskQueryEntry, started_at: float) -> _PollResult:
+def _completed_poll_result(entry: TaskQueryEntry, started_at: float) -> PollResult:
     items = entry.parse_result_items()
     if not items or not items[0].file:
         raise GenerationFailedError(
@@ -80,9 +80,9 @@ def _completed_poll_result(entry: TaskQueryEntry, started_at: float) -> _PollRes
         )
 
     elapsed = time.monotonic() - started_at
-    log.info("ACE-Step generation complete (%.1fs)", elapsed)
+    log.info("acestep_generation.completed", extra={"duration_ms": round(elapsed * 1000)})
     item = items[0]
-    return _PollResult(
+    return PollResult(
         audio_path=item.file,
         seed=item.seed,
         cot_caption=item.cot_caption,
@@ -94,15 +94,12 @@ def _completed_poll_result(entry: TaskQueryEntry, started_at: float) -> _PollRes
 
 def _report_poll_progress(
     entry: TaskQueryEntry,
-    started_at: float,
     on_progress: Callable[[AceStepProgress], None],
 ) -> None:
-    elapsed = time.monotonic() - started_at
-    log.info("ACE-Step: %s", entry.progress_text or f"generating ({elapsed:.0f}s)")
     items = entry.parse_result_items()
     progress = progress_from_result(items[0]) if items else None
     if progress is None:
-        log.warning("ACE-Step running entry carries no progress value: %s", entry.result)
+        log.warning("acestep_progress.went_missing", extra={"task_id": entry.task_id})
         return
     on_progress(progress)
 
@@ -112,15 +109,19 @@ def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
     for item in entry.parse_result_items():
         detail = (item.error or item.status_message or "").strip()
         if detail:
-            log.error("ACE-Step task %s failed: %s", entry.task_id, detail)
             error_type = (
                 GpuOutOfMemoryError
                 if any(marker in detail for marker in _GPU_MEMORY_FAILURE_MARKERS)
                 else GenerationFailedError
             )
+            log.error(
+                "acestep_task.failed",
+                extra={"task_id": entry.task_id, "error_type": error_type.__name__},
+            )
             return error_type(_shorten_cause(detail))
     log.error(
-        "ACE-Step task %s failed without detail: %.500s", entry.task_id, entry.result,
+        "acestep_task.failed",
+        extra={"task_id": entry.task_id, "error_type": GenerationFailedError.__name__},
     )
     return GenerationFailedError(_NO_FAILURE_DETAIL)
 
@@ -128,9 +129,9 @@ def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
 def _shorten_cause(detail: str) -> str:
     """Reduce a recorded traceback to a single capped line."""
     last_line = detail.splitlines()[-1].strip()
-    if len(last_line) <= _MAX_CAUSE_CHARS:
+    if len(last_line) <= MAX_CAUSE_CHARS:
         return last_line
-    return last_line[: _MAX_CAUSE_CHARS - 1] + "\u2026"
+    return last_line[: MAX_CAUSE_CHARS - 1] + "\u2026"
 
 
 def _open(
@@ -158,7 +159,7 @@ def validate_audio_path(audio_path: str) -> None:
         )
 
 
-def _build_submit_payload(config: AceStepConfig) -> dict[str, object]:
+def build_submit_payload(config: AceStepConfig) -> dict[str, object]:
     """Build the canonical ``/release_task`` payload for one generation."""
     payload: dict[str, object] = {
         "task_type": config.task_type,
@@ -252,7 +253,7 @@ def _encode_multipart_submit_payload(payload: dict) -> tuple[bytes, str] | None:
     """
     audio_files = [
         (payload_name, form_name, Path(path))
-        for payload_name, form_name in _AUDIO_UPLOAD_FIELDS
+        for payload_name, form_name in AUDIO_UPLOAD_FIELDS
         if isinstance(path := payload.get(payload_name), str) and path
     ]
     if not audio_files:
@@ -372,10 +373,10 @@ class AceStepClient:
                 timeout=30,
             ) as resp:
                 resp.read()
-            log.info("LoRA loaded: path=%s adapter=%s", lora_path, adapter_name)
+            log.info("lora.loaded", extra={"adapter_name": adapter_name})
             return True
         except OSError as exc:
-            log.warning("Failed to load LoRA %s: %s", lora_path, exc)
+            log.warning("lora.load_failed", extra={"adapter_name": adapter_name}, exc_info=exc)
             return False
 
     def _unload_lora_best_effort(self) -> None:
@@ -388,9 +389,9 @@ class AceStepClient:
                 timeout=30,
             ) as resp:
                 resp.read()
-            log.info("LoRA unloaded")
+            log.info("lora.unloaded")
         except OSError as exc:
-            log.warning("Failed to unload LoRA: %s", exc)
+            log.warning("lora.unload_failed", exc_info=exc)
 
     def _submit_task(self, config: AceStepConfig) -> str:
         """Submit a generation task to the server with retry.
@@ -400,7 +401,7 @@ class AceStepClient:
         Raises:
             TaskSubmissionError: On persistent network error or missing task_id.
         """
-        payload = _build_submit_payload(config)
+        payload = build_submit_payload(config)
 
         last_exc: Exception | None = None
         for attempt in range(SUBMIT_RETRIES):
@@ -411,8 +412,13 @@ class AceStepClient:
                 if attempt < SUBMIT_RETRIES - 1:
                     delay = SUBMIT_RETRY_DELAYS[attempt]
                     log.warning(
-                        "Submit attempt %d/%d failed (%s), retrying in %.0fs",
-                        attempt + 1, SUBMIT_RETRIES, exc, delay,
+                        "acestep_submit_attempt.failed",
+                        extra={
+                            "attempt": attempt + 1,
+                            "attempt_limit": SUBMIT_RETRIES,
+                            "retry_delay_ms": round(delay * 1000),
+                        },
+                        exc_info=exc,
                     )
                     time.sleep(delay)
             except (json.JSONDecodeError, PydanticValidationError) as exc:
@@ -454,17 +460,17 @@ class AceStepClient:
                 f"ACE-Step returned no task_id: {raw}"
             )
 
-        log.info("ACE-Step task submitted: %s", task_id)
+        log.info("acestep_task.submitted", extra={"task_id": task_id})
         return task_id
 
     def _poll_result(
         self, task_id: str,
         on_progress: Callable[[AceStepProgress], None],
-    ) -> _PollResult:
+    ) -> PollResult:
         """Poll until the generation task completes.
 
         Returns:
-            _PollResult with audio path, seed, and optional CoT data.
+            PollResult with audio path, seed, and optional CoT data.
 
         Raises:
             GenerationFailedError: Server reported failure.
@@ -482,11 +488,11 @@ class AceStepClient:
                     return result
 
             except KeyboardInterrupt:
-                log.warning("Generation cancelled by user (task_id=%s)", task_id)
+                log.warning("acestep_generation.cancelled", extra={"task_id": task_id})
                 raise
 
             except (OSError, json.JSONDecodeError, PydanticValidationError) as exc:
-                log.warning("Poll error (retrying): %s", exc)
+                log.warning("acestep_poll.failed", exc_info=exc)
 
             time.sleep(POLL_INTERVAL)
 
@@ -499,7 +505,7 @@ class AceStepClient:
         payload: bytes,
         started_at: float,
         on_progress: Callable[[AceStepProgress], None],
-    ) -> _PollResult | None:
+    ) -> PollResult | None:
         response = self._query_task_result(payload)
         if not response.data:
             return None
@@ -510,7 +516,7 @@ class AceStepClient:
         if entry.status == _TASK_STATUS_COMPLETE:
             return _completed_poll_result(entry, started_at)
 
-        _report_poll_progress(entry, started_at, on_progress)
+        _report_poll_progress(entry, on_progress)
         return None
 
     def _query_task_result(self, payload: bytes) -> TaskQueryResponse:
@@ -555,7 +561,7 @@ class AceStepClient:
             if len(wav_bytes) < 44:
                 raise AudioDownloadError("Downloaded audio is empty or too small")
 
-            log.info("ACE-Step audio downloaded: %d bytes", len(wav_bytes))
+            log.info("acestep_audio.downloaded", extra={"audio_bytes": len(wav_bytes)})
 
             return AceStepResult(wav_bytes=wav_bytes, seed=seed)
 

@@ -7,6 +7,7 @@ import contextlib
 
 import pytest
 from logline import current_traceparent
+from support.app_processes import JOB_ENDED_EVENT
 from support.job_owner import given_owner_redis
 
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
@@ -15,7 +16,8 @@ from songmaker_cli.job_queue import ClaimedJob
 from songmaker_cli.job_types import JobFunction, JobStatus, JobType
 from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.scoring_worker import ScoringWorker
-from songmaker_cli.worker_base import JOB_ENDED_EVENT, JOB_STATUS_UNREADABLE_EVENT
+
+JOB_STATUS_UNREADABLE_EVENT = "queued_job.status_unreadable"
 
 
 @pytest.fixture
@@ -38,6 +40,30 @@ def test_job_status_reads_the_status_of_the_jobs_row(row_status, job_rows) -> No
     from songmaker_cli.settings import get_settings
 
     assert MusicWorker(get_settings()).job_status(job_rows(row_status)) is row_status
+
+
+def test_fail_job_ends_the_row_failed_after_a_transient_database_error(
+    job_rows, monkeypatch,
+) -> None:
+    from songmaker_cli.messages import message
+    from songmaker_cli.settings import get_settings
+
+    job_id = job_rows(JobStatus.RUNNING)
+    worker = MusicWorker(get_settings())
+    real_factory = worker.get_db_factory()
+    sessions_opened: list[None] = []
+
+    def flaky_factory():
+        sessions_opened.append(None)
+        if len(sessions_opened) == 1:
+            raise ConnectionError("database unreachable")
+        return real_factory()
+
+    monkeypatch.setattr(worker, "get_db_factory", lambda: flaky_factory)
+
+    worker.fail_job(job_id, message("jobFailure.unexpected"), "setup_error")
+
+    assert worker.job_status(job_id) is JobStatus.FAILED
 
 
 def test_job_status_is_none_for_a_job_without_a_row(pg_factory, job_rows) -> None:

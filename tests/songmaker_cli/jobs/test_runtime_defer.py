@@ -7,6 +7,7 @@ from pathlib import Path
 
 from support.job_owner import an_owner
 
+from songmaker_cli.acestep_state import GpuHoldCause
 from songmaker_cli.db.queries.jobs import (
     claim_next_queued_job,
     create_job,
@@ -15,9 +16,9 @@ from songmaker_cli.db.queries.jobs import (
 from songmaker_cli.job_payloads import GeneratePayload
 from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.jobs._runtime import _defer_job
-from songmaker_cli.jobs.generation import _requeue_generation
+from songmaker_cli.jobs._runtime import defer_job
 from songmaker_cli.jobs.generation_request import GenerationJobRequest
+from songmaker_cli.jobs.generation_wait import requeue_generation
 from songmaker_cli.messages import message
 from songmaker_cli.timestamps import utcnow
 
@@ -38,7 +39,7 @@ def test_a_deferred_job_is_queued_without_an_owner_and_names_why_it_waits(pg_fac
         claim_next_queued_job(session, WORKER, JobType.GENERATE)
         session.commit()
 
-    _defer_job(pg_factory, job_id, REASON)
+    defer_job(pg_factory, job_id, REASON)
 
     with pg_factory() as session:
         job = get_job(session, job_id)
@@ -53,7 +54,7 @@ def test_a_deferred_job_waits_one_poll_interval_from_now(pg_factory) -> None:
         session.commit()
     before = utcnow()
 
-    _defer_job(pg_factory, job_id, REASON)
+    defer_job(pg_factory, job_id, REASON)
 
     after = utcnow()
     wait = timedelta(seconds=GPU_HOLD_POLL_INTERVAL_SECONDS)
@@ -66,7 +67,7 @@ def test_a_deferred_job_can_be_claimed_again(pg_factory) -> None:
         job_id = create_job(session, JobType.GENERATE).id
         claim_next_queued_job(session, WORKER, JobType.GENERATE)
         session.commit()
-    _defer_job(pg_factory, job_id, REASON)
+    defer_job(pg_factory, job_id, REASON)
 
     with pg_factory() as session:
         get_job(session, job_id).run_after = utcnow()
@@ -99,7 +100,7 @@ def test_a_generation_requeued_after_some_takes_stores_the_takes_it_has_left(
         session.commit()
     request = _request_for(job_id, payload, tmp_path)
 
-    _requeue_generation(request.with_takes_left(2), pg_factory)
+    requeue_generation(request.with_takes_left(2), pg_factory, GpuHoldCause.LIVE)
 
     with pg_factory() as session:
         stored = get_job(session, job_id).payload
@@ -119,7 +120,7 @@ def test_a_generation_the_gpu_hold_requeued_is_not_claimed_before_its_wait_ends(
         session.commit()
     request = _request_for(job_id, payload, tmp_path)
 
-    _requeue_generation(request, pg_factory)
+    requeue_generation(request, pg_factory, GpuHoldCause.LIVE)
 
     with pg_factory() as session:
         too_early = claim_next_queued_job(session, WORKER, JobType.GENERATE)

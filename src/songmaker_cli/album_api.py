@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import logging
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import ObjectDeletedError
@@ -19,7 +20,6 @@ from songmaker_cli.api_helpers import (
     Pagination,
     album_not_found,
     check_album_access,
-    cover_file_response,
     owner_filter,
     page_has_more,
     parse_optional_search_query,
@@ -59,15 +59,14 @@ from songmaker_cli.cover_suggestions import (
     CoverSuggestionAlbumNotFoundError,
     CoverSuggestionAlreadyRunningError,
     CoverSuggestionRequestError,
+    read_suggestion_png,
     remove_cover_suggestion_files,
     request_cover_suggestions,
-    resolve_suggestion_png,
+    suggestion_png_response,
 )
 from songmaker_cli.covers import (
-    COVER_RESPONSE_HEADERS,
+    ALBUM_COVERS,
     CoverRejectedError,
-    remove_album_cover_files,
-    resolve_cover_file,
     write_album_cover,
 )
 from songmaker_cli.db.models import Album
@@ -99,6 +98,7 @@ from songmaker_cli.db.queries.sentinels import UNSET
 from songmaker_cli.db.queries.sharing import songs_without_playable_take
 from songmaker_cli.db.soft_delete import RestoreWindowExpiredError
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.stored_files import cover_file_response, remove_cover_files
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 log = logging.getLogger(__name__)
@@ -436,17 +436,17 @@ def api_unshare_album(
     responses={404: {"description": "Album or cover not found"}},
     openapi_extra=exclude_route(Exclusion.BROWSER_ONLY),
 )
-async def api_get_album_cover(
+def api_get_album_cover(
     album_id: str,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     album = get_album(session, album_id)
     check_album_access(album, user)
-    return cover_file_response(resolve_cover_file, ctx.audio_dir, album, variant, v)
+    return cover_file_response(ctx, ALBUM_COVERS, album, variant, v)
 
 
 @router.post("/albums/{album_id}/cover", openapi_extra=exclude_route(Exclusion.BROWSER_ONLY))
@@ -497,7 +497,8 @@ def api_create_cover_suggestions(
     session_id = session_id_from_request(request, installed_web_auth_config(request.app))
     if session_id is None:
         raise Refusal(403, "coverSuggestionRefusal.browserLogin")
-    refusal = cover_admission(TurnCaller(request.app, session_id, user))
+    # The route is sync, so its database work stays off the event loop; the library's call is async.
+    refusal = from_thread.run(cover_admission, TurnCaller(request.app, session_id, user))
     if refusal is not None:
         raise HTTPException(  # unread: token
             503 if refusal.problem is AgentProblem.UNAVAILABLE else 403,
@@ -557,17 +558,16 @@ def api_get_cover_suggestion(
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     album = get_album(session, album_id)
     check_album_access(album, user)
     suggestion = get_album_cover_suggestion(session, album.id, suggestion_id)
     if suggestion is None:
         raise cover_suggestion_not_found()
     try:
-        path = resolve_suggestion_png(ctx.audio_dir, album.id, suggestion.id, suggestion.png_path)
+        return suggestion_png_response(ctx, album.id, suggestion.id, suggestion.png_path)
     except (FileNotFoundError, AudioPathRejectedError):
         raise cover_suggestion_not_found() from None
-    return FileResponse(path, media_type="image/png", headers=COVER_RESPONSE_HEADERS)
 
 
 @router.put(
@@ -592,9 +592,7 @@ def api_select_album_cover_suggestion(
     if suggestion is None:
         raise cover_suggestion_not_found()
     try:
-        payload = resolve_suggestion_png(
-            ctx.audio_dir, album.id, suggestion.id, suggestion.png_path,
-        ).read_bytes()
+        payload = read_suggestion_png(ctx, album.id, suggestion.id, suggestion.png_path)
         cover_key = write_album_cover(
             ctx.audio_dir, album.id, payload, ai_generated=True,
         )
@@ -629,7 +627,7 @@ def api_delete_cover_suggestions(
         raise Refusal(422, "coverSuggestionRefusal.nothingNamed")
     paths = delete_named_cover_suggestions(session, album.id, suggestion_id, job_id)
     session.commit()
-    remove_cover_suggestion_files(ctx.audio_dir, paths)
+    remove_cover_suggestion_files(ctx.audio_dir, paths, store=ctx.object_store)
     return StatusResponse()
 
 
@@ -645,5 +643,5 @@ def api_delete_album_cover(
     album = set_album_cover_key(session, album.id, None)
     record_audit(session, user.id, AuditAction.UPDATE, ResourceType.ALBUM, album.id)
     session.commit()
-    remove_album_cover_files(ctx.audio_dir, album.id)
+    remove_cover_files(ctx.audio_dir, ALBUM_COVERS, album.id, store=ctx.object_store)
     return _single_album_response(session, album)

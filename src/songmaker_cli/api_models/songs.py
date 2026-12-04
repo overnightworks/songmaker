@@ -96,7 +96,7 @@ def _safe_json_dict(value: object, entity_type: str, entity_id: str) -> dict | N
 
 
 _VALID_REPAINT_MODES = frozenset({"conservative", "balanced", "aggressive"})
-_VALID_MODEL_MODES = MODEL_AVAILABLE_MODES
+VALID_MODEL_MODES = MODEL_AVAILABLE_MODES
 
 ALBUM_YEAR_MIN = 1900
 ALBUM_YEAR_MAX = 2100
@@ -709,8 +709,8 @@ class TitleUpdateRequest(BaseModel):
 
 
 def _validate_model_mode(value: str) -> str:
-    if value not in _VALID_MODEL_MODES:
-        msg = f"model must be one of {sorted(_VALID_MODEL_MODES)}"
+    if value not in VALID_MODEL_MODES:
+        msg = f"model must be one of {sorted(VALID_MODEL_MODES)}"
         raise ValueError(msg)
     return value
 

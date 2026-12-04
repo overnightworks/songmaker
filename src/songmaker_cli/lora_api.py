@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import os
 import shutil
 from pathlib import Path
@@ -34,13 +33,7 @@ from songmaker_cli.api_models import (
     UserLoraSampleResponse,
 )
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
-from songmaker_cli.audio_paths import (
-    AudioFileNotFoundError,
-    AudioPathRejectedError,
-    canonical_audio_path,
-    lora_relative_root,
-    resolve_audio_path,
-)
+from songmaker_cli.audio_paths import canonical_audio_path, lora_relative_root
 from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.constants import (
     LORA_ACTIVE_STATUSES,
@@ -79,8 +72,7 @@ from songmaker_cli.job_queue import JobQueue, publish_queue_wake
 from songmaker_cli.job_types import JobType
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.settings import get_settings
-
-log = logging.getLogger(__name__)
+from songmaker_cli.stored_files import copy_take_file, delete_voice_sample_file, take_is_present
 
 router = APIRouter()
 
@@ -258,15 +250,13 @@ def api_add_sample_from_generation(
     if not is_playable_take(generation):
         raise Refusal(422, "takeRefusal.notPlayable")
 
-    try:
-        source = resolve_audio_path(ctx.audio_dir, generation.mp3_path)
-    except (AudioFileNotFoundError, AudioPathRejectedError) as exc:
-        raise Refusal(404, "generationRefusal.audioMissing") from exc
+    if not take_is_present(ctx, generation.mp3_path):
+        raise Refusal(404, "generationRefusal.audioMissing")
 
     if count_user_lora_samples(session, lora_id) >= USER_LORA_MAX_SAMPLES:
         raise Refusal(409, "voiceRefusal.sampleLimit", maximum=str(USER_LORA_MAX_SAMPLES))
 
-    destination: Path | None = None
+    relative_path: str | None = None
     try:
         sample = add_user_lora_sample(
             session,
@@ -276,19 +266,19 @@ def api_add_sample_from_generation(
             lyrics=generation.version.lyrics if generation.version else "",
         )
         relative_path = _sample_relative_path(
-            user.id, lora.id, sample.id, source.suffix.lower(),
+            user.id, lora.id, sample.id, Path(generation.mp3_path).suffix.lower(),
         )
         sample.audio_path = relative_path
         session.flush()
 
         destination = canonical_audio_path(ctx.audio_dir, relative_path)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, destination)
+        copy_take_file(ctx, generation.mp3_path, destination)
         session.commit()
     except Exception:
         session.rollback()
-        if destination is not None:
-            destination.unlink(missing_ok=True)
+        if relative_path is not None:
+            delete_voice_sample_file(ctx.audio_dir, relative_path, ctx.object_store)
         raise
 
     return UserLoraSampleResponse.from_orm(sample)
@@ -341,7 +331,7 @@ def api_add_sample(
         raise Refusal(409, "voiceRefusal.sampleLimit", maximum=str(USER_LORA_MAX_SAMPLES))
 
     pending_path = ""
-    dest: Path | None = None
+    rel_path: str | None = None
     try:
         sample = add_user_lora_sample(
             session, lora_id, pending_path,
@@ -359,8 +349,8 @@ def api_add_sample(
         session.commit()
     except Exception:
         session.rollback()
-        if dest is not None:
-            dest.unlink(missing_ok=True)
+        if rel_path is not None:
+            delete_voice_sample_file(ctx.audio_dir, rel_path, ctx.object_store)
         raise
 
     return UserLoraSampleResponse.from_orm(sample)
@@ -428,11 +418,7 @@ def api_delete_sample(
     rel_path = delete_user_lora_sample(session, sample_id)
     session.commit()
 
-    file_path = ctx.audio_dir / rel_path
-    try:
-        file_path.unlink(missing_ok=True)
-    except OSError:
-        log.warning("Failed to unlink LoRA sample file: %s", rel_path)
+    delete_voice_sample_file(ctx.audio_dir, rel_path, ctx.object_store)
 
     return StatusResponse()
 

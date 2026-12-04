@@ -32,7 +32,7 @@ from songmaker_cli.job_payloads import (
     LoraTrainingPayload,
     ScorePayload,
 )
-from songmaker_cli.jobs.generation import _create_auto_score_job
+from songmaker_cli.jobs.generation import create_auto_score_job
 
 OWNER_ID = "owner"
 WORKER_ID = "gpu-1"
@@ -113,7 +113,7 @@ def test_score_stores_its_arguments(client: TestClient, scorers) -> None:
 def test_the_automatic_score_of_a_new_take_stores_its_arguments(client: TestClient) -> None:
     ctx = client.app.state.ctx
 
-    job_id = _create_auto_score_job(ctx.db, "take", "song")
+    job_id = create_auto_score_job(ctx.db, "take", "song")
 
     assert stored_payload(ctx.db, job_id) == ScorePayload(gen_id="take", scorers=None)
 

@@ -55,22 +55,27 @@ def score_emotional_dynamics(
 
         audio_data = load_audio(mp3_path)
     audio, sr = audio_data.audio, audio_data.sr
-    sections = _split_into_sections(audio, SCORING_NUM_SECTIONS)
+    sections = split_into_sections(audio, SCORING_NUM_SECTIONS)
 
     pitch_cv = _pitch_coefficient_of_variation(sections, sr)
-    rms_contrast = _rms_contrast_ratio(sections)
-    onset_cv = _onset_rate_coefficient_of_variation(sections, sr)
+    rms_contrast = rms_contrast_ratio(sections)
+    onset_cv = onset_rate_coefficient_of_variation(sections, sr)
 
     expressiveness = (
-        DYNAMICS_PITCH_WEIGHT * _normalize_cv(pitch_cv, max_cv=DYNAMICS_PITCH_CV_CEILING)
-        + DYNAMICS_RMS_WEIGHT * _normalize_contrast(
+        DYNAMICS_PITCH_WEIGHT * normalize_cv(pitch_cv, max_cv=DYNAMICS_PITCH_CV_CEILING)
+        + DYNAMICS_RMS_WEIGHT * normalize_contrast(
             rms_contrast, max_contrast=DYNAMICS_RMS_CONTRAST_CEILING)
-        + DYNAMICS_ONSET_WEIGHT * _normalize_cv(onset_cv, max_cv=DYNAMICS_ONSET_CV_CEILING)
+        + DYNAMICS_ONSET_WEIGHT * normalize_cv(onset_cv, max_cv=DYNAMICS_ONSET_CV_CEILING)
     )
 
     log.info(
-        "Dynamics: pitch_cv=%.3f, rms_contrast=%.1f, onset_cv=%.3f, expressiveness=%.2f",
-        pitch_cv, rms_contrast, onset_cv, expressiveness,
+        "dynamics_score.computed",
+        extra={
+            "pitch_cv": pitch_cv,
+            "rms_contrast": rms_contrast,
+            "onset_cv": onset_cv,
+            "expressiveness": expressiveness,
+        },
     )
 
     return EmotionalDynamicsScore(
@@ -81,7 +86,7 @@ def score_emotional_dynamics(
     )
 
 
-def _split_into_sections(
+def split_into_sections(
     audio: np.ndarray, num_sections: int,
 ) -> list[np.ndarray]:
     """Split audio into equal-length sections.
@@ -103,11 +108,11 @@ def _pitch_coefficient_of_variation(
 
     Sections with no detected pitch (e.g. instrumental breaks) are excluded.
     """
-    medians = [m for s in sections if (m := _section_median_pitch(s, sr)) is not None]
-    return _safe_cv(medians)
+    medians = [m for s in sections if (m := section_median_pitch(s, sr)) is not None]
+    return safe_cv(medians)
 
 
-def _section_median_pitch(section: np.ndarray, sr: int) -> float | None:
+def section_median_pitch(section: np.ndarray, sr: int) -> float | None:
     """Compute median voiced pitch for a single section."""
     fmin = librosa.note_to_hz("C2")
     fmax = librosa.note_to_hz("C7")
@@ -118,7 +123,7 @@ def _section_median_pitch(section: np.ndarray, sr: int) -> float | None:
     return None
 
 
-def _rms_contrast_ratio(sections: list[np.ndarray]) -> float:
+def rms_contrast_ratio(sections: list[np.ndarray]) -> float:
     """Ratio of loudest to quietest section RMS.
 
     A high ratio means big dynamic contrast (e.g. quiet verse → loud chorus).
@@ -127,7 +132,7 @@ def _rms_contrast_ratio(sections: list[np.ndarray]) -> float:
     return max(rms_values) / min(rms_values)
 
 
-def _onset_rate_coefficient_of_variation(
+def onset_rate_coefficient_of_variation(
     sections: list[np.ndarray], sr: int,
 ) -> float:
     """CV of onset density (onsets per second) across sections.
@@ -143,10 +148,10 @@ def _onset_rate_coefficient_of_variation(
         onsets = librosa.onset.onset_detect(y=section, sr=sr, units="time")
         rates.append(len(onsets) / duration)
 
-    return _safe_cv(rates)
+    return safe_cv(rates)
 
 
-def _safe_cv(values: list[float]) -> float:
+def safe_cv(values: list[float]) -> float:
     """Coefficient of variation (std/mean), safe for empty or zero-mean data."""
     if len(values) < 2:
         return 0.0
@@ -157,12 +162,12 @@ def _safe_cv(values: list[float]) -> float:
     return float(arr.std() / mean)
 
 
-def _normalize_cv(cv: float, max_cv: float) -> float:
+def normalize_cv(cv: float, max_cv: float) -> float:
     """Normalize CV to 0-1 range, clamped."""
     return min(cv / max_cv, 1.0)
 
 
-def _normalize_contrast(ratio: float, max_contrast: float) -> float:
+def normalize_contrast(ratio: float, max_contrast: float) -> float:
     """Normalize contrast ratio to 0-1. Ratio of 1.0 = no contrast = 0 score."""
     if max_contrast <= 1.0 or ratio <= 1.0:
         return 0.0

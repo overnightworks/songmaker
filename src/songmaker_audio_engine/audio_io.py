@@ -10,6 +10,7 @@ import subprocess
 import wave
 
 import numpy as np
+from logline import StepTimer
 from numpy.typing import NDArray
 from scipy.io import wavfile as scipy_wavfile
 
@@ -37,16 +38,15 @@ def master_audio(
     if len(left) == 0 or len(right) == 0:
         raise MasteringError("Cannot master empty audio")
 
-    log.info(
-        "Mastering: multiband -> stereo(%.1fx) -> LUFS(%.1f) -> clip",
-        stereo_width, target_lufs,
-    )
-    return master_stereo(
-        left, right,
-        target_lufs=target_lufs,
-        stereo_width=stereo_width,
-        sample_rate=sample_rate,
-    )
+    with StepTimer(
+        "mastering.ended", log, stereo_width_ratio=stereo_width, target_lufs=target_lufs,
+    ):
+        return master_stereo(
+            left, right,
+            target_lufs=target_lufs,
+            stereo_width=stereo_width,
+            sample_rate=sample_rate,
+        )
 
 
 def encode_mp3(
@@ -75,9 +75,9 @@ def encode_mp3(
 
     cmd = build_ffmpeg_cmd("-", tmp_path, bitrate, metadata)
     try:
-        subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
-        os.replace(tmp_path, mp3_path)
-        log.info("Encoded MP3: %s", mp3_path)
+        with StepTimer("mp3_encoding.ended", log):
+            subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
+            os.replace(tmp_path, mp3_path)
     except subprocess.CalledProcessError as exc:
         try:
             os.unlink(tmp_path)
@@ -159,7 +159,7 @@ def build_ffmpeg_cmd(
     return cmd
 
 
-def _normalize_dtype(raw: np.ndarray) -> NDArray[np.float64] | None:
+def normalize_dtype(raw: np.ndarray) -> NDArray[np.float64] | None:
     """Convert WAV sample array to float64 in [-1.0, 1.0]. Returns None on unsupported dtype."""
     if raw.dtype == np.int16:
         return raw.astype(np.float64) / INT16_MAX
@@ -191,7 +191,7 @@ def read_wav_bytes(
     except (ValueError, struct.error) as exc:
         raise AudioDecodeError(f"Failed to parse WAV data: {exc}") from exc
 
-    samples = _normalize_dtype(raw)
+    samples = normalize_dtype(raw)
     if samples is None:
         raise AudioDecodeError(f"Unsupported WAV dtype: {raw.dtype}")
 

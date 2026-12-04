@@ -1,7 +1,11 @@
 import { mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { words } from '#lib/words/en.ts';
-import { chatMessagesOf, sendToCowriter } from '#lib/test-utils/cowriter-composer.ts';
+import {
+	chatMessagesOf,
+	sendToCowriter,
+	thinkingLineOf
+} from '#lib/test-utils/cowriter-composer.ts';
 import { kitWords } from '#lib/utils/kit-words.ts';
 import type { CoWriterStreamEvent } from '#lib/api/client.ts';
 
@@ -93,8 +97,7 @@ async function openPanelWithWaitingProposal(): Promise<HTMLElement> {
 }
 
 describe('CoWriterPanel memory proposals', () => {
-	// Spec: REQ-COWRITER-17 -- Accept saves the proposed text; nothing is saved before it.
-	it('saves the proposed text when the musician accepts and not before', async () => {
+	it('REQ-COWRITER-17: saves the proposed text when the musician accepts and not before', async () => {
 		const target = await openPanelWithWaitingProposal();
 		expect(saveUserMemory).not.toHaveBeenCalled();
 
@@ -105,8 +108,7 @@ describe('CoWriterPanel memory proposals', () => {
 		);
 	});
 
-	// Spec: REQ-COWRITER-17 -- Reject saves nothing and the proposal goes away.
-	it('saves nothing when the musician rejects', async () => {
+	it('REQ-COWRITER-17: saves nothing when the musician rejects', async () => {
 		const target = await openPanelWithWaitingProposal();
 
 		target.querySelector<HTMLButtonElement>('.proposal .reject')?.click();
@@ -150,12 +152,12 @@ describe('CoWriterPanel memory proposals', () => {
 		await sendToCowriter(target, 'Remember this');
 
 		await vi.waitFor(() =>
-			expect(target.querySelector('[role="status"]')?.textContent).toBe(
+			expect(thinkingLineOf(target)).toBe(
 				kitWords()['helperChat.thinking']({ name: words['cowriter.title'] })
 			)
 		);
 		finishTurn();
-		await vi.waitFor(() => expect(target.querySelector('[role="status"]')?.textContent).toBe(''));
+		await vi.waitFor(() => expect(thinkingLineOf(target)).toBe(''));
 		expect(chatMessagesOf(target, 'helper')).toHaveLength(0);
 	});
 });

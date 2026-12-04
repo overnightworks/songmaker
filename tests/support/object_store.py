@@ -3,7 +3,7 @@
 CI starts it with platform's garage action, `scripts/test_postgresql.sh` starts one locally; both
 export `AWS_ENDPOINT_URL_S3`, `AWS_DEFAULT_REGION` and `AWS_SHARED_CREDENTIALS_FILE`, which the
 client reads. Every worker and case shares the bucket, so a case that sweeps or fills the
-queue-stream cache names a key prefix of its own first.
+queue-stream cache or stores a file names a key prefix of its own first.
 """
 
 from __future__ import annotations
@@ -13,20 +13,31 @@ import socket
 import socketserver
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from enum import StrEnum
+from types import ModuleType
 
 import boto3
 import pytest
 
-from songmaker_cli import queue_streams
+from songmaker_cli import audio_paths, queue_streams
+from songmaker_cli import object_store as object_store_module
 from songmaker_cli.object_store import ObjectStore, StoredObject
 
 BUCKET_VARIABLE = "TEST_S3_BUCKET"
 UNCONFIGURED_BUCKET = "unconfigured"
 """A client builds without a store; a call to it fails, naming the missing endpoint."""
+
+
+class StoredFilePlace(StrEnum):
+    """Where a stored file is held: the audio directory (the claim) or the bucket."""
+
+    CLAIM = "claim"
+    BUCKET = "bucket"
 
 
 def configured_bucket() -> str:
@@ -55,11 +66,89 @@ def an_unreachable_object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
     return _point_at_loopback_port(monkeypatch, port)
 
 
-class _TruncatedAnswer(socketserver.StreamRequestHandler):
+class _AnswersAfterTheRequestHead(socketserver.StreamRequestHandler):
     def handle(self) -> None:
-        while self.rfile.readline() not in (b"\r\n", b""):
-            pass
+        body_length = 0
+        while (line := self.rfile.readline()) not in (b"\r\n", b""):
+            name, _, value = line.partition(b":")
+            if name.lower() == b"content-length":
+                body_length = int(value)
+        self.rfile.read(body_length)
+        self.answer()
+
+    def answer(self) -> None:
+        raise NotImplementedError
+
+
+class _TruncatedAnswer(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
         self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n" + b"x" * 10)
+
+
+def _http_answer(status: str, body: bytes) -> bytes:
+    return (
+        f"HTTP/1.1 {status}\r\nContent-Type: application/xml\r\n"
+        f"Content-Length: {len(body)}\r\n\r\n"
+    ).encode() + body
+
+
+class _RefusesTheCall(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
+        self.wfile.write(_http_answer(
+            "403 Forbidden",
+            b"<Error><Code>AccessDenied</Code><Message>denied</Message></Error>",
+        ))
+
+
+class _RefusesEveryKeyInAnAnsweredCall(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
+        self.wfile.write(_http_answer(
+            "200 OK",
+            b"<DeleteResult>"
+            + b"".join(
+                f"<Error><Key>{key}</Key><Code>InternalError</Code><Message>x</Message></Error>"
+                .encode()
+                for key in self.server.refused_keys
+            )
+            + b"</DeleteResult>",
+        ))
+
+
+class _RefusingServer(socketserver.ThreadingTCPServer):
+    def __init__(self, handler: type[_AnswersAfterTheRequestHead], refused_keys: list[str]) -> None:
+        super().__init__(("127.0.0.1", 0), handler)
+        self.refused_keys = refused_keys
+
+
+@contextmanager
+def a_store_that_refuses_every_call(monkeypatch: pytest.MonkeyPatch) -> Iterator[ObjectStore]:
+    """A store answering every call `403 AccessDenied`."""
+    with _RefusingServer(_RefusesTheCall, []) as server, _serving_on_loopback(server) as port:
+        yield _point_at_loopback_port(monkeypatch, port)
+
+
+@contextmanager
+def a_store_that_refuses_keys_inside_an_answered_delete(
+    monkeypatch: pytest.MonkeyPatch, refused_keys: list[str],
+) -> Iterator[ObjectStore]:
+    """A store answering every call `200` with an `Errors` entry for each of `refused_keys`."""
+    with (
+        _RefusingServer(_RefusesEveryKeyInAnAnsweredCall, refused_keys) as server,
+        _serving_on_loopback(server) as port,
+    ):
+        yield _point_at_loopback_port(monkeypatch, port)
+
+
+@contextmanager
+def _serving_on_loopback(server: socketserver.ThreadingTCPServer) -> Iterator[int]:
+    """Serve on a thread and yield the loopback port; shut the server down on exit."""
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        thread.join()
 
 
 @contextmanager
@@ -67,14 +156,88 @@ def a_store_that_drops_the_connection_mid_body(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[ObjectStore]:
     """A store answering every GET with 100 announced bytes, sending 10 and closing."""
-    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), _TruncatedAnswer) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+    with (
+        socketserver.ThreadingTCPServer(("127.0.0.1", 0), _TruncatedAnswer) as server,
+        _serving_on_loopback(server) as port,
+    ):
+        yield _point_at_loopback_port(monkeypatch, port)
+
+
+@dataclass(frozen=True)
+class StalledStore:
+    store: ObjectStore
+    requested: threading.Event
+    """Set once a request has reached the store, which then holds it unanswered."""
+    released: threading.Event
+    """Set to close every held connection."""
+    request_count: Callable[[], int]
+    """How many requests the store has received."""
+
+
+class _NeverAnswers(_AnswersAfterTheRequestHead):
+    def answer(self) -> None:
+        assert isinstance(self.server, _StalledServer)
+        self.server.note_request()
+        self.server.released.wait()
+
+
+class _StalledServer(socketserver.ThreadingTCPServer):
+    def __init__(self) -> None:
+        super().__init__(("127.0.0.1", 0), _NeverAnswers)
+        self.requested = threading.Event()
+        self.released = threading.Event()
+        self._count_lock = threading.Lock()
+        self._count = 0
+
+    def note_request(self) -> None:
+        with self._count_lock:
+            self._count += 1
+        self.requested.set()
+
+    def request_count(self) -> int:
+        with self._count_lock:
+            return self._count
+
+
+@contextmanager
+def a_store_that_accepts_and_never_answers(
+    monkeypatch: pytest.MonkeyPatch, *, read_timeout_seconds: float = 0.2,
+) -> Iterator[StalledStore]:
+    """A store that takes every request and holds it, until released or the context ends.
+
+    The client's read bound is shortened to `read_timeout_seconds` so that a case which waits
+    for it stays fast; a case that watches the request while it waits passes a long one.
+    """
+    monkeypatch.setattr(object_store_module, "READ_TIMEOUT_SECONDS", read_timeout_seconds)
+    with _StalledServer() as server, _serving_on_loopback(server) as port:
         try:
-            yield _point_at_loopback_port(monkeypatch, server.server_address[1])
+            yield StalledStore(
+                _point_at_loopback_port(monkeypatch, port),
+                server.requested,
+                server.released,
+                server.request_count,
+            )
         finally:
-            server.shutdown()
-            thread.join()
+            server.released.set()
+
+
+def call_within_the_stalled_bound[T](call: Callable[[], T]) -> T:
+    """Run a call against a stalled store and return its result, or raise what it raised.
+
+    The call must end within every attempt's read and connect bounds, which is far below
+    botocore's own defaults; a call that outlasts them fails here instead of hanging the run.
+    """
+    deadline_seconds = object_store_module.TOTAL_ATTEMPTS * (
+        object_store_module.READ_TIMEOUT_SECONDS + object_store_module.CONNECT_TIMEOUT_SECONDS
+    )
+    executor = ThreadPoolExecutor(max_workers=1)
+    try:
+        future = executor.submit(call)
+        finished, _ = wait([future], timeout=deadline_seconds)
+        assert finished, "the call outlasted the store's bounds"
+        return future.result()
+    finally:
+        executor.shutdown(wait=False)
 
 
 class AgedObjectStore(ObjectStore):
@@ -101,16 +264,24 @@ def an_aged_object_store() -> AgedObjectStore:
     return AgedObjectStore(configured_bucket())
 
 
-def isolate_queue_stream_keys(monkeypatch: pytest.MonkeyPatch) -> str:
-    """Give this case its own queue-stream key prefix in the shared bucket."""
-    prefix = f"case-{uuid.uuid4().hex}/{queue_streams.QUEUE_STREAM_KEY_PREFIX}"
-    monkeypatch.setattr(queue_streams, "QUEUE_STREAM_KEY_PREFIX", prefix)
+def _isolate_key_prefix(monkeypatch: pytest.MonkeyPatch, owner: ModuleType, attribute: str) -> str:
+    """Give this case its own prefix, on top of the owner's, in the shared bucket."""
+    prefix = f"case-{uuid.uuid4().hex}/{getattr(owner, attribute)}"
+    monkeypatch.setattr(owner, attribute, prefix)
     return prefix
+
+
+def isolate_queue_stream_keys(monkeypatch: pytest.MonkeyPatch) -> str:
+    return _isolate_key_prefix(monkeypatch, queue_streams, "QUEUE_STREAM_KEY_PREFIX")
+
+
+def isolate_stored_file_keys(monkeypatch: pytest.MonkeyPatch) -> str:
+    return _isolate_key_prefix(monkeypatch, audio_paths, "STORED_FILE_KEY_PREFIX")
 
 
 @pytest.fixture
 def object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
-    """The run's store, with this case's queue-stream keys apart from every other case's."""
+    """The run's store, with this case's queue-stream and file keys apart from the others'."""
     if BUCKET_VARIABLE not in os.environ:
         pytest.fail(
             f"{BUCKET_VARIABLE} is not set: run object store tests through "
@@ -118,4 +289,5 @@ def object_store(monkeypatch: pytest.MonkeyPatch) -> ObjectStore:
             pytrace=False,
         )
     isolate_queue_stream_keys(monkeypatch)
+    isolate_stored_file_keys(monkeypatch)
     return an_object_store()

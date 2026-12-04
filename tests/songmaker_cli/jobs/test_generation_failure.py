@@ -2,6 +2,7 @@
 
 import pytest
 from support.generation_failures import GENERATION_SETUP_REASONS
+from support.log_fields import logged_field_values
 
 from songmaker_cli.jobs._runtime import GenerationSetupError
 from songmaker_cli.jobs.generation_failure import (
@@ -29,7 +30,7 @@ def test_worker_family_gets_generic_message_and_type(error_class, cause, caplog)
     failure = generation_failure(error_class(cause), "worker-job")
     assert failure.message.sentence() == "Generating failed — try again."
     assert failure.error_type == "generation_error"
-    assert "worker-job" in caplog.text
+    assert "worker-job" in logged_field_values(caplog, "job_id")
     assert cause in caplog.text
 
 
@@ -39,7 +40,7 @@ def test_songmaker_message_stays_with_existing_sanitizer(generation_write_failur
     failure = generation_failure(cause, "own-job")
     assert failure.message.sentence() == expected
     assert failure.error_type == error_type
-    assert "own-job" in caplog.text
+    assert "own-job" in logged_field_values(caplog, "job_id")
     assert str(cause) in caplog.text
 
 
@@ -87,7 +88,7 @@ def test_s8_failure_selection(causes, expected_message, error_type, running, cap
         diagnosis = f"private worker cause {index}"
         selected = select_generation_failure(selected, cause(diagnosis), "s8-job")
         assert diagnosis in caplog.text
-    assert "s8-job" in caplog.text
+    assert "s8-job" in logged_field_values(caplog, "job_id")
     assert (selected.message.sentence(), selected.error_type) == (expected_message, error_type)
     pair = running_failure_pair(selected)
     expected_pair = (expected_message, error_type) if running else (None, None)

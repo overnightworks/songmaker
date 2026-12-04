@@ -5,8 +5,10 @@ import type {
 	SongItem
 } from '#lib/api/types.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
-import { makeGeneration as makeGen } from '#lib/test-utils/factories.ts';
+import { makeGeneration as makeGen, makeSong } from '#lib/test-utils/factories.ts';
+import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import type { queueContext } from '#lib/stores/queue.ts';
+import { onTestFinished } from 'vitest';
 
 export const genDefaults = {
 	mp3_path: 'a1/song_v1.mp3',
@@ -46,4 +48,15 @@ export function makePlayback(gen: GenerationItem, song: SongItem): PlaybackInfo 
 		albumTitle: song.album_title,
 		lyrics: gen.version_lyrics
 	};
+}
+
+// A take of another album, loaded and paused, as after a reload or a pause
+// before the listener opened the album that starts now.
+export function loadPausedTakeOfAnotherAlbum(title: string): void {
+	const song = makeSong({ ...queuedSongDefaults(), id: 's9', album_id: 'a9', title });
+	audioPlayer.current = makePlayback(makeGen({ ...genDefaults, id: 'g9', song_id: 's9' }), song);
+	audioPlayer.status = 'paused';
+	onTestFinished(() => {
+		audioPlayer.status = 'idle';
+	});
 }

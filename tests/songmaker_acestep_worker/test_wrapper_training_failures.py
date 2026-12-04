@@ -5,29 +5,27 @@ from __future__ import annotations
 import asyncio
 import shutil
 import threading
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from support.wrapper_deps import INTERNAL_HEADERS
+from support.training_fork import training_fork
+from support.wrapper_deps import INTERNAL_HEADERS, training_runner_environment
 
 from songmaker_acestep_engine.training_client import (
     ExportResult,
     PreprocessStatus,
-    PreprocessTaskHandle,
     ScanDatasetResult,
-    TrainingStartedHandle,
     TrainingStatus,
 )
+from songmaker_acestep_worker.lora_training import default_train_lora_runner
 from songmaker_acestep_worker.models import TrainLoraRequest
 from songmaker_acestep_worker.task_store import TaskSnapshot, TaskStore
-from songmaker_acestep_worker.wrapper import create_app, default_train_lora_runner
+from songmaker_acestep_worker.wrapper import create_app
 
-_CLIENT = "songmaker_acestep_engine.training_client.AceStepTrainingClient"
 _WORKSPACE_PARENT = Path("safe-root") / "training"
 
 
@@ -45,50 +43,18 @@ def _request(
     )
 
 
-def _export_final_adapter(source: str, destination: str) -> ExportResult:
-    final_dir = Path(source) / "final"
-    final_dir.mkdir(parents=True)
-    (final_dir / "lokr_weights.safetensors").write_bytes(b"weights")
-    shutil.copytree(final_dir, destination)
-    return ExportResult(export_path=destination, source=str(final_dir))
-
-
-@contextmanager
-def _training_fork(**overrides: Any) -> Iterator[None]:
-    """Patch the training child's client; `overrides` replace one method's behaviour."""
-    behaviour: dict[str, Any] = {
-        "initialize_model": lambda mode: None,
-        "scan_dataset": lambda path: ScanDatasetResult(num_samples=3),
-        "start_preprocess": lambda path: PreprocessTaskHandle(task_id="pre", total=2),
-        "poll_preprocess": lambda task_id: PreprocessStatus(
-            task_id="pre", status="completed", current=2, total=2
-        ),
-        "start_lokr": lambda config: TrainingStartedHandle(tensor_dir="t", output_dir="o"),
-        "poll_training": lambda: TrainingStatus(is_training=False, current_epoch=1),
-        "export_training": _export_final_adapter,
-        "stop_training": lambda: None,
-        **overrides,
-    }
-    with ExitStack() as stack:
-        for method, side_effect in behaviour.items():
-            stack.enter_context(patch(f"{_CLIENT}.{method}", side_effect=side_effect))
-        yield
-
-
 def _run_runner(
     tmp_path: Path, train_body: Callable[..., dict[str, object]], **overrides: Any
 ) -> tuple[TaskSnapshot, Path]:
     async def scenario() -> tuple[TaskSnapshot, Path]:
         task_store = TaskStore()
         task_id = await task_store.create("train_lora", train_epochs=1)
-        with _training_fork(**overrides):
+        with training_fork(**overrides):
             await default_train_lora_runner(
                 task_store,
                 task_id,
                 request=_request(tmp_path, train_body),
-                port=8001,
-                checkpoint_dir=tmp_path / "safe-root",
-                training_workspace_dirname="training",
+                **training_runner_environment(tmp_path),
             )
         snapshot = await task_store.get(task_id)
         assert snapshot is not None
@@ -212,15 +178,13 @@ def test_a_cancelled_training_still_ends_when_the_child_cannot_be_stopped(
     async def scenario() -> tuple[TaskSnapshot, Path]:
         task_store = TaskStore()
         task_id = await task_store.create("train_lora", train_epochs=1)
-        with _training_fork(poll_training=keep_training, stop_training=_failing("child is gone")):
+        with training_fork(poll_training=keep_training, stop_training=_failing("child is gone")):
             runner = asyncio.create_task(
                 default_train_lora_runner(
                     task_store,
                     task_id,
                     request=_request(tmp_path, train_body),
-                    port=8001,
-                    checkpoint_dir=tmp_path / "safe-root",
-                    training_workspace_dirname="training",
+                    **training_runner_environment(tmp_path),
                 )
             )
             await asyncio.to_thread(training_polled.wait)
@@ -258,7 +222,7 @@ def test_a_workspace_that_cannot_be_removed_does_not_hide_the_failed_task(
             return
         raise removal_error
 
-    with patch("songmaker_acestep_worker.wrapper.shutil.rmtree", side_effect=rmtree):
+    with patch("songmaker_acestep_worker.lora_training.shutil.rmtree", side_effect=rmtree):
         snapshot, _ = _run_runner(
             tmp_path,
             train_body,
@@ -266,7 +230,10 @@ def test_a_workspace_that_cannot_be_removed_does_not_hide_the_failed_task(
         )
 
     assert snapshot.state == "error"
-    assert ("Failed to remove LoRA training workspace" in caplog.text) is is_reported
+    reported = any(
+        record.getMessage() == "lora_training_workspace.remove_failed" for record in caplog.records
+    )
+    assert reported is is_reported
 
 
 def test_a_workspace_inside_the_dataset_fails_the_training_and_keeps_every_dataset_file(
@@ -280,7 +247,7 @@ def test_a_workspace_inside_the_dataset_fails_the_training_and_keeps_every_datas
             worker.deps.train_lora_runner = default_train_lora_runner
             response = await worker.train(await worker.reserve_hold(), dataset_dir=str(dataset))
             assert response.status_code == 200
-            with _training_fork():
+            with training_fork():
                 await worker.spawned[0]
             snapshot = await worker.deps.task_store.get(response.json()["task_id"])
             assert snapshot is not None

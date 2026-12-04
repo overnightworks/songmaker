@@ -270,12 +270,15 @@ def make_router_ctx(
     *,
     db: sessionmaker[Session],
     seed_db: Callable[[Session], None] | None = None,
+    object_store: ObjectStore | None = None,
 ) -> AppContext:
     """Build a router context on the required ``db``, committing seed data.
 
-    The caller passes its database; no default builds one."""
+    The caller passes its database; no default builds one. Its store is ``object_store``, else
+    the run's."""
     ctx = make_app_context(
         db=db, audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=make_fake_redis(),
+        object_store=object_store,
     )
     if seed_db is not None:
         with ctx.db() as session:
@@ -429,3 +432,12 @@ def seed_session(client, username: str) -> None:
         session_id = record.id
     for name, value in issued_cookies(session_id, config).items():
         client.cookies.set(name, value)
+
+
+def authed_test_app(
+    tmp_path: Path, factory: sessionmaker[Session], username: str, seed_db: Callable,
+) -> tuple[TestClient, sessionmaker[Session]]:
+    """A test app seeded by ``seed_db`` with an open session for ``username``."""
+    client, factory = make_test_app(tmp_path, seed_db=seed_db, factory=factory)
+    seed_session(client, username)
+    return client, factory

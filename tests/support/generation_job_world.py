@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,10 +14,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from support.web_app import hold_a_worker_lease, publish_worker_heartbeat
 
+from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.db.models import AceStepWorker, Album, Job, Song, User, Version
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
-from songmaker_cli.jobs import _persist_generation_row
+from songmaker_cli.jobs.generation import persist_generation_row
 from songmaker_cli.scheduler import FetchedGeneration
 
 ONLINE_GPU_WORKER_ID = "online-gpu-worker"
@@ -42,7 +44,7 @@ def make_generation_dto(
 
 
 def persist_via_post_process(*, ctx, generation_id, db_factory, **kwargs):
-    return _persist_generation_row(
+    return persist_generation_row(
         db_factory=db_factory,
         ctx=ctx,
         generation_id=generation_id,
@@ -77,11 +79,11 @@ def post_process_with_stubbed_audio(*, on_outputs_written, **kwargs):
 
     with (
         patch(
-            "songmaker_cli.jobs.generation._decode_audio",
+            "songmaker_cli.jobs.generation.decode_audio",
             return_value=MagicMock(left=b"", right=b"", sample_rate=44100),
         ),
         patch("songmaker_audio_engine.write_stereo_wav", side_effect=write_raw_wav),
-        patch("songmaker_cli.jobs.generation._write_output", side_effect=write_encoded_outputs),
+        patch("songmaker_cli.jobs.generation.write_output", side_effect=write_encoded_outputs),
     ):
         return post_process_generation(**kwargs)
 
@@ -187,6 +189,24 @@ def register_online_gpu_worker(factory: sessionmaker[Session]) -> None:
                 gpu_id=0, vram_total_gb=24.0,
             )
             session.commit()
+
+
+async def seed_healthy_worker(redis, db_factory, worker_id: str = "w1") -> None:
+    """Register a worker with sft loaded and publish its healthy state on ``redis``."""
+    with db_factory() as session:
+        register_worker(
+            session,
+            worker_id=worker_id,
+            host="worker",
+            port=8001,
+            gpu_id=0,
+            vram_total_gb=24.0,
+        )
+        session.commit()
+    await redis.set(
+        worker_state_key(worker_id),
+        json.dumps({"gpu_healthy": True, "loaded": [{"mode": "sft", "size_gb": 0}]}),
+    )
 
 
 @contextmanager

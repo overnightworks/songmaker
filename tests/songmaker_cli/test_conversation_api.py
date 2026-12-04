@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +9,7 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from support.conversation_world import seed_thunder_album, stream_events
 from support.cowriter_gateway import (
     CowriterStack,
     attach_cowriter_gateway,
@@ -26,47 +26,25 @@ from support.web_app import (
 
 from songmaker_cli.constants import CURRENT_SONG_FRESHNESS_NOTE
 from songmaker_cli.db.models import (
-    Album,
-    AvailableModel,
     ChatMessage,
     Conversation,
     Generation,
     Job,
     Song,
     User,
-    Version,
 )
 
 # ── fixtures ──────────────────────────────────────────────────────────
 
 
 def _seed_owned(session, user_id: str) -> None:
-    session.add(User(
-        id=user_id, username=f"user-{user_id}", role="user",
-    ))
-    session.flush()
-    session.add(Album(id="alb1", title="Rock", artist="B", created_by=user_id))
-    session.add(Song(id="s1", title="Thunder", album_id="alb1", track_number=1))
-    session.add(Version(
-        id="v1", song_id="s1", version_number=1,
-        lyrics="verse", prompt="rock", bpm=120, key_scale="Am", audio_duration=180,
-    ))
-    session.query(AvailableModel).filter(
-        AvailableModel.id.in_(["turbo", "sft"]),
-    ).update({"is_active": True}, synchronize_session=False)
+    seed_thunder_album(session, user_id, thunder_lyrics="verse")
     session.commit()
 
 
 @pytest.fixture
-def client(tmp_path: Path, pg_factory) -> tuple[TestClient, sessionmaker[Session]]:
-    with pg_factory() as session:
-        _seed_owned(session, "u-test")
-
-    app = make_router_app(
-        make_router_ctx(tmp_path, db=pg_factory),
-        user=make_authenticated_user("u-test", username="u-u-test"),
-    )
-    return web_client(app), pg_factory
+def conversation_seed():
+    return _seed_owned
 
 
 @pytest.fixture
@@ -92,18 +70,6 @@ def service(client, tmp_path: Path) -> CowriterStack:
     return attach_cowriter_gateway(c, factory, tmp_path, "u-test")
 
 
-def _stream_events(response) -> list[dict]:
-    """Parse the SSE body into its frames."""
-    events: list[dict] = []
-    for line in response.iter_lines():
-        if not line:
-            continue
-        if line.startswith("data: "):
-            event = json.loads(line[len("data: "):])
-            events.append(event)
-    return events
-
-
 def _final_event(events: list[dict]) -> dict:
     for event in events:
         if event.get("type") == "final":
@@ -122,7 +88,7 @@ def test_chat_turn_streams_sse_and_stores_messages(client, service):
 
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/event-stream")
-    events = _stream_events(resp)
+    events = stream_events(resp)
     # At least one streaming (assistant_text) event + a final frame.
     assert any(e["type"] == "assistant_text" for e in events)
     final = _final_event(events)
@@ -274,11 +240,11 @@ def test_chat_turn_completes_when_its_heartbeat_task_fails(client, service):
     async def _failed_heartbeat(*_args, **_kwargs) -> None:
         raise RuntimeError("database unavailable")
 
-    with patch("songmaker_cli.jobs._runtime._keep_chat_job_heartbeat", _failed_heartbeat):
+    with patch("songmaker_cli.conversation_api.keep_chat_job_heartbeat", _failed_heartbeat):
         response = c.post("/api/chat/turn", json={"message": "hey"})
 
     assert response.status_code == 200
-    assert _final_event(_stream_events(response))["assistant_message"]["content"] == "ok"
+    assert _final_event(stream_events(response))["assistant_message"]["content"] == "ok"
     with factory() as session:
         job = session.query(Job).filter_by(type="chat").one()
         assert job.status == "completed"
@@ -413,8 +379,8 @@ def test_chat_turn_reuses_active_conversation_across_turns(client, service):
     r1 = c.post("/api/chat/turn", json={"message": "one"})
     r2 = c.post("/api/chat/turn", json={"message": "two"})
 
-    f1 = _final_event(_stream_events(r1))
-    f2 = _final_event(_stream_events(r2))
+    f1 = _final_event(stream_events(r1))
+    f2 = _final_event(stream_events(r2))
     assert f1["conversation_id"] == f2["conversation_id"]
     with factory() as session:
         assert session.query(Conversation).count() == 1
@@ -433,8 +399,8 @@ def test_switching_the_open_song_continues_the_same_conversation(client, service
     first = c.post("/api/chat/turn", json={"message": "one", "current_song_id": "s1"})
     second = c.post("/api/chat/turn", json={"message": "two", "current_song_id": "s2"})
 
-    first_final = _final_event(_stream_events(first))
-    second_final = _final_event(_stream_events(second))
+    first_final = _final_event(stream_events(first))
+    second_final = _final_event(stream_events(second))
     assert first_final["conversation_id"] == second_final["conversation_id"]
     with factory() as session:
         conversation = session.query(Conversation).one()
@@ -468,11 +434,11 @@ def test_chat_turn_carries_history_memory_mentions_and_take_into_the_next_turn(c
     }
     service.replies(completion("first answer"))
     first = c.post("/api/chat/turn", json=first_request)
-    first_final = _final_event(_stream_events(first))
+    first_final = _final_event(stream_events(first))
     service.replies(completion("second answer"))
     second = c.post("/api/chat/turn", json={**first_request, "message": "continue the verse"})
 
-    second_final = _final_event(_stream_events(second))
+    second_final = _final_event(stream_events(second))
     assert second_final["conversation_id"] == first_final["conversation_id"]
     second_messages = service.last_turn.messages
     second_context = "\n".join(m["text"] for m in second_messages if m["role"] == "user")
@@ -522,7 +488,7 @@ def test_chat_turn_forwards_tool_call_events(client, service):
 
     resp = c.post("/api/chat/turn", json={"message": "call a tool"})
 
-    events = _stream_events(resp)
+    events = stream_events(resp)
     types = [e["type"] for e in events]
     assert "tool_call" in types
     tool_event = next(e for e in events if e["type"] == "tool_call")
@@ -551,7 +517,7 @@ def test_chat_turn_unexpected_error_emits_error_frame_and_marks_job_failed(clien
     resp = c.post("/api/chat/turn", json={"message": "oops"})
 
     assert resp.status_code == 200
-    events = _stream_events(resp)
+    events = stream_events(resp)
     assert any(
         e.get("type") == "error" and e.get("status") == 500 for e in events
     )
@@ -581,7 +547,7 @@ def test_a_turn_after_an_unanswered_one_keeps_the_message_it_left(
     c.post("/api/chat/turn", json={"message": "oops"})
     service.replies(completion("ok"))
 
-    final = _final_event(_stream_events(
+    final = _final_event(stream_events(
         c.post("/api/chat/turn", json={"message": next_message}),
     ))
 
@@ -625,7 +591,7 @@ def test_get_conversation_returns_messages(client, service):
     c, _ = client
     service.replies(completion("reply!"))
     turn = c.post("/api/chat/turn", json={"message": "question?"})
-    conv_id = _final_event(_stream_events(turn))["conversation_id"]
+    conv_id = _final_event(stream_events(turn))["conversation_id"]
 
     resp = c.get(f"/api/conversations/{conv_id}")
     assert resp.status_code == 200
@@ -658,7 +624,7 @@ def test_new_conversation_archives_active(client, service):
     """Spec: REQ-COWRITER-01 -- a new conversation archives the old one, leaving one active."""
     c, factory = client
     turn = c.post("/api/chat/turn", json={"message": "hi"})
-    old_id = _final_event(_stream_events(turn))["conversation_id"]
+    old_id = _final_event(stream_events(turn))["conversation_id"]
 
     resp = c.post("/api/conversations/new")
     assert resp.status_code == 200
@@ -685,7 +651,7 @@ def test_new_conversation_without_active(client):
 def test_delete_conversation_removes_messages(client, service):
     c, factory = client
     turn = c.post("/api/chat/turn", json={"message": "bye"})
-    conv_id = _final_event(_stream_events(turn))["conversation_id"]
+    conv_id = _final_event(stream_events(turn))["conversation_id"]
 
     resp = c.delete(f"/api/conversations/{conv_id}")
     assert resp.status_code == 200
