@@ -1,0 +1,8 @@
+claim_id = "50bb5a83e664407a83dcf831ca749b1e"
+agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
+role = "builder"
+base = "33210a7de65181c93e2d4b801d88897352800b34"
+branch = "claude/issue-3658-the-database-layer-logs-through-logline"
+scope = ["src/songmaker_cli/db/engine.py", "src/songmaker_cli/db/migrations/versions/a9d3f1b7c5e2_a_queue_wait_is_stored_as_a_message.py", "src/songmaker_cli/db/migrations/versions/b7d2f95a1c38_stored_constrained_decoding_is_deleted.py", "src/songmaker_cli/db/migrations/versions/c4e8a1f72d95_stored_coherence_verdicts_are_deleted.py", "src/songmaker_cli/db/migrations/versions/c7e1a4d9b2f8_a_job_failure_is_stored_as_a_message.py", "src/songmaker_cli/db/queries/auth.py", "src/songmaker_cli/db/queries/generations.py", "src/songmaker_cli/db/queries/jobs.py", "src/songmaker_cli/db/queries/reference_recordings.py", "src/songmaker_cli/db/queries/songs.py"]
+opened_commit = "b58af3db7e381285fa3facda13c7835a67a403a9"
+whole_reason = "One mechanical rule applied across the database layer's files."
