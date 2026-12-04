@@ -57,7 +57,7 @@ def _query_nvml(device_index: int) -> _NvmlQuery:
     try:
         import pynvml
     except ImportError:
-        log.debug("pynvml.unavailable")
+        log.debug("pynvml.import_failed")
         return _NvmlQuery(health=GpuHealth(GpuHealthStatus.NOT_INSTALLED), stats=None)
 
     try:
