@@ -162,9 +162,8 @@ def test_a_written_take_has_one_record_of_its_three_files_and_its_recipe(
 
     [record] = world.records()
     assert record.generation_id == take_id
-    assert [record.raw_sha256, record.master_sha256, record.mp3_sha256] == [
-        SHA256_OF_FILE_NAME[part] for part in PARTS
-    ]
+    recorded_digests = [record.raw_sha256, record.master_sha256, record.mp3_sha256]
+    assert recorded_digests == [SHA256_OF_FILE_NAME[part] for part in PARTS]
     assert record.recipe_sha256 == EXPECTED_RECIPE_SHA256
 
 
