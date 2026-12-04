@@ -42,9 +42,15 @@ def delete_stored_objects(store: ObjectStore, keys: list[str]) -> ObjectRemoval:
     try:
         refused = store.delete(keys)
     except Exception:
-        log.warning("stored_objects.orphaned", extra={"object_keys": keys}, exc_info=True)
+        _log_orphans(keys, exc_info=True)
         return ObjectRemoval.ORPHANED
     if refused:
-        log.warning("stored_objects.orphaned", extra={"object_keys": refused})
+        _log_orphans(refused, exc_info=False)
         return ObjectRemoval.ORPHANED
     return ObjectRemoval.REMOVED
+
+
+def _log_orphans(keys: list[str], *, exc_info: bool) -> None:
+    """One line per key, because a line carries only scalar fields."""
+    for key in keys:
+        log.warning("stored_objects.orphaned", extra={"object_key": key}, exc_info=exc_info)
