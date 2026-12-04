@@ -87,24 +87,19 @@ def test_a_reference_with_neither_object_nor_file_is_not_found(
     assert client.get(audio_path(reference_id)).status_code == 404
 
 
-def test_an_unreachable_store_is_answered_503_not_from_the_claim(
-    signed_in_to_store, monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    ("person", "status_code"),
+    [("owner", 503), ("other", 404)],
+    ids=["owner-is-answered-503-not-from-the-claim", "non-owner-is-answered-404-before-the-store-is-asked"],
+)
+def test_an_unreachable_store_answers_the_owner_503_and_a_non_owner_404(
+    person: str, status_code: int, signed_in_to_store, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     store = an_unreachable_object_store(monkeypatch)
     client = signed_in_to_store(store)
     reference_id = seed_reference_held_in(client, store, (CLAIM,))
 
-    assert signed_in_as(client, "owner").get(audio_path(reference_id)).status_code == 503
-
-
-def test_a_person_who_does_not_own_the_reference_is_answered_404_before_the_store_is_asked(
-    signed_in_to_store, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    store = an_unreachable_object_store(monkeypatch)
-    client = signed_in_to_store(store)
-    reference_id = seed_reference_held_in(client, store, (CLAIM,))
-
-    assert signed_in_as(client, "other").get(audio_path(reference_id)).status_code == 404
+    assert signed_in_as(client, person).get(audio_path(reference_id)).status_code == status_code
 
 
 def test_a_reference_row_naming_another_persons_directory_is_not_found_and_not_served(
