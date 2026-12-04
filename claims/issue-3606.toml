@@ -1,8 +1,0 @@
-claim_id = "247230fc21424f61874c25d63f46b267"
-agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
-role = "builder"
-base = "875bcc9919090531ce544edd52ca37cb544febd5"
-branch = "claude/issue-3606-the-input-pool-s-cross-thread-presence-p"
-scope = ["src/songmaker_acestep_worker", "tests/songmaker_acestep_worker/test_task_inputs.py"]
-opened_commit = "6ec34d9186e5cef4c97d581544125852f84844ca"
-whole_reason = "The pool's commit step and the test that proves its presence promise change together."
