@@ -4,26 +4,25 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 
 import pytest
-from fastapi.testclient import TestClient
 from support import reference_api_world
 from support.object_store import (
+    StoredFilePlace,
     a_store_that_refuses_every_call,
     a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
 )
 from support.reference_api_world import (
     AUDIO_BYTES,
-    BUCKET,
     BUCKET_AUDIO_BYTES,
-    CLAIM,
     REFERENCES_PATH,
-    SECRET_FILENAME,
     audio_path,
     reference_files,
+    reference_object_key,
     reference_rows,
+    seed_reference,
     seed_reference_held_in,
     signed_in_as,
 )
@@ -32,12 +31,9 @@ from songmaker_cli.object_store import ObjectStore
 from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.stored_files import stored_file_key
 
+CLAIM = StoredFilePlace.CLAIM
+BUCKET = StoredFilePlace.BUCKET
 signed_in_to_store = reference_api_world.signed_in_to_store
-
-
-def _reference_object_key() -> str:
-    """The key of the seeded reference's object, under the prefix the running case isolates."""
-    return stored_file_key(f"owner-id/refs/{SECRET_FILENAME}")
 
 
 def test_a_reference_whose_object_exists_is_served_from_the_bucket(
@@ -111,44 +107,53 @@ def test_a_person_who_does_not_own_the_reference_is_answered_404_before_the_stor
     assert signed_in_as(client, "other").get(audio_path(reference_id)).status_code == 404
 
 
-@pytest.mark.parametrize("places", [(CLAIM,), (BUCKET,), (CLAIM, BUCKET)])
+def test_a_reference_row_naming_another_persons_directory_is_not_found_and_not_served(
+    signed_in_to_store, object_store: ObjectStore,
+) -> None:
+    client = signed_in_to_store(object_store)
+    foreign_path = "other-id/refs/foreign.wav"
+    reference_id = seed_reference(client, "owner-id", "foreign.wav", storage_path=foreign_path)
+    object_store.put_bytes(
+        stored_file_key(foreign_path), BUCKET_AUDIO_BYTES, content_type="audio/wav",
+    )
+
+    assert client.get(audio_path(reference_id)).status_code == 404
+
+
+def test_a_reference_row_naming_another_persons_directory_is_refused_before_the_store_is_asked(
+    signed_in_to_store, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = signed_in_to_store(an_unreachable_object_store(monkeypatch))
+    reference_id = seed_reference(
+        client, "owner-id", "foreign.wav", storage_path="other-id/refs/foreign.wav",
+    )
+
+    assert client.get(audio_path(reference_id)).status_code == 404
+
+
+@pytest.mark.parametrize(
+    "places",
+    [(CLAIM,), (BUCKET,), (CLAIM, BUCKET)],
+    ids=["claim", "bucket", "both"],
+)
 def test_deleting_a_reference_removes_its_file_from_every_place_that_holds_it(
-    places: tuple[str, ...], signed_in_to_store, object_store: ObjectStore,
+    places: tuple[StoredFilePlace, ...], signed_in_to_store, object_store: ObjectStore,
 ) -> None:
     client = signed_in_to_store(object_store)
     reference_id = seed_reference_held_in(client, object_store, places)
+    object_key = reference_object_key(client, reference_id)
 
     response = client.delete(f"{REFERENCES_PATH}/{reference_id}")
 
     assert response.status_code == 204
     assert reference_rows(client) == []
     assert reference_files(client) == []
-    assert not object_store.exists(_reference_object_key())
-
-
-def _delete_with_the_orphan_logged(
-    client: TestClient, store: ObjectStore, caplog: pytest.LogCaptureFixture,
-) -> None:
-    reference_id = seed_reference_held_in(client, store, (CLAIM,))
-
-    with caplog.at_level(logging.WARNING):
-        response = client.delete(f"{REFERENCES_PATH}/{reference_id}")
-
-    assert response.status_code == 204
-    assert reference_rows(client) == []
-    assert reference_files(client) == []
-    assert any(record.levelno == logging.WARNING for record in caplog.records)
-
-
-def test_an_unreachable_store_leaves_the_row_gone_the_claim_clean_and_the_orphan_logged(
-    signed_in_to_store, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
-) -> None:
-    store = an_unreachable_object_store(monkeypatch)
-
-    _delete_with_the_orphan_logged(signed_in_to_store(store), store, caplog)
+    assert not object_store.exists(object_key)
 
 
 REFUSING_STORES = [
+    pytest.param(lambda monkeypatch, keys: nullcontext(an_unreachable_object_store(monkeypatch)),
+                 id="store-unreachable"),
     pytest.param(lambda monkeypatch, keys: a_store_that_refuses_every_call(monkeypatch),
                  id="call-refused-whole"),
     pytest.param(a_store_that_refuses_keys_inside_an_answered_delete,
@@ -157,11 +162,24 @@ REFUSING_STORES = [
 
 
 @pytest.mark.parametrize("refusing_store", REFUSING_STORES)
-def test_a_store_that_refuses_the_delete_leaves_the_row_gone_the_claim_clean_and_the_orphan_logged(
+def test_a_store_that_cannot_delete_leaves_the_row_gone_the_claim_clean_and_the_orphan_logged(
     refusing_store: Callable[[pytest.MonkeyPatch, list[str]], AbstractContextManager[ObjectStore]],
     signed_in_to_store,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    with refusing_store(monkeypatch, [_reference_object_key()]) as store:
-        _delete_with_the_orphan_logged(signed_in_to_store(store), store, caplog)
+    refused_keys: list[str] = []
+    with refusing_store(monkeypatch, refused_keys) as store:
+        client = signed_in_to_store(store)
+        reference_id = seed_reference_held_in(client, store, (CLAIM,))
+        object_key = reference_object_key(client, reference_id)
+        refused_keys.append(object_key)
+
+        with caplog.at_level(logging.WARNING):
+            response = client.delete(f"{REFERENCES_PATH}/{reference_id}")
+
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    assert response.status_code == 204
+    assert reference_rows(client) == []
+    assert reference_files(client) == []
+    assert object_key in logged
