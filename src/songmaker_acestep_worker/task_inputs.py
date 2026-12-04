@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
@@ -55,6 +55,8 @@ class InputSuffix(StrEnum):
     SAFETENSORS = ".safetensors"
 
 
+AUDIO_SUFFIXES: Final = frozenset(InputSuffix) - {InputSuffix.SAFETENSORS}
+
 Sha256Hex = Annotated[str, StringConstraints(pattern=SHA256_PATTERN)]
 Sha256Path = Annotated[str, PathParameter(pattern=SHA256_PATTERN)]
 
@@ -89,6 +91,13 @@ class AdmittedInputs:
 
     config: AceStepConfig
     named: tuple[tuple[InputRole, InputRef], ...]
+
+
+@dataclass(frozen=True)
+class AdmittedSamples:
+    """A training's samples while it holds them; the task's end deletes them."""
+
+    refs: tuple[InputRef, ...]
 
 
 @dataclass
@@ -178,28 +187,55 @@ class InputPool:
                 raise HTTPException(
                     status_code=422, detail=ROLE_CONFLICT_DETAIL.format(role=role.value),
                 )
-        absent = [ref for ref in inputs.values() if ref not in self.held]
+        self._pin_present(inputs.values())
+        paths = {_CONFIG_PATH_FIELDS[role]: str(self._path(ref)) for role, ref in inputs.items()}
+        return AdmittedInputs(replace(config, **paths), tuple(inputs.items()))
+
+    def admit_samples(self, samples: Sequence[InputRef]) -> AdmittedSamples:
+        """Pin a training's samples; refuse the training when one is absent."""
+        self._pin_present(samples)
+        return AdmittedSamples(tuple(samples))
+
+    def _pin_present(self, refs: Iterable[InputRef]) -> None:
+        named = tuple(refs)
+        absent = [ref for ref in named if ref not in self.held]
         if absent:
             raise HTTPException(
                 status_code=INPUT_ABSENT_STATUS,
                 detail={"absent": [ref.model_dump(mode="json") for ref in absent]},
             )
-        for ref in inputs.values():
+        for ref in named:
             self._pin(ref)
             self._touch(ref)
-        paths = {_CONFIG_PATH_FIELDS[role]: str(self._path(ref)) for role, ref in inputs.items()}
-        return AdmittedInputs(replace(config, **paths), tuple(inputs.items()))
+
+    def path_of(self, ref: InputRef) -> Path:
+        return self._path(ref)
 
     def unpin(self, admitted: AdmittedInputs) -> None:
         """Let go of what a refused task named; the inputs stay for the retry."""
-        for _, ref in admitted.named:
-            self._unpin(ref)
+        self._unpin_all(ref for _, ref in admitted.named)
+
+    def unpin_samples(self, admitted: AdmittedSamples) -> None:
+        """Let go of what a refused training named; the samples stay for the retry."""
+        self._unpin_all(admitted.refs)
 
     def release(self, admitted: AdmittedInputs) -> None:
         """Unpin a finished task's inputs; delete its source and reference no other task names."""
         self.unpin(admitted)
-        for role, ref in admitted.named:
-            if role not in _CACHED_ROLES and ref not in self._pins:
+        self._remove_unpinned(ref for role, ref in admitted.named if role not in _CACHED_ROLES)
+
+    def release_samples(self, admitted: AdmittedSamples) -> None:
+        """Unpin a finished training's samples; delete those no other task names."""
+        self.unpin_samples(admitted)
+        self._remove_unpinned(admitted.refs)
+
+    def _unpin_all(self, refs: Iterable[InputRef]) -> None:
+        for ref in refs:
+            self._unpin(ref)
+
+    def _remove_unpinned(self, refs: Iterable[InputRef]) -> None:
+        for ref in refs:
+            if ref not in self._pins:
                 self._remove(ref)
 
     def _pin(self, ref: InputRef) -> None:

@@ -16,6 +16,7 @@ import uvicorn
 from redis.asyncio import Redis
 
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
+from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
 from songmaker_acestep_worker.models import (
     GenerationTaskResult,
@@ -23,6 +24,8 @@ from songmaker_acestep_worker.models import (
     TrainLoraTaskResult,
 )
 from songmaker_acestep_worker.registry_client import RegistryClient, WorkerRegistration
+from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
+from songmaker_acestep_worker.task_results import write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload, create_app
 
@@ -41,6 +44,7 @@ FAKE_WORKER_HOST = "songmaker-voices-e2e-worker"
 FAKE_WORKER_VRAM_GB = 1.0
 FAKE_MODEL_MODE = "sft"
 FAKE_MODEL_SIZE_GB = 0.1
+FAKE_ADAPTER_BYTES = b"voices-e2e-adapter"
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,10 @@ class FakeTrainingWorkerSettings:
     worker_host: str = FAKE_WORKER_HOST
     port: int = DEFAULT_PORT
     generation_occupancy_prompt: str = FAKE_GENERATION_OCCUPANCY_PROMPT
+
+    @property
+    def input_pool_dir(self) -> Path:
+        return self.output_dir.with_name(f"{self.output_dir.name}-inputs")
 
     @classmethod
     def from_environment(cls) -> FakeTrainingWorkerSettings:
@@ -142,16 +150,19 @@ async def _fake_train_lora_runner(
     port: int,
     checkpoint_dir: Path,
     training_workspace_dirname: str,
+    uploads: TrainingUploads,
 ) -> None:
     del port, checkpoint_dir, training_workspace_dirname
-    output_dir = Path(request.output_dir)
-    output_dir.mkdir(parents=True)
-    (output_dir / "adapter_model.safetensors").write_bytes(b"voices-e2e-adapter")
+    shared = request.shared_directories
+    if shared is not None:
+        output_dir = shared.output_dir
+        output_dir.mkdir(parents=True)
+        (output_dir / "adapter_model.safetensors").write_bytes(FAKE_ADAPTER_BYTES)
 
     await task_store.mark_running(task_id)
     await task_store.mark_training_started(task_id)
-    captions = Path(request.dataset_dir).glob("*.caption.txt")
-    if any(FAKE_FAILED_TRAINING_CAPTION in caption.read_text() for caption in captions):
+    captions = _sample_captions(request)
+    if any(FAKE_FAILED_TRAINING_CAPTION in caption for caption in captions):
         await task_store.fail(task_id, "E2E fake training failure requested by its sample")
         return
     for current_epoch in (0, request.train_epochs // 2, request.train_epochs):
@@ -161,14 +172,27 @@ async def _fake_train_lora_runner(
             current_epoch=current_epoch,
         )
         await asyncio.sleep(DEFAULT_PROGRESS_PAUSE_SECONDS)
+    result_file = None
+    if shared is None:
+        result_file = write_result_file(
+            uploads.result_dir, task_id, FAKE_ADAPTER_BYTES, suffix=InputSuffix.SAFETENSORS,
+        )
     await task_store.complete(
         task_id,
         TrainLoraTaskResult(
             mode=request.mode,
-            adapter_dir=str(output_dir),
-            num_samples=len(list(Path(request.dataset_dir).glob("*.caption.txt"))),
+            adapter_dir=str(shared.output_dir) if shared is not None else None,
+            num_samples=len(captions),
         ),
+        result_file=result_file,
     )
+
+
+def _sample_captions(request: TrainLoraRequest) -> list[str]:
+    shared = request.shared_directories
+    if shared is None:
+        return [sample.caption for sample in request.samples]
+    return [caption.read_text() for caption in shared.dataset_dir.glob("*.caption.txt")]
 
 
 def build_fake_worker_deps(
@@ -216,6 +240,7 @@ def build_fake_worker_deps(
         internal_token=settings.internal_token,
         shared_audio_root=settings.audio_dir,
         train_lora_runner=_fake_train_lora_runner,
+        input_pool=InputPool(settings.input_pool_dir),
     )
     deps.heartbeat = HeartbeatLoop(
         redis=redis_client,

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+import shutil
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import BinaryIO, Final
 from uuid import uuid4
@@ -17,11 +18,27 @@ from songmaker_acestep_worker.task_store import ResultDiscard, TaskStore
 _CHUNK_BYTES: Final = 64 * 1024
 
 
-def write_result_file(output_root: Path, task_id: str, content: bytes) -> Path:
+def write_result_file(
+    output_root: Path, task_id: str, content: bytes, *, suffix: str = ".wav",
+) -> Path:
+    return _place_result_file(
+        output_root, task_id, suffix, lambda target: target.write_bytes(content),
+    )
+
+
+def copy_result_file(output_root: Path, task_id: str, source: Path, *, suffix: str) -> Path:
+    return _place_result_file(
+        output_root, task_id, suffix, lambda target: shutil.copyfile(source, target),
+    )
+
+
+def _place_result_file(
+    output_root: Path, task_id: str, suffix: str, fill: Callable[[Path], object],
+) -> Path:
     try:
         output_root.mkdir(parents=True, exist_ok=True)
-        result_file = output_root / f"{task_id}-{uuid4().hex[:8]}.wav"
-        result_file.write_bytes(content)
+        result_file = output_root / f"{task_id}-{uuid4().hex[:8]}{suffix}"
+        fill(result_file)
     except OSError as exc:
         # The task's error crosses the wire: keep the errno, drop the worker's file name.
         raise OSError(exc.errno, exc.strerror) from exc
@@ -48,7 +65,9 @@ class _TakeResponse(StreamingResponse):
             take.close()
             raise
         super().__init__(
-            _chunks(take), media_type="audio/wav", headers={"Content-Length": str(size)},
+            _chunks(take),
+            media_type="application/octet-stream",
+            headers={"Content-Length": str(size)},
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:

@@ -22,7 +22,7 @@ an LRU cache of loaded models and exposes:
 | POST | `/gpu_hold/renew` | Renew the hold of a token |
 | POST | `/gpu_hold/release` | Release the hold of a token |
 | POST | `/gpu_hold/handover` | Confirm that the worker owns the training hold of a token |
-| POST | `/tasks/train_lora` | Submit a LoRA training task, returns `{task_id}` |
+| POST | `/tasks/train_lora` | Submit a LoRA training task, returns `{task_id}`; it names uploaded `samples`, or a `dataset_dir` and an `output_dir` on the shared volume (see LoRA training handoff) |
 | POST | `/download_model` | Download a model variant, returns `{task_id}` |
 | GET | `/tasks/{id}` | Current task snapshot |
 | GET | `/tasks/{id}/stream` | SSE: `progress`/`done`/`error` events; a generate task's `progress` event also carries its `phase` (`writing`/`rendering`), and `progress` is the fraction within that phase |
@@ -63,6 +63,8 @@ scoring worker (songmaker_cli.scoring_worker)
 
 ### LoRA training handoff
 
+A training names its samples in one of two forms, and a request with both or neither answers 422. The uploaded form lists `samples`, each an audio input of the pool (`{sha256, suffix}`, never `.safetensors`) with its `caption` and `lyrics`. Before the task takes the GPU hold, the wrapper pins the samples in the pool and answers 424 with the absent digests when one is missing, so the caller uploads and retries; a refusal after that unpins them for the retry. The runner lays the samples out as `checkpoint_dir/training/<task>/dataset` (`sample-0000.wav`, `.caption.txt`, `.lyrics.txt`, one set per sample), inside the Fork's safe root. The adapter returns through the task result route (`GET /tasks/{id}/result`, then `DELETE`): the export must hold exactly one regular `.safetensors` file, which becomes the task's result file, and any other content fails the task. The task's samples leave the pool when the training ends, whether it succeeded, failed or was cancelled, unless another running task names them. The result of an uploaded training has no `adapter_dir`. The shared-volume form (`dataset_dir`, `output_dir`) runs as described below.
+
 A LoRA job explicitly loads its selected mode (normally `sft`) before it
 submits the Songmaker-owned training configuration. The worker then initializes
 the Fork with that mode's canonical model name before scanning the dataset. It
@@ -71,8 +73,8 @@ exports from the final training output into a separate export directory. Each
 training poll updates the existing TaskStore progress stream, which Songmaker
 consumes through SSE while the Fork reports progress; the timeout and heartbeat
 ordering is documented in [the architecture](architecture.md#worker-architecture).
-Only the exported adapter is copied back through the shared training handoff
-directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
+In the shared-volume form only the exported adapter is copied back through the
+shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
 the LoRA ready. The worker removes its workspace after success, failure, or
 cancellation when `rmtree` succeeds. A `SIGKILL` can leave
 `/opt/acestep/training/<id>` in the container layer; the product job removes the
@@ -447,7 +449,7 @@ These are set on the worker's container in the platform's `apps/songmaker/aceste
 | `GPU_ID` | None | CUDA device index passed deterministically to the inner process as `CUDA_VISIBLE_DEVICES` |
 | `NVIDIA_VISIBLE_DEVICES` | `0` on the test stack | Host GPU exposed to the worker by the explicit NVIDIA container runtime |
 | `ACESTEP_CHECKPOINT_DIR` | `/opt/acestep` | Where ACE-Step model weights live |
-| `AUDIO_OUTPUT_DIR` | `/app/data/worker_output` | The worker's container-local output root for generated WAVs. The worker empties it at every start and refuses one that overlaps its shared audio root. Music fetches each take from it with `GET /tasks/{task_id}/result`, then frees it with `DELETE` of the same path; the task store's expiry sweep removes a file left behind together with its task record. The `done` payload carries no path |
+| `AUDIO_OUTPUT_DIR` | `/app/data/worker_output` | The worker's container-local output root for each task's result file: a generation's take (WAV) or an uploaded training's adapter (safetensors). The worker empties it at every start and refuses one that overlaps its shared audio root. Music fetches each result from it with `GET /tasks/{task_id}/result`, then frees it with `DELETE` of the same path; the task store's expiry sweep removes a file left behind together with its task record. The `done` payload carries no path |
 | `INPUT_POOL_DIR` | `/app/data/worker_inputs` | The worker's container-local pool of uploaded inputs. The worker empties it at every start and refuses one that overlaps its shared audio root or its output root (the output root's emptiness is the GPU probe's proof; the pool's is not) |
 | `INPUT_MAX_BYTES` | 268435456 (256 MiB) | The most bytes one input may have, the size `GENERATION_RESULT_MAX_BYTES` admits for a take |
 | `INPUT_POOL_MAX_BYTES` | 2147483648 (2 GiB) | The most bytes the pool holds: one training's samples (20 x 50 MB) plus one generation's three inputs at the per-input bound |

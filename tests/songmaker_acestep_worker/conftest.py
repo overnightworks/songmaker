@@ -15,8 +15,10 @@ from support.acestep_http import acestep_http
 from support.wrapper_deps import INTERNAL_HEADERS, make_deps, settled_fake_redis
 
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
+from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
 from songmaker_acestep_worker.models import TrainLoraRequest, TrainLoraTaskResult
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, create_app, default_generate_runner
 
@@ -78,6 +80,7 @@ def _fake_train_runner(operation_events: list[str], train_events: list[str]):
         port: int,
         checkpoint_dir: Path,
         training_workspace_dirname: str,
+        uploads: TrainingUploads,
     ) -> None:
         operation_events.append(f"train_lora:{request.mode}")
         train_events.append(f"start:{port}")
@@ -140,6 +143,7 @@ def _build_train_lora_deps(tmp_path: Path, with_train_runner: bool = True) -> Wo
         generate_runner=fake_generate_runner,
         shared_audio_root=tmp_path / "shared",
         train_lora_runner=fake_train_runner if with_train_runner else None,
+        input_pool=InputPool(tmp_path / "inputs"),
     )
     deps.shared_audio_root.mkdir()
     deps.heartbeat = HeartbeatLoop(
