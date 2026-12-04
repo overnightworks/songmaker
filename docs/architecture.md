@@ -756,6 +756,21 @@ row's change. `store=None` removes the claim files only: the music worker's expi
 no store, and the cover runner's staging reconcile and publish rollback remove suggestion
 files that only the claim holds.
 
+A reference recording follows the same rules: its audio route serves `files/` plus the row's
+stored path (`{user}/refs/{name}`) from the bucket, else from the claim, after the ownership
+check and the owner-path check; `remove_reference_file` runs after the row's commit and removes
+the claim file and the object. A voice sample has no serving route. Copying a take into a
+sample (`copy_take_file`) reads the take from the bucket, else the claim, and still writes the
+sample to the claim; the sample delete route (`delete_voice_sample_file`) removes the claim file
+and the object after the row's commit. The announced-reference cron passes `store=None` and
+removes the claim file only.
+
+A voice's adapter is a claim directory or an object. `lora_adapters.py` owns both: the swap of
+`lora/` with `lora.previous` and its recovery, and `names_adapter_object`, which tells a row
+whose `storage_path` is a key under the voice's `adapters/` from one that names the claim
+directory. The crashed-training reconciliation keeps a voice whose row names an object ready
+with that row unchanged, and decides a claim-directory row by the claim as before.
+
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
 cover editor, Edit details, the co-writer's Memory. `lib/stores/layers.ts`

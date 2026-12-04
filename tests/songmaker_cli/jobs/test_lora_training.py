@@ -1697,7 +1697,7 @@ def test_lora_reserve_checks_waiting_generations_after_selecting_the_worker(
 
 
 def test_restoring_a_previous_adapter_rejects_a_file_at_the_final_path(tmp_path: Path) -> None:
-    from songmaker_cli.jobs.lora_training import restore_previous_lora_adapter
+    from songmaker_cli.lora_adapters import restore_previous_lora_adapter
 
     final_dir = tmp_path / "adapter"
     previous_dir = tmp_path / "adapter.previous"
