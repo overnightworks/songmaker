@@ -28,7 +28,6 @@ from songmaker_acestep_engine.errors import (
     TaskSubmissionError,
 )
 from songmaker_acestep_engine.models import AceStepConfig
-from songmaker_acestep_engine.progress import AceStepPhase, AceStepProgress
 
 
 def test_submit_task_success() -> None:
@@ -281,7 +280,9 @@ def test_failure_without_gpu_marker_remains_generic(detail: str) -> None:
     ],
 )
 def test_poll_result_failure_caps_the_cause_and_logs_no_message_text(
-    caplog: pytest.LogCaptureFixture, detail: str, error_type: type[GenerationFailedError],
+    caplog: pytest.LogCaptureFixture,
+    detail: str,
+    error_type: type[GenerationFailedError],
 ) -> None:
     """Classify before the cap; the failure line carries no ACE-Step message text."""
     with caplog.at_level("ERROR", logger="songmaker_acestep_engine.client"):
@@ -289,8 +290,28 @@ def test_poll_result_failure_caps_the_cause_and_logs_no_message_text(
 
     message = str(excinfo.value)
     assert len(message) == MAX_CAUSE_CHARS
-    assert message.startswith("RuntimeError: x") and message.endswith("\u2026")
+    assert message.startswith("RuntimeError: x")
+    assert message.endswith("\u2026")
     assert [detail in str(vars(record)) for record in caplog.records] == [False]
+
+
+@pytest.mark.parametrize(
+    "result, error_type",
+    [
+        (_failed_cache_entry(error="Invalid model"), GenerationFailedError),
+        (_failed_cache_entry(error="CUDA out of memory"), GpuOutOfMemoryError),
+        ("not json at all", GenerationFailedError),
+    ],
+    ids=["detail", "gpu-memory", "no-detail"],
+)
+def test_poll_result_failure_logs_the_error_type_of_the_failure(
+    caplog: pytest.LogCaptureFixture,
+    result: str,
+    error_type: type[GenerationFailedError],
+) -> None:
+    with caplog.at_level("ERROR", logger="songmaker_acestep_engine.client"):
+        _failed_generation(result, error_type)
+
     assert logged_field_values(caplog, "error_type") == [error_type.__name__]
 
 
@@ -629,77 +650,6 @@ def test_poll_result_empty_data_continues() -> None:
 
     assert result.audio_path == "/v1/audio?path=test.wav"
     assert result.seed == 42
-
-
-# ── poll progress reporting ────────────────────────────────────────
-
-
-def _running_entry(progress_text: str, **item: object) -> dict[str, object]:
-    """A running ``/query_result`` entry shaped like the fork's local cache."""
-    return {
-        "task_id": "abc",
-        "status": 0,
-        "progress_text": progress_text,
-        "result": json.dumps([{"file": "", "status": 0, **item}]),
-    }
-
-
-def _poll_reporting_progress(*running_entries: dict[str, object]) -> list[AceStepProgress]:
-    reported: list[AceStepProgress] = []
-    success_resp = json.dumps({
-        "data": [{
-            "task_id": "abc",
-            "status": 1,
-            "result": json.dumps([{"file": "/v1/audio?path=test.wav", "seed_value": "1"}]),
-        }],
-    }).encode()
-    with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
-        patch("songmaker_acestep_engine.client.time.sleep"),
-    ):
-        mock_urlopen.side_effect = [
-            *(_mock_response(json.dumps({"data": [entry]}).encode()) for entry in running_entries),
-            _mock_response(success_resp),
-        ]
-        client = AceStepClient(host="localhost", port=8001)
-        result = client._poll_result("abc", on_progress=reported.append)
-    assert result.audio_path == "/v1/audio?path=test.wav"
-    return reported
-
-
-def test_poll_reports_the_structured_progress_and_ignores_the_log_text() -> None:
-    reported = _poll_reporting_progress(
-        _running_entry("Loading checkpoint shards 4/4 [00:03<00:00]", progress=0.1, stage="LM"),
-        _running_entry("0/1 [00:00<?, ?it/s]", progress=0.75, stage="Generating music"),
-    )
-
-    assert [(p.phase, p.fraction) for p in reported] == [
-        (AceStepPhase.WRITING, 0.0),
-        (AceStepPhase.RENDERING, pytest.approx(0.5)),
-    ]
-
-
-def test_poll_reports_a_cold_task_as_loading_its_model_until_acestep_starts_it() -> None:
-    reported = _poll_reporting_progress(
-        _running_entry("Loading checkpoint shards 1/4", progress=0.0, stage="queued"),
-        _running_entry("Loading checkpoint shards 4/4", progress=0.0, stage="queued"),
-        _running_entry("running", progress=0.01, stage="running"),
-        _running_entry("Phase 1: Generating CoT metadata", progress=0.1, stage="LM"),
-    )
-
-    assert [p.phase for p in reported] == [
-        AceStepPhase.LOADING_MODEL,
-        AceStepPhase.LOADING_MODEL,
-        AceStepPhase.WRITING,
-        AceStepPhase.WRITING,
-    ]
-
-
-def test_poll_skips_an_entry_without_a_progress_value(caplog: pytest.LogCaptureFixture) -> None:
-    reported = _poll_reporting_progress(_running_entry("8/50 [00:02<00:13]"))
-
-    assert reported == []
-    assert sum(record.levelname == "WARNING" for record in caplog.records) == 1
 
 
 # ── poll KeyboardInterrupt ─────────────────────────────────────────

@@ -628,6 +628,20 @@ def test_stream_subprocess_logs_keeps_child_output_out_of_log_records(
     assert "secret lyrics" not in repr([record.__dict__ for record in caplog.records])
 
 
+def test_stream_subprocess_logs_writes_no_log_record_per_child_output_line(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    proc = MagicMock()
+    proc.stdout.readline.side_effect = [b"line one\n", b"line two\n", b"line three\n", b""]
+
+    with caplog.at_level("DEBUG"):
+        stream_subprocess_logs(
+            process=proc, recent_lines=deque(maxlen=50), on_log_line=None
+        )
+
+    assert caplog.records == []
+
+
 def test_stream_subprocess_logs_swallows_callback_exception(tmp_path: Path) -> None:
     proc = MagicMock()
     proc.stdout.readline.side_effect = [b"line\n", b""]
