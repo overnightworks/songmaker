@@ -42,13 +42,13 @@ SHA256_OF_FILE_NAME = {
 }
 FILE_NAMES = {"raw": f"{TAKE}.raw.wav", "master": f"{TAKE}.wav", "mp3": f"{TAKE}.mp3"}
 EXPECTED_RECIPE_DOCUMENT = (
-    '{"generation_params":{"acestep_model":"turbo","audio_duration":0,"guidance_scale":0.0,'
-    '"infer_method":"ode","inference_steps":8,"key_scale":"","lm_temperature":0.85,"shift":3.0,'
-    '"thinking":true},"lyrics":"la la la, with a bridge the generator was sent",'
+    '{"generation_params":{"acestep_model":"turbo","audio_duration":0,"guidance_scale":2.5,'
+    '"infer_method":"sde","inference_steps":12,"key_scale":"D minor","lm_temperature":0.5,'
+    '"shift":2.0,"thinking":false},"lyrics":"la la la, with a bridge the generator was sent",'
     '"model_mode":"turbo","prompt":"warm tenor over piano, close-miked",'
     '"reference_recording_id":"reference-1","seed":7,"src_generation_id":"older"}'
 )
-EXPECTED_RECIPE_SHA256 = "a8be62df114e794d0d705631ff7a3f710e7e533e68bac673d41d2fe147c4241e"
+EXPECTED_RECIPE_SHA256 = "0d2bb91fa783926372fcfa72039cdfaa67278b8bc4f451e1bfad928e86dcb971"
 PARTS = list(FILE_NAMES)
 PLACES = [StoredFilePlace.CLAIM, StoredFilePlace.BUCKET]
 
@@ -84,9 +84,13 @@ class World:
         worker_audio.write_bytes(b"worker audio")
         context = GenerationContext(
             song_id="s1", version_id="v1",
-            meta=SongMeta(title="S", lyrics=LYRICS, prompt=PROMPT),
+            meta=SongMeta(title="S", lyrics=LYRICS, prompt=PROMPT, key_scale="D minor"),
             album_meta=AlbumMeta(title="A", artist="A"),
-            ace_config=AceStepConfig(prompt=SENT_PROMPT, lyrics=SENT_LYRICS, audio_duration=0),
+            ace_config=AceStepConfig(
+                prompt=SENT_PROMPT, lyrics=SENT_LYRICS, audio_duration=0, inference_steps=12,
+                guidance_scale=2.5, shift=2.0, thinking=False, lm_temperature=0.5,
+                infer_method="sde",
+            ),
             audio_dir=self.audio_dir, user_id=OWNER_ID, reference_recording_id=REFERENCE_ID,
             model_name="turbo", src_generation_id=SOURCE_TAKE_ID,
         )
@@ -173,16 +177,7 @@ def test_a_written_take_keeps_the_recipe_it_was_generated_from_as_a_canonical_do
 
     recipe = json.loads(record.recipe_document)
 
-    assert recipe == {
-        "seed": WORKER_SEED,
-        "model_mode": "turbo",
-        "lyrics": SENT_LYRICS,
-        "prompt": SENT_PROMPT,
-        "generation_params": world.stored_generation_params(),
-        "src_generation_id": SOURCE_TAKE_ID,
-        "reference_recording_id": REFERENCE_ID,
-    }
-    assert list(recipe) == sorted(recipe)
+    assert recipe["generation_params"] == world.stored_generation_params()
     assert record.recipe_document == EXPECTED_RECIPE_DOCUMENT
 
 
