@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -41,12 +42,12 @@ def test_a_failed_copy_of_a_take_leaves_no_sample_row_and_no_file(
     take_id = make_take(ctx)
     audio_before = {path for path in ctx.audio_dir.rglob("*") if path.is_file()}
 
-    def write_half_then_fail(_source, destination) -> None:
-        Path(destination).write_bytes(b"half")
+    def half_then_disk_full(_source: Path) -> Iterator[bytes]:
+        yield b"half"
         raise OSError("disk full")
 
     with (
-        patch("shutil.copyfile", side_effect=write_half_then_fail),
+        patch("songmaker_cli.stored_files.read_file_chunks", side_effect=half_then_disk_full),
         pytest.raises(OSError, match="disk full"),
     ):
         post_sample_from_take(client, lora_id, take_id)
