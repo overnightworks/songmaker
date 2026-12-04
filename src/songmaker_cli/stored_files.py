@@ -200,9 +200,7 @@ def delete_take_files(audio_dir: Path, paths: list[str], *, store: ObjectStore |
         _delete_take_objects(store, paths)
 
 
-def _object_keys(
-    relative_path: str, names_of: Callable[[str], Iterable[str]] = lambda path: (path,),
-) -> list[str]:
+def _object_keys(relative_path: str, names_of: Callable[[str], Iterable[str]]) -> list[str]:
     """The bucket keys of the files `names_of` names for the path; none when it is refused."""
     try:
         return [stored_file_key(name) for name in names_of(relative_path)]
@@ -219,7 +217,7 @@ def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
 
 def delete_stored_file_object(store: ObjectStore, relative_path: str) -> None:
     """Remove the object of one stored file, leaving an orphan the log names on a refusal."""
-    delete_stored_objects(store, _object_keys(relative_path))
+    delete_stored_objects(store, _object_keys(relative_path, lambda path: (path,)))
 
 
 def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
