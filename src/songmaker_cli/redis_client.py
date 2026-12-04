@@ -115,7 +115,7 @@ def wait_for_redis(
     """
     from redis.exceptions import AuthenticationError, ConnectionError, TimeoutError
 
-    log.info("redis.awaited", extra={"wait_ms": round(STORE_STARTUP_WAIT_SECONDS * 1000)})
+    log.info("redis_wait.started", extra={"wait_ms": round(STORE_STARTUP_WAIT_SECONDS * 1000)})
     deadline = now() + STORE_STARTUP_WAIT_SECONDS
     while True:
         try:

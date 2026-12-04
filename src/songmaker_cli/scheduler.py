@@ -642,7 +642,7 @@ def _generation_progress_events(
         try:
             phase = AceStepPhase(data.get("phase"))
         except ValueError:
-            log.warning("progress_event.phase_unknown", extra={"phase": str(data.get("phase"))})
+            log.warning("progress_event.phase_unknown")
             return
         if "progress" not in data:
             log.warning("progress_event.progress_missing")
