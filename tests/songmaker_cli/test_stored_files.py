@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy.orm import Session, sessionmaker
 from support.library_rows import a_song, a_take, a_version, an_album
+from support.log_fields import logged_field_values
 from support.object_store import (
     StalledStore,
     a_store_that_accepts_and_never_answers,
@@ -25,10 +26,12 @@ from support.object_store import (
 )
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.cleanup import run_generation_retention
 from songmaker_cli.db.models import Generation, Playlist, PlaylistEntry
 from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
-from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL, stored_file_key
+from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL
+from songmaker_cli.stored_objects import delete_stored_file_object
 
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"
@@ -490,3 +493,17 @@ def test_a_store_that_refuses_the_delete_leaves_the_claim_clean_and_every_orphan
     assert not world.take_row_exists()
     assert not (world.audio_dir / STORED_PATH).exists()
     assert all(key in logged for key in keys)
+
+
+def test_a_stored_path_that_is_not_canonical_deletes_no_object_and_is_logged(
+    object_store: ObjectStore, caplog: pytest.LogCaptureFixture,
+) -> None:
+    kept_key = stored_file_key(STORED_PATH)
+    object_store.put_bytes(kept_key, BUCKET_BYTES, content_type=AUDIO_TYPE)
+    blocked_path = f"{OWNER_ID}/../{OWNER_ID}/g1.mp3"
+
+    with caplog.at_level(logging.WARNING):
+        delete_stored_file_object(object_store, blocked_path)
+
+    assert object_store.exists(kept_key)
+    assert logged_field_values(caplog, "stored_path") == [blocked_path]

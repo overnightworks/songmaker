@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from support.job_owner import an_owner
 from support.lora_training_world import fail_the_adapter_move_into_place, patch_worker_calls
+from support.object_store import an_object_store
 from tandem import Liveness
 
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
@@ -40,7 +41,7 @@ def _fail_the_job_through_the_owner_pass(pg_factory, seeded) -> tuple:
             JobType.LORA_TRAINING: 1,
         }
         session.commit()
-    assert reconcile_crashed_loras(pg_factory, seeded["audio_dir"]) == 1
+    assert reconcile_crashed_loras(pg_factory, seeded["audio_dir"], an_object_store()) == 1
     with pg_factory() as session:
         return _voice_and_audits(session, seeded["lora_id"])
 

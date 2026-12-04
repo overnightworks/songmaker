@@ -96,8 +96,8 @@ def test_two_concurrent_deletes_answer_204_and_404_and_unlink_the_file_once(
     outcomes: list[RemovalOutcome] = []
     real_remove = reference_api.remove_reference_file
 
-    def recording_remove(*arguments) -> RemovalOutcome:
-        outcomes.append(real_remove(*arguments))
+    def recording_remove(*arguments, **keywords) -> RemovalOutcome:
+        outcomes.append(real_remove(*arguments, **keywords))
         return outcomes[-1]
 
     monkeypatch.setattr(reference_api, "remove_reference_file", recording_remove)

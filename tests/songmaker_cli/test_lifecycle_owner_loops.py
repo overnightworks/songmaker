@@ -12,6 +12,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from support.job_owner import an_owner, create_job_of_owner
 from support.loop_ticks import run_ticks_observing_status
+from support.object_store import an_object_store
 from support.web_app import (
     arrange_fake_async_redis,
     make_fake_async_redis,
@@ -68,6 +69,7 @@ def _loop_app(async_redis, db, audio_dir: Path, leases=None) -> SimpleNamespace:
             owner_leases=leases or owner_leases(async_redis),
             kind_leases=every_worker_kind_leases(async_redis),
             owner_id=OWNER, db=db, audio_dir=audio_dir, redis=make_fake_redis(),
+            object_store=an_object_store(),
             background_loops=BackgroundLoopRegistry(tuple(BackgroundLoopName)),
         ),
     ))
@@ -342,7 +344,7 @@ def test_a_job_of_a_generation_this_process_lost_fails_and_its_current_ones_keep
         current_job = _running_job_of(pg_factory, an_owner(OWNER, current))
         ctx = SimpleNamespace(
             owner_leases=leases, owner_id=OWNER, db=pg_factory, audio_dir=tmp_path,
-            redis=make_fake_redis(),
+            redis=make_fake_redis(), object_store=an_object_store(),
         )
         await fail_jobs_of_dead_owners(ctx)
         return (

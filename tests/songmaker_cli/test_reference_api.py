@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute
 from support import reference_api_world
+from support.log_fields import logged_field_values
 from support.reference_api_world import (
     AUDIO_BYTES,
     LINKS,
@@ -21,6 +22,7 @@ from support.reference_api_world import (
     REFERENCES_PATH,
     SECRET_FILENAME,
     WAV_BYTES,
+    audio_path,
     link_reference,
     post_reference,
     reference_files,
@@ -371,15 +373,11 @@ def test_l5_listing_without_a_session_is_unauthenticated(signed_in: TestClient) 
 
 
 
-def _audio_path(reference_id: str) -> str:
-    return f"{REFERENCES_PATH}/{reference_id}/audio"
-
-
 @pytest.mark.parametrize("extension", sorted(REFERENCE_AUDIO_EXTENSIONS))
 def test_p1_the_owner_plays_the_whole_file(signed_in: TestClient, extension: str) -> None:
     reference_id = seed_playable(signed_in, name=f"take{extension}")
 
-    response = signed_in.get(_audio_path(reference_id))
+    response = signed_in.get(audio_path(reference_id))
 
     assert response.status_code == 200
     assert response.headers["content-type"] == AUDIO_MEDIA_TYPES[extension]
@@ -399,14 +397,14 @@ def test_p1b_the_database_connection_is_returned_before_the_file_is_sent(
 
     monkeypatch.setattr(reference_api, "OpenedFileResponse", RecordingFileResponse)
 
-    signed_in.get(_audio_path(seed_playable(signed_in)))
+    signed_in.get(audio_path(seed_playable(signed_in)))
 
     assert checked_out_when_sending == [0]
 
 
 def test_p2_a_range_request_answers_a_partial_response(signed_in: TestClient) -> None:
     response = signed_in.get(
-        _audio_path(seed_playable(signed_in)), headers={"Range": "bytes=0-99"},
+        audio_path(seed_playable(signed_in)), headers={"Range": "bytes=0-99"},
     )
 
     assert response.status_code == 206
@@ -426,7 +424,7 @@ def test_p3_open_suffix_and_unsatisfiable_ranges(
     signed_in: TestClient, range_header: str, status: int, expected: bytes | None,
 ) -> None:
     response = signed_in.get(
-        _audio_path(seed_playable(signed_in)), headers={"Range": range_header},
+        audio_path(seed_playable(signed_in)), headers={"Range": range_header},
     )
 
     assert response.status_code == status
@@ -437,22 +435,22 @@ def test_p3_open_suffix_and_unsatisfiable_ranges(
 def test_p4_another_person_gets_the_same_404_as_an_unknown_id(signed_in: TestClient) -> None:
     reference_id = seed_playable(signed_in)
 
-    foreign = signed_in_as(signed_in, "other").get(_audio_path(reference_id))
-    unknown = signed_in_as(signed_in, "other").get(_audio_path("no-such-id"))
+    foreign = signed_in_as(signed_in, "other").get(audio_path(reference_id))
+    unknown = signed_in_as(signed_in, "other").get(audio_path("no-such-id"))
 
     assert foreign.status_code == unknown.status_code == 404
     assert foreign.json() == unknown.json() == NOT_FOUND
 
 
 def test_p5_an_admin_cannot_play_another_persons_reference(signed_in: TestClient) -> None:
-    response = signed_in_as(signed_in, "boss").get(_audio_path(seed_playable(signed_in)))
+    response = signed_in_as(signed_in, "boss").get(audio_path(seed_playable(signed_in)))
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
 
 
 def test_p6_an_unknown_id_is_not_found(signed_in: TestClient) -> None:
-    response = signed_in.get(_audio_path("no-such-id"))
+    response = signed_in.get(audio_path("no-such-id"))
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
@@ -467,16 +465,16 @@ def test_p7_a_row_whose_file_is_gone_is_not_found_and_logs_no_name_or_path(
     audio_dir = str(signed_in.app.state.ctx.audio_dir)
 
     with caplog.at_level(logging.ERROR):
-        response = signed_in.get(_audio_path(reference_id))
+        response = signed_in.get(audio_path(reference_id))
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
     errors = [record for record in caplog.records if record.levelno >= logging.ERROR]
     assert len(errors) == 1
     message = errors[0].getMessage()
-    assert "owner-id" in message
-    assert reference_id in message
-    assert "ReferenceAudioRejected" in message
+    assert logged_field_values(caplog, "reference_id") == [reference_id]
+    assert logged_field_values(caplog, "error_kind") == ["ReferenceAudioRejected"]
+    assert "owner-id" not in message
     assert SECRET_FILENAME not in message
     assert audio_dir not in message
     assert errors[0].exc_info is None
@@ -492,7 +490,7 @@ def test_p7b_a_file_that_cannot_be_opened_is_not_found_and_logs_no_name_or_path(
     audio_dir = str(signed_in.app.state.ctx.audio_dir)
 
     with caplog.at_level(logging.ERROR):
-        response = signed_in.get(_audio_path(reference_id))
+        response = signed_in.get(audio_path(reference_id))
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
@@ -514,7 +512,7 @@ def test_p8_a_symlink_leaf_out_of_the_root_is_not_found(
     leaf.unlink()
     leaf.symlink_to(outside)
 
-    response = signed_in.get(_audio_path(reference_id))
+    response = signed_in.get(audio_path(reference_id))
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND
@@ -524,7 +522,7 @@ def test_p9a_without_a_session_the_audio_is_unauthenticated(signed_in: TestClien
     reference_id = seed_playable(signed_in)
     anonymous = TestClient(signed_in.app, base_url=TEST_ORIGIN, raise_server_exceptions=False)
 
-    assert anonymous.get(_audio_path(reference_id)).status_code == 401
+    assert anonymous.get(audio_path(reference_id)).status_code == 401
 
 
 def test_p9b_a_persons_token_plays_that_persons_reference(
@@ -537,7 +535,7 @@ def test_p9b_a_persons_token_plays_that_persons_reference(
     )
     reference_id = uploaded.json()["id"]
 
-    response = world.client.get(_audio_path(reference_id), headers=world.bearer(TokenWorld.ALICE))
+    response = world.client.get(audio_path(reference_id), headers=world.bearer(TokenWorld.ALICE))
 
     assert response.status_code == 200, response.text
     assert response.content == AUDIO_BYTES
@@ -666,8 +664,8 @@ def test_s1_a_file_vanishing_after_the_check_logs_the_kind_and_no_path(
     _vanish_after_the_route_checked_the_file(monkeypatch, target)
     client = web_client(signed_in.app, cookies=signed_in.cookies, raise_server_exceptions=False)
 
-    with caplog.at_level(logging.DEBUG):
-        response = client.get(_audio_path(reference_id))
+    with caplog.at_level(logging.DEBUG, logger="songmaker_cli"):
+        response = client.get(audio_path(reference_id))
 
     assert response.content != AUDIO_BYTES
     ended = [r for r in caplog.records if "ended while it was sent" in r.getMessage()]
@@ -708,7 +706,7 @@ def test_s2_a_file_gone_before_the_check_is_not_found(signed_in: TestClient) -> 
     (target,) = reference_files(signed_in)
     target.unlink()
 
-    response = signed_in.get(_audio_path(reference_id))
+    response = signed_in.get(audio_path(reference_id))
 
     assert response.status_code == 404
     assert response.json() == NOT_FOUND

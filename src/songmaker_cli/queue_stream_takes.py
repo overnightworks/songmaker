@@ -21,7 +21,7 @@ from songmaker_cli.audio_paths import (
     resolve_audio_path,
 )
 from songmaker_cli.object_store import ObjectMissingError
-from songmaker_cli.stored_files import stored_file_key, stored_take
+from songmaker_cli.stored_files import fetch_stored_file, stored_take
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -118,10 +118,7 @@ def local_take_file(
     if prepared.claim_path is not None:
         return prepared.claim_path
     try:
-        body = store.open(stored_file_key(stored_path))
+        fetch_stored_file(store, stored_path, destination)
     except ObjectMissingError as exc:
         raise AudioFileNotFoundError(stored_path) from exc
-    with destination.open("wb") as local_file:
-        for chunk in body.chunks():
-            local_file.write(chunk)
     return destination

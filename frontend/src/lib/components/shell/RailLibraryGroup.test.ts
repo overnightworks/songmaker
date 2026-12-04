@@ -145,6 +145,7 @@ describe('RailLibraryGroup', () => {
 	);
 
 	it('#1354 rule 40: the arrow folds the LIBRARY group without navigating', async () => {
+		openCollection.set(null);
 		librarySurface.set('detail');
 		const target = await render();
 		const arrow = requireElement<HTMLButtonElement>(target, 'button.disclose');

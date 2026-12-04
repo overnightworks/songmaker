@@ -368,7 +368,7 @@ def reconcile_crashed_loras(ctx: AppContext) -> int:
     """
     from songmaker_cli.jobs.lora_training import reconcile_crashed_loras as reconcile
 
-    reconciled = reconcile(ctx.db, ctx.audio_dir)
+    reconciled = reconcile(ctx.db, ctx.audio_dir, ctx.object_store)
     if reconciled:
         log.info("crashed_loras.reconciled", extra={"reconciled_count": reconciled})
     return reconciled
