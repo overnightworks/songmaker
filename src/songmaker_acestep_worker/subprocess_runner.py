@@ -194,7 +194,7 @@ def stream_subprocess_logs(
             if not line:
                 continue
             recent_lines.append(line)
-            log.info("acestep_subprocess.logged", extra={"mode": mode, "line": line})
+            log.info("acestep_subprocess.logged", extra={"mode": mode})
             if on_log_line is not None:
                 try:
                     on_log_line(line)
