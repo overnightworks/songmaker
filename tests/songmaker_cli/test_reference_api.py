@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute
 from support import reference_api_world
+from support.log_fields import logged_field_values
 from support.reference_api_world import (
     AUDIO_BYTES,
     LINKS,
@@ -471,9 +472,9 @@ def test_p7_a_row_whose_file_is_gone_is_not_found_and_logs_no_name_or_path(
     errors = [record for record in caplog.records if record.levelno >= logging.ERROR]
     assert len(errors) == 1
     message = errors[0].getMessage()
-    assert "owner-id" in message
-    assert reference_id in message
-    assert "ReferenceAudioRejected" in message
+    assert logged_field_values(caplog, "reference_id") == [reference_id]
+    assert logged_field_values(caplog, "error_kind") == ["ReferenceAudioRejected"]
+    assert "owner-id" not in message
     assert SECRET_FILENAME not in message
     assert audio_dir not in message
     assert errors[0].exc_info is None

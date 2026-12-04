@@ -242,7 +242,7 @@ def api_reference_audio(
     recording_id = recording.id
     session.commit()  # end the transaction: the pooled connection must not outlive the transfer
     if not is_owner_storage_path(user.id, storage_path):
-        _refuse_unusable_audio(user.id, recording_id, ReferenceAudioRejected())
+        _refuse_unusable_audio(recording_id, ReferenceAudioRejected())
     try:
         return ranged_object_response(
             ctx.object_store,
@@ -265,16 +265,16 @@ def _claim_reference_audio_response(
             audio.read(1)
             stat_result = os.fstat(audio.fileno())
     except (ReferenceAudioRejected, OSError) as exc:
-        _refuse_unusable_audio(user_id, recording_id, exc)
+        _refuse_unusable_audio(recording_id, exc)
     return OpenedFileResponse(
         audio_path, stat_result=stat_result, media_type=AUDIO_MEDIA_TYPES.get(audio_path.suffix),
     )
 
 
-def _refuse_unusable_audio(user_id: str, recording_id: str, exc: Exception) -> NoReturn:
+def _refuse_unusable_audio(recording_id: str, exc: Exception) -> NoReturn:
     log.error(  # NOSONAR(S8572) A traceback would carry the path, which this log never holds.
-        "Reference audio unusable for user %s, reference %s: %s",
-        user_id, recording_id, type(exc).__name__,
+        "reference_audio.refused",
+        extra={"reference_id": recording_id, "error_kind": type(exc).__name__},
     )
     raise HTTPException(404) from None  # unread: media
 
