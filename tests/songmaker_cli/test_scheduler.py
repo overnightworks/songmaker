@@ -348,8 +348,7 @@ def test_pick_worker_missing_gpu_healthy_field_is_treated_as_not_online(db_sessi
 
 
 def test_pick_worker_ignores_unreadable_heartbeat_instead_of_preferring_it(
-    db_session,
-    caplog,
+    db_session, caplog
 ) -> None:
     _seed(db_session, "renamed-field", host="h1")
     _seed(db_session, "cold-worker", host="h2")

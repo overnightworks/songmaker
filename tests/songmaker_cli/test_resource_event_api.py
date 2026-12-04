@@ -689,13 +689,7 @@ def test_disconnect_releases_lease_off_loop_and_contains_failure(
     async def _run() -> float:
         ctx = SimpleNamespace(slot_releases=redis_client.SlotReleases())
         generator = resource_api.held_resource_event_generator(
-            ctx,
-            _SlowFailingSlots(),
-            "slot-token",
-            "alice-id",
-            None,
-            0,
-            None,
+            ctx, _SlowFailingSlots(), "slot-token", "alice-id", None, 0, None
         )
         await anext(generator)
         loop = asyncio.get_running_loop()
