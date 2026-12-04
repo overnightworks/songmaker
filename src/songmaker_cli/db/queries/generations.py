@@ -41,7 +41,7 @@ def _probe_audio_duration_or_none(audio_dir: Path, mp3_rel: str) -> float | None
     """Measure a generation's real audio length, logging if it can't be read."""
     duration = audio_files.read_audio_duration(audio_dir / mp3_rel)
     if duration is None:
-        log.warning("Could not measure audio duration for %s", mp3_rel)
+        log.warning("audio_duration.unmeasured")
     return duration
 
 
@@ -511,7 +511,7 @@ def get_generations(session: Session, generation_ids: list[str]) -> list[Generat
 def bulk_delete_generations(session: Session, generations: list[Generation]) -> TakeDeletion:
     """Delete the requested generations that still exist once locked."""
     deletion = delete_takes(session, Generation.id.in_([gen.id for gen in generations]))
-    log.info("Bulk deleted %d generations", len(deletion.deleted_ids))
+    log.info("generations.deleted", extra={"generation_count": len(deletion.deleted_ids)})
     return deletion
 
 
@@ -569,10 +569,10 @@ def delete_generation_files(audio_dir: Path, mp3_rel: str) -> None:
     audio_root = audio_dir.resolve()
     mp3 = confined_under(audio_dir, audio_dir / mp3_rel)
     if mp3 is None:
-        log.warning("Path traversal blocked in delete: %s", mp3_rel)
+        log.warning("generation_path.blocked")
         return
     for owned in generation_file_set(mp3.relative_to(audio_root).as_posix()):
         path = audio_root / owned
         if path.exists():
             path.unlink()
-            log.info("Deleted: %s", path)
+            log.info("generation_file.deleted")

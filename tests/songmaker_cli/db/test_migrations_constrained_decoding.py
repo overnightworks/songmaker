@@ -11,6 +11,7 @@ import pytest
 from alembic import command
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
+from support.log_fields import logged_field_values
 from support.migration_chain import seeded_then_upgraded
 from support.reference_link_migration import seed_users
 
@@ -26,6 +27,8 @@ UNRELATED = {"guidance_scale": 7.0, "bpm": 96}
 @pytest.fixture
 def migration():
     return importlib.import_module(MIGRATION)
+
+EVENT = "constrained_decoding.deleted"
 
 
 def _seed_params_of_takes(engine, values: dict[str, dict | list | None]) -> None:
@@ -47,10 +50,6 @@ def _seed_params_of_takes(engine, values: dict[str, dict | list | None]) -> None
                 created_at=datetime.now(UTC), generation_params=params,
             ))
         session.commit()
-
-
-def _migration_log(caplog) -> list[str]:
-    return [r.getMessage() for r in caplog.records if r.name.startswith("alembic")]
 
 
 def _stored_params(engine) -> dict[str, str | None]:
@@ -111,7 +110,7 @@ def test_upgrade_logs_how_many_rows_it_changed(
             "two": {"constrained_decoding": True},
             "three": dict(UNRELATED), "four": {}, "five": None,
         })
-    assert any("changed 2 generations rows" in message for message in _migration_log(caplog))
+    assert logged_field_values(caplog, "generation_count", event=EVENT) == [2]
 
 
 def test_a_second_upgrade_changes_nothing_and_logs_zero(
@@ -125,7 +124,7 @@ def test_a_second_upgrade_changes_nothing_and_logs_zero(
     with caplog.at_level(logging.INFO, logger="alembic"):
         command.upgrade(config, migration.revision)
     assert _stored_params(engine) == once
-    assert any("changed 0 generations rows" in message for message in _migration_log(caplog))
+    assert logged_field_values(caplog, "generation_count", event=EVENT)[-1:] == [0]
 
 
 def test_downgrade_raises_and_leaves_database_and_rows_as_upgraded(

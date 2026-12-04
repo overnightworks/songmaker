@@ -63,7 +63,7 @@ def create_user(
     session.flush()
     session.add(ResourceEventCursor(user_id=user.id))
     session.flush()
-    log.info("Created user %s (role=%s, kind=%s)", user_id, role, kind)
+    log.info("user.created", extra={"sub": user_id, "role": role, "kind": kind})
     return user
 
 

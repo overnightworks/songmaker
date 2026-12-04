@@ -30,7 +30,7 @@ def upgrade() -> None:
         remaining = {key: kept for key, kept in value.items() if key not in VERDICT_KEYS}
         connection.execute(sa.update(scores).where(scores.c.id == row_id).values(value=remaining))
         changed += 1
-    logger.info("Deleted stored coherence verdicts: changed %d scores rows", changed)
+    logger.info("coherence_verdicts.deleted", extra={"score_count": changed})
 
 
 def downgrade() -> None:

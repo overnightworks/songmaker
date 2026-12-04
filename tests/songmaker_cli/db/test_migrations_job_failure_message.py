@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib
 import json
 import logging
-import re
 from dataclasses import dataclass
 from functools import partial
 
@@ -13,6 +12,7 @@ import pytest
 import sqlalchemy as sa
 from alembic import command
 from sqlalchemy.engine import Engine
+from support.log_fields import logged_field_values
 from support.migration_chain import (
     column_names,
     frozen_table,
@@ -253,16 +253,13 @@ def test_a_job_that_is_not_a_partial_gets_no_completed_takes(upgraded):
     assert with_takes == {"partial-known", "partial-raw"}
 
 
-def test_every_bucket_count_is_logged(reference_link_database, texts, caplog):
+def test_the_job_and_null_counts_are_logged(reference_link_database, texts, caplog):
     caplog.set_level(logging.INFO, logger="alembic.runtime.migration")
     _upgrade(reference_link_database, texts)
-    logged = " ".join(
-        record.getMessage() for record in caplog.records if record.name.startswith("alembic")
-    )
-    assert {bucket: int(count) for bucket, count in re.findall(r"(\w+)=(\d+)", logged)} == {
-        "exact": len(SENTENCES), "partial": 2, "mode": 1, "chat": 1, "workerReported": 1,
-        "generationFailed": 3, "recorded": 3, "null": 1,
-    }
+    stored = "job_failures.stored"
+    every_job = len(SENTENCES) + 2 + 1 + 1 + 1 + 3 + 3 + 1
+    assert logged_field_values(caplog, "job_count", event=stored) == [every_job]
+    assert logged_field_values(caplog, "null_count", event=stored) == [1]
 
 
 def test_upgrade_adds_the_completed_takes_column(upgraded):

@@ -497,7 +497,7 @@ def _version_generation_params(
     if not isinstance(generation_params, Unset):
         return generation_params or None
     previous_number = previous.version_number if previous else 0
-    log.debug("generation_params not provided, carrying forward from v%d", previous_number)
+    log.debug("generation_params.carried", extra={"version_number": previous_number})
     return previous.generation_params if previous else None
 
 

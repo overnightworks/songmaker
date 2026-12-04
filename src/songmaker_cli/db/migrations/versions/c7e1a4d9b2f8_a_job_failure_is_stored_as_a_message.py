@@ -215,8 +215,11 @@ def upgrade() -> None:
         sa.select(sa.func.count()).select_from(jobs).where(jobs.c.error.is_(None)),
     ).scalar_one()
     logger.info(
-        "Stored job failures as messages: %s",
-        ", ".join(f"{bucket}={counts[bucket]}" for bucket in BUCKETS),
+        "job_failures.stored",
+        extra={
+            "job_count": sum(counts[bucket] for bucket in BUCKETS),
+            "null_count": counts["null"],
+        },
     )
     op.create_check_constraint(SHAPE_CONSTRAINT, "jobs", SHAPE_CHECK)
     op.drop_column("jobs", "error")

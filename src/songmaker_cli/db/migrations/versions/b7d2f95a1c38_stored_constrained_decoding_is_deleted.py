@@ -35,7 +35,7 @@ def upgrade() -> None:
             .values(generation_params=remaining),
         )
         changed += 1
-    logger.info("Deleted stored constrained_decoding: changed %d generations rows", changed)
+    logger.info("constrained_decoding.deleted", extra={"generation_count": changed})
 
 
 def downgrade() -> None:
