@@ -159,6 +159,18 @@ def _storage_reason(exc: Exception, step: StorageFailure) -> StorageFailure:
     return StorageFailure.DATABASE if isinstance(exc, SQLAlchemyError) else step
 
 
+def _log_storage_refusal(user_id: str, exc: Exception, step: StorageFailure) -> None:
+    """Logs the user id, reason and error kind; the error text and traceback can carry paths."""
+    log.error(
+        "reference_audio_storage.refused",
+        extra={
+            "sub": user_id,
+            "reason": _storage_reason(exc, step),
+            "error_type": type(exc).__name__,
+        },
+    )
+
+
 def _lock_reference_owner(session: Session, user_id: str) -> None:
     """Serializes one owner's reference work: upload admission and remnant reconciliation.
 
@@ -184,11 +196,9 @@ def _open_component(stack: ExitStack, parent: int, part: str, *, create: bool) -
         mode = os.stat(part, dir_fd=parent, follow_symlinks=False).st_mode
         if stat.S_ISDIR(mode):
             raise
-        reason = (
-            StorageFailure.SYMLINK_ANCESTOR
-            if stat.S_ISLNK(mode)
-            else StorageFailure.NON_DIRECTORY_ANCESTOR
-        )
+        reason = StorageFailure.NON_DIRECTORY_ANCESTOR
+        if stat.S_ISLNK(mode):
+            reason = StorageFailure.SYMLINK_ANCESTOR
         raise ReferenceAudioStorageError(reason) from None
     stack.callback(os.close, descriptor)
     return descriptor
@@ -406,14 +416,7 @@ def store_reference_audio(
                     session, directory, audio_dir, user_id, name, original_filename, len(content),
                 )
         except (OSError, SQLAlchemyError) as exc:
-            log.error(
-                "reference_audio_storage.refused",
-                extra={
-                    "sub": user_id,
-                    "reason": _storage_reason(exc, step),
-                    "error_type": type(exc).__name__,
-                },
-            )
+            _log_storage_refusal(user_id, exc, step)
             raise ReferenceAudioStorageError(REFERENCE_AUDIO_STORAGE_DETAIL) from exc
 
 
