@@ -30,10 +30,8 @@ from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.cleanup import run_generation_retention
 from songmaker_cli.db.models import Generation, Playlist, PlaylistEntry
 from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
-from songmaker_cli.stored_files import (
-    AUDIO_FILE_CACHE_CONTROL,
-    delete_stored_file_object,
-)
+from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL
+from songmaker_cli.stored_objects import delete_stored_file_object
 
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"

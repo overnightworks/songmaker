@@ -729,9 +729,10 @@ a stalled store costs a request that much and no more; botocore's own default is
 for each.
 
 A take's audio is read from the same bucket first and from the audio directory (the claim)
-when the bucket holds no object of it. `stored_files.py` owns both the key, `files/` plus
-the row's stored relative path, refused unless the path is canonical, and the answer: the
-ownership or presentation check of the route comes first, then the path rule, then the
+when the bucket holds no object of it. `audio_paths.py` owns the key, `files/` plus
+the row's stored relative path, refused unless the path is canonical, `stored_objects.py` the
+deletion of an object (free of the web layer, so the reference cron reaches it), and
+`stored_files.py` the answer: the ownership or presentation check of the route comes first, then the path rule, then the
 bucket, then the claim. The ranged store response is the one queue streams use too. A store
 that cannot be reached is answered `503`, never from the claim, so every audio route is a
 plain `def` that runs in a worker thread and a stalled store holds only that thread.
@@ -758,12 +759,12 @@ files that only the claim holds.
 
 A reference recording follows the same rules: its audio route serves `files/` plus the row's
 stored path (`{user}/refs/{name}`) from the bucket, else from the claim, after the ownership
-check and the owner-path check; after the row's commit the delete route removes the object
-(`delete_stored_file_object`) and the claim file (`remove_reference_file`). A voice sample has no serving route. Copying a take into a
+check and the owner-path check; `remove_reference_file` runs after the row's commit and removes
+the claim file and the object. A voice sample has no serving route. Copying a take into a
 sample (`copy_take_file`) reads the take from the bucket, else the claim, and still writes the
 sample to the claim; the sample delete route and a failed sample save (`delete_voice_sample_file`)
 remove the claim file and the object, the route after the row's commit. The announced-reference
-cron removes the claim file only.
+cron passes `store=None` and removes the claim file only.
 
 A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
 `lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the

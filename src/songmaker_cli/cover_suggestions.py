@@ -26,10 +26,8 @@ from songmaker_cli.db.queries.auth import lock_session_row
 from songmaker_cli.db.queries.jobs import create_job, has_active_cover_job
 from songmaker_cli.job_types import JobType
 from songmaker_cli.object_store import ObjectMissingError
-from songmaker_cli.stored_files import (
-    delete_stored_objects,
-    ranged_object_response,
-)
+from songmaker_cli.stored_files import ranged_object_response
+from songmaker_cli.stored_objects import delete_stored_objects
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 if TYPE_CHECKING:
