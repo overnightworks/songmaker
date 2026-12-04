@@ -255,7 +255,7 @@ def stop_acestep_subprocess(handle: SubprocessHandle) -> None:
     try:
         if process.poll() is not None:
             return
-        log.info("acestep_subprocess.stopping", extra={"pid": process.pid})
+        log.info("acestep_subprocess.stop_requested", extra={"pid": process.pid})
         try:
             process.send_signal(signal.SIGTERM)
             try:
