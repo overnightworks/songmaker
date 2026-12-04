@@ -140,7 +140,7 @@ def measure_lufs(
     lufs = meter.integrated_loudness(stereo)
 
     if lufs == float("-inf") or np.isnan(lufs):
-        log.warning("lufs_measurement.fell_back", extra={"measured_lufs": float(lufs)})
+        log.warning("lufs_measurement.fell_back")
         return -70.0
 
     return float(lufs)
