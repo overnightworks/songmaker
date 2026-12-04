@@ -1,15 +1,21 @@
-"""The claim directory `lora/` that holds a voice's adapter.
+"""Where a voice's adapter lives: the object its row's value keys, else the claim directory `lora/`.
 
-A retraining swaps it with `lora.previous`; a crash leaves the swap to the web's reconciliation
-to restore.
+A retraining swaps the directory with `lora.previous`; a crash leaves the swap to the web's
+reconciliation to restore.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
+from enum import Enum
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+from songmaker_cli.stored_files import stored_file_key
+
+if TYPE_CHECKING:
+    from songmaker_cli.object_store import ObjectStore
 
 LORA_ADAPTER_DESCRIPTION: Final = "LoRA adapter"
 
@@ -18,6 +24,31 @@ class PreviousAdapterRestoredError(RuntimeError):
     def __init__(self, message: str, previous_model_mode: str) -> None:
         super().__init__(message)
         self.previous_model_mode = previous_model_mode
+
+
+class AdapterSurvival(Enum):
+    OBJECT_KEPT = "object_kept"
+    CLAIM_RECOVERED = "claim_recovered"
+    NONE = "none"
+
+
+def surviving_adapter(
+    store: ObjectStore,
+    storage_path: str | None,
+    final_dir: Path,
+    tmp_output: Path,
+    *,
+    training_recorded: bool,
+) -> AdapterSurvival:
+    """Where the voice still holds an adapter: the row's value as an object key, else the claim.
+
+    The claim's adapter is the directory after its swap is settled.
+    """
+    if storage_path is not None and store.exists(stored_file_key(storage_path)):
+        return AdapterSurvival.OBJECT_KEPT
+    if recover_claim_adapter(final_dir, tmp_output, training_recorded=training_recorded):
+        return AdapterSurvival.CLAIM_RECOVERED
+    return AdapterSurvival.NONE
 
 
 def recover_claim_adapter(

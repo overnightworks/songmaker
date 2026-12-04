@@ -766,10 +766,11 @@ remove the claim file and the object, the route after the row's commit. The anno
 cron passes `store=None` and removes the claim file only.
 
 A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
-`lora/` with `lora.previous` and its recovery. A reader tries the row's `storage_path` as an
-object key, then as the claim directory. The crashed-training reconciliation asks the store about
-that key: an object keeps the voice ready with the row unchanged, no object leaves the decision to
-the claim as before, and a store that cannot answer leaves the voice for the next tick.
+`lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the
+row's `storage_path` as an object key, then as the claim directory. The crashed-training
+reconciliation asks it: an object keeps the voice ready with the row unchanged, no object leaves
+the decision to the claim as before, and a store that cannot answer leaves the voice for the next
+tick.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album

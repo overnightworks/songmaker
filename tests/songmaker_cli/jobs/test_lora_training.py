@@ -563,7 +563,6 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
     seeded, db_factory, monkeypatch, crash_point: str, reconciled_count: int
 ) -> None:
     from songmaker_cli.jobs import lora_training
-
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
     final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
     previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
@@ -624,10 +623,7 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
 
 
 def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
-    seeded,
-    db_factory,
-    monkeypatch,
-    caplog,
+    seeded, db_factory, monkeypatch, caplog,
 ) -> None:
     from songmaker_cli.jobs import lora_training
 
