@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import event as sqlalchemy_event
+from support.log_fields import logged_field_values
 from support.resource_event_world import _authenticated_clients, _collect, _create_event, _parse_sse
 from support.web_app import web_client
 
@@ -713,7 +714,7 @@ def test_disconnect_releases_lease_off_loop_and_contains_failure(
         allow_release.set()
     assert close_duration < 0.1
     assert release_calls == ["slot-token"]
-    assert any(getattr(r, "subject", None) == "Resource stream" for r in caplog.records)
+    assert "Resource stream" in logged_field_values(caplog, "subject")
 
 
 _HANG_GUARD_SECONDS = 30
