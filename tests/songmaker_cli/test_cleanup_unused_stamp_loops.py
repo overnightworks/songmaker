@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 from support.failing_reference_stamp import install_failing_stamp
-from support.log_fields import logged_field_values
+from support.log_fields import logged_field_values, logged_text
 from support.reference_rows import a_reference
 
 from songmaker_cli.cleanup import run_cleanup_expired, run_generation_retention
@@ -172,7 +172,7 @@ def test_a_failing_stamp_keeps_the_counts_the_unlinks_and_the_cover_removals(
     assert logged_field_values(caplog, "error_type", event="reference_stamps.failed") == [
         "IntegrityError",
     ]
-    assert "secret" not in record.getMessage()
+    assert "secret" not in logged_text(record)
     assert record.exc_info is None
 
 
@@ -250,7 +250,7 @@ def test_a_failed_stamp_on_one_take_still_unlinks_and_reports_it_and_goes_on(
     assert logged_field_values(caplog, "error_type", event="reference_stamps.failed") == [
         "IntegrityError",
     ]
-    assert "secret" not in record.getMessage()
+    assert "secret" not in logged_text(record)
     assert record.exc_info is None
 
 

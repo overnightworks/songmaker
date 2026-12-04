@@ -1,5 +1,7 @@
 """Read the structured fields a log line carries beside its event name."""
 
+import logging
+
 import pytest
 
 
@@ -22,3 +24,8 @@ def logged_orphan_keys(caplog: pytest.LogCaptureFixture) -> set[str]:
         for record in caplog.records
         if record.getMessage() == "stored_objects.orphaned"
     }
+
+
+def logged_text(record: logging.LogRecord) -> str:
+    """Every value a captured record carries, its event name and structured fields included."""
+    return " ".join(str(value) for value in record.__dict__.values())
