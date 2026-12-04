@@ -7,9 +7,9 @@ import os
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Final
+from typing import Annotated, Final, NoReturn
 
-from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -55,6 +55,7 @@ from songmaker_cli.db.queries.reference_recordings import (
     reference_uses,
     unkeep_reference,
 )
+from songmaker_cli.object_store import ObjectMissingError
 from songmaker_cli.reference_audio import (
     ReferenceAudioQuotaExceeded,
     ReferenceAudioRejected,
@@ -67,7 +68,13 @@ from songmaker_cli.reference_audio import (
     store_reference_audio,
 )
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.settings import get_settings
+from songmaker_cli.stored_files import (
+    audio_media_type,
+    ranged_object_response,
+    stored_file_key,
+)
 from songmaker_cli.timestamps import utcnow
 
 log = logging.getLogger(__name__)
@@ -217,37 +224,59 @@ def _uses_in_albums_the_caller_reaches(
 
 @router.get(
     "/references/{reference_id}/audio",
-    response_class=FileResponse,
+    response_class=Response,
     responses={404: {"description": "Reference audio not found or not usable"}},
     openapi_extra=exclude_route(Exclusion.BROWSER_ONLY),
 )
 def api_reference_audio(
     reference_id: str,
+    request: Request,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     session: Annotated[Session, Depends(get_db_session)],
     ctx: Annotated[AppContext, Depends(get_app_context)],
-) -> FileResponse:
+) -> Response:
     recording = get_owned_reference_recording(session, user.id, reference_id)
     if recording is None:
         raise HTTPException(404)  # unread: media
     storage_path = recording.storage_path
     recording_id = recording.id
     session.commit()  # end the transaction: the pooled connection must not outlive the transfer
+    if not is_owner_storage_path(user.id, storage_path):
+        _refuse_unusable_audio(user.id, recording_id, ReferenceAudioRejected())
     try:
-        audio_path = resolve_owned_reference_audio(ctx.audio_dir, user.id, storage_path)
+        return ranged_object_response(
+            ctx.object_store,
+            stored_file_key(storage_path),
+            request.headers.get("range"),
+            media_type=audio_media_type(storage_path),
+            cache_control=API_CACHE_CONTROL,
+        )
+    except ObjectMissingError:
+        return _claim_reference_audio_response(ctx.audio_dir, user.id, recording_id, storage_path)
+
+
+def _claim_reference_audio_response(
+    audio_dir: Path, user_id: str, recording_id: str, storage_path: str,
+) -> FileResponse:
+    try:
+        audio_path = resolve_owned_reference_audio(audio_dir, user_id, storage_path)
         # FileResponse opens after it sent headers, so an unreadable file is refused here.
         with audio_path.open("rb") as audio:
             audio.read(1)
             stat_result = os.fstat(audio.fileno())
     except (ReferenceAudioRejected, OSError) as exc:
-        log.error(  # NOSONAR(S8572) A traceback would carry the path, which this log never holds.
-            "Reference audio unusable for user %s, reference %s: %s",
-            user.id, recording_id, type(exc).__name__,
-        )
-        raise HTTPException(404) from None  # unread: media
+        _refuse_unusable_audio(user_id, recording_id, exc)
     return OpenedFileResponse(
         audio_path, stat_result=stat_result, media_type=AUDIO_MEDIA_TYPES.get(audio_path.suffix),
     )
+
+
+def _refuse_unusable_audio(user_id: str, recording_id: str, exc: Exception) -> NoReturn:
+    log.error(  # NOSONAR(S8572) A traceback would carry the path, which this log never holds.
+        "Reference audio unusable for user %s, reference %s: %s",
+        user_id, recording_id, type(exc).__name__,
+    )
+    raise HTTPException(404) from None  # unread: media
 
 
 @router.delete(
@@ -281,7 +310,9 @@ def api_delete_reference(
         raise Refusal(409, "referenceRefusal.inUse") from None
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.REFERENCE, recording_id)
     session.commit()
-    outcome = remove_reference_file(ctx.audio_dir, user.id, storage_path)
+    outcome = remove_reference_file(
+        ctx.audio_dir, user.id, storage_path, store=ctx.object_store,
+    )
     log.log(
         logging.WARNING if outcome is RemovalOutcome.FAILED else logging.INFO,
         "Reference %s of user %s deleted: file %s", recording_id, user.id, outcome.value,

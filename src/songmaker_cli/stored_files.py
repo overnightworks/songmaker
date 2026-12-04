@@ -1,15 +1,16 @@
-"""Stored files: a row's path as a bucket key, and what the web does with a take's or cover's files.
+"""Stored files: a row's path as a bucket key, and what the web does with its files.
 
-A take or cover is read from the bucket first and from the claim (the audio directory) when the
-bucket holds no object of it. An unreachable bucket is never answered from the claim: it
-surfaces as `ObjectStoreUnavailableError`, which the server answers 503. Deleting a take or
-cover removes its files from both places. Calls block, so every caller runs them off the event
-loop.
+A take, cover, reference or voice sample is read from the bucket first and from the claim (the
+audio directory) when the bucket holds no object of it. An unreachable bucket is never answered
+from the claim: it surfaces as `ObjectStoreUnavailableError`, which the server answers 503.
+Deleting one removes its files from both places. Calls block, so every caller runs them off the
+event loop.
 """
 
 from __future__ import annotations
 
 import logging
+import shutil
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn
@@ -111,7 +112,7 @@ def raise_audio_file_http_error(
     raise HTTPException(404, detail) from error  # unread: media
 
 
-def _audio_media_type(stored_path: str | Path) -> str:
+def audio_media_type(stored_path: str | Path) -> str:
     return AUDIO_MEDIA_TYPES.get(Path(stored_path).suffix, DEFAULT_AUDIO_MEDIA_TYPE)
 
 
@@ -129,7 +130,7 @@ def take_response(
             ctx.object_store,
             key,
             byte_range,
-            media_type=_audio_media_type(stored_path),
+            media_type=audio_media_type(stored_path),
             cache_control=AUDIO_FILE_CACHE_CONTROL,
         )
     except ObjectMissingError:
@@ -153,7 +154,7 @@ def _claim_response(audio_dir: Path, stored_path: str, *, public: bool) -> FileR
         raise_audio_file_http_error(exc, public=public)
     return FileResponse(
         audio_path,
-        media_type=_audio_media_type(audio_path),
+        media_type=audio_media_type(audio_path),
         headers={"Cache-Control": AUDIO_FILE_CACHE_CONTROL},
     )
 
@@ -208,6 +209,16 @@ def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
     delete_stored_objects(store, keys)
 
 
+def delete_stored_file_object(store: ObjectStore, relative_path: str) -> None:
+    """Remove the object of one stored file, leaving an orphan the log names on a refusal."""
+    try:
+        key = stored_file_key(relative_path)
+    except AudioPathRejectedError:
+        log.warning("Path blocked in object delete: %s", relative_path)
+        return
+    delete_stored_objects(store, [key])
+
+
 def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
     """Remove the keys; one the store refuses, or a store that cannot answer, leaves orphans the
     log names, because the caller has committed its rows first."""
@@ -218,6 +229,35 @@ def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
         return
     if refused:
         log.warning("Orphaned objects after delete: %s", refused)
+
+
+def copy_take_file(ctx: AppContext, stored_path: str, destination: Path) -> None:
+    """Copy the take's file to `destination`: from the bucket, else from the claim.
+
+    An unreachable bucket raises `ObjectStoreUnavailableError` and is never answered from the
+    claim; a take in neither place raises `AudioFileNotFoundError`.
+    """
+    try:
+        audio = ctx.object_store.open(stored_file_key(stored_path))
+    except ObjectMissingError:
+        shutil.copyfile(resolve_audio_path(ctx.audio_dir, stored_path), destination)
+        return
+    with destination.open("wb") as target:
+        for chunk in audio.chunks():
+            target.write(chunk)
+
+
+def delete_voice_sample_file(audio_dir: Path, relative_path: str, store: ObjectStore) -> None:
+    """Remove a voice sample's file from the claim and from the bucket.
+
+    The caller has committed the sample row's deletion first, so a file that cannot be removed
+    stays as an orphan the log names.
+    """
+    try:
+        (audio_dir / relative_path).unlink(missing_ok=True)
+    except OSError:
+        log.warning("voice_sample_file.remove_failed", extra={"sample_path": relative_path})
+    delete_stored_file_object(store, relative_path)
 
 
 def cover_file_response(

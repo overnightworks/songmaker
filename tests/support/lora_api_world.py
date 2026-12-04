@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,9 @@ from songmaker_cli.app_context import AppContext
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 from songmaker_cli.db.queries.loras import create_user_lora
 
+if TYPE_CHECKING:
+    from songmaker_cli.object_store import ObjectStore
+
 USER_A = "u-alice"
 USER_B = "u-bob"
 
@@ -22,8 +27,9 @@ def seed_users(session: Session) -> None:
     session.add(User(id=USER_B, username="bob", role="user"))
 
 
-@pytest.fixture
-def client_and_ctx(tmp_path: Path, pg_factory) -> tuple[TestClient, AppContext]:
+def _client_and_ctx(
+    tmp_path: Path, pg_factory, object_store: ObjectStore | None = None,
+) -> tuple[TestClient, AppContext]:
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
     data_dir = tmp_path / "data"
@@ -34,10 +40,23 @@ def client_and_ctx(tmp_path: Path, pg_factory) -> tuple[TestClient, AppContext]:
         session.commit()
 
     app = make_router_app(
-        make_router_ctx(tmp_path, db=pg_factory), user=make_authenticated_user(USER_A)
+        make_router_ctx(tmp_path, db=pg_factory, object_store=object_store),
+        user=make_authenticated_user(USER_A),
     )
-    ctx = app.state.ctx
-    return web_client(app), ctx
+    return web_client(app), app.state.ctx
+
+
+@pytest.fixture
+def client_and_ctx(tmp_path: Path, pg_factory) -> tuple[TestClient, AppContext]:
+    return _client_and_ctx(tmp_path, pg_factory)
+
+
+@pytest.fixture
+def client_and_ctx_on_store(
+    tmp_path: Path, pg_factory,
+) -> Callable[[ObjectStore], tuple[TestClient, AppContext]]:
+    """The signed-in person's client and context, over the store given."""
+    return lambda object_store: _client_and_ctx(tmp_path, pg_factory, object_store)
 
 
 @pytest.fixture
