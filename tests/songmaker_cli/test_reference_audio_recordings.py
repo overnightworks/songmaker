@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from sqlalchemy import event
 from sqlalchemy.exc import OperationalError
+from support.log_fields import logged_field_values
 from support.wav_files import write_wav
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
@@ -125,9 +126,8 @@ def test_a_failed_unlink_leaves_an_uncounted_remnant_and_logs_only_ids_and_error
     finally:
         refs.chmod(0o700)
     assert _rows(ctx) == []
-    assert "user owner" in caplog.text
-    assert "OperationalError" in caplog.text
-    assert "PermissionError" in caplog.text
+    assert "owner" in logged_field_values(caplog, "sub")
+    assert {"OperationalError", "PermissionError"} <= set(logged_field_values(caplog, "error_type"))
     for forbidden in ("secret-detail", "/private/path", "private-name", "refs/", ".wav"):
         assert forbidden not in caplog.text
 
@@ -143,8 +143,8 @@ def test_a_commit_that_raises_before_committing_keeps_the_file_as_an_uncounted_r
     with caplog.at_level(logging.INFO, logger="songmaker_cli.reference_audio"):
         with pytest.raises(ReferenceAudioStorageError):
             _store(ctx, filename="private-name.wav")
-    assert "user owner" in caplog.text
-    assert "OperationalError" in caplog.text
+    assert "owner" in logged_field_values(caplog, "sub")
+    assert "OperationalError" in logged_field_values(caplog, "error_type")
     for forbidden in ("unreachable", "private-name", "refs/", ".wav"):
         assert forbidden not in caplog.text
     event.remove(ctx.db, "before_commit", refuse)
@@ -202,9 +202,9 @@ def test_a_successful_upload_logs_user_reference_and_bytes_only(ctx, caplog):
         )
     [row] = _rows(ctx)
     assert (response.json()["id"], response.json()["filename"]) == (row.id, "private-name.wav")
-    message = next(
-        r.getMessage() for r in caplog.records if r.name == "songmaker_cli.reference_audio"
-    )
-    assert all(fact in message for fact in ("owner", row.id, "100 bytes"))
+    assert "reference_audio.stored" in caplog.messages
+    assert "owner" in logged_field_values(caplog, "sub")
+    assert row.id in logged_field_values(caplog, "reference_id")
+    assert 100 in logged_field_values(caplog, "size_bytes")
     assert "private-name" not in caplog.text
     assert row.storage_path not in caplog.text

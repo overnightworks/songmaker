@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import OperationalError
 from support import reference_api_world
+from support.log_fields import logged_field_values
 from support.reference_api_world import (
     AUDIO_BYTES,
     LINKS,
@@ -126,8 +127,8 @@ def test_d6_a_failed_unlink_answers_204_leaves_the_file_and_logs_no_path(
     logged = caplog.text
     assert SECRET_FILENAME not in logged
     assert str(tmp_path) not in logged
-    assert reference_id in logged
-    assert "owner-id" in logged
+    assert reference_id in logged_field_values(caplog, "reference_id")
+    assert "owner-id" in logged_field_values(caplog, "sub")
 
 
 def test_d7_a_failed_commit_unlinks_nothing(signed_in: TestClient) -> None:

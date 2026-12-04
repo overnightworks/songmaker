@@ -21,6 +21,7 @@ from support.cover_refusals import (
     COVER_VARIANT_UNKNOWN,
 )
 from support.image_files import jpeg_bytes, png_bytes
+from support.log_fields import logged_field_values
 from support.web_app import authed_test_app, seed_user, web_client
 
 from songmaker_cli.cleanup import run_cleanup_expired
@@ -496,7 +497,7 @@ def test_remove_song_cover_files_logs_its_category_without_the_rejected_id(
 
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
     assert rejected_id not in caplog.text
-    assert "category: song-covers" in caplog.text
+    assert "song-covers" in logged_field_values(caplog, "kind")
 
 
 def test_remove_song_cover_files_does_not_rmtree_audio_dir(tmp_path: Path) -> None:

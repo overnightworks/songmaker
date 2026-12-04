@@ -157,10 +157,9 @@ def test_a_failing_stamp_leaves_the_answer_and_the_unlink_and_logs_one_counts_on
     assert not (tmp_path / "audio" / OWNER / "ta.mp3").exists()
     assert _stamps(ctx)["r1"] is None
     [record] = [r for r in caplog.records if r.levelno == logging.ERROR]
-    message = record.getMessage()
-    assert "IntegrityError" in message
-    assert "secret" not in message
-    assert "ta.mp3" not in message
+    assert record.getMessage() == "reference_stamps.failed"
+    assert record.error_type == "IntegrityError"
+    assert record.candidate_count == 1
     assert record.exc_info is None
 
 
@@ -308,9 +307,8 @@ def test_a_failing_stamp_keeps_the_answer_and_the_unlink_and_logs_a_counts_only_
         assert not (tmp_path / "audio" / OWNER / scenario.removed_file).exists()
     assert _stamped_ids(ctx) == set()
     [record] = [r for r in caplog.records if r.levelno == logging.ERROR]
-    message = record.getMessage()
-    assert "IntegrityError" in message
-    assert "secret" not in message
+    assert record.getMessage() == "reference_stamps.failed"
+    assert record.error_type == "IntegrityError"
     assert record.exc_info is None
 
 

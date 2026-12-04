@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import sessionmaker
+from support.log_fields import logged_field_values
 from support.reference_rows import a_reference
 from support.web_app import make_router_ctx
 
@@ -236,8 +237,7 @@ def test_the_logs_carry_the_user_and_never_a_name_or_a_path(ctx, caplog, read_on
         report = _reconcile(ctx)
 
     assert report.failed_owners == 2
-    assert READ_ONLY_OWNER in caplog.text
-    assert "other" in caplog.text
+    assert {READ_ONLY_OWNER, "other"} <= set(logged_field_values(caplog, "sub"))
     assert PRIVATE_NAME not in caplog.text
     assert str(ctx.audio_dir) not in caplog.text
 

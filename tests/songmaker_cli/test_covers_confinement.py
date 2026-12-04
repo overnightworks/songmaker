@@ -22,7 +22,7 @@ from songmaker_cli.db.models import Album
 ALBUM_ID = "alice-album"
 COVER_URL = f"/api/albums/{ALBUM_ID}/cover"
 ORIGINAL_URL = f"{COVER_URL}?variant=original"
-TRAVERSAL_LOG = "Path traversal blocked in cover delete"
+TRAVERSAL_EVENT = "cover_path.traversal_blocked"
 SUGGESTION_RELATIVE = f"{ALBUM_COVER_SUGGESTIONS_DIRNAME}/{ALBUM_ID}/s1.png"
 
 
@@ -185,7 +185,7 @@ def test_deleting_a_cover_skips_an_album_folder_linking_outside(
     _link_entity_folder(audio_dir, elsewhere)
     with caplog.at_level(logging.WARNING):
         alice_client.delete(COVER_URL)
-    assert TRAVERSAL_LOG in caplog.text
+    assert TRAVERSAL_EVENT in caplog.messages
     assert (elsewhere / "keep.txt").read_text() == "keep"
     assert (elsewhere / "original.png").is_file()
 
@@ -224,7 +224,7 @@ def test_a_png_outside_the_suggestions_folder_is_skipped_with_a_warning(
     other = _suggestion(audio_dir, "elsewhere-in-audio/x.png")
     with caplog.at_level(logging.WARNING):
         remove_cover_suggestion_files(audio_dir, ["elsewhere-in-audio/x.png"], store=None)
-    assert "outside suggestion root" in caplog.text
+    assert "cover_suggestion_path.outside_root" in caplog.messages
     assert other.is_file()
 
 

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -41,11 +41,7 @@ from songmaker_cli.db.queries.reference_recordings import (
     reference_link_counts,
 )
 from songmaker_cli.settings import Settings
-from songmaker_cli.stored_objects import delete_stored_file_object
 from songmaker_cli.timestamps import aware_timestamp
-
-if TYPE_CHECKING:
-    from songmaker_cli.object_store import ObjectStore
 
 REFERENCE_AUDIO_NOT_OWNED_DETAIL: Final = "reference audio path is not owned"
 
@@ -201,7 +197,10 @@ def _remove_unrecorded_file(directory: int, name: str, user_id: str) -> None:
     except OSError as exc:
         failure_kind = type(exc).__name__
     if failure_kind is not None:
-        log.error("Reference audio remnant stays for user %s: %s", user_id, failure_kind)
+        log.error(
+            "reference_audio_remnant.kept",
+            extra={"sub": user_id, "error_type": failure_kind},
+        )
 
 
 def _storage_path(user_id: str, name: str) -> str:
@@ -253,15 +252,18 @@ def _record_reference(
         _log_commit_failure(user_id, exc)
         raise
     log.info(
-        "Reference audio stored for user %s: reference %s, %d bytes",
-        user_id, recording.id, size_bytes,
+        "reference_audio.stored",
+        extra={"sub": user_id, "reference_id": recording.id, "size_bytes": size_bytes},
     )
     return StoredReference(id=recording.id, storage_path=storage_path)
 
 
 def _log_commit_failure(user_id: str, failure: BaseException) -> None:
     """Log the user and the error kind only: the message and traceback can carry paths."""
-    log.error("Reference audio commit failed for user %s: %s", user_id, type(failure).__name__)
+    log.error(
+        "reference_audio_commit.failed",
+        extra={"sub": user_id, "error_type": type(failure).__name__},
+    )
 
 
 def commit_unused_stamps(session: Session, candidates: Collection[str]) -> int:
@@ -279,11 +281,14 @@ def commit_unused_stamps(session: Session, candidates: Collection[str]) -> int:
     except SQLAlchemyError as failure:
         session.rollback()
         log.error(  # NOSONAR(S8572) A traceback would name the path.
-            "Unused-since stamp failed for %d reference candidates: %s",
-            len(candidates), type(failure).__name__,
+            "reference_stamps.failed",
+            extra={"candidate_count": len(candidates), "error_type": type(failure).__name__},
         )
         return 0
-    log.info("Stamped %d of %d reference candidates unused", stamped, len(candidates))
+    log.info(
+        "reference_stamps.applied",
+        extra={"stamped_count": stamped, "candidate_count": len(candidates)},
+    )
     return stamped
 
 
@@ -293,10 +298,11 @@ class ReconciledStamps:
     cleared: int = 0
 
 
-def _log_reconciliation_failure(action: str, failure: SQLAlchemyError) -> None:
-    """Log the action and the error kind only: a traceback would name the path."""
+def _log_reconciliation_failure(reason: str, failure: SQLAlchemyError) -> None:
+    """Log the failed half and the error kind only: a traceback would name the path."""
     log.error(  # NOSONAR(S8572) A traceback would name the path.
-        "Unused-since reconciliation failed to %s: %s", action, type(failure).__name__,
+        "reference_stamps_reconciliation.failed",
+        extra={"reason": reason, "error_type": type(failure).__name__},
     )
 
 
@@ -307,7 +313,7 @@ def _clear_used_or_kept_stamps(factory: sessionmaker[Session]) -> int:
             cleared = clear_stamps_on_used_or_kept(session)
             session.commit()
     except SQLAlchemyError as failure:
-        _log_reconciliation_failure("clear stamps", failure)
+        _log_reconciliation_failure("clear_stamps", failure)
         return 0
     return cleared
 
@@ -321,7 +327,7 @@ def _stamp_unstamped_unkept(factory: sessionmaker[Session]) -> int:
         try:
             candidates = list_unstamped_unkept_reference_ids(session)
         except SQLAlchemyError as failure:
-            _log_reconciliation_failure("list stamp candidates", failure)
+            _log_reconciliation_failure("list_stamp_candidates", failure)
             return 0
         return commit_unused_stamps(session, candidates)
 
@@ -335,7 +341,10 @@ def reconcile_unused_stamps(factory: sessionmaker[Session]) -> ReconciledStamps:
     """
     cleared = _clear_used_or_kept_stamps(factory)
     stamped = _stamp_unstamped_unkept(factory)
-    log.info("Unused-since reconciliation: %d stamped, %d cleared", stamped, cleared)
+    log.info(
+        "reference_stamps.reconciled",
+        extra={"stamped_count": stamped, "cleared_count": cleared},
+    )
     return ReconciledStamps(stamped=stamped, cleared=cleared)
 
 
@@ -350,7 +359,6 @@ def store_reference_audio(
 ) -> StoredReference:
     """Own the session and lock from the row count through the commit of the new row."""
     with factory() as session:
-        entry_kind = "owner directory"
         try:
             _lock_reference_owner(session, user_id)
             with ExitStack() as stack:
@@ -362,19 +370,15 @@ def store_reference_audio(
                 ):
                     raise ReferenceAudioQuotaExceeded(REFERENCE_AUDIO_QUOTA_DETAIL)
                 name = f"{uuid.uuid4()}{extension}"
-                entry_kind = "regular upload file"
                 _write_reference(directory, name, content, user_id)
                 return _record_reference(
                     session, directory, audio_dir, user_id, name, original_filename, len(content),
                 )
         except (OSError, SQLAlchemyError) as exc:
-            if isinstance(exc, ReferenceAudioStorageError):
-                kind = str(exc)
-            elif isinstance(exc, SQLAlchemyError):
-                kind = f"database: {type(exc).__name__}"
-            else:
-                kind = f"{entry_kind}: {type(exc).__name__}"
-            log.error("Reference audio storage refused for user %s: %s", user_id, kind)
+            log.error(
+                "reference_audio_storage.refused",
+                extra={"sub": user_id, "error_type": type(exc).__name__},
+            )
             raise ReferenceAudioStorageError(REFERENCE_AUDIO_STORAGE_DETAIL) from exc
 
 
@@ -407,20 +411,16 @@ class RemovalOutcome(StrEnum):
 
 
 def remove_reference_file(
-    audio_dir: Path, user_id: str, storage_path: str, *, store: ObjectStore | None,
+    audio_dir: Path, user_id: str, storage_path: str,
 ) -> RemovalOutcome:
-    """Unlink the owner's file through the ``O_NOFOLLOW`` walk, by descriptor, and, given a
-    store, delete its object.
+    """Unlink the owner's file through the ``O_NOFOLLOW`` walk, by descriptor.
 
     A symlinked ancestor, an invalid owner and any other ``OSError`` are ``FAILED``; the
-    daily reconciliation removes what stays. An object the store cannot delete stays as an
-    orphan the log names and does not change the outcome. `store=None` removes the claim file
-    only, for the music worker's crons.
+    daily reconciliation removes what stays. The object in the bucket is the web route's to
+    delete, through ``delete_stored_file_object``.
     """
     if not is_owner_storage_path(user_id, storage_path):
         return RemovalOutcome.FAILED
-    if store is not None:
-        delete_stored_file_object(store, storage_path)
     try:
         with ExitStack() as stack:
             directory = _walk_reference_directory(stack, audio_dir, user_id, create=False)
@@ -466,8 +466,10 @@ def _remove_owner_remnants(session: Session, audio_dir: Path, user_id: str) -> R
 
 
 def _log_owner_failure(user_id: str, exc: Exception) -> None:
-    kind = str(exc) if isinstance(exc, ReferenceAudioStorageError) else type(exc).__name__
-    log.error("Reference audio reconciliation failed for user %s: %s", user_id, kind)
+    log.error(
+        "reference_audio_reconciliation.failed",
+        extra={"sub": user_id, "error_type": type(exc).__name__},
+    )
 
 
 def _reconcile_owner(
@@ -484,8 +486,8 @@ def _reconcile_owner(
         return RemnantReport(failed_owners=1)
     if report.refused:
         log.warning(
-            "Reference audio reconciliation refused %d entries for user %s",
-            report.refused, user_id,
+            "reference_audio_entries.refused",
+            extra={"sub": user_id, "refused_count": report.refused},
         )
     return report
 
@@ -502,8 +504,12 @@ def reconcile_reference_remnants(factory: sessionmaker[Session], audio_dir: Path
     for user_id in user_ids:
         report += _reconcile_owner(factory, audio_dir, user_id)
     log.info(
-        "Reference audio reconciliation: %d removed, %d refused, %d owners failed",
-        report.removed, report.refused, report.failed_owners,
+        "reference_audio_remnants.reconciled",
+        extra={
+            "removed_count": report.removed,
+            "refused_count": report.refused,
+            "failed_owner_count": report.failed_owners,
+        },
     )
     return report
 
@@ -531,8 +537,12 @@ _FAILED = AnnouncedDeletionReport(failed=1)
 def _log_deletion_failure(reference: StampedReference, failure: SQLAlchemyError) -> None:
     """Log the row's ids and the error kind only: the driver's message can name the file."""
     log.error(  # NOSONAR(S8572) The driver's message can name the file.
-        "Announced deletion of reference %s of user %s failed: %s",
-        reference.id, reference.user_id, type(failure).__name__,
+        "announced_reference_deletion.failed",
+        extra={
+            "reference_id": reference.id,
+            "sub": reference.user_id,
+            "error_type": type(failure).__name__,
+        },
     )
 
 
@@ -570,24 +580,40 @@ def _delete_if_announced(
                 return _SKIPPED
             if not is_owner_storage_path(reference.user_id, recording.storage_path):
                 log.error(
-                    "Reference %s of user %s kept: corrupt_path", reference.id, reference.user_id,
+                    "reference.kept",
+                    extra={
+                        "reference_id": reference.id,
+                        "sub": reference.user_id,
+                        "reason": "corrupt_path",
+                    },
                 )
                 return _FAILED
             try:
                 storage_path = delete_reference_recording(session, recording)
             except IntegrityError:
                 session.rollback()
-                log.info("Reference %s of user %s kept: in_use", reference.id, reference.user_id)
+                log.info(
+                    "reference.kept",
+                    extra={
+                        "reference_id": reference.id,
+                        "sub": reference.user_id,
+                        "reason": "in_use",
+                    },
+                )
                 return _SKIPPED
             session.commit()
     except SQLAlchemyError as failure:
         _log_deletion_failure(reference, failure)
         return _FAILED
-    outcome = remove_reference_file(audio_dir, reference.user_id, storage_path, store=None)
+    outcome = remove_reference_file(audio_dir, reference.user_id, storage_path)
     log.log(
         logging.WARNING if outcome is RemovalOutcome.FAILED else logging.INFO,
-        "Reference %s of user %s deleted after its announced date: file %s",
-        reference.id, reference.user_id, outcome.value,
+        "announced_reference.deleted",
+        extra={
+            "reference_id": reference.id,
+            "sub": reference.user_id,
+            "file_outcome": outcome.value,
+        },
     )
     return AnnouncedDeletionReport(
         deleted=1, files_not_removed=int(outcome is RemovalOutcome.FAILED),
@@ -605,7 +631,8 @@ def _publication_and_candidates(
         return None
     except SQLAlchemyError as failure:
         log.error(  # NOSONAR(S8572) The driver's message can name the file.
-            "Announced deletion could not list its candidates: %s", type(failure).__name__,
+            "announced_reference_candidates.list_failed",
+            extra={"error_type": type(failure).__name__},
         )
         return None
 
@@ -625,7 +652,9 @@ def delete_announced_references(
         return AnnouncedDeletionReport()
     publication, candidates = listed
     if publication.published is None:
-        log.info("Announced reference deletion skipped: no page has shown the countdown yet")
+        log.info(
+            "announced_reference_deletion.skipped", extra={"reason": "countdown_not_shown"},
+        )
         return AnnouncedDeletionReport()
     report = AnnouncedDeletionReport()
     for reference in candidates:
@@ -636,7 +665,12 @@ def delete_announced_references(
         except CountdownRowUnusable:
             break
     log.info(
-        "Announced reference deletion: %d deleted, %d skipped, %d failed, %d files not removed",
-        report.deleted, report.skipped, report.failed, report.files_not_removed,
+        "announced_reference_deletion.completed",
+        extra={
+            "deleted_count": report.deleted,
+            "skipped_count": report.skipped,
+            "failed_count": report.failed,
+            "files_not_removed_count": report.files_not_removed,
+        },
     )
     return report

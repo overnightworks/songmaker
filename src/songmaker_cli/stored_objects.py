@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from songmaker_cli.audio_paths import AudioPathRejectedError, stored_file_key
@@ -12,6 +13,11 @@ if TYPE_CHECKING:
     from songmaker_cli.object_store import ObjectStore
 
 log = logging.getLogger(__name__)
+
+
+class ObjectRemoval(StrEnum):
+    REMOVED = "removed"
+    ORPHANED = "orphaned"
 
 
 def stored_object_keys(relative_path: str, names_of: Callable[[str], Iterable[str]]) -> list[str]:
@@ -23,18 +29,22 @@ def stored_object_keys(relative_path: str, names_of: Callable[[str], Iterable[st
         return []
 
 
-def delete_stored_file_object(store: ObjectStore, relative_path: str) -> None:
+def delete_stored_file_object(store: ObjectStore, relative_path: str) -> ObjectRemoval:
     """Remove the object of one stored file, leaving an orphan the log names on a refusal."""
-    delete_stored_objects(store, stored_object_keys(relative_path, lambda path: (path,)))
+    return delete_stored_objects(
+        store, stored_object_keys(relative_path, lambda path: (path,)),
+    )
 
 
-def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
+def delete_stored_objects(store: ObjectStore, keys: list[str]) -> ObjectRemoval:
     """Remove the keys; one the store refuses, or a store that cannot answer, leaves orphans the
     log names, because the caller has committed its rows first."""
     try:
         refused = store.delete(keys)
     except Exception:
-        log.warning("Orphaned objects after delete: %s", keys, exc_info=True)
-        return
+        log.warning("stored_objects.orphaned", extra={"object_keys": keys}, exc_info=True)
+        return ObjectRemoval.ORPHANED
     if refused:
-        log.warning("Orphaned objects after delete: %s", refused)
+        log.warning("stored_objects.orphaned", extra={"object_keys": refused})
+        return ObjectRemoval.ORPHANED
+    return ObjectRemoval.REMOVED

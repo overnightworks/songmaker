@@ -162,10 +162,10 @@ def remove_cover_suggestion_files(
         try:
             path = canonical_audio_path(audio_dir, stored_path)
         except AudioPathRejectedError:
-            log.warning("Cover suggestion path traversal denied: %r", stored_path)
+            log.warning("cover_suggestion_path.traversal_denied")
             continue
         if confined_under(root, path) is None or path.suffix != ".png":
-            log.warning("Cover suggestion path outside suggestion root: %r", stored_path)
+            log.warning("cover_suggestion_path.outside_root")
             continue
         if path.is_file():
             path.unlink()
@@ -179,7 +179,7 @@ def remove_album_cover_suggestion_files(audio_dir: Path, album_id: str) -> None:
     try:
         path = suggestion_png_path(audio_dir, album_id, "placeholder").parent
     except AudioPathRejectedError:
-        log.warning("Cover suggestion album traversal denied: %r", album_id)
+        log.warning("cover_suggestion_album.traversal_denied")
         return
     root = (audio_dir / ALBUM_COVER_SUGGESTIONS_DIRNAME).resolve()
     confined = confined_under(root, path)

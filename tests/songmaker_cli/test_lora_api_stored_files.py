@@ -8,6 +8,7 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
+from support.log_fields import logged_orphan_keys
 from support.lora_api_world import (
     make_lora,
     make_take,
@@ -138,11 +139,10 @@ def test_a_store_that_cannot_be_reached_leaves_the_row_gone_the_claim_clean_and_
     with caplog.at_level(logging.WARNING):
         response = client.delete(f"/api/loras/{lora_id}/samples/{sample.id}")
 
-    logged = "\n".join(record.getMessage() for record in caplog.records)
     assert response.status_code == 200
     assert _sample_rows(ctx) == []
     assert not (ctx.audio_dir / sample.audio_path).exists()
-    assert stored_file_key(sample.audio_path) in logged
+    assert stored_file_key(sample.audio_path) in logged_orphan_keys(caplog)
 
 
 @sample_routes
