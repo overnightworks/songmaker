@@ -1,0 +1,8 @@
+claim_id = "b17d8c7a65274aa4bb8b0f68876ca284"
+agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
+role = "builder"
+base = "33210a7de65181c93e2d4b801d88897352800b34"
+branch = "claude/issue-3657-songmaker-pins-quality-v0-33-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/baseline.toml"]
+opened_commit = "8c54803599cfd84be2ec3468fde3eea8f785977b"
+whole_reason = "One pin moved in the three workflows that call quality, with whatever the gate records."
