@@ -105,7 +105,7 @@
 "_run_download_attempt" = 80
 
 [function_lines."src/songmaker_cli/jobs/scoring.py"]
-"run_scoring_job" = 90
+"run_scoring_job" = 88
 
 [function_lines."src/songmaker_cli/lora_api.py"]
 "api_add_sample" = 61
