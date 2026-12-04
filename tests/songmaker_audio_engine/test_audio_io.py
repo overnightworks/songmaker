@@ -10,6 +10,7 @@ from typing import Callable
 import numpy as np
 import pytest
 from mutagen.id3 import ID3
+from support.log_fields import logged_events
 
 from songmaker_audio_engine.audio_io import (
     build_ffmpeg_cmd,
@@ -153,11 +154,7 @@ def test_master_audio_returns_arrays() -> None:
 
 
 def _logged(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
-    return [
-        {"event": record.getMessage(), **record.__dict__}
-        for record in caplog.records
-        if record.name == "songmaker_audio_engine.audio_io"
-    ]
+    return logged_events(caplog, "songmaker_audio_engine.audio_io")
 
 
 def test_master_audio_writes_one_ended_line_and_no_started_line(
@@ -189,19 +186,17 @@ def test_encode_mp3_writes_one_ended_line_and_no_started_line(
 
 
 def test_encode_mp3_ffmpeg_failure_writes_one_failed_ended_line(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from unittest.mock import patch
-
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    stub = stub_dir / "ffmpeg"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub_dir))
     signal = np.zeros(100, dtype=np.float64)
-    failure = subprocess.CalledProcessError(1, "ffmpeg", stderr=b"error")
 
-    with (
-        caplog.at_level("DEBUG"),
-        patch("songmaker_audio_engine.audio_io.shutil.which", return_value="/usr/bin/ffmpeg"),
-        patch("subprocess.run", side_effect=failure),
-        pytest.raises(MasteringError),
-    ):
+    with caplog.at_level("DEBUG"), pytest.raises(MasteringError):
         encode_mp3(signal, signal.copy(), str(tmp_path / "test.mp3"))
 
     [line] = _logged(caplog)

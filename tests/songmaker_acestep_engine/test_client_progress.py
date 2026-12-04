@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 from support.acestep_http import mock_http_response as _mock_response
+from support.log_fields import logged_events
 
 from songmaker_acestep_engine.client import AceStepClient
 from songmaker_acestep_engine.progress import AceStepPhase, AceStepProgress
@@ -87,5 +88,6 @@ def test_poll_writes_no_log_record_per_progress_poll(caplog: pytest.LogCaptureFi
         )
 
     assert len(reported) == 3
-    assert [record.getMessage() for record in caplog.records] == ["acestep_generation.completed"]
-
+    assert [line["event"] for line in logged_events(caplog, "songmaker_acestep_engine.client")] == [
+        "acestep_generation.completed"
+    ]
