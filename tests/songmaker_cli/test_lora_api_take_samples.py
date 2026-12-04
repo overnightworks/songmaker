@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from pathlib import Path
-from unittest.mock import patch
+from collections.abc import Callable
 
 import pytest
 from fastapi.testclient import TestClient
-from support.lora_api_world import make_lora, make_take, post_sample_from_take
+from support.lora_api_world import make_lora, make_take, post_sample_from_take, take_stored_path
+from support.object_store import a_mid_body_dropping_object_store
 
 from songmaker_cli.app_context import AppContext
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import Generation, UserLoraSample
+from songmaker_cli.object_store import ObjectStore, ObjectStoreUnavailableError
 
 
 @pytest.mark.parametrize("leftover", ["nothing", "a directory"])
@@ -34,22 +35,20 @@ def test_a_take_whose_audio_is_no_longer_a_file_adds_no_sample(
         assert session.query(UserLoraSample).count() == 0
 
 
+@pytest.mark.usefixtures("object_store")
 def test_a_failed_copy_of_a_take_leaves_no_sample_row_and_no_file(
-    client_and_ctx: tuple[TestClient, AppContext],
+    client_and_ctx_on_store: Callable[[ObjectStore], tuple[TestClient, AppContext]],
 ) -> None:
-    client, ctx = client_and_ctx
+    store = a_mid_body_dropping_object_store()
+    client, ctx = client_and_ctx_on_store(store)
     lora_id = make_lora(ctx)
     take_id = make_take(ctx)
+    store.put_bytes(
+        stored_file_key(take_stored_path(ctx, take_id)), b"take bytes", content_type="audio/mpeg",
+    )
     audio_before = {path for path in ctx.audio_dir.rglob("*") if path.is_file()}
 
-    def half_then_disk_full(_source: Path) -> Iterator[bytes]:
-        yield b"half"
-        raise OSError("disk full")
-
-    with (
-        patch("songmaker_cli.stored_files.read_file_chunks", side_effect=half_then_disk_full),
-        pytest.raises(OSError, match="disk full"),
-    ):
+    with pytest.raises(ObjectStoreUnavailableError):
         post_sample_from_take(client, lora_id, take_id)
 
     with ctx.db() as session:

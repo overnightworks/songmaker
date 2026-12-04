@@ -8,6 +8,7 @@ queue-stream cache or stores a file names a key prefix of its own first.
 
 from __future__ import annotations
 
+import io
 import os
 import socket
 import socketserver
@@ -23,10 +24,16 @@ from types import ModuleType
 
 import boto3
 import pytest
+from botocore.response import StreamingBody
 
 from songmaker_cli import audio_paths, queue_streams
 from songmaker_cli import object_store as object_store_module
-from songmaker_cli.object_store import ObjectStore, StoredObject
+from songmaker_cli.object_store import (
+    ObjectBody,
+    ObjectStore,
+    ObjectStoreUnavailableError,
+    StoredObject,
+)
 
 BUCKET_VARIABLE = "TEST_S3_BUCKET"
 UNCONFIGURED_BUCKET = "unconfigured"
@@ -262,6 +269,26 @@ class AgedObjectStore(ObjectStore):
 
 def an_aged_object_store() -> AgedObjectStore:
     return AgedObjectStore(configured_bucket())
+
+
+class _BodyThatDropsAfterFourBytes(ObjectBody):
+    def __init__(self) -> None:
+        super().__init__(StreamingBody(io.BytesIO(), 0), 0, None)
+
+    def chunks(self) -> Iterator[bytes]:
+        yield b"half"
+        raise ObjectStoreUnavailableError
+
+
+class MidBodyDroppingObjectStore(ObjectStore):
+    """The real store, whose every read yields four bytes and then loses the connection."""
+
+    def open(self, key: str, byte_range: str | None = None) -> ObjectBody:
+        return _BodyThatDropsAfterFourBytes()
+
+
+def a_mid_body_dropping_object_store() -> MidBodyDroppingObjectStore:
+    return MidBodyDroppingObjectStore(configured_bucket())
 
 
 def _isolate_key_prefix(monkeypatch: pytest.MonkeyPatch, owner: ModuleType, attribute: str) -> str:
