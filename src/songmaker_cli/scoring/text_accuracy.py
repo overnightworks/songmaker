@@ -28,7 +28,7 @@ def clear_cache() -> None:
         _whisper_model = None
         _whisper_model_key = None
     gc.collect()
-    log.info("Cleared Whisper model cache")
+    log.info("whisper_cache.cleared")
 
 
 @register("text_accuracy")
@@ -70,14 +70,16 @@ def score_text_accuracy(
     ratio = word_level_accuracy(intended_lines, trans_lines) if intended_lines else 0.0
 
     log.info(
-        "Text accuracy: %.0f%% (%d intended, %d transcribed)",
-        ratio * 100,
-        len(intended_lines),
-        len(trans_lines),
+        "text_score.computed",
+        extra={
+            "ratio_percent": ratio * 100,
+            "intended_line_count": len(intended_lines),
+            "transcribed_line_count": len(trans_lines),
+        },
     )
 
     if is_hallucination(trans_lines):
-        log.warning("Whisper hallucination detected — no real vocals in %s", mp3_path.name)
+        log.warning("whisper_hallucination.detected")
         trans_lines = ()
         cues = []
 
@@ -211,7 +213,10 @@ def get_whisper_model(
     cache_key = f"{model_dir}:{device}"
     with _whisper_cache_lock:
         if _whisper_model_key != cache_key:
-            log.info("Loading Whisper model (%s) on %s (%s)...", model_dir, device, compute_type)
+            log.info(
+                "whisper_model.started",
+                extra={"device": device, "compute_type": compute_type},
+            )
             _whisper_model = WhisperModel(
                 str(model_dir),
                 device=device,
@@ -279,7 +284,7 @@ def transcribe(
 ) -> tuple[str, list[WhisperCue], str | None]:
     from songmaker_cli.constants import WHISPER_BEAM_SIZE, WHISPER_TEMPERATURE
 
-    log.info("Transcribing %s...", mp3_path.name)
+    log.info("transcription.started")
     kwargs: dict[str, object] = {
         "language": language,
         "condition_on_previous_text": False,
@@ -296,5 +301,5 @@ def transcribe(
     full_text = " ".join(cue.text for cue in cues)
     detected_language = getattr(info, "language", None)
     if detected_language:
-        log.info("Detected language: %s", detected_language)
+        log.info("language.detected", extra={"language": detected_language})
     return full_text, cues, detected_language

@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from logline.testing import configured
 from support.job_owner import an_owner, given_owner_redis
+from support.log_fields import logged_field_values
 from support.redis_clock import Window, until
 from support.redis_server import settle_the_real_servers_epoch
 from support.reference_rows import a_reference
@@ -224,7 +225,7 @@ def test_file_cleanup_cron_audits_orphans_and_expires_files(tmp_path, caplog, pg
         )
 
     assert expired_album is None
-    assert any(str(orphan) in message for message in caplog.messages)
+    assert logged_field_values(caplog, "file_count") == [1]
 
 
 def test_stop_disposes_db() -> None:

@@ -55,9 +55,6 @@ from songmaker_cli.worker_liveness import (
 
 log = logging.getLogger(__name__)
 
-JOB_ENDED_EVENT = "queued_job.ended"
-JOB_STATUS_UNREADABLE_EVENT = "queued_job.status_unreadable"
-CRON_ENDED_EVENT = "cron_job.ended"
 JOB_FAILED_REASON = "job_failed"
 JOB_STATUS_UNREADABLE_REASON = "status_unreadable"
 STOP_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
@@ -89,7 +86,7 @@ def logged_job[Result](
     async def run(job_id: str, payload: JobPayload | None) -> Result:
         with unit_trace(None):
             async with StepTimer(
-                JOB_ENDED_EVENT, log, job_function=job_name, job_id=job_id,
+                "queued_job.ended", log, job_function=job_name, job_id=job_id,
             ) as timer:
                 result = await job(job_id, payload)
                 if status_of is not None:
@@ -115,7 +112,7 @@ def logged_cron[Result](
 
     @functools.wraps(body)
     async def run() -> Result:
-        async with StepTimer(CRON_ENDED_EVENT, log, job_function=cron_name):
+        async with StepTimer("cron_job.ended", log, job_function=cron_name):
             return await body()
 
     return run
@@ -130,7 +127,7 @@ async def _read_status(
         timer.handled()
         timer.fail(JOB_STATUS_UNREADABLE_REASON)
         log.warning(
-            JOB_STATUS_UNREADABLE_EVENT,
+            "queued_job.status_unreadable",
             extra={"job_id": job_id, "error_type": type(error).__name__},
         )
         return None
@@ -209,7 +206,7 @@ class WorkerBase:
 
     def fail_job_without_payload(self, job_id: str) -> None:
         """End a claimed job whose row holds no arguments to run it with."""
-        log.error("Job %s has no payload to run", job_id)
+        log.error("job_payload.missing", extra={"job_id": job_id})
         self.fail_job(job_id, message("jobFailure.unexpected"), "setup_error")
 
     def claim_next_job(self) -> ClaimedJob | None:
@@ -281,13 +278,13 @@ class WorkerBase:
         """Say which start this worker is, open the database, then say this process lives."""
         configure(self.service_name)
 
-        log.info("%s worker starting up...", self.worker_name())
+        log.info("worker.started", extra={"worker_name": self.worker_name()})
         write_readiness_file(self._readiness_file, self.owner_id, pid_one_start_ticks())
         # Opening the database may wait for it to start, in a thread so that a stop signal
         # reaches the loop; the lease says "alive" only after.
         await asyncio.to_thread(self.get_db_factory)
         await self._start_owner_lease()
-        log.info("%s worker ready", self.worker_name())
+        log.info("worker.ready", extra={"worker_name": self.worker_name()})
 
     async def stop(self) -> None:
         if self._lease_stack is not None:
@@ -295,7 +292,7 @@ class WorkerBase:
 
         if self._db_engine is not None:
             self._db_engine.dispose()
-            log.info("Database connection pool disposed")
+            log.info("database_pool.disposed")
 
     async def _start_owner_lease(self) -> None:
         """Say this process lives, on a client of its own with retries and timeouts.
@@ -333,7 +330,7 @@ class WorkerBase:
         try:
             self._audit_orphaned_files_inner()
         except Exception:
-            log.warning("Orphaned file audit failed", exc_info=True)
+            log.warning("orphaned_file_audit.failed", exc_info=True)
 
     def _audit_orphaned_files_inner(self) -> None:
         from songmaker_cli.db.queries.generations import all_generation_paths
@@ -357,8 +354,4 @@ class WorkerBase:
                     orphans.append(audio_file)
 
         if orphans:
-            log.warning(
-                "Found %d orphaned audio files (no DB record): %s",
-                len(orphans),
-                ", ".join(str(f) for f in orphans[:10]),
-            )
+            log.warning("orphaned_audio.found", extra={"file_count": len(orphans)})
