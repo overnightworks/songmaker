@@ -18,13 +18,14 @@ from songmaker_acestep_engine.training_client import (
     TrainingStatus,
 )
 
+FORK_ADAPTER_BYTES = b"weights"
 _CLIENT = "songmaker_acestep_engine.training_client.AceStepTrainingClient"
 
 
 def export_final_adapter(source: str, destination: str) -> ExportResult:
     final_dir = Path(source) / "final"
     final_dir.mkdir(parents=True)
-    (final_dir / "lokr_weights.safetensors").write_bytes(b"weights")
+    (final_dir / "lokr_weights.safetensors").write_bytes(FORK_ADAPTER_BYTES)
     shutil.copytree(final_dir, destination)
     return ExportResult(export_path=destination, source=str(final_dir))
 

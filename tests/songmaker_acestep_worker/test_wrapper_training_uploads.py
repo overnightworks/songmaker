@@ -10,8 +10,8 @@ from typing import Any
 
 import httpx
 import pytest
-from support.training_fork import export_final_adapter, training_fork
-from support.wrapper_deps import input_ref
+from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, training_fork
+from support.wrapper_deps import input_ref, pool_files
 
 from songmaker_acestep_engine.training_client import (
     ExportResult,
@@ -22,7 +22,6 @@ from songmaker_acestep_worker.lora_training import default_train_lora_runner
 from songmaker_acestep_worker.task_inputs import InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskSnapshot
 
-_ADAPTER_BYTES = b"weights"
 _WEIGHTS = InputSuffix.SAFETENSORS
 _FAST = {"train_epochs": 1, "poll_interval_seconds": 0.001}
 
@@ -127,12 +126,13 @@ def test_a_training_with_uploaded_samples_returns_one_safetensors_file(
     assert snapshot.state == "done"
     assert snapshot.result is not None
     assert snapshot.result.adapter_dir is None
-    assert (result.status_code, result.content) == (200, _ADAPTER_BYTES)
-    assert dataset_seen == {
-        "sample-0000.wav": b"clip one",
-        "sample-0000.caption.txt": b"warm pads\n",
-        "sample-0000.lyrics.txt": b"la la\n",
-    }
+    assert (result.status_code, result.content) == (200, FORK_ADAPTER_BYTES)
+    audio_files = [name for name in dataset_seen if name.endswith(".wav")]
+    assert [dataset_seen[name] for name in audio_files] == [b"clip one"]
+    stem = Path(audio_files[0]).stem
+    assert dataset_seen[f"{stem}.caption.txt"] == b"warm pads\n"
+    assert dataset_seen[f"{stem}.lyrics.txt"] == b"la la\n"
+    assert len(dataset_seen) == 3
 
 
 @pytest.mark.parametrize(
@@ -185,21 +185,25 @@ def test_a_training_naming_a_sample_that_is_not_in_the_pool_is_refused_before_th
     assert spawned == 0
 
 
-def test_a_refused_training_keeps_its_samples_for_the_retry(
+def test_a_refused_training_keeps_its_samples_for_the_retry_and_deletes_them_when_it_ends(
     uploading_worker: Callable[[], Any],
 ) -> None:
-    async def scenario() -> tuple[int, bool]:
+    async def scenario() -> tuple[int, bool, list[str], list[InputRef]]:
         async with uploading_worker() as worker:
             ref = await _put_clip(worker.client, b"clip one")
-            response = await worker.train(
+            refused = await worker.train(
                 "not-a-hold", dataset_dir=None, output_dir=None, samples=[_sample(b"clip one")],
             )
-            return response.status_code, worker.deps.input_pool.contains(ref)
+            kept = worker.deps.input_pool.contains(ref)
+            retried = await _train_with_samples(worker, _sample(b"clip one"))
+            await _run_to_the_end(worker, retried)
+            pool = worker.deps.input_pool
+            return refused.status_code, kept, pool_files(pool), list(pool.held)
 
-    status_code, kept = asyncio.run(scenario())
+    status_code, kept, files, held = asyncio.run(scenario())
 
-    assert status_code == 409
-    assert kept
+    assert (status_code, kept) == (409, True)
+    assert (files, held) == ([], [])
 
 
 @pytest.mark.parametrize(
@@ -226,12 +230,65 @@ def test_the_samples_of_a_finished_training_are_gone_from_the_pool(
             pool = worker.deps.input_pool
             assert len(pool.held) == 2
             snapshot = await _run_to_the_end(worker, response, **fork)
-            return snapshot, sorted(entry.name for entry in pool.root.iterdir()), list(pool.held)
+            return snapshot, pool_files(pool), list(pool.held)
 
     snapshot, files, held = asyncio.run(scenario())
 
     assert snapshot.state == state
     assert (files, held) == ([], [])
+
+
+async def _lose_the_hold_renewal(*args: Any, **kwargs: Any) -> None:
+    raise RuntimeError("renewal lost")
+
+
+async def _hold_the_renewal(*args: Any, **kwargs: Any) -> None:
+    await asyncio.Event().wait()
+
+
+async def _end_by_lost_renewal(background: Any, runner_started: asyncio.Event) -> None:
+    with pytest.raises(RuntimeError, match="renewal lost"):
+        await background
+
+
+async def _end_by_cancel(background: Any, runner_started: asyncio.Event) -> None:
+    task = asyncio.create_task(background)
+    await runner_started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.parametrize(
+    ("renewal", "end"),
+    [
+        pytest.param(_lose_the_hold_renewal, _end_by_lost_renewal, id="renewal-lost"),
+        pytest.param(_hold_the_renewal, _end_by_cancel, id="cancelled"),
+    ],
+)
+def test_the_samples_of_a_training_that_ends_by_raising_are_gone_from_the_pool(
+    uploading_worker: Callable[[], Any], monkeypatch: pytest.MonkeyPatch,
+    renewal: Callable[..., Any], end: Callable[..., Any],
+) -> None:
+    runner_started = asyncio.Event()
+
+    async def blocking_runner(*args: Any, **kwargs: Any) -> None:
+        runner_started.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr("songmaker_acestep_worker.wrapper.renew_gpu_hold_until_done", renewal)
+
+    async def scenario() -> tuple[list[str], list[InputRef]]:
+        async with uploading_worker() as worker:
+            worker.deps.train_lora_runner = blocking_runner
+            await _put_clip(worker.client, b"clip one")
+            response = await _train_with_samples(worker, _sample(b"clip one"))
+            assert response.status_code == 200
+            await end(worker.spawned[0], runner_started)
+            pool = worker.deps.input_pool
+            return pool_files(pool), list(pool.held)
+
+    assert asyncio.run(scenario()) == ([], [])
 
 
 @pytest.mark.parametrize(
@@ -246,7 +303,7 @@ def test_the_samples_of_a_finished_training_are_gone_from_the_pool(
         ),
     ],
 )
-def test_a_training_must_name_one_form_of_samples(
+def test_a_malformed_training_request_is_refused_before_any_task(
     uploading_worker: Callable[[], Any], overrides: dict[str, Any],
 ) -> None:
     async def scenario() -> tuple[int, int]:
@@ -263,23 +320,22 @@ def test_a_training_must_name_one_form_of_samples(
 
 
 def test_the_path_based_training_still_hands_its_adapter_to_the_shared_directory(
-    uploading_worker: Callable[[], Any], tmp_path: Path,
+    uploading_worker: Callable[[], Any],
 ) -> None:
-    async def scenario() -> tuple[TaskSnapshot, httpx.Response]:
+    async def scenario() -> tuple[TaskSnapshot, httpx.Response, Path]:
         async with uploading_worker() as worker:
             output_dir = worker.deps.shared_audio_root / "out"
             response = await worker.train(
                 await worker.reserve_hold(), output_dir=str(output_dir), **_FAST,
             )
             snapshot = await _run_to_the_end(worker, response)
-            return snapshot, await worker.client.get(f"/tasks/{snapshot.task_id}/result")
+            result = await worker.client.get(f"/tasks/{snapshot.task_id}/result")
+            return snapshot, result, output_dir
 
-    snapshot, result = asyncio.run(scenario())
+    snapshot, result, output_dir = asyncio.run(scenario())
 
     assert snapshot.state == "done"
     assert snapshot.result is not None
-    assert snapshot.result.adapter_dir == str(tmp_path / "shared" / "out")
-    assert [file.name for file in (tmp_path / "shared" / "out").iterdir()] == [
-        "lokr_weights.safetensors",
-    ]
+    assert snapshot.result.adapter_dir == str(output_dir)
+    assert [file.name for file in output_dir.iterdir()] == ["lokr_weights.safetensors"]
     assert result.status_code == 404

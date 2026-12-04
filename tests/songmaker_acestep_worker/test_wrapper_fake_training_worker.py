@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import json
 import sys
@@ -12,7 +11,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 from support.web_app import make_test_app
-from support.wrapper_deps import settled_fake_redis
+from support.wrapper_deps import input_ref, settled_fake_redis
 
 from songmaker_acestep_worker.heartbeat import worker_state_key
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
@@ -170,15 +169,16 @@ def test_fake_worker_returns_the_adapter_of_uploaded_samples_as_a_result_file(
     app = create_fake_training_worker_app(settings, redis=settled_fake_redis())
     headers = {INTERNAL_TOKEN_HEADER: settings.internal_token}
     clip = b"clip"
-    digest = hashlib.sha256(clip).hexdigest()
-    sample = {
-        "audio": {"sha256": digest, "suffix": ".wav"}, "caption": "voice", "lyrics": "la",
-    }
+    audio = input_ref(clip)
+    sample = {"audio": audio.model_dump(mode="json"), "caption": "voice", "lyrics": "la"}
 
     with TestClient(app) as client:
         assert client.post("/load_model", json={"mode": "sft"}, headers=headers).status_code == 200
         upload = client.put(
-            f"/inputs/{digest}", params={"suffix": ".wav"}, content=clip, headers=headers,
+            f"/inputs/{audio.sha256}",
+            params={"suffix": audio.suffix.value},
+            content=clip,
+            headers=headers,
         )
         hold = client.post("/gpu_hold/reserve", headers=headers)
         task = client.post(

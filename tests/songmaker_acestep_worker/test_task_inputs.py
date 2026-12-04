@@ -12,7 +12,14 @@ from typing import Any
 
 import httpx
 import pytest
-from support.wrapper_deps import INTERNAL_HEADERS, http_scope, input_ref, make_deps, run
+from support.wrapper_deps import (
+    INTERNAL_HEADERS,
+    http_scope,
+    input_ref,
+    make_deps,
+    pool_files,
+    run,
+)
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker import task_inputs
@@ -29,10 +36,6 @@ _POOL_BOUND = 160
 
 def _body_of(fill: bytes, size: int = 40) -> bytes:
     return fill * size
-
-
-def _pool_files(pool: InputPool) -> list[str]:
-    return sorted(entry.name for entry in pool.root.iterdir()) if pool.root.exists() else []
 
 
 def _pool_deps(tmp_path: Path, pool_bound: int = _POOL_BOUND) -> WorkerDeps:
@@ -111,7 +114,7 @@ def test_an_upload_is_stored_under_its_digest_and_suffix_and_reported_present(
 
     run(go())
 
-    assert _pool_files(deps.input_pool) == [f"{ref.sha256}.flac"]
+    assert pool_files(deps.input_pool) == [f"{ref.sha256}.flac"]
     assert (deps.input_pool.root / f"{ref.sha256}.flac").read_bytes() == content
 
 
@@ -166,7 +169,7 @@ def test_a_refused_upload_leaves_no_file(
             )
 
     assert run(go()).status_code == status
-    assert _pool_files(deps.input_pool) == ([f"{input_ref(held).sha256}.wav"] if held else [])
+    assert pool_files(deps.input_pool) == ([f"{input_ref(held).sha256}.wav"] if held else [])
 
 
 def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
@@ -191,7 +194,7 @@ def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
 
     assert run(go()).status_code == 413
     assert pulled == []
-    assert _pool_files(deps.input_pool) == []
+    assert pool_files(deps.input_pool) == []
 
 
 def test_a_client_that_disconnects_mid_upload_leaves_no_file_and_raises_nothing(
@@ -218,7 +221,7 @@ def test_a_client_that_disconnects_mid_upload_leaves_no_file_and_raises_nothing(
 
     run(create_app(deps)(scope, receive, send))
 
-    assert _pool_files(deps.input_pool) == []
+    assert pool_files(deps.input_pool) == []
 
 
 @pytest.mark.parametrize(
@@ -269,7 +272,7 @@ def test_a_body_that_fails_while_streaming_leaves_no_file(tmp_path: Path) -> Non
     with pytest.raises(ConnectionError):
         run(storing)
 
-    assert _pool_files(pool) == []
+    assert pool_files(pool) == []
 
 
 def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path: Path) -> None:
@@ -285,7 +288,7 @@ def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path
     run(go())
 
     assert [pool.contains(input_ref(c)) for c in (oldest, used, newest)] == [True, False, True]
-    assert _pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (oldest, newest))
+    assert pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (oldest, newest))
 
 
 def test_uploading_an_input_the_pool_holds_again_verifies_the_body_and_evicts_nothing(
@@ -308,7 +311,7 @@ def test_uploading_an_input_the_pool_holds_again_verifies_the_body_and_evicts_no
 
     assert pulled == [held]
     assert [pool.contains(input_ref(c)) for c in (held, other)] == [True, True]
-    assert _pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (held, other))
+    assert pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (held, other))
 
 
 def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used(
@@ -427,7 +430,7 @@ def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_th
     run(go())
 
     assert pool.contains(ref)
-    assert _pool_files(pool) == [ref.file_name]
+    assert pool_files(pool) == [ref.file_name]
 
 
 def test_an_upload_the_pool_cannot_fit_without_evicting_a_named_input_is_refused(
@@ -444,7 +447,7 @@ def test_an_upload_the_pool_cannot_fit_without_evicting_a_named_input_is_refused
 
     run(go())
 
-    assert _pool_files(deps.input_pool) == [input_ref(named).file_name]
+    assert pool_files(deps.input_pool) == [input_ref(named).file_name]
 
 
 def test_the_default_pool_bound_admits_one_training_and_a_generations_three_inputs() -> None:
@@ -503,7 +506,7 @@ def test_a_generation_runs_on_pool_paths_and_frees_its_source_and_reference_afte
     run(go())
 
     assert sorted(seen.values()) == sorted(content for content, _ in contents.values())
-    assert _pool_files(deps.input_pool) == [refs[InputRole.ADAPTER].file_name]
+    assert pool_files(deps.input_pool) == [refs[InputRole.ADAPTER].file_name]
 
 
 def test_an_input_two_tasks_name_is_deleted_only_when_the_last_one_ends(tmp_path: Path) -> None:
@@ -520,7 +523,7 @@ def test_an_input_two_tasks_name_is_deleted_only_when_the_last_one_ends(tmp_path
     pool.release(second)
 
     assert kept_while_named
-    assert _pool_files(pool) == []
+    assert pool_files(pool) == []
 
 
 def test_a_generation_naming_an_absent_input_is_refused_with_its_digest_until_uploaded(
@@ -560,7 +563,7 @@ def test_a_generation_naming_an_input_and_a_path_for_one_role_is_refused(tmp_pat
             )
 
     assert run(go()).status_code == 422
-    assert _pool_files(deps.input_pool) == [ref.file_name]
+    assert pool_files(deps.input_pool) == [ref.file_name]
 
 
 def test_a_refused_generation_keeps_its_input_for_the_retry_but_stops_naming_it(
@@ -579,7 +582,7 @@ def test_a_refused_generation_keeps_its_input_for_the_retry_but_stops_naming_it(
             return refused
 
     assert run(go()).status_code == 409
-    assert _pool_files(deps.input_pool) == [input_ref(filler).file_name]
+    assert pool_files(deps.input_pool) == [input_ref(filler).file_name]
 
 
 def test_an_input_that_cannot_be_removed_is_logged_and_does_not_stop_the_release(

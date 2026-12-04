@@ -138,3 +138,7 @@ def training_runner_environment(tmp_path: Path) -> dict[str, Any]:
 
 def input_ref(content: bytes, suffix: InputSuffix = InputSuffix.WAV) -> InputRef:
     return InputRef(sha256=hashlib.sha256(content).hexdigest(), suffix=suffix)
+
+
+def pool_files(pool: InputPool) -> list[str]:
+    return sorted(entry.name for entry in pool.root.iterdir()) if pool.root.exists() else []
