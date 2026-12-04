@@ -296,7 +296,7 @@ def run_scorer(name: str, call: Callable[[], object], timeout: int) -> ScorerExe
     return ScorerExecution(run=ScorerRun(scorer=name, outcome=ScorerOutcome.OK), value=value)
 
 
-def _unrunnable(name: str, reg: ScorerRegistry) -> ScorerExecution | None:
+def _unrunnable(name: str) -> ScorerExecution | None:
     """Classify a requested scorer that has no registered function.
 
     A child scorer whose module could not be imported is skipped; a name this
@@ -410,7 +410,7 @@ def run_scoring_pipeline(
         if reg.get(name) is not None:
             runnable.append(name)
             continue
-        unrunnable = _unrunnable(name, reg)
+        unrunnable = _unrunnable(name)
         if unrunnable is not None:
             executions.append(unrunnable)
 
