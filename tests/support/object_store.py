@@ -272,19 +272,23 @@ def an_aged_object_store() -> AgedObjectStore:
 
 
 class _BodyThatDropsAfterFourBytes(ObjectBody):
-    def __init__(self) -> None:
+    def __init__(self, first_bytes: bytes) -> None:
         super().__init__(StreamingBody(io.BytesIO(), 0), 0, None)
+        self._first_bytes = first_bytes
 
     def chunks(self) -> Iterator[bytes]:
-        yield b"half"
+        yield self._first_bytes
+        raise ObjectStoreUnavailableError
+
+    def read(self) -> bytes:
         raise ObjectStoreUnavailableError
 
 
 class MidBodyDroppingObjectStore(ObjectStore):
-    """The real store, whose every read yields four bytes and then loses the connection."""
+    """The real store, whose reads of a stored object yield four bytes, then lose the connection."""
 
     def open(self, key: str, byte_range: str | None = None) -> ObjectBody:
-        return _BodyThatDropsAfterFourBytes()
+        return _BodyThatDropsAfterFourBytes(super().open(key, byte_range).read()[:4])
 
 
 def a_mid_body_dropping_object_store() -> MidBodyDroppingObjectStore:
