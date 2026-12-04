@@ -743,10 +743,11 @@ def _validate_train_lora_request(
     request: TrainLoraRequest,
     shared_audio_root: Path,
 ) -> TrainLoraRequest:
-    if request.dataset_dir is None or request.output_dir is None:
+    shared = request.shared_directories
+    if shared is None:
         return request
-    dataset_dir = _shared_audio_path(request.dataset_dir, shared_audio_root, "dataset")
-    output_dir = _shared_audio_path(request.output_dir, shared_audio_root, "output")
+    dataset_dir = _shared_audio_path(shared.dataset_dir, shared_audio_root, "dataset")
+    output_dir = _shared_audio_path(shared.output_dir, shared_audio_root, "output")
     return request.model_copy(
         update={
             "dataset_dir": str(dataset_dir),
@@ -755,8 +756,7 @@ def _validate_train_lora_request(
     )
 
 
-def _shared_audio_path(path: str, root: Path, kind: str) -> Path:
-    candidate = Path(path)
+def _shared_audio_path(candidate: Path, root: Path, kind: str) -> Path:
     if candidate.is_symlink():
         raise ValueError(f"LoRA {kind} path must not be a symlink: {candidate}")
     resolved_root = root.resolve()

@@ -153,8 +153,9 @@ async def _fake_train_lora_runner(
     uploads: TrainingUploads,
 ) -> None:
     del port, checkpoint_dir, training_workspace_dirname
-    if request.output_dir is not None:
-        output_dir = Path(request.output_dir)
+    shared = request.shared_directories
+    if shared is not None:
+        output_dir = shared.output_dir
         output_dir.mkdir(parents=True)
         (output_dir / "adapter_model.safetensors").write_bytes(FAKE_ADAPTER_BYTES)
 
@@ -172,25 +173,26 @@ async def _fake_train_lora_runner(
         )
         await asyncio.sleep(DEFAULT_PROGRESS_PAUSE_SECONDS)
     result_file = None
-    if request.output_dir is None:
+    if shared is None:
         result_file = write_result_file(
             uploads.result_dir, task_id, FAKE_ADAPTER_BYTES, suffix=InputSuffix.SAFETENSORS,
         )
     await task_store.complete(
         task_id,
         TrainLoraTaskResult(
-            mode=request.mode, adapter_dir=request.output_dir, num_samples=len(captions),
+            mode=request.mode,
+            adapter_dir=str(shared.output_dir) if shared is not None else None,
+            num_samples=len(captions),
         ),
         result_file=result_file,
     )
 
 
 def _sample_captions(request: TrainLoraRequest) -> list[str]:
-    if request.dataset_dir is None:
+    shared = request.shared_directories
+    if shared is None:
         return [sample.caption for sample in request.samples]
-    return [
-        caption.read_text() for caption in Path(request.dataset_dir).glob("*.caption.txt")
-    ]
+    return [caption.read_text() for caption in shared.dataset_dir.glob("*.caption.txt")]
 
 
 def build_fake_worker_deps(

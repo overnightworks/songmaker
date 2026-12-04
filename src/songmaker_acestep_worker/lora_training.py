@@ -11,10 +11,10 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from songmaker_acestep_worker.models import TrainingSample, TrainLoraRequest
+from songmaker_acestep_worker.models import SharedDirectories, TrainingSample, TrainLoraRequest
 from songmaker_acestep_worker.subprocess_runner import SUBPROCESS_BIND_HOST
 from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
-from songmaker_acestep_worker.task_results import write_result_file
+from songmaker_acestep_worker.task_results import copy_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ class _LoraTrainingPaths:
     dataset_dir: Path
     output_dir: Path
     export_dir: Path
-    requested_output_dir: Path | None
+    shared: SharedDirectories | None
 
 
 def _lora_training_paths(
@@ -55,9 +55,7 @@ def _lora_training_paths(
         dataset_dir=workspace / "dataset",
         output_dir=workspace / "output",
         export_dir=workspace / "export",
-        requested_output_dir=(
-            Path(request.output_dir) if request.output_dir is not None else None
-        ),
+        shared=request.shared_directories,
     )
 
 
@@ -121,20 +119,20 @@ async def _stage_lora_dataset(
     paths: _LoraTrainingPaths,
     uploads: TrainingUploads,
 ) -> ScanDatasetResult:
-    source_dataset_dir = Path(request.dataset_dir) if request.dataset_dir is not None else None
-    if source_dataset_dir is not None and paths.workspace.is_relative_to(source_dataset_dir):
+    shared = paths.shared
+    if shared is not None and paths.workspace.is_relative_to(shared.dataset_dir):
         raise ValueError(
-            f"LoRA workspace must not be nested in dataset: {source_dataset_dir}",
+            f"LoRA workspace must not be nested in dataset: {shared.dataset_dir}",
         )
     await asyncio.to_thread(shutil.rmtree, paths.workspace, ignore_errors=True)
     await asyncio.to_thread(paths.workspace.mkdir, parents=True, exist_ok=True)
-    if source_dataset_dir is None:
+    if shared is None:
         await _finish_before_cleanup(
             partial(write_dataset, uploads.pool, request.samples, paths.dataset_dir),
         )
     else:
         await _finish_before_cleanup(
-            partial(shutil.copytree, source_dataset_dir, paths.dataset_dir, symlinks=False),
+            partial(shutil.copytree, shared.dataset_dir, paths.dataset_dir, symlinks=False),
         )
     await asyncio.to_thread(client.initialize_model, request.mode)
     scan_result = await asyncio.to_thread(client.scan_dataset, str(paths.dataset_dir))
@@ -249,17 +247,17 @@ async def _export_lora_adapter(
     if not paths.export_dir.is_dir():
         raise RuntimeError(f"ACE-Step export is missing: {paths.export_dir}")
     result_file = None
-    if paths.requested_output_dir is None:
+    if paths.shared is None:
         result_file = await asyncio.to_thread(
             _publish_adapter, paths.export_dir, uploads.result_dir, task_id,
         )
     else:
         await asyncio.to_thread(
-            paths.requested_output_dir.parent.mkdir, parents=True, exist_ok=True,
+            paths.shared.output_dir.parent.mkdir, parents=True, exist_ok=True,
         )
         await _finish_before_cleanup(
             partial(
-                shutil.copytree, paths.export_dir, paths.requested_output_dir, symlinks=False,
+                shutil.copytree, paths.export_dir, paths.shared.output_dir, symlinks=False,
             ),
         )
     await task_store.update_progress(task_id, 0.99)
@@ -281,9 +279,7 @@ async def _complete_lora_training(
         task_id,
         TrainLoraTaskResult(
             mode=request.mode,
-            adapter_dir=(
-                str(paths.requested_output_dir) if paths.requested_output_dir is not None else None
-            ),
+            adapter_dir=str(paths.shared.output_dir) if paths.shared is not None else None,
             num_samples=scan_result.num_samples,
             final_loss=final_loss,
         ),
@@ -348,6 +344,4 @@ def _publish_adapter(export_dir: Path, result_dir: Path, task_id: str) -> Path:
     if only is None or only.is_symlink() or only.suffix != InputSuffix.SAFETENSORS:
         names = ", ".join(entry.name for entry in exported) or "nothing"
         raise RuntimeError(f"ACE-Step export must be one safetensors file, found: {names}")
-    return write_result_file(
-        result_dir, task_id, only.read_bytes(), suffix=InputSuffix.SAFETENSORS,
-    )
+    return copy_result_file(result_dir, task_id, only, suffix=InputSuffix.SAFETENSORS)

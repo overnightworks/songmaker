@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -169,6 +170,13 @@ class TrainingSample(BaseModel):
         return audio
 
 
+class SharedDirectories(NamedTuple):
+    """The shared-root directories of a path-based training: its dataset and its adapter."""
+
+    dataset_dir: Path
+    output_dir: Path
+
+
 class TrainLoraRequest(BaseModel):
     """Either uploaded `samples` (the adapter returns as the task's result file), or a
     `dataset_dir` and `output_dir` under the shared root (the adapter lands in `output_dir`)."""
@@ -194,6 +202,13 @@ class TrainLoraRequest(BaseModel):
     training_seed: int
     gradient_checkpointing: bool
     poll_interval_seconds: float
+
+    @property
+    def shared_directories(self) -> SharedDirectories | None:
+        """The directories of a path-based training; None when it uploads its samples."""
+        if self.dataset_dir is None or self.output_dir is None:
+            return None
+        return SharedDirectories(Path(self.dataset_dir), Path(self.output_dir))
 
     @model_validator(mode="after")
     def _require_one_handoff(self) -> TrainLoraRequest:
