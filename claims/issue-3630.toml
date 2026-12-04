@@ -1,0 +1,8 @@
+claim_id = "6935acf4810e4144b57dd622961f1301"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "d472c87b313d55948471aa22fa2669e9e494f2e0"
+branch = "claude/issue-3630-worker-engines-log-through-logline"
+scope = ["src/songmaker_acestep_engine/client.py", "src/songmaker_acestep_engine/training_client.py", "src/songmaker_acestep_worker/child_tasks.py", "src/songmaker_acestep_worker/downloads.py", "src/songmaker_acestep_worker/gpu_util.py", "src/songmaker_acestep_worker/heartbeat.py", "src/songmaker_acestep_worker/lm_failure.py", "src/songmaker_acestep_worker/model_cache.py", "src/songmaker_acestep_worker/registry_client.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_acestep_worker/task_inputs.py", "src/songmaker_acestep_worker/task_store.py", "src/songmaker_acestep_worker/wrapper.py", "src/songmaker_audio_engine/audio_io.py", "src/songmaker_audio_engine/mastering.py"]
+opened_commit = "d204a796cc3d3cfe581bf8197ef921c8d2e24d62"
+whole_reason = "One mechanical rule across the ACE-Step worker and engine packages; the worker's lines and the engine client's share the same calls."
