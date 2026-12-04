@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.jobs._runtime import touch_heartbeat
 from songmaker_cli.jobs.generation import cleanup_orphaned_files
@@ -34,21 +35,33 @@ def _touch_the_heartbeat_of_an_unreachable_database(_tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "failing_step",
+    ("failing_step", "event", "level", "fields"),
     [
-        pytest.param(_clean_a_stuck_orphaned_file, id="orphaned-file-that-cannot-be-removed"),
         pytest.param(
-            _clear_a_stuck_training_mode_record, id="training-mode-record-that-cannot-be-removed",
+            _clean_a_stuck_orphaned_file, "orphaned_file.clean_failed", "WARNING", {},
+            id="orphaned-file-that-cannot-be-removed",
         ),
         pytest.param(
-            _touch_the_heartbeat_of_an_unreachable_database, id="heartbeat-without-database",
+            _clear_a_stuck_training_mode_record,
+            "lora_training_mode_record.remove_failed", "ERROR", {},
+            id="training-mode-record-that-cannot-be-removed",
+        ),
+        pytest.param(
+            _touch_the_heartbeat_of_an_unreachable_database,
+            "job_heartbeat.failed", "ERROR", {"job_id": "j1"},
+            id="heartbeat-without-database",
         ),
     ],
 )
 def test_a_failed_cleanup_or_heartbeat_is_logged_as_a_problem_and_does_not_raise(
-    failing_step: Callable[[Path], None], tmp_path: Path, caplog: pytest.LogCaptureFixture,
+    failing_step: Callable[[Path], None], event: str, level: str, fields: dict[str, str],
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
     with caplog.at_level(logging.WARNING):
         failing_step(tmp_path)
 
-    assert [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert [(record.getMessage(), record.levelname) for record in caplog.records] == [
+        (event, level),
+    ]
+    for field, value in fields.items():
+        assert logged_field_values(caplog, field) == [value]
