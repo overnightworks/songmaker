@@ -292,7 +292,7 @@ def test_poll_result_failure_caps_the_cause_and_logs_it_in_full(
     assert len(message) == MAX_CAUSE_CHARS
     assert message.startswith("RuntimeError: x")
     assert message.endswith("\u2026")
-    assert any(detail in record.getMessage() for record in caplog.records)
+    assert any(getattr(record, "detail", None) == detail for record in caplog.records)
 
 
 @pytest.mark.parametrize("audio_path", ["/v1/audio?path=test.wav", "output/song.wav"])

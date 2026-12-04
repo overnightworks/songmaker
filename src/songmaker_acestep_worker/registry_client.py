@@ -95,17 +95,19 @@ class RegistryClient:
                     response = await client.post(url, json=payload, headers=headers)
                     response.raise_for_status()
                     log.info(
-                        "Worker %s registered with control plane",
-                        registration.worker_id,
+                        "worker.registered",
+                        extra={"worker_id": registration.worker_id},
                     )
                     return
             except (httpx.HTTPError, httpx.TimeoutException) as exc:
                 last_error = exc
                 log.warning(
-                    "Registration attempt %d failed: %s. Retrying in %.1fs",
-                    attempt,
-                    exc,
-                    delay,
+                    "worker_registration_attempt.failed",
+                    extra={
+                        "attempt": attempt,
+                        "cause": str(exc),
+                        "retry_delay_ms": round(delay * 1000),
+                    },
                 )
                 await self._sleeper(delay)
         raise RegistrationFailedError(

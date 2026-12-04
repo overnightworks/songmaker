@@ -194,14 +194,14 @@ def stream_subprocess_logs(
             if not line:
                 continue
             recent_lines.append(line)
-            log.info("[ace-step %s] %s", mode, line)
+            log.info("acestep_subprocess.logged", extra={"mode": mode, "line": line})
             if on_log_line is not None:
                 try:
                     on_log_line(line)
                 except Exception:
-                    log.warning("on_log_line callback raised", exc_info=True)
+                    log.warning("log_line_callback.raised", exc_info=True)
     except Exception:
-        log.warning("Subprocess log streamer crashed", exc_info=True)
+        log.warning("acestep_subprocess_log_streamer.crashed", exc_info=True)
 
 
 def start_acestep_subprocess(
@@ -245,7 +245,7 @@ def start_acestep_subprocess(
     except Exception:
         stop_acestep_subprocess(handle)
         raise
-    log.info("ACE-Step subprocess for %s ready on port %d (PID %d)", mode, port, process.pid)
+    log.info("acestep_subprocess.ready", extra={"mode": mode, "port": port, "pid": process.pid})
     return handle
 
 
@@ -255,7 +255,7 @@ def stop_acestep_subprocess(handle: SubprocessHandle) -> None:
     try:
         if process.poll() is not None:
             return
-        log.info("Stopping ACE-Step subprocess (PID %d)", process.pid)
+        log.info("acestep_subprocess.stopping", extra={"pid": process.pid})
         try:
             process.send_signal(signal.SIGTERM)
             try:

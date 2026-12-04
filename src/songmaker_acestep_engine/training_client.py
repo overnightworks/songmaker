@@ -198,8 +198,12 @@ class AceStepTrainingClient:
                         min(attempt, len(TRAINING_SUBMIT_RETRY_DELAYS) - 1)
                     ]
                     log.warning(
-                        "Training request to %s failed (%s), retry in %.1fs",
-                        path, exc, delay,
+                        "training_request.failed",
+                        extra={
+                            "request_path": path,
+                            "cause": str(exc),
+                            "retry_delay_ms": round(delay * 1000),
+                        },
                     )
                     time.sleep(delay)
             except (json.JSONDecodeError, PydanticValidationError) as exc:

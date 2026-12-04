@@ -222,7 +222,7 @@ class InputPool:
         try:
             self._path(ref).unlink(missing_ok=True)
         except OSError:
-            log.exception("Input %s could not be removed; the next start empties the pool", ref)
+            log.exception("task_input.remove_failed", extra={"input_ref": str(ref)})
 
     def _make_room(self, size: int) -> None:
         """Evict the least recently used unpinned inputs, or refuse when that is not enough."""
