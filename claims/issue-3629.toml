@@ -1,0 +1,8 @@
+claim_id = "e29a7a724b8b4e5ab4a0c14f91102f91"
+agent = "Claude e58e9a92-257f-4378-beea-164c0018e046"
+role = "builder"
+base = "875bcc9919090531ce544edd52ca37cb544febd5"
+branch = "claude/issue-3629-jobs-log-through-logline"
+scope = ["src/songmaker_cli/jobs/_runtime.py", "src/songmaker_cli/jobs/generation.py", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/jobs/model_lifecycle.py", "src/songmaker_cli/jobs/scoring.py"]
+opened_commit = "2af79c446dba81d62901bfe07043465df8fec988"
+whole_reason = "One mechanical rule across one package; the five job modules share _runtime's logging helpers, so they move together."
