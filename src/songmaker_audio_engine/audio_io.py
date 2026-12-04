@@ -10,6 +10,7 @@ import subprocess
 import wave
 
 import numpy as np
+from logline import StepTimer
 from numpy.typing import NDArray
 from scipy.io import wavfile as scipy_wavfile
 
@@ -37,16 +38,15 @@ def master_audio(
     if len(left) == 0 or len(right) == 0:
         raise MasteringError("Cannot master empty audio")
 
-    log.info(
-        "mastering.started",
-        extra={"stereo_width_ratio": stereo_width, "target_lufs": target_lufs},
-    )
-    return master_stereo(
-        left, right,
-        target_lufs=target_lufs,
-        stereo_width=stereo_width,
-        sample_rate=sample_rate,
-    )
+    with StepTimer(
+        "mastering.ended", log, stereo_width_ratio=stereo_width, target_lufs=target_lufs,
+    ):
+        return master_stereo(
+            left, right,
+            target_lufs=target_lufs,
+            stereo_width=stereo_width,
+            sample_rate=sample_rate,
+        )
 
 
 def encode_mp3(
@@ -75,9 +75,9 @@ def encode_mp3(
 
     cmd = build_ffmpeg_cmd("-", tmp_path, bitrate, metadata)
     try:
-        subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
-        os.replace(tmp_path, mp3_path)
-        log.info("mp3.encoded")
+        with StepTimer("mp3_encoding.ended", log):
+            subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
+            os.replace(tmp_path, mp3_path)
     except subprocess.CalledProcessError as exc:
         try:
             os.unlink(tmp_path)
