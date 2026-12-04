@@ -130,8 +130,33 @@ class ReferenceAudioQuotaExceeded(ValueError):
     pass
 
 
+class StorageFailure(StrEnum):
+    """Why reference storage was refused or failed, as the closed `reason` of its log lines."""
+
+    MISSING_OWNER = "missing_owner"
+    SYMLINK_ANCESTOR = "symlink_ancestor"
+    NON_DIRECTORY_ANCESTOR = "non_directory_ancestor"
+    INVALID_OWNER = "invalid_owner"
+    NON_CONFORMING_ROW_PATH = "non_conforming_row_path"
+    OWNER_DIRECTORY = "owner_directory"
+    UPLOAD_FILE = "upload_file"
+    DATABASE = "database"
+
+
 class ReferenceAudioStorageError(OSError):
-    pass
+    """Raised with a `StorageFailure` for a refusal, or with the storage detail around a cause."""
+
+    @property
+    def reason(self) -> StorageFailure | None:
+        [first, *_] = self.args
+        return first if isinstance(first, StorageFailure) else None
+
+
+def _storage_reason(exc: Exception, step: StorageFailure) -> StorageFailure:
+    """The refusal an error carries, else the database for a SQL error, else the failing step."""
+    if isinstance(exc, ReferenceAudioStorageError) and exc.reason is not None:
+        return exc.reason
+    return StorageFailure.DATABASE if isinstance(exc, SQLAlchemyError) else step
 
 
 def _lock_reference_owner(session: Session, user_id: str) -> None:
@@ -143,7 +168,7 @@ def _lock_reference_owner(session: Session, user_id: str) -> None:
     lock_id = int.from_bytes(digest[:8], "big", signed=True)
     lock_until_transaction_ends(session, lock_id)
     if get_user(session, user_id) is None:
-        raise ReferenceAudioStorageError("missing owner")
+        raise ReferenceAudioStorageError(StorageFailure.MISSING_OWNER)
 
 
 def _open_component(stack: ExitStack, parent: int, part: str, *, create: bool) -> int:
@@ -159,8 +184,12 @@ def _open_component(stack: ExitStack, parent: int, part: str, *, create: bool) -
         mode = os.stat(part, dir_fd=parent, follow_symlinks=False).st_mode
         if stat.S_ISDIR(mode):
             raise
-        kind = "symlink ancestor" if stat.S_ISLNK(mode) else "non-directory ancestor"
-        raise ReferenceAudioStorageError(kind) from None
+        reason = (
+            StorageFailure.SYMLINK_ANCESTOR
+            if stat.S_ISLNK(mode)
+            else StorageFailure.NON_DIRECTORY_ANCESTOR
+        )
+        raise ReferenceAudioStorageError(reason) from None
     stack.callback(os.close, descriptor)
     return descriptor
 
@@ -169,7 +198,7 @@ def _walk_reference_directory(
     stack: ExitStack, audio_dir: Path, user_id: str, *, create: bool,
 ) -> int:
     if not is_plain_path_component(user_id):
-        raise ReferenceAudioStorageError("invalid owner")
+        raise ReferenceAudioStorageError(StorageFailure.INVALID_OWNER)
     root = owner_reference_audio_root(audio_dir.absolute(), user_id)
     descriptor = os.open(root.anchor, os.O_RDONLY | os.O_DIRECTORY)
     stack.callback(os.close, descriptor)
@@ -359,6 +388,7 @@ def store_reference_audio(
 ) -> StoredReference:
     """Own the session and lock from the row count through the commit of the new row."""
     with factory() as session:
+        step = StorageFailure.OWNER_DIRECTORY
         try:
             _lock_reference_owner(session, user_id)
             with ExitStack() as stack:
@@ -370,6 +400,7 @@ def store_reference_audio(
                 ):
                     raise ReferenceAudioQuotaExceeded(REFERENCE_AUDIO_QUOTA_DETAIL)
                 name = f"{uuid.uuid4()}{extension}"
+                step = StorageFailure.UPLOAD_FILE
                 _write_reference(directory, name, content, user_id)
                 return _record_reference(
                     session, directory, audio_dir, user_id, name, original_filename, len(content),
@@ -377,7 +408,11 @@ def store_reference_audio(
         except (OSError, SQLAlchemyError) as exc:
             log.error(
                 "reference_audio_storage.refused",
-                extra={"sub": user_id, "error_type": type(exc).__name__},
+                extra={
+                    "sub": user_id,
+                    "reason": _storage_reason(exc, step),
+                    "error_type": type(exc).__name__,
+                },
             )
             raise ReferenceAudioStorageError(REFERENCE_AUDIO_STORAGE_DETAIL) from exc
 
@@ -450,7 +485,7 @@ def _remove_if_remnant(
 def _remove_owner_remnants(session: Session, audio_dir: Path, user_id: str) -> RemnantReport:
     named_paths = owned_reference_storage_paths(session, user_id)
     if not all(is_owner_storage_path(user_id, path) for path in named_paths):
-        raise ReferenceAudioStorageError("non-conforming row path")
+        raise ReferenceAudioStorageError(StorageFailure.NON_CONFORMING_ROW_PATH)
     report = RemnantReport()
     with ExitStack() as stack:
         directory = _existing_reference_directory(stack, audio_dir, user_id)
@@ -468,7 +503,11 @@ def _remove_owner_remnants(session: Session, audio_dir: Path, user_id: str) -> R
 def _log_owner_failure(user_id: str, exc: Exception) -> None:
     log.error(
         "reference_audio_reconciliation.failed",
-        extra={"sub": user_id, "error_type": type(exc).__name__},
+        extra={
+            "sub": user_id,
+            "reason": _storage_reason(exc, StorageFailure.OWNER_DIRECTORY),
+            "error_type": type(exc).__name__,
+        },
     )
 
 

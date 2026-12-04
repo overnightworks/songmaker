@@ -493,7 +493,7 @@ async def _chat_event_generator(
 
 def _log_chat_turn(prepared: PreparedChatTurn, started: float) -> None:
     log.info(
-        "chat_turn.prepared",
+        "chat_turn.answered",
         extra={
             "windowed": prepared.windowed,
             "duration_ms": int((time.monotonic() - started) * 1000),
@@ -504,7 +504,10 @@ def _log_chat_turn(prepared: PreparedChatTurn, started: float) -> None:
 
 def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem) -> str:
     problem = turn_problem.problem
-    log.warning("chat_turn.refused", extra={"reason": problem.value, "job_id": job_id})
+    log.warning(
+        "chat_turn.refused",
+        extra={"reason": turn_problem.detail, "problem": problem.value, "job_id": job_id},
+    )
     fail_chat_job(
         session,
         job_id,

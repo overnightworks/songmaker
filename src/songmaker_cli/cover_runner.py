@@ -334,7 +334,11 @@ def _checked_picture(drawn: bytes | TurnProblem) -> Image.Image | TurnProblem:
 def _end_with_problem(db_factory, job_id: str, problem: TurnProblem) -> None:
     log.warning(
         "cover_job.problem_recorded",
-        extra={"job_id": job_id, "reason": problem.problem.value},
+        extra={
+            "job_id": job_id,
+            "reason": problem.detail,
+            "problem": problem.problem.value,
+        },
     )
     update_job(
         db_factory,

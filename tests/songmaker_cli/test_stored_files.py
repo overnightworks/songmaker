@@ -31,7 +31,7 @@ from songmaker_cli.cleanup import run_generation_retention
 from songmaker_cli.db.models import Generation, Playlist, PlaylistEntry
 from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
 from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL
-from songmaker_cli.stored_objects import delete_stored_file_object
+from songmaker_cli.stored_objects import ObjectRemoval, delete_stored_file_object
 
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"
@@ -460,6 +460,7 @@ def test_a_store_that_cannot_be_reached_leaves_the_claim_clean_and_the_orphan_lo
     assert not world.take_row_exists()
     assert not (world.audio_dir / STORED_PATH).exists()
     assert logged_orphan_keys(caplog)
+    assert len([r for r in caplog.records if r.exc_info]) == 1
 
 
 REFUSING_STORES = [
@@ -502,7 +503,8 @@ def test_a_stored_path_that_is_not_canonical_deletes_no_object_and_is_logged(
     blocked_path = f"{OWNER_ID}/../{OWNER_ID}/g1.mp3"
 
     with caplog.at_level(logging.WARNING):
-        delete_stored_file_object(object_store, blocked_path)
+        outcome = delete_stored_file_object(object_store, blocked_path)
 
+    assert outcome is ObjectRemoval.BLOCKED
     assert object_store.exists(kept_key)
     assert logged_field_values(caplog, "stored_path") == [blocked_path]

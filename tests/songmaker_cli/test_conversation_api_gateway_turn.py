@@ -34,6 +34,7 @@ from support.cowriter_gateway import (
     request_in_session,
     stops,
 )
+from support.log_fields import logged_field_values
 from support.realm import AI_GROUP
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
@@ -238,16 +239,20 @@ def _arrange_reply(world: World, arrangement: str) -> None:
     ],
 )
 def test_a_turn_the_gateway_cannot_finish_ends_unavailable_and_stores_no_answer(
-    world, arrangement,
+    world, arrangement, caplog,
 ):
     """Spec: REQ-COWRITER-11 -- a turn the gateway refuses or fails ends with the named
     unavailable error and no answer is stored."""
     _arrange_reply(world, arrangement)
 
-    events = world.turn()
+    with caplog.at_level(logging.WARNING):
+        events = world.turn()
 
     problem = _frame(events, "error")
     assert (problem["status"], problem["problem"]) == (503, "unavailable")
+    assert logged_field_values(caplog, "problem") == ["unavailable"]
+    [detail] = logged_field_values(caplog, "reason", event="chat_turn.refused")
+    assert detail and detail != "unavailable"
     assert _types(events)[-1] == "error"
     assert world.stored_roles() == ["user"]
     with world.factory() as session:

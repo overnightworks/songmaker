@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 class ObjectRemoval(StrEnum):
     REMOVED = "removed"
     ORPHANED = "orphaned"
+    BLOCKED = "blocked"
 
 
 def stored_object_keys(relative_path: str, names_of: Callable[[str], Iterable[str]]) -> list[str]:
@@ -31,9 +32,8 @@ def stored_object_keys(relative_path: str, names_of: Callable[[str], Iterable[st
 
 def delete_stored_file_object(store: ObjectStore, relative_path: str) -> ObjectRemoval:
     """Remove the object of one stored file, leaving an orphan the log names on a refusal."""
-    return delete_stored_objects(
-        store, stored_object_keys(relative_path, lambda path: (path,)),
-    )
+    keys = stored_object_keys(relative_path, lambda path: (path,))
+    return delete_stored_objects(store, keys) if keys else ObjectRemoval.BLOCKED
 
 
 def delete_stored_objects(store: ObjectStore, keys: list[str]) -> ObjectRemoval:
@@ -51,6 +51,11 @@ def delete_stored_objects(store: ObjectStore, keys: list[str]) -> ObjectRemoval:
 
 
 def _log_orphans(keys: list[str], *, exc_info: bool) -> None:
-    """One line per key, because a line carries only scalar fields."""
-    for key in keys:
-        log.warning("stored_objects.orphaned", extra={"object_key": key}, exc_info=exc_info)
+    """One line per key, because a line carries only scalar fields; the failure's traceback rides
+    on the first line only."""
+    for position, key in enumerate(keys):
+        log.warning(
+            "stored_objects.orphaned",
+            extra={"object_key": key},
+            exc_info=exc_info and position == 0,
+        )

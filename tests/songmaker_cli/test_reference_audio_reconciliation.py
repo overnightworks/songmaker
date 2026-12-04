@@ -18,6 +18,7 @@ from songmaker_cli.db.models import ReferenceRecording, User
 from songmaker_cli.reference_audio import (
     ReferenceAudioStorageError,
     RemnantReport,
+    StorageFailure,
     owner_reference_audio_root,
     reconcile_reference_remnants,
     store_reference_audio,
@@ -107,7 +108,7 @@ def test_symlinks_directories_and_fifos_are_neither_followed_nor_removed(ctx):
 
 
 @pytest.mark.parametrize("linked", ["refs", "owner"])
-def test_a_symlinked_directory_refuses_that_owner_and_the_others_still_run(ctx, linked):
+def test_a_symlinked_directory_refuses_that_owner_and_the_others_still_run(ctx, linked, caplog):
     target = ctx.audio_dir / "elsewhere"
     (target / "refs").mkdir(parents=True)
     victim = target / "refs" / "victim.wav"
@@ -119,9 +120,11 @@ def test_a_symlinked_directory_refuses_that_owner_and_the_others_still_run(ctx, 
         (ctx.audio_dir / "owner" / "refs").symlink_to(target / "refs")
     other_remnant = _file(ctx, "other.wav", "other")
 
-    report = _reconcile(ctx)
+    with caplog.at_level(logging.ERROR):
+        report = _reconcile(ctx)
 
     assert report == RemnantReport(removed=1, failed_owners=1)
+    assert logged_field_values(caplog, "reason") == [StorageFailure.SYMLINK_ANCESTOR]
     assert victim.exists()
     assert not other_remnant.exists()
 
