@@ -88,7 +88,7 @@ def _removed(path: Path | None) -> bool:
     try:
         path.unlink(missing_ok=True)
     except OSError:
-        log.warning("task_result.remove_failed", extra={"result_file": path.name}, exc_info=True)
+        log.warning("task_result.remove_failed", exc_info=True)
         return False
     return True
 
