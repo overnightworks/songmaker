@@ -1,8 +1,0 @@
-claim_id = "f615791887a34ff9951e3d2c76e1b9df"
-agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
-role = "builder"
-base = "a762007a8f4d046cf20dfd54876e711a2d8b1b35"
-branch = "claude/issue-3651-the-ace-step-worker-s-log-points-follow"
-scope = ["src/songmaker_acestep_engine/client.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_audio_engine/audio_io.py", "src/songmaker_audio_engine/mastering.py"]
-opened_commit = "3853b66ef3ae56ed4d3dadac59222c99cc42465e"
-whole_reason = "One logging rule across the worker's child runner, its ACE-Step client and the two audio steps it times; split, the closed failure-code set would have two owners."
