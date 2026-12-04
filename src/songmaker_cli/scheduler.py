@@ -197,8 +197,8 @@ async def _list_online_workers(
             heartbeat = WorkerEphemeralState.model_validate(state)
         except ValidationError:
             log.warning(
-                "Ignoring unreadable ACE-Step worker heartbeat for worker %s",
-                ident.id,
+                "worker_heartbeat.unreadable",
+                extra={"worker_id": ident.id},
                 exc_info=True,
             )
             continue
@@ -316,9 +316,8 @@ async def _load_model(
     on_progress: GenerationProgressCallback | None,
 ) -> None:
     log.info(
-        "Worker %s does not have %s loaded — issuing /load_model",
-        worker.id,
-        target_mode,
+        "worker_model.load_requested",
+        extra={"worker_id": worker.id, "target_mode": target_mode},
     )
     await _maybe_invoke(on_progress, AceStepPhase.LOADING_MODEL, 0.0)
     async with httpx.AsyncClient(
@@ -449,20 +448,25 @@ def _sse_reconnect_delay(
     error: Exception,
 ) -> float:
     if reconnects > options.max_sse_reconnects:
-        log.error("SSE reconnect budget exhausted for task %s on %s", task_id, worker.id)
+        log.error(
+            "sse_reconnect_budget.exhausted",
+            extra={"task_id": task_id, "worker_id": worker.id},
+        )
         raise error
     backoff = min(
         options.initial_reconnect_backoff_seconds * (2 ** (reconnects - 1)),
         options.max_reconnect_backoff_seconds,
     )
     log.warning(
-        "SSE drop on %s task %s (attempt %d/%d): %s — reconnecting in %.1fs",
-        worker.id,
-        task_id,
-        reconnects,
-        options.max_sse_reconnects,
-        error,
-        backoff,
+        "sse_stream.dropped",
+        extra={
+            "worker_id": worker.id,
+            "task_id": task_id,
+            "attempt_count": reconnects,
+            "max_attempt_count": options.max_sse_reconnects,
+            "backoff_ms": round(backoff * 1000),
+        },
+        exc_info=error,
     )
     return backoff
 
@@ -591,7 +595,11 @@ async def _release_generation_result(
         ):
             response.raise_for_status()
     except httpx.HTTPError as exc:
-        log.warning("Worker %s kept the result of task %s: %s", worker.id, task_id, exc)
+        log.warning(
+            "worker_result.kept",
+            extra={"worker_id": worker.id, "task_id": task_id},
+            exc_info=exc,
+        )
 
 
 async def _consume_stream_event[_TaskResultT: BaseModel](
@@ -634,10 +642,10 @@ def _generation_progress_events(
         try:
             phase = AceStepPhase(data.get("phase"))
         except ValueError:
-            log.warning("Worker generate progress event without a known phase: %r", data)
+            log.warning("progress_event.phase_unknown")
             return
         if "progress" not in data:
-            log.warning("Worker generate progress event without a progress value: %r", data)
+            log.warning("progress_event.progress_missing")
             return
         await _maybe_invoke(on_progress, phase, float(data["progress"]))
 
@@ -673,7 +681,7 @@ def _raise_worker_event_error(
         raise WorkerProtocolError("Worker error event missing 'error' field")
     message = data["error"]
     if not message:
-        log.warning("Worker error event has empty 'error' field")
+        log.warning("error_event.error_empty")
         raise WorkerProtocolError("Worker error event has an empty 'error' field")
     raise error_classifier(data)(message)
 
@@ -761,7 +769,10 @@ async def dispatch_generation_on_worker(
     try:
         task_id = await submit_generation(worker, ace_config, target_mode, options)
     except WorkerModeNotLoaded:
-        log.info("Worker %s no longer has %s loaded — reloading it once", worker.id, target_mode)
+        log.info(
+            "worker_model.reload_requested",
+            extra={"worker_id": worker.id, "target_mode": target_mode},
+        )
         await _load_model(worker, target_mode, options, on_progress)
         try:
             task_id = await submit_generation(worker, ace_config, target_mode, options)

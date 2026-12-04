@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 import fakeredis
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.constants import (
     SCORE_BACKFILL_ATTEMPT_TTL_SECONDS,
@@ -140,11 +141,7 @@ def test_backfill_logs_every_failed_generation(seeded_generations, caplog) -> No
 
     assert result.dispatched == 0
     assert isinstance(result.first_error, RuntimeError)
-    failure_records = [
-        record for record in caplog.records
-        if record.getMessage().startswith("Score backfill failed for generation")
-    ]
-    assert [record.args for record in failure_records] == [("g1",), ("g2",)]
+    assert logged_field_values(caplog, "generation_id") == ["g1", "g2"]
 
 
 def test_backfill_respects_the_named_batch_size(tmp_path: Path, pg_factory) -> None:

@@ -36,7 +36,6 @@ from songmaker_cli.job_timing import (
     OWNER_LEASE_TTL_SECONDS,
 )
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.lifecycle import OWNER_REAPER_FAILURE_MESSAGE
 from songmaker_cli.worker_liveness import JobOwner
 
 MARGIN_SECONDS = 5.0
@@ -112,7 +111,7 @@ def _is_reaped(factory, jobs: RunningJobs) -> bool:
 
 
 def _owner_pass_failures(process: WebProcess) -> int:
-    return process.log_text().count(OWNER_REAPER_FAILURE_MESSAGE)
+    return process.log_text().count("owner_gone_pass.failed")
 
 
 def test_a_process_that_starts_ends_the_jobs_of_an_owner_that_is_gone_and_no_live_one(

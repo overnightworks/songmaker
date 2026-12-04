@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from support.log_fields import logged_field_values
 from support.web_app import SettledFakeAsyncRedis, settle_owner_leases
 from support.worker_http_peer import TransportFailure, WorkerReply, WorkerScenario
 
@@ -347,8 +348,7 @@ def test_pick_worker_missing_gpu_healthy_field_is_treated_as_not_online(db_sessi
 
 
 def test_pick_worker_ignores_unreadable_heartbeat_instead_of_preferring_it(
-    db_session,
-    caplog,
+    db_session, caplog
 ) -> None:
     _seed(db_session, "renamed-field", host="h1")
     _seed(db_session, "cold-worker", host="h2")
@@ -361,7 +361,7 @@ def test_pick_worker_ignores_unreadable_heartbeat_instead_of_preferring_it(
     picked = _run(pick_worker(db_session, redis, "sft"))
 
     assert picked.id == "cold-worker"
-    assert any(record.args == ("renamed-field",) for record in caplog.records)
+    assert "renamed-field" in logged_field_values(caplog, "worker_id")
 
 
 # ── consume_task_stream ────────────────────────────────────────────
@@ -600,7 +600,7 @@ def test_consume_task_stream_empty_error_is_a_protocol_error_for_both_task_kinds
         with caplog.at_level("WARNING", logger="songmaker_cli.scheduler"):
             with pytest.raises(WorkerProtocolError, match="empty 'error'"):
                 _run(operation)
-    assert any("empty 'error'" in r.message for r in caplog.records)
+    assert any(r.message == "error_event.error_empty" for r in caplog.records)
 
 
 def test_consume_task_stream_reconnects_on_transport_drop(generation_worker_peer) -> None:

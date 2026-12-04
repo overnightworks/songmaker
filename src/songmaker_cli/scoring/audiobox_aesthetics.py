@@ -39,11 +39,11 @@ def clear_cache() -> None:
                 try:
                     _predictor.model.cpu()
                 except Exception:
-                    log.warning("Moving AudioBox model to CPU failed", exc_info=True)
+                    log.warning("audiobox_model_move.failed", exc_info=True)
         _predictor = None
         _predictor_device = None
     gc.collect()
-    log.info("Cleared AudioBox model cache")
+    log.info("audiobox_cache.cleared")
 
 
 def force_cpu_env() -> AbstractContextManager[None]:
@@ -74,8 +74,8 @@ def score_audiobox(
 
     scores = result[0]
     log.info(
-        "AudioBox: CE=%.1f CU=%.1f PC=%.1f PQ=%.1f",
-        scores["CE"], scores["CU"], scores["PC"], scores["PQ"],
+        "audiobox_score.computed",
+        extra={axis: scores[axis] for axis in ("CE", "CU", "PC", "PQ")},
     )
 
     return AudioBoxScore(
@@ -101,11 +101,11 @@ def get_predictor(
     with _predictor_lock:
         if _predictor_device != device:
             if device == "cpu":
-                log.info("Loading AudioBox Aesthetics model on CPU...")
+                log.info("audiobox_model.started", extra={"device": "cpu"})
                 with force_cpu_env():
                     _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             else:
-                log.info("Loading AudioBox Aesthetics model on %s...", device)
+                log.info("audiobox_model.started", extra={"device": device})
                 _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             _predictor_device = device
     return _predictor

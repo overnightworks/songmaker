@@ -69,8 +69,13 @@ def score_emotional_dynamics(
     )
 
     log.info(
-        "Dynamics: pitch_cv=%.3f, rms_contrast=%.1f, onset_cv=%.3f, expressiveness=%.2f",
-        pitch_cv, rms_contrast, onset_cv, expressiveness,
+        "dynamics_score.computed",
+        extra={
+            "pitch_cv": pitch_cv,
+            "rms_contrast": rms_contrast,
+            "onset_cv": onset_cv,
+            "expressiveness": expressiveness,
+        },
     )
 
     return EmotionalDynamicsScore(

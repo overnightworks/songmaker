@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import event as sqlalchemy_event
+from support.log_fields import logged_field_values
 from support.resource_event_world import _authenticated_clients, _collect, _create_event, _parse_sse
 from support.web_app import web_client
 
@@ -688,13 +689,7 @@ def test_disconnect_releases_lease_off_loop_and_contains_failure(
     async def _run() -> float:
         ctx = SimpleNamespace(slot_releases=redis_client.SlotReleases())
         generator = resource_api.held_resource_event_generator(
-            ctx,
-            _SlowFailingSlots(),
-            "slot-token",
-            "alice-id",
-            None,
-            0,
-            None,
+            ctx, _SlowFailingSlots(), "slot-token", "alice-id", None, 0, None
         )
         await anext(generator)
         loop = asyncio.get_running_loop()
@@ -713,7 +708,7 @@ def test_disconnect_releases_lease_off_loop_and_contains_failure(
         allow_release.set()
     assert close_duration < 0.1
     assert release_calls == ["slot-token"]
-    assert "Resource stream hold release failed" in caplog.text
+    assert "Resource stream" in logged_field_values(caplog, "subject")
 
 
 _HANG_GUARD_SECONDS = 30

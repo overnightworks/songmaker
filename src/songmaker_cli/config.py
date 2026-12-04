@@ -60,7 +60,7 @@ def _migrate_file_defaults(
                 save_global_defaults(session, mode, data[mode])
         session.commit()
     path.unlink()
-    log.info("Migrated generation defaults from %s to database", path)
+    log.info("generation_defaults.migrated")
     return data
 
 
@@ -82,7 +82,7 @@ def save_generation_defaults(db_factory: sessionmaker[Session], data: dict) -> N
             if mode in data:
                 save_global_defaults(session, mode, data[mode])
         session.commit()
-    log.info("Saved generation defaults to database")
+    log.info("generation_defaults.saved")
 
 
 _SHARED_DEFAULTS: dict[str, object] = {
@@ -212,12 +212,7 @@ def build_ace_config(
     preset_layer = _coerce_to_params(preset_params)
     song_layer = meta.generation_params
 
-    log.debug(
-        "build_ace_config: model=%s (%s), preset=%s, user_defaults=%s, song_params=%s",
-        model_name, model_key,
-        preset_layer or "none", user_defaults_layer or "none",
-        song_layer or "none",
-    )
+    log.debug("ace_config.built", extra={"model_name": model_name, "model_key": model_key})
 
     fields: dict[str, object] = {
         "prompt": meta.prompt,

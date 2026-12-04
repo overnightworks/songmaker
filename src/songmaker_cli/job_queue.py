@@ -77,7 +77,7 @@ async def publish_queue_wake(wake_channel: WakeChannel, queue: JobQueue) -> None
     try:
         await wake_channel.publish(queue)
     except StoreError:
-        log.warning("A wake of queue %s could not be sent; the next poll finds the job", queue)
+        log.warning("queue_wake.send_failed", extra={"queue": queue})
 
 
 class _Wakeup:
@@ -96,7 +96,7 @@ class _Wakeup:
         self.event.set()
 
     def on_failed(self, _error: Exception) -> None:
-        log.warning("Wake channel of queue %s lost; claiming by poll only", self._queue)
+        log.warning("queue_wake_channel.lost", extra={"queue": self._queue})
         self.event.set()
 
 
@@ -128,7 +128,7 @@ async def serve_queue[Claimed](
                     on_failed=loop.wakeup.on_failed, ready_within=_WAKE_READY_WITHIN,
                 ))
             except StoreError:
-                log.warning("Wake channel unreachable; queue %s is claimed by poll only", queue)
+                log.warning("queue_wake_channel.unreachable", extra={"queue": queue})
             await loop.claim_while_due()
     finally:
         await loop.drain(drain_seconds)
@@ -172,7 +172,7 @@ class _ClaimLoop[Claimed]:
                 self._start(claimed)
             raise
         except Exception:
-            log.exception("Claiming a job failed; trying again at the next poll")
+            log.exception("job_claim.failed")
             return None
 
     def _start(self, claimed: Claimed) -> None:
@@ -185,7 +185,7 @@ class _ClaimLoop[Claimed]:
         self._free_places.release()
         self.wakeup.event.set()
         if not task.cancelled() and (error := task.exception()) is not None:
-            log.error("A claimed job ended with an error", exc_info=error)
+            log.error("claimed_job.failed", exc_info=error)
 
     async def _wait_for_wakeup(self) -> None:
         with suppress(TimeoutError):

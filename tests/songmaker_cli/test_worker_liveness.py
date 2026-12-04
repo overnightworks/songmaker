@@ -143,7 +143,7 @@ class TestAWorkerKindFollowsItsRoster:
         redis.set.side_effect = RedisError("write failed")
 
         assert worker_kind_liveness(redis, kind, LIVE_ROSTER, now=now) is WorkerLiveness.ALIVE
-        assert "Could not persist worker liveness" in caplog.text
+        assert "worker_liveness_write.failed" in caplog.messages
 
     def test_a_roster_that_cannot_be_read_is_unknown(self, fake_redis, kind) -> None:
         now = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -248,7 +248,7 @@ def test_live_acestep_signal_stays_alive_when_persisting_the_observation_fails(c
     redis.set.side_effect = RedisError("write failed")
 
     assert acestep_worker_liveness(redis, ["ace-1"], now=now) is WorkerLiveness.ALIVE
-    assert "Could not persist worker liveness" in caplog.text
+    assert "worker_liveness_write.failed" in caplog.messages
 
 
 def test_decode_error_returns_unknown_and_logs(caplog) -> None:
@@ -257,7 +257,7 @@ def test_decode_error_returns_unknown_and_logs(caplog) -> None:
     redis.get.side_effect = lambda key: b"\xff" if key == worker_state_key("ace-1") else None
 
     assert acestep_worker_liveness(redis, ["ace-1"], now=now) is WorkerLiveness.UNKNOWN
-    assert "Could not decode ACE-Step worker liveness" in caplog.text
+    assert "acestep_liveness_decode.failed" in caplog.messages
 
 
 def test_non_object_acestep_state_returns_unknown_and_logs(fake_redis, caplog) -> None:
@@ -265,7 +265,7 @@ def test_non_object_acestep_state_returns_unknown_and_logs(fake_redis, caplog) -
     fake_redis.set(worker_state_key("ace-1"), "[]")
 
     assert acestep_worker_liveness(fake_redis, ["ace-1"], now=now) is WorkerLiveness.UNKNOWN
-    assert "expected an object" in caplog.text
+    assert "acestep_liveness_shape.rejected" in caplog.messages
 
 
 def test_malformed_acestep_state_does_not_hide_a_later_healthy_worker(fake_redis) -> None:
@@ -299,4 +299,4 @@ def test_null_acestep_state_returns_unknown_and_logs(fake_redis, caplog) -> None
     fake_redis.set(worker_state_key("ace-1"), "null")
 
     assert acestep_worker_liveness(fake_redis, ["ace-1"], now=now) is WorkerLiveness.UNKNOWN
-    assert "expected an object" in caplog.text
+    assert "acestep_liveness_shape.rejected" in caplog.messages
