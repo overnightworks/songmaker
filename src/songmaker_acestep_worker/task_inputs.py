@@ -222,7 +222,7 @@ class InputPool:
         try:
             self._path(ref).unlink(missing_ok=True)
         except OSError:
-            log.exception("task_input.remove_failed", extra={"input_ref": str(ref)})
+            log.exception("task_input.remove_failed", extra={"input_sha256": ref.sha256})
 
     def _make_room(self, size: int) -> None:
         """Evict the least recently used unpinned inputs, or refuse when that is not enough."""
