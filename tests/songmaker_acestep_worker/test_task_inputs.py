@@ -602,6 +602,6 @@ def test_an_input_that_cannot_be_removed_is_logged_and_does_not_stop_the_release
         pool.release(admitted)
 
     assert not pool.contains(ref)
-    assert logging.ERROR in [
-        record.levelno for record in caplog.records if record.name == task_inputs.log.name
-    ]
+    records = [record for record in caplog.records if record.name == task_inputs.log.name]
+    assert logging.ERROR in [record.levelno for record in records]
+    assert [record.input_sha256 for record in records] == [ref.sha256]

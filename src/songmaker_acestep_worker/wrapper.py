@@ -172,7 +172,7 @@ async def _cancel_gpu_hold_renewal(renew_task: asyncio.Task[None]) -> None:
     try:
         await settle_child_task(renew_task)
     except Exception:
-        log.exception("GPU hold renewal failed while its owner cleaned up")
+        log.exception("gpu_hold_renewal.failed")
 
 
 async def build_state_payload(deps: WorkerDeps) -> dict[str, Any]:
@@ -264,7 +264,7 @@ class _WorkerRoutes:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except SubprocessStartError as exc:
             self._deps.last_error = LastError(str(exc), utcnow())
-            log.exception("ACE-Step subprocess failed to start for %s", req.mode)
+            log.exception("acestep_subprocess.start_failed", extra={"mode": req.mode})
             await lm_failure.leave_if_lm_failed(self._deps, req.mode, exc)
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         return LoadModelResponse(
@@ -294,7 +294,7 @@ class _WorkerRoutes:
         return PinModelResponse(mode=req.mode, pinned=list(snapshot.pinned))
 
     async def restart(self) -> RestartResponse:
-        log.info("Restart requested via /restart endpoint")
+        log.info("worker_restart.requested")
         await asyncio.sleep(0)
         return RestartResponse(status="restarting", pid=lm_failure.schedule_sigterm())
 
@@ -664,11 +664,10 @@ def _register_protected_routes(router: APIRouter, routes: _WorkerRoutes) -> None
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     deps: WorkerDeps = app.state.deps
     registry = deps.registry_client
-    control_plane = registry.control_plane_url if registry is not None else "(disabled)"
+    registration = "enabled" if registry is not None else "disabled"
     log.info(
-        "acestep-worker %s starting; awaiting control plane at %s",
-        deps.worker_id,
-        control_plane,
+        "acestep_worker.started",
+        extra={"worker_id": deps.worker_id, "registration": registration},
     )
     await lm_failure.retry_failed_load(deps)
 
@@ -763,7 +762,7 @@ async def default_train_lora_runner(
         await task_store.fail(task_id, "cancelled")
         raise
     except Exception as exc:
-        log.exception("Training failed for task %s", task_id)
+        log.exception("training_task.failed", extra={"task_id": task_id})
         await _stop_training_after_failure(client)
         await task_store.fail(task_id, f"{type(exc).__name__}: {exc}")
     finally:
@@ -940,14 +939,14 @@ async def _stop_training_after_cancel(client: Any) -> None:
     try:
         await asyncio.to_thread(client.stop_training)
     except Exception:
-        log.warning("Failed to stop training during cancel", exc_info=True)
+        log.warning("training_cancel_stop.failed", exc_info=True)
 
 
 async def _stop_training_after_failure(client: Any) -> None:
     try:
         await asyncio.to_thread(client.stop_training)
     except Exception:
-        log.debug("Best-effort stop_training failed", exc_info=True)
+        log.debug("training_best_effort_stop.failed", exc_info=True)
 
 
 async def _remove_lora_workspace(workspace: Path) -> None:
@@ -956,7 +955,7 @@ async def _remove_lora_workspace(workspace: Path) -> None:
     except FileNotFoundError:
         pass
     except OSError:
-        log.exception("Failed to remove LoRA training workspace %s", workspace)
+        log.exception("lora_training_workspace.remove_failed")
 
 
 def _validate_train_lora_request(
@@ -998,7 +997,7 @@ async def _copytree_before_cleanup(source: Path, destination: Path) -> None:
         try:
             await asyncio.shield(copy_task)
         except Exception:
-            log.exception("LoRA copy failed while cancellation was pending")
+            log.exception("lora_copy.failed_while_cancelling")
         raise
 
 
@@ -1030,7 +1029,7 @@ async def default_generate_runner(
             for failure in filter(None, await asyncio.gather(
                 *map(asyncio.wrap_future, scheduled_updates), return_exceptions=True,
             )):
-                log.warning("Progress write failed for task %s: %r", task_id, failure)
+                log.warning("progress_write.failed", extra={"task_id": task_id}, exc_info=failure)
         out_path = write_result_file(audio_output_dir, task_id, result.wav_bytes)
         await task_store.complete(task_id, GenerationTaskResult(
             mode=mode,
@@ -1040,7 +1039,7 @@ async def default_generate_runner(
             delivered_batch_size=result.delivered_batch_size,
         ), result_file=out_path)
     except Exception as exc:
-        log.exception("Generation failed for task %s", task_id)
+        log.exception("generation_task.failed", extra={"task_id": task_id})
         cause = str(exc) if isinstance(exc, AceStepError) else f"{type(exc).__name__}: {exc}"
         await task_store.fail(
             task_id, cause,

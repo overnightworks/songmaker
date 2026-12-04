@@ -42,7 +42,7 @@
 "frontend/src/lib/stores/resourceSync.ts" = 1054
 "frontend/src/routes/layout.test.ts" = 1395
 "frontend/src/routes/settings/users/+page.svelte" = 918
-"src/songmaker_acestep_worker/wrapper.py" = 1048
+"src/songmaker_acestep_worker/wrapper.py" = 1047
 "src/songmaker_cli/jobs/generation.py" = 1033
 "src/songmaker_cli/jobs/lora_training.py" = 1449
 "tests/songmaker_acestep_engine/test_client.py" = 818
