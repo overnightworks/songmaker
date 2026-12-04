@@ -169,3 +169,20 @@ def test_child_scorer_timeout_leaves_the_job_completed(
     with factory() as session:
         job = session.query(Job).filter_by(id="j-score").one()
         assert job.status == "completed"
+
+
+def test_a_scoring_run_that_times_out_fails_the_job_as_a_timeout(
+    tmp_path: Path, pg_factory,
+) -> None:
+    factory, audio_dir = _seeded_generation(tmp_path, pg_factory)
+    scorer = MagicMock(score=MagicMock(side_effect=TimeoutError("scoring budget spent")))
+
+    with patch("songmaker_cli.jobs.get_scorer_process", return_value=scorer):
+        run_scoring_job(
+            "j-score", "g1", ["silence"], db_factory=factory, audio_dir=audio_dir,
+            owner=an_owner("o1"),
+        )
+
+    with factory() as session:
+        job = session.query(Job).filter_by(id="j-score").one()
+        assert (job.status, job.error_type) == ("failed", "timeout")
