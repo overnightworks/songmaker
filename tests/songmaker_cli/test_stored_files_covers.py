@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -78,6 +78,11 @@ SONG = CoverCase("song", SONG_COVERS, "s1", Song, write_song_cover)
 PLAYLIST = CoverCase("playlist", PLAYLIST_COVERS, "pl1", Playlist, write_playlist_cover)
 
 
+def _sibling_of(case: CoverCase) -> CoverCase:
+    """Another owner of the same kind whose id extends the case's id."""
+    return replace(case, entity_id=f"{case.entity_id}0")
+
+
 @dataclass(frozen=True)
 class CoverRoute:
     name: str
@@ -142,11 +147,16 @@ OFFERED_PARAMS = [pytest.param(view, id=view.name) for view in OFFERED]
 def _seed_one_take_in_a_playlist(session: Session) -> None:
     seed_user(session, "owner", "admin", user_id=OWNER_ID)
     an_album(session, "album")
+    an_album(session, _sibling_of(ALBUM).entity_id)
     a_song(session, "s1", "album", slug="song-one")
+    a_song(session, _sibling_of(SONG).entity_id, "album", slug="song-sibling")
     a_version(session, "v1", "s1")
     a_take(session, "g1", "s1", owner=OWNER_ID, version_id="v1", mp3_path=f"{OWNER_ID}/g1.mp3",
            is_picked=True)
     session.add(Playlist(id="pl1", title="Playlist", created_by=OWNER_ID))
+    session.add(Playlist(
+        id=_sibling_of(PLAYLIST).entity_id, title="Sibling", slug="sibling", created_by=OWNER_ID,
+    ))
     session.add(PlaylistEntry(id="pe1", playlist_id="pl1", generation_id="g1", position=1))
 
 
@@ -414,13 +424,14 @@ def test_removing_a_cover_leaves_the_covers_of_other_owners(
     object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    other = SONG if case is ALBUM else ALBUM
+    other = _sibling_of(case)
     kept_cover_key = world.hold_cover(other, (CLAIM, BUCKET))
     world.hold_cover(case, (CLAIM, BUCKET))
+    held_before = world.files_left(other, kept_cover_key)
 
     remove(world.owner)
 
-    assert world.files_left(other, kept_cover_key) != []
+    assert world.files_left(other, kept_cover_key) == held_before
 
 
 @pytest.mark.parametrize(("case", "remove"), REMOVE_ROUTES)
