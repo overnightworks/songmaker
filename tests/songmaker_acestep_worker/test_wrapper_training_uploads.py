@@ -242,10 +242,6 @@ async def _lose_the_hold_renewal(*args: Any, **kwargs: Any) -> None:
     raise RuntimeError("renewal lost")
 
 
-async def _hold_the_renewal(*args: Any, **kwargs: Any) -> None:
-    await asyncio.Event().wait()
-
-
 async def _end_by_lost_renewal(background: Any, runner_started: asyncio.Event) -> None:
     with pytest.raises(RuntimeError, match="renewal lost"):
         await background
@@ -263,12 +259,12 @@ async def _end_by_cancel(background: Any, runner_started: asyncio.Event) -> None
     ("renewal", "end"),
     [
         pytest.param(_lose_the_hold_renewal, _end_by_lost_renewal, id="renewal-lost"),
-        pytest.param(_hold_the_renewal, _end_by_cancel, id="cancelled"),
+        pytest.param(None, _end_by_cancel, id="cancelled"),
     ],
 )
 def test_the_samples_of_a_training_that_ends_by_raising_are_gone_from_the_pool(
     uploading_worker: Callable[[], Any], monkeypatch: pytest.MonkeyPatch,
-    renewal: Callable[..., Any], end: Callable[..., Any],
+    renewal: Callable[..., Any] | None, end: Callable[..., Any],
 ) -> None:
     runner_started = asyncio.Event()
 
@@ -276,7 +272,8 @@ def test_the_samples_of_a_training_that_ends_by_raising_are_gone_from_the_pool(
         runner_started.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr("songmaker_acestep_worker.wrapper.renew_gpu_hold_until_done", renewal)
+    if renewal is not None:
+        monkeypatch.setattr("songmaker_acestep_worker.wrapper.renew_gpu_hold_until_done", renewal)
 
     async def scenario() -> tuple[list[str], list[InputRef]]:
         async with uploading_worker() as worker:
