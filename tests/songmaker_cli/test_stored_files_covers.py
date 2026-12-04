@@ -443,7 +443,7 @@ def test_removing_a_cover_leaves_the_covers_of_other_owners(
 
 
 @pytest.mark.parametrize(("case", "remove"), REMOVE_ROUTES)
-def test_a_store_that_cannot_be_reached_leaves_the_removal_done_and_the_claim_clean(
+def test_an_unreachable_store_leaves_the_removal_done_the_claim_clean_and_the_orphan_logged(
     case: CoverCase,
     remove: Callable[[TestClient], Response],
     world_of,
