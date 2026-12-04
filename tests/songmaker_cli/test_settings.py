@@ -384,21 +384,6 @@ def test_an_empty_realm_group_stops_settings_under_its_key(
 
 
 @pytest.mark.parametrize(
-    "admin_group", ["/apps/songmaker", "/apps/songmaker2/admin", "/apps/other/admin"],
-    ids=["equal", "sibling-prefix", "other-tree"],
-)
-def test_an_admin_group_outside_the_login_group_stops_settings_without_echoing_it(
-    monkeypatch: pytest.MonkeyPatch, admin_group: str,
-) -> None:
-    monkeypatch.setenv("REALM_ADMIN_GROUP", admin_group)
-
-    with pytest.raises(ValidationError, match="REALM_ADMIN_GROUP must lie below") as refused:
-        RealmSettings()
-
-    assert admin_group not in str(refused.value)
-
-
-@pytest.mark.parametrize(
     "environment",
     [
         {"AGENT__GATEWAY__ORIGIN": "http://gateway.test:4000"},

@@ -184,8 +184,6 @@ class RealmSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _groups_and_mcp_values_agree(self) -> Self:
-        if not self.admin_group.lies_below(self.login_group):
-            raise ValueError("REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP")
         if (self.mcp_client_id is None) != (self.mcp_scope is None):
             raise ValueError(
                 "REALM_MCP_CLIENT_ID and REALM_MCP_SCOPE are set together or not at all",

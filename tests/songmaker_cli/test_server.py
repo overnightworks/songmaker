@@ -857,30 +857,6 @@ def test_cors_specific_origin(tmp_path: Path, pg_factory, fresh_settings) -> Non
     assert "Access-Control-Allow-Origin" not in rejected_response.headers
 
 
-# ── Wildcard ALLOWED_HOSTS refusal ─────────────────────────────────
-
-@pytest.mark.parametrize("allowed_hosts", ["*.trycloudflare.com,testserver", "*"])
-def test_wildcard_allowed_host_raises_at_startup(
-    tmp_path: Path, fresh_settings, allowed_hosts, pg_factory,
-):
-    """defect:#1891 -- startup refuses a wildcard ALLOWED_HOSTS entry."""
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir(parents=True)
-    data_dir = tmp_path / "data"
-    data_dir.mkdir(parents=True)
-    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
-
-    ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
-
-    with patch.dict("os.environ", {"ALLOWED_HOSTS": allowed_hosts}):
-        get_settings.cache_clear()
-        with pytest.raises(ValueError, match=r"ALLOWED_HOSTS.*\*"):
-            create_app(audio_dir, data_dir, tmp_path, ctx=ctx)
-
-
 # ── CSP hashes for the inline scripts of index.html ────────────────
 
 
