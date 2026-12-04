@@ -129,6 +129,7 @@ def test_d6_a_failed_unlink_answers_204_leaves_the_file_and_logs_no_path(
     assert str(tmp_path) not in logged
     assert reference_id in logged_field_values(caplog, "reference_id")
     assert "owner-id" in logged_field_values(caplog, "sub")
+    assert logged_field_values(caplog, "file_outcome") == ["failed"]
 
 
 def test_d7_a_failed_commit_unlinks_nothing(signed_in: TestClient) -> None:
