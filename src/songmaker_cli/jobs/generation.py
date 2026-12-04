@@ -277,7 +277,7 @@ def load_song_meta(
 
     log.debug(
         "generation_meta.loaded",
-        extra={"title": meta.title, "album_name": album_name, "params": meta.generation_params},
+        extra={"song_id": song_id, "version_id": version_id},
     )
     return meta, album_meta, reference_recording_id
 
@@ -481,7 +481,7 @@ def post_process_generation(
         try:
             src_wav.unlink()
         except OSError:
-            log.warning("fetched_take.delete_failed", extra={"wav_file": str(src_wav)})
+            log.warning("fetched_take.delete_failed", extra={"job_id": job_id}, exc_info=True)
 
 
 def persist_generation_row(
@@ -531,7 +531,7 @@ def persist_generation_row(
             cleanup_orphaned_files(ctx.audio_dir, mp3_rel, wav_rel, raw_wav_rel)
     if not written:
         return None
-    log.info("generation.persisted", extra={"mp3_rel_path": mp3_rel, "seed": seed})
+    log.info("generation.persisted", extra={"generation_id": generation_id, "seed": seed})
     return persisted_ids[0]
 
 
@@ -1018,7 +1018,7 @@ def _discard_fetched_take(audio_path: str) -> None:
     try:
         path.unlink(missing_ok=True)
     except OSError:
-        log.warning("fetched_take.delete_failed", extra={"wav_file": str(path)})
+        log.warning("fetched_take.delete_failed", exc_info=True)
 
 
 def cleanup_orphaned_files(audio_dir: Path, *rel_paths: str) -> None:
@@ -1028,4 +1028,4 @@ def cleanup_orphaned_files(audio_dir: Path, *rel_paths: str) -> None:
             if path.exists():
                 path.unlink()
         except OSError:
-            log.warning("orphaned_file.clean_failed", extra={"rel_path": str(rel)})
+            log.warning("orphaned_file.clean_failed", exc_info=True)

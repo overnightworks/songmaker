@@ -806,7 +806,8 @@ def test_generation_job_sanitizes_auto_load_response(
 def test_s5_generation_job_worker_disappears_before_request(
     seeded_db,
     generation_worker_peer,
-    loaded, caplog,
+    loaded,
+    caplog,
 ):
     """S5-A/B, L3/L6/L10: A stopped admitted peer fails cleanly and releases occupancy."""
 

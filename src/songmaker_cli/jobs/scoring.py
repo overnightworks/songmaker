@@ -51,8 +51,10 @@ def run_scoring_job(
     device: str = "cpu",
 ) -> None:
     """Run scoring in a background thread, updating DB status."""
-    log.info("scoring_job.started",
-             extra={"job_id": job_id, "generation_id": gen_id, "scorers": scorers or "all"})
+    log.info(
+        "scoring_job.started",
+        extra={"job_id": job_id, "generation_id": gen_id, "scorers": scorers or "all"},
+    )
 
     try:
         if job_is_terminal(db_factory, job_id):
@@ -107,8 +109,11 @@ def run_scoring_job(
 
         log.info(
             "scoring_job.scored",
-            extra={"job_id": job_id, "metric_count": len(song_scores.to_dict()),
-                   "outcome_summary": song_scores.outcome_summary()},
+            extra={
+                "job_id": job_id,
+                "metric_count": len(song_scores.to_dict()),
+                "outcome_summary": song_scores.outcome_summary(),
+            },
         )
         _finish_scoring_job(db_factory, job_id, scorer, song_scores)
 

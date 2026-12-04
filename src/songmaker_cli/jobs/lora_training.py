@@ -757,7 +757,7 @@ def cleanup_failed_lora_paths(
                     path.unlink()
         except OSError:
             removed_cleanly = False
-            log.exception("lora_cleanup_file.remove_failed", extra={"file": str(path)})
+            log.exception("lora_cleanup_file.remove_failed")
     return removed_cleanly
 
 
@@ -890,7 +890,7 @@ def log_orphaned_lora_work_dirs(
     if orphaned:
         log.warning(
             "lora_work_dirs.orphaned",
-            extra={"orphaned_count": len(orphaned), "work_dirs": [str(p) for p in orphaned[:10]]},
+            extra={"orphaned_count": len(orphaned)},
         )
 
 
@@ -1314,7 +1314,7 @@ def _remove_unlanded_lora_output(tmp_output: Path) -> None:
     try:
         shutil.rmtree(tmp_output)
     except OSError:
-        log.exception("lora_training_output.remove_failed", extra={"output_file": str(tmp_output)})
+        log.exception("lora_training_output.remove_failed")
 
 
 def validated_lora_adapter_handoff(
@@ -1372,11 +1372,11 @@ def _remove_replaced_lora_paths(dataset_dir: Path, final_dir: Path) -> None:
         try:
             shutil.rmtree(previous_dir)
         except OSError:
-            log.exception("lora_adapter.remove_failed", extra={"adapter_dir": str(previous_dir)})
+            log.exception("lora_adapter.remove_failed")
     try:
         shutil.rmtree(dataset_dir)
     except OSError:
-        log.warning("lora_dataset_dir.remove_failed", extra={"dataset_dir": str(dataset_dir)})
+        log.warning("lora_dataset_dir.remove_failed", exc_info=True)
 
 
 def _handle_cancelled_lora_training(
