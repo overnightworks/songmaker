@@ -18,7 +18,6 @@ from support.lora_api_world import (
 )
 from support.object_store import StoredFilePlace, an_unreachable_object_store
 
-from songmaker_cli import lora_api
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.db.models import UserLoraSample
 from songmaker_cli.object_store import ObjectStore, ObjectStoreUnavailableError
@@ -146,10 +145,6 @@ def test_a_store_that_cannot_be_reached_leaves_the_row_gone_the_claim_clean_and_
     assert stored_file_key(sample.audio_path) in logged
 
 
-def _fail_every_commit(*_arguments: object) -> None:
-    raise RuntimeError("the sample could not be saved")
-
-
 @sample_routes
 def test_a_sample_whose_save_fails_leaves_its_file_in_neither_place(
     post_sample, client_and_ctx_on_store: ClientOnStore, object_store: ObjectStore,
@@ -159,18 +154,19 @@ def test_a_sample_whose_save_fails_leaves_its_file_in_neither_place(
     lora_id = make_lora(ctx)
     make_take(ctx, take_id=TAKE_ID, audio=CLAIM_BYTES)
     sample_paths: list[str] = []
-    named_by_the_route = lora_api._sample_relative_path  # noqa: SLF001
 
-    def path_with_an_object_already_stored(*arguments: str) -> str:
-        sample_path = named_by_the_route(*arguments)
-        sample_paths.append(sample_path)
-        object_store.put_bytes(
-            stored_file_key(sample_path), BUCKET_BYTES, content_type="audio/wav",
+    def commit_failing_after_the_object_is_stored(session: Session) -> None:
+        sample_paths.extend(
+            row.audio_path for row in session.identity_map.values()
+            if isinstance(row, UserLoraSample)
         )
-        return sample_path
+        for sample_path in sample_paths:
+            object_store.put_bytes(
+                stored_file_key(sample_path), BUCKET_BYTES, content_type="audio/wav",
+            )
+        raise RuntimeError("the sample could not be saved")
 
-    monkeypatch.setattr(lora_api, "_sample_relative_path", path_with_an_object_already_stored)
-    monkeypatch.setattr(Session, "commit", _fail_every_commit)
+    monkeypatch.setattr(Session, "commit", commit_failing_after_the_object_is_stored)
 
     with pytest.raises(RuntimeError, match="could not be saved"):
         post_sample(client, lora_id, TAKE_ID)
