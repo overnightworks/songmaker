@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
+from support.log_fields import logged_field_values
 
 from songmaker_cli.scoring.models import (
     AudioBoxScore,
@@ -306,6 +307,7 @@ def test_pipeline_warns_on_unknown_scorer(
     with caplog.at_level(logging.WARNING):
         _run_pipeline(fake_mp3, scorers=["nonexistent"], registry=clean_registry)
     assert "scorer_name.unknown" in caplog.messages
+    assert logged_field_values(caplog, "scorer_name") == ["nonexistent"]
 
 
 def test_pipeline_rejects_a_missing_audio_file(
@@ -346,6 +348,7 @@ def test_pipeline_rejects_wrong_return_type(
 
     assert scores.silence is None
     assert "scorer_result.rejected" in caplog.messages
+    assert logged_field_values(caplog, "result_type") == ["str"]
 
 
 # ── Concurrency tests ────────────────────────────────────────────
