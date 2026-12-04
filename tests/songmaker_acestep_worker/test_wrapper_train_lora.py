@@ -13,19 +13,16 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.wrapper_deps import gpu_hold_generation, reserved_gpu_hold
+from support.wrapper_deps import gpu_hold_generation, reserved_gpu_hold, training_runner_environment
 
+from songmaker_acestep_worker.lora_training import default_train_lora_runner
 from songmaker_acestep_worker.models import (
     GpuHoldTokenRequest,
     TrainLoraRequest,
     TrainLoraTaskResult,
 )
 from songmaker_acestep_worker.task_store import TaskStore
-from songmaker_acestep_worker.wrapper import (
-    build_router,
-    create_app,
-    default_train_lora_runner,
-)
+from songmaker_acestep_worker.wrapper import build_router, create_app
 
 
 def _run(coro):
@@ -761,8 +758,7 @@ def test_train_lora_pins_mode_from_eviction(tmp_path: Path, train_lora_deps, tra
         *,
         request: TrainLoraRequest,
         port: int,
-        checkpoint_dir: Path,
-        training_workspace_dirname: str,
+        **_: object,
     ) -> None:
         await store.mark_running(task_id)
         await release_event.wait()
@@ -924,9 +920,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
                 task_store,
                 task_id,
                 request=request,
-                port=8001,
-                checkpoint_dir=tmp_path / "safe-root",
-                training_workspace_dirname="training",
+                **training_runner_environment(tmp_path),
             ),
         )
 
@@ -1005,9 +999,7 @@ def test_default_train_lora_runner_fails_on_preprocess_error(tmp_path: Path, tra
                 task_store,
                 task_id,
                 request=request,
-                port=8001,
-                checkpoint_dir=tmp_path / "safe-root",
-                training_workspace_dirname="training",
+                **training_runner_environment(tmp_path),
             ),
         )
     snap = _run(task_store.get(task_id))
@@ -1051,9 +1043,7 @@ def test_default_train_lora_runner_fails_on_zero_samples(tmp_path: Path, train_b
                 task_store,
                 task_id,
                 request=request,
-                port=8001,
-                checkpoint_dir=tmp_path / "safe-root",
-                training_workspace_dirname="training",
+                **training_runner_environment(tmp_path),
             ),
         )
     snap = _run(task_store.get(task_id))
@@ -1149,9 +1139,7 @@ def test_cancellation_waits_for_staging_copy_before_workspace_cleanup(
                 task_store,
                 task_id,
                 request=request,
-                port=8001,
-                checkpoint_dir=tmp_path / "safe-root",
-                training_workspace_dirname="training",
+                **training_runner_environment(tmp_path),
             )
         )
         await asyncio.to_thread(copy_started.wait)
@@ -1164,7 +1152,7 @@ def test_cancellation_waits_for_staging_copy_before_workspace_cleanup(
 
     with (
         patch(
-            "songmaker_acestep_worker.wrapper.shutil.copytree",
+            "songmaker_acestep_worker.lora_training.shutil.copytree",
             side_effect=blocking_copytree,
         ),
         patch(

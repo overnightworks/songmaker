@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import ObjectDeletedError
 from webauth.ports import AuthenticatedUser
@@ -18,7 +18,6 @@ from songmaker_cli.api_helpers import (
     check_generation_access,
     check_playlist_access,
     check_song_access,
-    cover_file_response,
     generation_not_found,
     playlist_not_found,
     raise_cover_refusal,
@@ -52,9 +51,8 @@ from songmaker_cli.constants import (
     ResourceType,
 )
 from songmaker_cli.covers import (
+    PLAYLIST_COVERS,
     CoverRejectedError,
-    remove_playlist_cover_files,
-    resolve_playlist_cover_file,
     write_playlist_cover,
 )
 from songmaker_cli.db.models import Generation
@@ -79,7 +77,7 @@ from songmaker_cli.db.queries.playlists import (
 )
 from songmaker_cli.db.queries.sharing import presented_take
 from songmaker_cli.refusals import Refusal
-from songmaker_cli.stored_files import take_is_present
+from songmaker_cli.stored_files import cover_file_response, remove_cover_files, take_is_present
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 log = logging.getLogger(__name__)
@@ -188,14 +186,14 @@ def api_delete_playlist(
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
 ) -> StatusResponse:
-    check_playlist_access(session, playlist_id, user)
+    owned_playlist_id = check_playlist_access(session, playlist_id, user).id
     try:
-        delete_playlist(session, playlist_id)
+        delete_playlist(session, owned_playlist_id)
     except ValueError:
         raise playlist_not_found()
-    record_audit(session, user.id, AuditAction.DELETE, ResourceType.PLAYLIST, playlist_id)
+    record_audit(session, user.id, AuditAction.DELETE, ResourceType.PLAYLIST, owned_playlist_id)
     session.commit()
-    remove_playlist_cover_files(ctx.audio_dir, playlist_id)
+    remove_cover_files(ctx.audio_dir, PLAYLIST_COVERS, owned_playlist_id, store=ctx.object_store)
     return StatusResponse()
 
 
@@ -214,11 +212,9 @@ def api_get_playlist_cover(
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     playlist = check_playlist_access(session, playlist_id, user)
-    return cover_file_response(
-        resolve_playlist_cover_file, ctx.audio_dir, playlist, variant, v,
-    )
+    return cover_file_response(ctx, PLAYLIST_COVERS, playlist, variant, v)
 
 
 @router.put(
@@ -260,7 +256,7 @@ def api_delete_playlist_cover(
     playlist = set_playlist_cover_key(session, playlist.id, None)
     record_audit(session, user.id, AuditAction.UPDATE, ResourceType.PLAYLIST, playlist.id)
     session.commit()
-    remove_playlist_cover_files(ctx.audio_dir, playlist.id)
+    remove_cover_files(ctx.audio_dir, PLAYLIST_COVERS, playlist.id, store=ctx.object_store)
     return PlaylistResponse.from_orm(playlist, reaches=_albums_reached_by(user))
 
 

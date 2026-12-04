@@ -234,7 +234,8 @@ class ModelCache:
             self._in_use[mode] -= 1
             if self._in_use[mode] > 0:
                 log.warning(
-                    "Not stopping %s: %d other uses still hold it", mode, self._in_use[mode]
+                    "model_child.stop_skipped",
+                    extra={"mode": mode, "holder_count": self._in_use[mode]},
                 )
                 return
             del self._in_use[mode]
@@ -242,7 +243,7 @@ class ModelCache:
             try:
                 await self._unloader(model)
             except Exception:
-                log.exception("Stopping the %s child failed", mode)
+                log.exception("model_child.stop_failed", extra={"mode": mode})
                 raise
 
     def _declared_used_gb(self) -> float:

@@ -97,8 +97,7 @@ async function openPanelWithWaitingProposal(): Promise<HTMLElement> {
 }
 
 describe('CoWriterPanel memory proposals', () => {
-	// Spec: REQ-COWRITER-17 -- Accept saves the proposed text; nothing is saved before it.
-	it('saves the proposed text when the musician accepts and not before', async () => {
+	it('REQ-COWRITER-17: saves the proposed text when the musician accepts and not before', async () => {
 		const target = await openPanelWithWaitingProposal();
 		expect(saveUserMemory).not.toHaveBeenCalled();
 
@@ -109,8 +108,7 @@ describe('CoWriterPanel memory proposals', () => {
 		);
 	});
 
-	// Spec: REQ-COWRITER-17 -- Reject saves nothing and the proposal goes away.
-	it('saves nothing when the musician rejects', async () => {
+	it('REQ-COWRITER-17: saves nothing when the musician rejects', async () => {
 		const target = await openPanelWithWaitingProposal();
 
 		target.querySelector<HTMLButtonElement>('.proposal .reject')?.click();

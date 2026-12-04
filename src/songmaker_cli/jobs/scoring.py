@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -23,11 +22,16 @@ from songmaker_cli.scoring.pipeline import PipelineConfig
 from songmaker_cli.settings import get_settings
 from songmaker_cli.worker_liveness import JobOwner
 
-from ._runtime import job_is_terminal, sanitize_error, update_job, write_if_active
+from ._runtime import (
+    job_is_terminal,
+    log_job_stopped_terminal,
+    sanitize_error,
+    update_job,
+    write_if_active,
+)
 
 log = logging.getLogger(__name__)
 
-SCORING_JOB_TERMINAL_LOG: Final = "Scoring job %s stopping because job is terminal"
 
 
 @dataclass(frozen=True)
@@ -47,16 +51,19 @@ def run_scoring_job(
     device: str = "cpu",
 ) -> None:
     """Run scoring in a background thread, updating DB status."""
-    log.info("Scoring job %s: gen=%s, scorers=%s", job_id, gen_id, scorers or "all")
+    log.info(
+        "scoring_job.started",
+        extra={"job_id": job_id, "generation_id": gen_id, "scorers": scorers or "all"},
+    )
 
     try:
         if job_is_terminal(db_factory, job_id):
-            log.info(SCORING_JOB_TERMINAL_LOG, job_id)
+            log_job_stopped_terminal(job_id)
             return
 
         update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner)
         if job_is_terminal(db_factory, job_id):
-            log.info(SCORING_JOB_TERMINAL_LOG, job_id)
+            log_job_stopped_terminal(job_id)
             return
 
         scoring_input = load_scoring_input(db_factory, job_id, gen_id)
@@ -72,7 +79,7 @@ def run_scoring_job(
                 error_message=message("jobFailure.scoringAudioMissing"),
                 error_type="setup_error",
             )
-            log.error("Scoring job %s: MP3 not found at %s", job_id, scoring_input.mp3_path_rel)
+            log.error("scoring_mp3.missing", extra={"job_id": job_id})
             return
 
         scorer = jobs.get_scorer_process()
@@ -82,7 +89,7 @@ def run_scoring_job(
             update_job(db_factory, job_id, JobStatus.RUNNING, progress=completed / total)
 
         if job_is_terminal(db_factory, job_id):
-            log.info(SCORING_JOB_TERMINAL_LOG, job_id)
+            log_job_stopped_terminal(job_id)
             return
 
         song_scores = scorer.score(
@@ -94,22 +101,17 @@ def run_scoring_job(
             on_progress=_score_progress,
         )
         if job_is_terminal(db_factory, job_id):
-            log.info(SCORING_JOB_TERMINAL_LOG, job_id)
+            log_job_stopped_terminal(job_id)
             return
 
         if not _persist_scores(db_factory, job_id, gen_id, song_scores):
             return
 
-        log.info(
-            "Scored: %s (%d metrics written) — %s",
-            scoring_input.mp3_path_rel,
-            len(song_scores.to_dict()),
-            song_scores.outcome_summary(),
-        )
+        _log_scored(job_id, song_scores)
         _finish_scoring_job(db_factory, job_id, scorer, song_scores)
 
     except TimeoutError as exc:
-        log.exception("Scoring job timed out: %s", exc)
+        log.exception("scoring_job.timed_out", extra={"job_id": job_id})
         update_job(
             db_factory,
             job_id,
@@ -118,7 +120,7 @@ def run_scoring_job(
             error_type="timeout",
         )
     except Exception as exc:
-        log.exception("Scoring job failed: %s", exc)
+        log.exception("scoring_job.failed", extra={"job_id": job_id})
         update_job(
             db_factory,
             job_id,
@@ -126,6 +128,17 @@ def run_scoring_job(
             error_message=sanitize_error(exc, job_id),
             error_type="scoring_error",
         )
+
+
+def _log_scored(job_id: str, song_scores: SongScores) -> None:
+    log.info(
+        "scoring_job.scored",
+        extra={
+            "job_id": job_id,
+            "metric_count": len(song_scores.to_dict()),
+            "outcome_summary": song_scores.outcome_summary(),
+        },
+    )
 
 
 def _pipeline_config(device: str) -> PipelineConfig:
@@ -198,9 +211,6 @@ def _finish_scoring_job(
     song_scores: SongScores,
 ) -> None:
     if song_scores.any_child_scorer_timed_out:
-        log.warning(
-            "Scoring job %s left a scorer running past its budget — recycling the child",
-            job_id,
-        )
+        log.warning("scorer_child.recycled", extra={"job_id": job_id})
         scorer.recycle()
     update_job(db_factory, job_id, JobStatus.COMPLETED, progress=1.0)

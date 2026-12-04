@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Any
 
 import fakeredis
 import fakeredis.aioredis
@@ -12,8 +14,10 @@ from tandem.testing import aged_epoch
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks, reserve_gpu_hold
+from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache, VramReader
 from songmaker_acestep_worker.models import GenerationTaskResult
+from songmaker_acestep_worker.task_inputs import InputPool, InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload
 from songmaker_cli.constants import REDIS_KEY_PREFIX
@@ -119,3 +123,22 @@ async def reserved_gpu_hold(redis: fakeredis.aioredis.FakeRedis, worker_id: str)
     generation = await reserve_gpu_hold(redis, worker_id)
     assert generation
     return generation
+
+
+def training_runner_environment(tmp_path: Path) -> dict[str, Any]:
+    """What the wrapper hands the training runner besides the task and its request."""
+    uploads = TrainingUploads(pool=InputPool(tmp_path / "inputs"), result_dir=tmp_path / "results")
+    return {
+        "port": 8001,
+        "checkpoint_dir": tmp_path / "safe-root",
+        "training_workspace_dirname": "training",
+        "uploads": uploads,
+    }
+
+
+def input_ref(content: bytes, suffix: InputSuffix = InputSuffix.WAV) -> InputRef:
+    return InputRef(sha256=hashlib.sha256(content).hexdigest(), suffix=suffix)
+
+
+def pool_files(pool: InputPool) -> list[str]:
+    return sorted(entry.name for entry in pool.root.iterdir()) if pool.root.exists() else []

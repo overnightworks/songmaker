@@ -144,12 +144,14 @@ async def _download_with_retries(factory, redis, job_id: str, mode: str) -> None
             return
         last_error = outcome
         log.warning(
-            "Download job %s attempt %d/%d for %s failed: %s",
-            job_id,
-            attempt,
-            DOWNLOAD_MAX_ATTEMPTS,
-            mode,
-            outcome,
+            "model_download_attempt.failed",
+            extra={
+                "job_id": job_id,
+                "attempt": attempt,
+                "max_attempts": DOWNLOAD_MAX_ATTEMPTS,
+                "model_mode": mode,
+            },
+            exc_info=outcome,
         )
 
         if attempt < DOWNLOAD_MAX_ATTEMPTS:

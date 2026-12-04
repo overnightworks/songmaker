@@ -46,8 +46,8 @@ async def leave_if_lm_failed(deps: WorkerDeps, mode: str, error: SubprocessStart
     try:
         await deps.redis.set(lm_failure_key(deps.worker_id), mode)
     except Exception:
-        log.exception("Could not record the LM failure for %s; leaving anyway", mode)
-    log.error("ACE-Step LM did not initialise for %s; ending the worker to retry", mode)
+        log.exception("acestep_lm_failure.record_failed", extra={"mode": mode})
+    log.error("acestep_lm.initialise_failed", extra={"mode": mode})
     deps.request_shutdown(LM_FAILURE_EXIT_CODE)
 
 
@@ -65,9 +65,9 @@ async def retry_failed_load(deps: WorkerDeps) -> None:
     try:
         await deps.cache.load(mode)
     except LmInitFailedError:
-        log.exception("ACE-Step LM failed again for %s; the start fails", mode)
+        log.exception("acestep_lm.initialise_failed_again", extra={"mode": mode})
         raise
     except (SubprocessStartError, CapacityError, UnknownModeError, OSError) as exc:
         deps.last_error = LastError(str(exc), utcnow())
-        log.exception("Retry of the failed %s load failed for another reason; starting empty", mode)
+        log.exception("acestep_lm_retry.failed", extra={"mode": mode})
     await deps.redis.delete(key)

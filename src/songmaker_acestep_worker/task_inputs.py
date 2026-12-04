@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
@@ -55,6 +55,8 @@ class InputSuffix(StrEnum):
     SAFETENSORS = ".safetensors"
 
 
+AUDIO_SUFFIXES: Final = frozenset(InputSuffix) - {InputSuffix.SAFETENSORS}
+
 Sha256Hex = Annotated[str, StringConstraints(pattern=SHA256_PATTERN)]
 Sha256Path = Annotated[str, PathParameter(pattern=SHA256_PATTERN)]
 
@@ -91,25 +93,32 @@ class AdmittedInputs:
     named: tuple[tuple[InputRole, InputRef], ...]
 
 
+@dataclass(frozen=True)
+class AdmittedSamples:
+    """A training's samples while it holds them; the task's end deletes them."""
+
+    refs: tuple[InputRef, ...]
+
+
 @dataclass
 class InputPool:
     """Inputs on the container's own disk, bounded in size each and in total.
 
     Pins and recency live in memory because the directory is emptied at start; the order of
-    `_stored` is the recency, oldest first. A presence check from a worker thread reads
-    `_stored` while the event loop reorders it, so a reorder is one `move_to_end` and a key is
-    never absent in between.
+    `held` is the recency, oldest first. A presence check from a worker thread reads
+    `held` while the event loop reorders it, so a reorder is one `move_to_end` and a key is
+    never absent in between. `held` is a field so a test can watch it at that boundary.
     """
 
     root: Path = Path(DEFAULT_INPUT_POOL_DIR)
     max_input_bytes: int = DEFAULT_INPUT_MAX_BYTES
     max_pool_bytes: int = DEFAULT_INPUT_POOL_MAX_BYTES
-    _stored: OrderedDict[InputRef, int] = field(default_factory=OrderedDict, init=False)
+    held: OrderedDict[InputRef, int] = field(default_factory=OrderedDict)
     _pins: dict[InputRef, int] = field(default_factory=dict, init=False)
     _in_flight_bytes: int = field(default=0, init=False)
 
     def contains(self, ref: InputRef) -> bool:
-        return ref in self._stored
+        return ref in self.held
 
     async def store(self, ref: InputRef, body: AsyncIterator[bytes]) -> None:
         """Hash a body into a temporary file and rename it to `ref` only when the digest matches.
@@ -117,7 +126,7 @@ class InputPool:
         A body for an input the pool already holds is hashed without being written, so it is
         verified like any other, takes no room and evicts nothing.
         """
-        if ref in self._stored:
+        if ref in self.held:
             await self._verify_held(ref, body)
             return
         self.root.mkdir(parents=True, exist_ok=True)
@@ -137,8 +146,8 @@ class InputPool:
                     sink.write(chunk)
             self._refuse_mismatch(digest.hexdigest(), ref)
             temporary.replace(self._path(ref))
-            self._stored[ref] = written
-            self._stored.move_to_end(ref)
+            self.held[ref] = written
+            self.held.move_to_end(ref)
         finally:
             self._in_flight_bytes -= written
             temporary.unlink(missing_ok=True)
@@ -178,28 +187,55 @@ class InputPool:
                 raise HTTPException(
                     status_code=422, detail=ROLE_CONFLICT_DETAIL.format(role=role.value),
                 )
-        absent = [ref for ref in inputs.values() if ref not in self._stored]
+        self._pin_present(inputs.values())
+        paths = {_CONFIG_PATH_FIELDS[role]: str(self._path(ref)) for role, ref in inputs.items()}
+        return AdmittedInputs(replace(config, **paths), tuple(inputs.items()))
+
+    def admit_samples(self, samples: Sequence[InputRef]) -> AdmittedSamples:
+        """Pin a training's samples; refuse the training when one is absent."""
+        self._pin_present(samples)
+        return AdmittedSamples(tuple(samples))
+
+    def _pin_present(self, refs: Iterable[InputRef]) -> None:
+        named = tuple(refs)
+        absent = [ref for ref in named if ref not in self.held]
         if absent:
             raise HTTPException(
                 status_code=INPUT_ABSENT_STATUS,
                 detail={"absent": [ref.model_dump(mode="json") for ref in absent]},
             )
-        for ref in inputs.values():
+        for ref in named:
             self._pin(ref)
             self._touch(ref)
-        paths = {_CONFIG_PATH_FIELDS[role]: str(self._path(ref)) for role, ref in inputs.items()}
-        return AdmittedInputs(replace(config, **paths), tuple(inputs.items()))
+
+    def path_of(self, ref: InputRef) -> Path:
+        return self._path(ref)
 
     def unpin(self, admitted: AdmittedInputs) -> None:
         """Let go of what a refused task named; the inputs stay for the retry."""
-        for _, ref in admitted.named:
-            self._unpin(ref)
+        self._unpin_all(ref for _, ref in admitted.named)
+
+    def unpin_samples(self, admitted: AdmittedSamples) -> None:
+        """Let go of what a refused training named; the samples stay for the retry."""
+        self._unpin_all(admitted.refs)
 
     def release(self, admitted: AdmittedInputs) -> None:
         """Unpin a finished task's inputs; delete its source and reference no other task names."""
         self.unpin(admitted)
-        for role, ref in admitted.named:
-            if role not in _CACHED_ROLES and ref not in self._pins:
+        self._remove_unpinned(ref for role, ref in admitted.named if role not in _CACHED_ROLES)
+
+    def release_samples(self, admitted: AdmittedSamples) -> None:
+        """Unpin a finished training's samples; delete those no other task names."""
+        self.unpin_samples(admitted)
+        self._remove_unpinned(admitted.refs)
+
+    def _unpin_all(self, refs: Iterable[InputRef]) -> None:
+        for ref in refs:
+            self._unpin(ref)
+
+    def _remove_unpinned(self, refs: Iterable[InputRef]) -> None:
+        for ref in refs:
+            if ref not in self._pins:
                 self._remove(ref)
 
     def _pin(self, ref: InputRef) -> None:
@@ -211,27 +247,27 @@ class InputPool:
             del self._pins[ref]
 
     def _touch(self, ref: InputRef) -> None:
-        """Make a held input the most recently used one: the order of `_stored` is the recency."""
-        self._stored.move_to_end(ref)
+        """Make a held input the most recently used one: the order of `held` is the recency."""
+        self.held.move_to_end(ref)
 
     def _path(self, ref: InputRef) -> Path:
         return self.root / ref.file_name
 
     def _remove(self, ref: InputRef) -> None:
-        self._stored.pop(ref, None)
+        self.held.pop(ref, None)
         try:
             self._path(ref).unlink(missing_ok=True)
         except OSError:
-            log.exception("Input %s could not be removed; the next start empties the pool", ref)
+            log.exception("task_input.remove_failed", extra={"input_sha256": ref.sha256})
 
     def _make_room(self, size: int) -> None:
         """Evict the least recently used unpinned inputs, or refuse when that is not enough."""
-        overflow = sum(self._stored.values()) + self._in_flight_bytes + size - self.max_pool_bytes
+        overflow = sum(self.held.values()) + self._in_flight_bytes + size - self.max_pool_bytes
         if overflow <= 0:
             return
         victims: list[InputRef] = []
         freed = 0
-        for ref, stored_bytes in self._stored.items():
+        for ref, stored_bytes in self.held.items():
             if freed >= overflow:
                 break
             if ref not in self._pins:

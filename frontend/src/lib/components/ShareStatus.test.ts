@@ -25,8 +25,7 @@ afterEach(async () => {
 });
 
 describe('ShareStatus', () => {
-	// Spec: REQ-SHARE-18, REQ-SHARE-19
-	it('names a missing resource, focuses the state, and offers one way out', async () => {
+	it('REQ-SHARE-18, REQ-SHARE-19: names a missing resource, focuses the state, and offers one way out', async () => {
 		const target = render({ kind: 'missing', resource: 'playlist' });
 		await tick();
 		const heading = target.querySelector('h1');
@@ -39,8 +38,7 @@ describe('ShareStatus', () => {
 		expect(links[0].getAttribute('href')).toBe('/login');
 	});
 
-	// Spec: REQ-SHARE-20
-	it('offers retry plus a secondary exit for a technical error', async () => {
+	it('REQ-SHARE-20: offers retry plus a secondary exit for a technical error', async () => {
 		const onretry = vi.fn();
 		const target = render({ kind: 'error', resource: 'song', onretry });
 		await tick();

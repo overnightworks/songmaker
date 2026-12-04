@@ -202,7 +202,7 @@ def test_publish_failure_logged_not_raised(caplog: pytest.LogCaptureFixture) -> 
         await loop.stop()
 
     _run(go())
-    assert any("Heartbeat publish failed" in r.message for r in caplog.records)
+    assert any(r.message == "heartbeat.publish_failed" for r in caplog.records)
 
 
 def test_stop_without_start_is_safe() -> None:

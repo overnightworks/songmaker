@@ -7,6 +7,8 @@ multiband compression stability, and stereo widening correctness.
 from __future__ import annotations
 
 import importlib
+import json
+import logging
 import sys
 
 import numpy as np
@@ -194,6 +196,20 @@ def test_lufs_empty_signal() -> None:
     empty = np.array([], dtype=np.float64)
     lufs = measure_lufs(empty, empty, sample_rate=SAMPLE_RATE)
     assert lufs == -70.0, f"Empty signal should return -70.0, got {lufs}"
+
+
+def test_lufs_of_digital_silence_falls_back_with_a_record_strict_json_accepts(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    silence = np.zeros(SAMPLE_RATE, dtype=np.float64)
+
+    with caplog.at_level(logging.WARNING):
+        lufs = measure_lufs(silence, silence.copy(), sample_rate=SAMPLE_RATE)
+
+    assert lufs == -70.0
+    assert caplog.records
+    for record in caplog.records:
+        json.dumps(record.__dict__, default=str, allow_nan=False)
 
 
 def test_lufs_normalization() -> None:

@@ -1,5 +1,3 @@
-// Spec: REQ-PLAYER-03 -- in Now Playing a word sung differently carries a dotted mark whose tap or hover shows one Sung line under its lyric line.
-//
 // The seeded takes carry no cues, so the song's own responses are rewritten to
 // carry word cues built from its lyrics, one word sung as another and one left
 // out. The seeded takes carry no version lyrics either, so they take the
@@ -72,7 +70,9 @@ async function routeSongReads(page: Page, songTitle: string): Promise<void> {
 	);
 }
 
-test('words sung differently carry marks that show what was sung', async ({ page }, testInfo) => {
+test('REQ-PLAYER-03, REQ-PLAYER-30: words sung differently carry marks that show what was sung', async ({
+	page
+}, testInfo) => {
 	const library = readSeededLibrary();
 	const songTitle = library.albumTracks[0].songTitle;
 	await routeSongReads(page, songTitle);

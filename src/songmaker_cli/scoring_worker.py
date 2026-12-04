@@ -54,7 +54,7 @@ class ScoringWorker(WorkerBase):
             async with asyncio.timeout(self._settings.worker_job_timeout):
                 await self._run_logged(claimed.job_id, claimed.payload)
         except TimeoutError:
-            log.error("Scoring job %s outlasted its time limit", claimed.job_id)
+            log.error("scoring_job.timed_out", extra={"job_id": claimed.job_id})
             await asyncio.to_thread(
                 self.fail_job, claimed.job_id, message("jobFailure.tookTooLong"),
                 TIMEOUT_ERROR_TYPE,
@@ -75,11 +75,11 @@ class ScoringWorker(WorkerBase):
     async def start(self) -> None:
         set_scorer_process(self._scorer)
         await super().start()
-        log.info("Scorer subprocess manager initialized")
+        log.info("scorer_manager.initialized")
 
     async def stop(self) -> None:
         await asyncio.to_thread(self._scorer.shutdown)
-        log.info("Scorer subprocess shut down")
+        log.info("scorer_subprocess.stopped")
         await super().stop()
 
 

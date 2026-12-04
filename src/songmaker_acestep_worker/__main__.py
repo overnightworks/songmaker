@@ -19,6 +19,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
 from songmaker_acestep_worker.gpu_util import check_gpu_health, read_gpu_vram_stats
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
+from songmaker_acestep_worker.lora_training import default_train_lora_runner
 from songmaker_acestep_worker.model_cache import ModelCache
 from songmaker_acestep_worker.registry_client import RegistryClient, WorkerRegistration
 from songmaker_acestep_worker.settings import WorkerSettings, get_worker_settings
@@ -30,7 +31,6 @@ from songmaker_acestep_worker.wrapper import (
     build_state_payload,
     create_app,
     default_generate_runner,
-    default_train_lora_runner,
 )
 
 SERVICE_NAME = "songmaker-acestep-worker"

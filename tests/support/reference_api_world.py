@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
+from support.object_store import StoredFilePlace
 from support.reference_rows import a_reference
 from support.web_app import make_test_app, refusal_body, seed_session, web_client
 
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import (
     Album,
     Generation,
@@ -20,6 +24,9 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.timestamps import utcnow
+
+if TYPE_CHECKING:
+    from songmaker_cli.object_store import ObjectStore
 
 REFERENCES_PATH = "/api/references"
 WAV_BYTES = b"RIFF" + b"\x00" * 200
@@ -36,10 +43,16 @@ def _seed_owner_other_and_admin_accounts(session) -> None:
     ])
 
 
-def sign_in_owner(tmp_path: Path, factory: sessionmaker) -> TestClient:
-    """An app on ``factory`` with the owner, another member and an admin; the owner is signed in."""
+def sign_in_owner(
+    tmp_path: Path, factory: sessionmaker, object_store: ObjectStore | None = None,
+) -> TestClient:
+    """An app on ``factory`` with the owner, another member and an admin; the owner is signed in.
+
+    The app's store is ``object_store``, else the run's.
+    """
     client, _ = make_test_app(
         tmp_path, factory=factory, seed_db=_seed_owner_other_and_admin_accounts,
+        object_store=object_store,
     )
     seed_session(client, "owner")
     return client
@@ -48,6 +61,12 @@ def sign_in_owner(tmp_path: Path, factory: sessionmaker) -> TestClient:
 @pytest.fixture
 def signed_in(tmp_path: Path, pg_factory) -> TestClient:
     return sign_in_owner(tmp_path, pg_factory)
+
+
+@pytest.fixture
+def signed_in_to_store(tmp_path: Path, pg_factory) -> Callable[[ObjectStore], TestClient]:
+    """The owner, signed in to an app whose store is the one given."""
+    return lambda object_store: sign_in_owner(tmp_path, pg_factory, object_store)
 
 
 def reference_rows(client: TestClient) -> list[ReferenceRecording]:
@@ -68,11 +87,13 @@ def post_reference(
 def seed_reference(
     client: TestClient, user_id: str, name: str, *, created_at: datetime | None = None,
     reference_id: str | None = None, duration_sec: float | None = 12.5,
+    storage_path: str | None = None,
 ) -> str:
     with client.app.state.ctx.db() as session:
         row = a_reference(
             session, user_id, name=name, size_bytes=1, duration_sec=duration_sec,
             created_at=created_at, reference_id=reference_id, unused_since=utcnow(),
+            storage_path=storage_path,
         )
         session.commit()
         return row.id
@@ -84,13 +105,51 @@ def signed_in_as(signed_in: TestClient, username: str) -> TestClient:
     return client
 
 
+def audio_path(reference_id: str) -> str:
+    return f"{REFERENCES_PATH}/{reference_id}/audio"
+
+
+def reference_storage_path(client: TestClient, reference_id: str) -> str:
+    """The stored path the reference's row names, read before the row is deleted."""
+    return next(row.storage_path for row in reference_rows(client) if row.id == reference_id)
+
+
+def reference_object_key(client: TestClient, reference_id: str) -> str:
+    """The key of the reference's object, under the prefix the running case isolates."""
+    return stored_file_key(reference_storage_path(client, reference_id))
+
+
+def _write_claim_file(client: TestClient, storage_path: str) -> None:
+    claim_file = client.app.state.ctx.audio_dir / storage_path
+    claim_file.parent.mkdir(parents=True, exist_ok=True)
+    claim_file.write_bytes(AUDIO_BYTES)
+
+
 def seed_playable(
     client: TestClient, user_id: str = "owner-id", name: str = SECRET_FILENAME,
 ) -> str:
     reference_id = seed_reference(client, user_id, name)
-    refs = client.app.state.ctx.audio_dir / user_id / "refs"
-    refs.mkdir(parents=True, exist_ok=True)
-    (refs / name).write_bytes(AUDIO_BYTES)
+    _write_claim_file(client, reference_storage_path(client, reference_id))
+    return reference_id
+
+
+BUCKET_AUDIO_BYTES = bytes(reversed(AUDIO_BYTES))
+"""What a reference's object holds, apart from what its claim file holds (`AUDIO_BYTES`)."""
+
+
+def seed_reference_held_in(
+    client: TestClient, store: ObjectStore, places: tuple[StoredFilePlace, ...],
+    user_id: str = "owner-id", name: str = SECRET_FILENAME,
+) -> str:
+    """A reference row whose audio the claim, the bucket, both or neither hold."""
+    reference_id = seed_reference(client, user_id, name)
+    if StoredFilePlace.CLAIM in places:
+        _write_claim_file(client, reference_storage_path(client, reference_id))
+    if StoredFilePlace.BUCKET in places:
+        store.put_bytes(
+            reference_object_key(client, reference_id), BUCKET_AUDIO_BYTES,
+            content_type="audio/wav",
+        )
     return reference_id
 
 

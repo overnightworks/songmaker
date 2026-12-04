@@ -64,7 +64,7 @@ def _account_language(request: Request) -> str | None:
                 config=web_auth_config(request),
             )
     except SQLAlchemyError:
-        log.exception("The session store failed; the page language follows the browser")
+        log.exception("page_language_session.failed")
         return None
 
 

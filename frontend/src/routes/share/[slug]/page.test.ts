@@ -179,8 +179,7 @@ describe('shared album page', () => {
 		expect(mockFetch.mock.calls[0][0]).toBe('/shared/shared-album');
 	});
 
-	// Spec: REQ-SHARE-18, REQ-SHARE-19, REQ-SHARE-20
-	it('925_M2_W2: says in one line that a gone album link is no longer shared, with no player', async () => {
+	it('REQ-SHARE-18, REQ-SHARE-19, REQ-SHARE-20: 925_M2_W2: says in one line that a gone album link is no longer shared, with no player', async () => {
 		mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
 		const target = document.createElement('div');
 		document.body.appendChild(target);

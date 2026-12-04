@@ -242,8 +242,7 @@ describe('songTakeQueue', () => {
 		]
 	});
 
-	// Spec: REQ-LISTENING-08 -- the song's takes follow in the order the take list shows them.
-	it("holds the playable takes in the take list's order, the tapped one in play", () => {
+	it("REQ-LISTENING-09: holds the playable takes in the take list's order, the tapped one in play", () => {
 		const queue = songTakeQueue(song, 'g-v2');
 
 		expect(queue?.takes.map((queued) => queued.generation.id)).toEqual([

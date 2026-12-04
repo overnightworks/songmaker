@@ -139,7 +139,7 @@ class HeartbeatLoop:
             try:
                 await self.publish_once()
             except Exception:
-                log.warning("Heartbeat publish failed", exc_info=True)
+                log.warning("heartbeat.publish_failed", exc_info=True)
             try:
                 await asyncio.wait_for(self._stop_event.wait(), timeout=self._interval)
             except asyncio.TimeoutError:

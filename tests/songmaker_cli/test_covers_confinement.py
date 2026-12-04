@@ -213,7 +213,7 @@ def _suggestion(audio_dir: Path, relative: str = SUGGESTION_RELATIVE) -> Path:
 
 def test_a_suggestion_png_is_removed(audio_dir: Path) -> None:
     path = _suggestion(audio_dir)
-    remove_cover_suggestion_files(audio_dir, [SUGGESTION_RELATIVE])
+    remove_cover_suggestion_files(audio_dir, [SUGGESTION_RELATIVE], store=None)
     assert not path.exists()
 
 
@@ -223,7 +223,7 @@ def test_a_png_outside_the_suggestions_folder_is_skipped_with_a_warning(
 ) -> None:
     other = _suggestion(audio_dir, "elsewhere-in-audio/x.png")
     with caplog.at_level(logging.WARNING):
-        remove_cover_suggestion_files(audio_dir, ["elsewhere-in-audio/x.png"])
+        remove_cover_suggestion_files(audio_dir, ["elsewhere-in-audio/x.png"], store=None)
     assert "outside suggestion root" in caplog.text
     assert other.is_file()
 

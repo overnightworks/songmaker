@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -173,7 +175,7 @@ def test_done_event_carries_the_result_as_json() -> None:
 
 @pytest.mark.parametrize("kind", ["generate", "download", "train_lora"])
 def test_fail_terminal(kind: TaskKind) -> None:
-    """S7-07: Two-argument failure remains compatible for every task kind."""
+    """Two-argument failure remains compatible for every task kind."""
 
     async def go():
         store = TaskStore()
@@ -264,7 +266,7 @@ def test_a_stream_closes_cleanly_after_the_sweep_dropped_its_finished_task() -> 
 
 @pytest.mark.parametrize("error_kind", [None, "gpu_out_of_memory"])
 def test_subscribe_already_failed_yields_only_initial(error_kind: TaskErrorKind | None) -> None:
-    """S7-05/S7-06: Live and late subscribers receive the identical failure snapshot."""
+    """Live and late subscribers receive the identical failure snapshot."""
 
     async def go():
         store = TaskStore()
@@ -288,7 +290,7 @@ def test_subscribe_already_failed_yields_only_initial(error_kind: TaskErrorKind 
 
 @pytest.mark.parametrize("state", ["pending", "running", "done"])
 def test_error_kind_is_null_without_failure(state: str) -> None:
-    """S7-06: Non-failure snapshots and events explicitly serialize null."""
+    """Non-failure snapshots and events explicitly serialize null."""
 
     async def go():
         store = TaskStore()
@@ -430,6 +432,30 @@ def test_sweep_loop_drops_expired_terminal_tasks_and_keeps_the_rest(
     assert old_done is None
     assert running is not None
     assert fresh_done is not None
+
+
+def test_a_result_that_cannot_be_removed_is_logged_without_its_file_name(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    undeletable = tmp_path / "take-0123abcd.wav"
+    undeletable.mkdir()
+
+    async def go():
+        store = TaskStore()
+        task_id = await store.create("generate")
+        await store.complete(task_id, _generated(), result_file=undeletable)
+        return await store.discard_result(task_id)
+
+    with caplog.at_level(logging.WARNING):
+        _run(go())
+
+    assert caplog.records
+    assert "take-0123abcd" not in repr(
+        [
+            {k: v for k, v in record.__dict__.items() if k not in {"exc_info", "exc_text"}}
+            for record in caplog.records
+        ]
+    )
 
 
 def test_sweep_loop_continues_after_a_failed_sweep(

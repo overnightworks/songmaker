@@ -8,6 +8,7 @@ export default defineConfig({
 		conditions: ['browser']
 	},
 	test: {
+		sequence: { shuffle: true },
 		// The setup file and jsdom belong to the component tests; the coverage
 		// report's test runs in plain Node.
 		projects: [
@@ -47,6 +48,7 @@ export default defineConfig({
 			],
 			reporter: ['text', 'text-summary', 'lcov'],
 			reportsDirectory: '../reports/frontend-coverage',
+			// These thresholds sit below 100 %; #2481 raises them to 100 %.
 			thresholds: {
 				statements: 94,
 				lines: 95,

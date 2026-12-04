@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from songmaker_cli.audio_paths import is_plain_path_component, lora_root
 from songmaker_cli.cover_suggestions import remove_album_cover_suggestion_files
-from songmaker_cli.covers import remove_album_cover_files, remove_song_cover_files
+from songmaker_cli.covers import ALBUM_COVERS, SONG_COVERS
 from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction_ends
 from songmaker_cli.db.models import Song
 from songmaker_cli.db.queries.albums import delete_album, list_expired_albums
@@ -41,7 +41,7 @@ from songmaker_cli.db.queries.songs import delete_song, list_expired_songs, list
 from songmaker_cli.db.soft_delete import soft_delete_cutoff
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.settings import get_settings
-from songmaker_cli.stored_files import delete_take_files
+from songmaker_cli.stored_files import delete_take_files, remove_cover_files
 from songmaker_cli.timestamps import utcnow
 
 if TYPE_CHECKING:
@@ -157,10 +157,10 @@ def run_cleanup_expired(
 
     delete_take_files(audio_dir, purge.paths, store=None)
     for album_id in purge.album_ids:
-        remove_album_cover_files(audio_dir, album_id)
+        remove_cover_files(audio_dir, ALBUM_COVERS, album_id, store=None)
         remove_album_cover_suggestion_files(audio_dir, album_id)
     for song_id in purge.song_ids:
-        remove_song_cover_files(audio_dir, song_id)
+        remove_cover_files(audio_dir, SONG_COVERS, song_id, store=None)
     album_count, song_count = len(purge.album_ids), len(purge.orphan_song_ids)
     if album_count or song_count:
         log.info(

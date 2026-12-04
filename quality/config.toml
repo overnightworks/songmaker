@@ -12,6 +12,102 @@ mandatory_jobs = [
 render_pass = "Render pass"
 
 [[gate.loosened]]
+what = "size baseline adds ccn frontend/e2e/helpers.ts constructor 27"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds ccn frontend/src/lib/services/audioPlayer.svelte.ts attachListeners 44"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/e2e/helpers.ts constructor 73"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/e2e/seed.ts seedLibrary 80"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/e2e/share-playlist-fixtures.ts createRealPlaylist 82"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/actions/kineticScroll.ts kineticScroll 309"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/components/CoWriterPanel.svelte runTurn 71"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/services/audioPlayer-test-fixtures.ts continuousDeckModule 88"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/services/audioPlayer.svelte.ts attachListeners 120"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/services/referencePreview.svelte.ts createReferencePreview 66"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/stores/addressLoad.svelte.ts createAddressLoad 74"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/stores/adminPolling.ts createPollingStore 90"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/stores/connectivity.ts reloadWhileUnreachable 68"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/stores/resourceSync.test.ts setup 92"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/test-utils/library-history.ts describeBackClosesOverlay 88"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
+what = "size baseline adds function_lines frontend/src/lib/utils/visualizer.ts drawFrame 71"
+item = "overnightworks/songmaker#3455"
+date = 2026-11-23
+reason = "quality v0.25.0 measures scripts; the operator ruled on quality#884 line 1 that existing functions are recorded and declared at the pin move"
+
+[[gate.loosened]]
 what = 'import contract "Independent packages do not import the application" changes source_modules'
 item = "#3386"
 date = 2026-11-21
@@ -196,71 +292,54 @@ date = 2026-11-13
 reason = "written by design-catalogs from frontend/src/lib/catalogs/en.po and de.po and proven by its --check in Backend static checks, which Backend (Python 3.14) needs"
 
 [[root.allow]]
-entry = "alembic.ini"
-reason = "Alembic's own configuration, which the tool finds at the root"
-
-[[root.allow]]
-entry = "docker/"
-reason = "the worker Dockerfiles and the test stack's compose files, built apart from the Python package"
-
-[[root.allow]]
-entry = "frontend/"
-reason = "the web client, built apart from the Python package"
-
-[[root.allow]]
-entry = "legal/"
-reason = "the app's own section of the central privacy notice and terms of use, which the central legal pages read from git"
-
-[[root.allow]]
 entry = "vendor/"
+ends = "#3570"
 reason = "the ACE-Step fork, a git submodule"
 
 [[layout.allow]]
 path = "frontend/src/lib/components/detail-back.test.ts"
 rule = "test-layout"
+ends = "#3569"
 reason = "proves how the detail views' back control walks the history controller across several components, which no single component owns"
 
 [[layout.allow]]
 path = "frontend/src/lib/components/frequent-hitbox.test.ts"
 rule = "test-layout"
+ends = "#3569"
 reason = "proves the touch target size of the controls that sit in many components, which no single component owns"
 
 [[layout.allow]]
 path = "frontend/src/lib/components/share/share-import-boundary.test.ts"
 rule = "test-layout"
+ends = "#3569"
 reason = "a grep gate over every source file that the share surface mounts, with no single subject"
 
 [[layout.allow]]
 path = "tests/test_dockerfiles.py"
 rule = "test-layout"
+ends = "#3571"
 reason = "proves the instructions of the Dockerfiles, which lie outside every package"
 
 [[layout.allow]]
 path = "tests/test_packaging_boundary.py"
 rule = "test-layout"
+ends = "#3571"
 reason = "proves the container extras against the image entrypoints, which span every package"
 
 [[layout.allow]]
 path = "tests/test_web_start_script.py"
 rule = "test-layout"
+ends = "#3571"
 reason = "proves the web image's start script under docker/scripts, which no package owns"
 
 [[layout.allow]]
 path = "tests/test_import_boundaries.py"
 rule = "test-layout"
+ends = "#3572"
 reason = "the planted-breach proof of the import contracts, which span every package"
-
-[[layout.allow]]
-path = "tests/test_postgresql_databases.py"
-rule = "test-layout"
-reason = "proves the test-database owner tests/support/postgresql.py, which mirrors no production module"
-
-[[layout.allow]]
-path = "tests/test_postgresql_url_owner.py"
-rule = "test-layout"
-reason = "a structural rule over tests/conftest.py, which mirrors no production module"
 
 [[layout.allow]]
 path = "tests/test_shard_selection.py"
 rule = "test-layout"
+ends = "#3572"
 reason = "proves the shard selection of tests/conftest.py, which lies outside every package"
