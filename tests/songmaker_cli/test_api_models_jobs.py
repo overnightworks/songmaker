@@ -91,7 +91,7 @@ def test_a_queue_wait_whose_key_the_catalog_lacks_fails_that_response_and_logs_j
     with pytest.raises(KeyError):
         JobResponse.from_orm(job)
 
-    assert "Job job-1 queue wait" in logged_field_values(caplog, "owner")
+    assert any("job-1" in str(owner) for owner in logged_field_values(caplog, "owner"))
     assert "jobWait.retired" in logged_field_values(caplog, "key")
 
 

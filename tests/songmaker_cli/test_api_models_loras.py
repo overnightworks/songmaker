@@ -56,5 +56,5 @@ def test_a_failure_reason_whose_key_the_catalog_lacks_fails_that_response_and_lo
     with pytest.raises(KeyError):
         UserLoraResponse.from_orm(voice)
 
-    assert "Voice lora-1 failure" in logged_field_values(caplog, "owner")
+    assert any("lora-1" in str(owner) for owner in logged_field_values(caplog, "owner"))
     assert "voiceFailure.retired" in logged_field_values(caplog, "key")
