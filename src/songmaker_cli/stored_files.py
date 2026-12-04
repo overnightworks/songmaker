@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+from collections.abc import Callable, Iterable
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn
@@ -199,24 +200,26 @@ def delete_take_files(audio_dir: Path, paths: list[str], *, store: ObjectStore |
         _delete_take_objects(store, paths)
 
 
+def _object_keys(
+    relative_path: str, names_of: Callable[[str], Iterable[str]] = lambda path: (path,),
+) -> list[str]:
+    """The bucket keys of the files `names_of` names for the path; none when it is refused."""
+    try:
+        return [stored_file_key(name) for name in names_of(relative_path)]
+    except AudioPathRejectedError:
+        log.warning("stored_file_object.delete_blocked", extra={"stored_path": relative_path})
+        return []
+
+
 def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
-    keys: list[str] = []
-    for relative_path in paths:
-        try:
-            keys.extend(stored_file_key(name) for name in generation_file_set(relative_path))
-        except AudioPathRejectedError:
-            log.warning("Path blocked in object delete: %s", relative_path)
-    delete_stored_objects(store, keys)
+    delete_stored_objects(
+        store, [key for path in paths for key in _object_keys(path, generation_file_set)],
+    )
 
 
 def delete_stored_file_object(store: ObjectStore, relative_path: str) -> None:
     """Remove the object of one stored file, leaving an orphan the log names on a refusal."""
-    try:
-        key = stored_file_key(relative_path)
-    except AudioPathRejectedError:
-        log.warning("Path blocked in object delete: %s", relative_path)
-        return
-    delete_stored_objects(store, [key])
+    delete_stored_objects(store, _object_keys(relative_path))
 
 
 def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
@@ -231,6 +234,17 @@ def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
         log.warning("Orphaned objects after delete: %s", refused)
 
 
+def fetch_stored_file(store: ObjectStore, stored_path: str, destination: Path) -> None:
+    """Write the stored file's object to `destination`; raises `ObjectMissingError`.
+
+    The destination is untouched when the bucket holds no object of the file.
+    """
+    body = store.open(stored_file_key(stored_path))
+    with destination.open("wb") as local_file:
+        for chunk in body.chunks():
+            local_file.write(chunk)
+
+
 def copy_take_file(ctx: AppContext, stored_path: str, destination: Path) -> None:
     """Copy the take's file to `destination`: from the bucket, else from the claim.
 
@@ -238,13 +252,9 @@ def copy_take_file(ctx: AppContext, stored_path: str, destination: Path) -> None
     claim; a take in neither place raises `AudioFileNotFoundError`.
     """
     try:
-        audio = ctx.object_store.open(stored_file_key(stored_path))
+        fetch_stored_file(ctx.object_store, stored_path, destination)
     except ObjectMissingError:
         shutil.copyfile(resolve_audio_path(ctx.audio_dir, stored_path), destination)
-        return
-    with destination.open("wb") as target:
-        for chunk in audio.chunks():
-            target.write(chunk)
 
 
 def delete_voice_sample_file(audio_dir: Path, relative_path: str, store: ObjectStore) -> None:
