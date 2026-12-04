@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -13,7 +12,7 @@ from typing import Any
 
 import httpx
 import pytest
-from support.wrapper_deps import INTERNAL_HEADERS, http_scope, make_deps, run
+from support.wrapper_deps import INTERNAL_HEADERS, http_scope, input_ref, make_deps, run
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker import task_inputs
@@ -26,10 +25,6 @@ from songmaker_cli.constants import USER_LORA_MAX_SAMPLES, USER_LORA_SAMPLE_MAX_
 
 _INPUT_BOUND = 64
 _POOL_BOUND = 160
-
-
-def _ref(content: bytes, suffix: InputSuffix = InputSuffix.WAV) -> InputRef:
-    return InputRef(sha256=hashlib.sha256(content).hexdigest(), suffix=suffix)
 
 
 def _body_of(fill: bytes, size: int = 40) -> bytes:
@@ -105,7 +100,7 @@ def test_an_upload_is_stored_under_its_digest_and_suffix_and_reported_present(
 ) -> None:
     deps = _pool_deps(tmp_path)
     content = _body_of(b"a")
-    ref = _ref(content, InputSuffix.FLAC)
+    ref = input_ref(content, InputSuffix.FLAC)
 
     async def go() -> None:
         async with _serving_pool(deps) as client:
@@ -131,14 +126,14 @@ _HELD = _body_of(b"h", 10)
             id="body-growing-past-the-bound-while-streaming",
         ),
         pytest.param(
-            [_body_of(b"a", 40), _body_of(b"a", 40)], _ref(_HELD).sha256, ".wav", 413, _HELD,
+            [_body_of(b"a", 40), _body_of(b"a", 40)], input_ref(_HELD).sha256, ".wav", 413, _HELD,
             id="body-growing-past-the-bound-under-a-held-digest",
         ),
         pytest.param(
-            _body_of(b"a"), _ref(b"other").sha256, ".wav", 422, None, id="digest-mismatch",
+            _body_of(b"a"), input_ref(b"other").sha256, ".wav", 422, None, id="digest-mismatch",
         ),
         pytest.param(
-            _body_of(b"a"), _ref(_HELD).sha256, ".wav", 422, _HELD,
+            _body_of(b"a"), input_ref(_HELD).sha256, ".wav", 422, _HELD,
             id="digest-mismatch-under-a-held-digest",
         ),
         pytest.param(
@@ -158,12 +153,12 @@ def test_a_refused_upload_leaves_no_file(
     held: bytes | None,
 ) -> None:
     deps = _pool_deps(tmp_path)
-    announced = digest or _ref(body if isinstance(body, bytes) else b"".join(body)).sha256
+    announced = digest or input_ref(body if isinstance(body, bytes) else b"".join(body)).sha256
 
     async def go() -> httpx.Response:
         async with _serving_pool(deps) as client:
             if held is not None:
-                await _put_input(client, _ref(held), held)
+                await _put_input(client, input_ref(held), held)
             return await client.put(
                 f"/inputs/{announced}",
                 params={"suffix": suffix},
@@ -171,7 +166,7 @@ def test_a_refused_upload_leaves_no_file(
             )
 
     assert run(go()).status_code == status
-    assert _pool_files(deps.input_pool) == ([f"{_ref(held).sha256}.wav"] if held else [])
+    assert _pool_files(deps.input_pool) == ([f"{input_ref(held).sha256}.wav"] if held else [])
 
 
 def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
@@ -188,7 +183,7 @@ def test_an_announced_length_over_the_bound_is_refused_before_the_body_is_read(
     async def go() -> httpx.Response:
         async with _serving_pool(deps) as client:
             return await client.put(
-                f"/inputs/{_ref(content).sha256}",
+                f"/inputs/{input_ref(content).sha256}",
                 params={"suffix": ".wav"},
                 content=body(),
                 headers={"Content-Length": str(len(content))},
@@ -218,7 +213,7 @@ def test_a_client_that_disconnects_mid_upload_leaves_no_file_and_raises_nothing(
         pass
 
     scope = http_scope(
-        f"/inputs/{_ref(content).sha256}", method="PUT", query_string=b"suffix=.wav",
+        f"/inputs/{input_ref(content).sha256}", method="PUT", query_string=b"suffix=.wav",
     )
 
     run(create_app(deps)(scope, receive, send))
@@ -238,7 +233,7 @@ def test_an_upload_without_the_right_token_stores_nothing(
 
     async def go() -> httpx.Response:
         async with _serving_pool(deps, headers) as client:
-            return await _put_input(client, _ref(content), content)
+            return await _put_input(client, input_ref(content), content)
 
     assert run(go()).status_code == status
     assert not deps.input_pool.root.exists()
@@ -247,7 +242,7 @@ def test_an_upload_without_the_right_token_stores_nothing(
 def test_a_reader_never_sees_an_input_before_its_digest_matched(tmp_path: Path) -> None:
     pool = InputPool(tmp_path / "pool", _INPUT_BOUND, _POOL_BOUND)
     content = _body_of(b"a")
-    ref = _ref(content)
+    ref = input_ref(content)
     seen_mid_stream: list[tuple[bool, bool]] = []
 
     async def body() -> AsyncIterator[bytes]:
@@ -269,7 +264,7 @@ def test_a_body_that_fails_while_streaming_leaves_no_file(tmp_path: Path) -> Non
         yield b"partial"
         raise ConnectionError("client went away")
 
-    storing = pool.store(_ref(b"partial-and-more"), body())
+    storing = pool.store(input_ref(b"partial-and-more"), body())
 
     with pytest.raises(ConnectionError):
         run(storing)
@@ -282,15 +277,15 @@ def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path
     oldest, used, newest = (_body_of(fill) for fill in (b"a", b"b", b"c"))
 
     async def go() -> None:
-        await pool.store(_ref(oldest), _chunks([oldest]))
-        await pool.store(_ref(used), _chunks([used]))
-        pool.release(pool.admit({InputRole.ADAPTER: _ref(oldest)}, AceStepConfig("", "")))
-        await pool.store(_ref(newest), _chunks([newest]))
+        await pool.store(input_ref(oldest), _chunks([oldest]))
+        await pool.store(input_ref(used), _chunks([used]))
+        pool.release(pool.admit({InputRole.ADAPTER: input_ref(oldest)}, AceStepConfig("", "")))
+        await pool.store(input_ref(newest), _chunks([newest]))
 
     run(go())
 
-    assert [pool.contains(_ref(c)) for c in (oldest, used, newest)] == [True, False, True]
-    assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (oldest, newest))
+    assert [pool.contains(input_ref(c)) for c in (oldest, used, newest)] == [True, False, True]
+    assert _pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (oldest, newest))
 
 
 def test_uploading_an_input_the_pool_holds_again_verifies_the_body_and_evicts_nothing(
@@ -305,15 +300,15 @@ def test_uploading_an_input_the_pool_holds_again_verifies_the_body_and_evicts_no
         yield held
 
     async def go() -> None:
-        await pool.store(_ref(other), _chunks([other]))
-        await pool.store(_ref(held), _chunks([held]))
-        await pool.store(_ref(held), repeated_body())
+        await pool.store(input_ref(other), _chunks([other]))
+        await pool.store(input_ref(held), _chunks([held]))
+        await pool.store(input_ref(held), repeated_body())
 
     run(go())
 
     assert pulled == [held]
-    assert [pool.contains(_ref(c)) for c in (held, other)] == [True, True]
-    assert _pool_files(pool) == sorted(f"{_ref(c).sha256}.wav" for c in (held, other))
+    assert [pool.contains(input_ref(c)) for c in (held, other)] == [True, True]
+    assert _pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (held, other))
 
 
 def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used(
@@ -323,14 +318,14 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
     held, other, newest = (_body_of(fill) for fill in (b"a", b"b", b"c"))
 
     async def go() -> None:
-        await pool.store(_ref(held), _chunks([held]))
-        await pool.store(_ref(other), _chunks([other]))
-        await pool.store(_ref(held), _chunks([held]))
-        await pool.store(_ref(newest), _chunks([newest]))
+        await pool.store(input_ref(held), _chunks([held]))
+        await pool.store(input_ref(other), _chunks([other]))
+        await pool.store(input_ref(held), _chunks([held]))
+        await pool.store(input_ref(newest), _chunks([newest]))
 
     run(go())
 
-    assert [pool.contains(_ref(c)) for c in (held, other, newest)] == [True, False, True]
+    assert [pool.contains(input_ref(c)) for c in (held, other, newest)] == [True, False, True]
 
 
 class _PresenceWatchedStore(OrderedDict[InputRef, int]):
@@ -376,7 +371,7 @@ def test_a_presence_check_never_misses_an_input_between_the_steps_that_refresh_i
     tmp_path: Path,
 ) -> None:
     held = _body_of(b"a")
-    ref = _ref(held)
+    ref = input_ref(held)
     pool, watched = _watched_pool(tmp_path, ref)
     run(pool.store(ref, _chunks([held])))
 
@@ -390,7 +385,7 @@ def test_a_presence_check_never_misses_an_input_between_the_steps_of_overlapping
     tmp_path: Path,
 ) -> None:
     held = _body_of(b"a")
-    ref = _ref(held)
+    ref = input_ref(held)
     pool, watched = _watched_pool(tmp_path, ref)
     first_may_finish = asyncio.Event()
 
@@ -416,7 +411,7 @@ def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_th
 ) -> None:
     pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100)
     held = _body_of(b"a")
-    ref = _ref(held)
+    ref = input_ref(held)
 
     async def go() -> None:
         await pool.store(ref, _chunks([held]))
@@ -443,13 +438,13 @@ def test_an_upload_the_pool_cannot_fit_without_evicting_a_named_input_is_refused
 
     async def go() -> None:
         async with _serving_pool(deps) as client:
-            await _put_input(client, _ref(named), named)
-            deps.input_pool.admit({InputRole.ADAPTER: _ref(named)}, AceStepConfig("", ""))
-            assert (await _put_input(client, _ref(other), other)).status_code == 507
+            await _put_input(client, input_ref(named), named)
+            deps.input_pool.admit({InputRole.ADAPTER: input_ref(named)}, AceStepConfig("", ""))
+            assert (await _put_input(client, input_ref(other), other)).status_code == 507
 
     run(go())
 
-    assert _pool_files(deps.input_pool) == [_ref(named).file_name]
+    assert _pool_files(deps.input_pool) == [input_ref(named).file_name]
 
 
 def test_the_default_pool_bound_admits_one_training_and_a_generations_three_inputs() -> None:
@@ -485,7 +480,7 @@ def test_a_generation_runs_on_pool_paths_and_frees_its_source_and_reference_afte
         InputRole.REFERENCE: (_body_of(b"r"), InputSuffix.MP3),
         InputRole.ADAPTER: (_body_of(b"l"), InputSuffix.SAFETENSORS),
     }
-    refs = {role: _ref(content, suffix) for role, (content, suffix) in contents.items()}
+    refs = {role: input_ref(content, suffix) for role, (content, suffix) in contents.items()}
     seen: dict[str, bytes] = {}
 
     async def runner(store: TaskStore, task_id: str, *, config: AceStepConfig, **_: Any) -> None:
@@ -514,7 +509,7 @@ def test_a_generation_runs_on_pool_paths_and_frees_its_source_and_reference_afte
 def test_an_input_two_tasks_name_is_deleted_only_when_the_last_one_ends(tmp_path: Path) -> None:
     pool = InputPool(tmp_path / "pool", _INPUT_BOUND, _POOL_BOUND)
     content = _body_of(b"a")
-    ref = _ref(content)
+    ref = input_ref(content)
     run(pool.store(ref, _chunks([content])))
     config = AceStepConfig("", "")
 
@@ -533,7 +528,7 @@ def test_a_generation_naming_an_absent_input_is_refused_with_its_digest_until_up
 ) -> None:
     deps = _pool_deps(tmp_path)
     content = _body_of(b"a")
-    ref = _ref(content)
+    ref = input_ref(content)
 
     async def go() -> tuple[httpx.Response, httpx.Response]:
         async with _serving_pool(deps) as client:
@@ -554,7 +549,7 @@ def test_a_generation_naming_an_absent_input_is_refused_with_its_digest_until_up
 def test_a_generation_naming_an_input_and_a_path_for_one_role_is_refused(tmp_path: Path) -> None:
     deps = _pool_deps(tmp_path)
     content = _body_of(b"a")
-    ref = _ref(content)
+    ref = input_ref(content)
 
     async def go() -> httpx.Response:
         async with _serving_pool(deps) as client:
@@ -573,18 +568,18 @@ def test_a_refused_generation_keeps_its_input_for_the_retry_but_stops_naming_it(
 ) -> None:
     deps = _pool_deps(tmp_path, pool_bound=100)
     named, filler = _body_of(b"a", 60), _body_of(b"b", 60)
-    ref = _ref(named)
+    ref = input_ref(named)
 
     async def go() -> httpx.Response:
         async with _serving_pool(deps) as client:
             await _put_input(client, ref, named)
             refused = await _submit_generation(client, {InputRole.SOURCE: ref})
             assert await _present(client, ref)
-            assert (await _put_input(client, _ref(filler), filler)).status_code == 204
+            assert (await _put_input(client, input_ref(filler), filler)).status_code == 204
             return refused
 
     assert run(go()).status_code == 409
-    assert _pool_files(deps.input_pool) == [_ref(filler).file_name]
+    assert _pool_files(deps.input_pool) == [input_ref(filler).file_name]
 
 
 def test_an_input_that_cannot_be_removed_is_logged_and_does_not_stop_the_release(
@@ -592,7 +587,7 @@ def test_an_input_that_cannot_be_removed_is_logged_and_does_not_stop_the_release
 ) -> None:
     pool = InputPool(tmp_path / "pool", _INPUT_BOUND, _POOL_BOUND)
     content = _body_of(b"a")
-    ref = _ref(content)
+    ref = input_ref(content)
     run(pool.store(ref, _chunks([content])))
     admitted = pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", ""))
     (pool.root / ref.file_name).unlink()

@@ -17,10 +17,12 @@ from songmaker_acestep_worker.task_store import ResultDiscard, TaskStore
 _CHUNK_BYTES: Final = 64 * 1024
 
 
-def write_result_file(output_root: Path, task_id: str, content: bytes) -> Path:
+def write_result_file(
+    output_root: Path, task_id: str, content: bytes, *, suffix: str = ".wav",
+) -> Path:
     try:
         output_root.mkdir(parents=True, exist_ok=True)
-        result_file = output_root / f"{task_id}-{uuid4().hex[:8]}.wav"
+        result_file = output_root / f"{task_id}-{uuid4().hex[:8]}{suffix}"
         result_file.write_bytes(content)
     except OSError as exc:
         # The task's error crosses the wire: keep the errno, drop the worker's file name.
@@ -48,7 +50,9 @@ class _TakeResponse(StreamingResponse):
             take.close()
             raise
         super().__init__(
-            _chunks(take), media_type="audio/wav", headers={"Content-Length": str(size)},
+            _chunks(take),
+            media_type="application/octet-stream",
+            headers={"Content-Length": str(size)},
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
