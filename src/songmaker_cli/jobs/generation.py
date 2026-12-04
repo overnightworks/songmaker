@@ -82,7 +82,7 @@ from .generation_failure import (
 )
 from .generation_request import GenerationJobRequest
 from .generation_wait import requeue_generation
-from .take_persistence import evidence_of_take, persist_generation_row, take_file_paths
+from .take_persistence import persist_take, take_file_paths
 
 log = logging.getLogger(__name__)
 
@@ -438,7 +438,7 @@ def post_process_generation(
             decoded, worker_seed, files[EvidencePart.MP3], files[EvidencePart.MASTER],
             ctx.meta, ctx.album_meta,
         )
-        return persist_generation_row(
+        return persist_take(
             db_factory=db_factory,
             ctx=ctx,
             generation_id=generation_id,
@@ -446,14 +446,6 @@ def post_process_generation(
             cot_caption=worker_cot_caption,
             cot_lyrics=worker_cot_lyrics,
             delivered_batch_size=worker_delivered_batch_size,
-            evidence=evidence_of_take(
-                ctx=ctx,
-                generation_id=generation_id,
-                seed=worker_seed,
-                cot_caption=worker_cot_caption,
-                cot_lyrics=worker_cot_lyrics,
-                delivered_batch_size=worker_delivered_batch_size,
-            ),
             job_id=job_id,
         )
     finally:

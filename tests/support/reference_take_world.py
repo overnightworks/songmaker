@@ -44,7 +44,7 @@ def persist_take_linking(
     try:
         return persist_generation_row(
             db_factory=factory, ctx=context, generation_id="take-a", seed=1,
-            cot_caption="", cot_lyrics="", delivered_batch_size=None,
+            generation_params={},
             evidence=an_evidence_record(), job_id="job-a",
         )
     except ReferenceDeletedDuringTake as failure:

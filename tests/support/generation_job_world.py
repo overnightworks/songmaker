@@ -19,7 +19,7 @@ from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.db.models import AceStepWorker, Album, Job, Song, User, Version
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
-from songmaker_cli.jobs.take_persistence import persist_generation_row
+from songmaker_cli.jobs.take_persistence import persist_generation_row, stored_generation_params
 from songmaker_cli.scheduler import FetchedGeneration
 
 ONLINE_GPU_WORKER_ID = "online-gpu-worker"
@@ -50,9 +50,12 @@ def persist_via_post_process(*, ctx, generation_id, db_factory, **kwargs):
         ctx=ctx,
         generation_id=generation_id,
         seed=kwargs.get("worker_seed", 0),
-        cot_caption=kwargs.get("worker_cot_caption", ""),
-        cot_lyrics=kwargs.get("worker_cot_lyrics", ""),
-        delivered_batch_size=kwargs.get("worker_delivered_batch_size"),
+        generation_params=stored_generation_params(
+            ctx,
+            kwargs.get("worker_cot_caption", ""),
+            kwargs.get("worker_cot_lyrics", ""),
+            kwargs.get("worker_delivered_batch_size"),
+        ),
         evidence=an_evidence_record(),
         job_id=kwargs["job_id"],
     )

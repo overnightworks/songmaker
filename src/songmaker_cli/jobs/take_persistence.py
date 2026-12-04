@@ -48,27 +48,50 @@ def take_file_paths(ctx: GenerationContext, generation_id: str) -> dict[Evidence
     }
 
 
-def evidence_of_take(
+def persist_take(
     *,
+    db_factory: sessionmaker[Session],
     ctx: GenerationContext,
     generation_id: str,
     seed: int,
     cot_caption: str,
     cot_lyrics: str,
     delivered_batch_size: int | None,
+    job_id: str,
+) -> str | None:
+    """Hash the take's written files and save its row with the record and the params it holds."""
+    generation_params = stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
+    return persist_generation_row(
+        db_factory=db_factory,
+        ctx=ctx,
+        generation_id=generation_id,
+        seed=seed,
+        generation_params=generation_params,
+        evidence=evidence_of_take(
+            ctx=ctx, generation_id=generation_id, seed=seed, generation_params=generation_params,
+        ),
+        job_id=job_id,
+    )
+
+
+def evidence_of_take(
+    *,
+    ctx: GenerationContext,
+    generation_id: str,
+    seed: int,
+    generation_params: dict,
 ) -> EvidenceRecord:
     """The evidence record of the take's written files and the recipe it was generated from.
 
     A file that cannot be hashed fails the take, and the files written for it are removed.
     """
     files = take_file_paths(ctx, generation_id)
-    stored_params = stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
     recipe = {
         "seed": seed,
         "model_mode": ctx.model_name,
         "lyrics": ctx.ace_config.lyrics,
         "prompt": ctx.ace_config.prompt,
-        "generation_params": stored_params,
+        "generation_params": generation_params,
         "src_generation_id": ctx.src_generation_id,
         "reference_recording_id": ctx.reference_recording_id,
     }
@@ -87,14 +110,11 @@ def persist_generation_row(
     ctx: GenerationContext,
     generation_id: str,
     seed: int,
-    cot_caption: str,
-    cot_lyrics: str,
-    delivered_batch_size: int | None,
+    generation_params: dict,
     evidence: EvidenceRecord,
     job_id: str,
 ) -> str | None:
     relative_names = take_relative_names(ctx.user_id, generation_id)
-    gen_params = stored_generation_params(ctx, cot_caption, cot_lyrics, delivered_batch_size)
 
     persisted_ids: list[str] = []
 
@@ -106,7 +126,7 @@ def persist_generation_row(
             version_id=ctx.version_id,
             mp3_path=relative_names[EvidencePart.MP3],
             seed=seed,
-            generation_params=gen_params,
+            generation_params=generation_params,
             wav_path=relative_names[EvidencePart.MASTER],
             model_mode=ctx.model_name,
             src_generation_id=ctx.src_generation_id,

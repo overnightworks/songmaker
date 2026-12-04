@@ -152,7 +152,7 @@ class _World:
         )
         return lambda: persist_generation_row(
             db_factory=self.pg_factory, ctx=context, generation_id=take, seed=1,
-            cot_caption="", cot_lyrics="", delivered_batch_size=None,
+            generation_params={},
             evidence=an_evidence_record(), job_id=job_id,
         )
 

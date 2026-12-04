@@ -10,7 +10,7 @@ event loop.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn
@@ -209,9 +209,16 @@ def fetch_stored_file(store: ObjectStore, stored_path: str, destination: Path) -
 
     The destination is untouched when the bucket holds no object of the file.
     """
-    body = store.open(stored_file_key(stored_path))
+    _write_chunks(_bucket_file_chunks(store, stored_path), destination)
+
+
+def _bucket_file_chunks(store: ObjectStore, stored_path: str) -> Iterator[bytes]:
+    return store.open(stored_file_key(stored_path)).chunks()
+
+
+def _write_chunks(chunks: Iterable[bytes], destination: Path) -> None:
     with destination.open("wb") as local_file:
-        for chunk in body.chunks():
+        for chunk in chunks:
             local_file.write(chunk)
 
 
@@ -222,7 +229,7 @@ def take_file_chunks(ctx: AppContext, stored_path: str) -> Iterator[bytes]:
     claim; a take in neither place raises `AudioFileNotFoundError`.
     """
     try:
-        return ctx.object_store.open(stored_file_key(stored_path)).chunks()
+        return _bucket_file_chunks(ctx.object_store, stored_path)
     except ObjectMissingError:
         return read_file_chunks(resolve_audio_path(ctx.audio_dir, stored_path))
 
@@ -233,10 +240,7 @@ def copy_take_file(ctx: AppContext, stored_path: str, destination: Path) -> None
     An unreachable bucket raises `ObjectStoreUnavailableError` and is never answered from the
     claim; a take in neither place raises `AudioFileNotFoundError`.
     """
-    chunks = take_file_chunks(ctx, stored_path)
-    with destination.open("wb") as local_file:
-        for chunk in chunks:
-            local_file.write(chunk)
+    _write_chunks(take_file_chunks(ctx, stored_path), destination)
 
 
 def delete_voice_sample_file(audio_dir: Path, relative_path: str, store: ObjectStore) -> None:

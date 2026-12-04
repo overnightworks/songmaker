@@ -1,6 +1,6 @@
 """takes get an evidence record
 
-A new table: one append-only row per rendition of a take, holding the SHA-256 of its raw WAV,
+A new table: one append-only row per take, holding the SHA-256 of its raw WAV,
 master WAV and MP3 and its recipe document with digest. Existing takes get no row. The row goes
 with its take. The downgrade drops the table and the records with it.
 
