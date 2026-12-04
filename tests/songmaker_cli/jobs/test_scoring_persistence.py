@@ -6,8 +6,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from support.log_fields import logged_field_values
 from support.job_owner import an_owner
+from support.log_fields import logged_field_values
 
 from songmaker_cli.db.models import Album, Generation, Job, Score, Song, User, Version
 from songmaker_cli.db.queries.generations import save_scores

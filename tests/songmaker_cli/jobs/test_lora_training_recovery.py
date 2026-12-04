@@ -83,4 +83,5 @@ def test_failed_cleanup_audits_the_work_dirs_it_could_not_remove(
         dataset_dir.chmod(0o700)
 
     assert ORPHAN_WARNING in _warnings(caplog)
-    assert any(str(dataset_dir) in work_dirs for work_dirs in logged_field_values(caplog, "work_dirs"))
+    logged_dirs = logged_field_values(caplog, "work_dirs")
+    assert any(str(dataset_dir) in work_dirs for work_dirs in logged_dirs)

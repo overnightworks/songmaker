@@ -43,8 +43,8 @@
 "frontend/src/routes/layout.test.ts" = 1395
 "frontend/src/routes/settings/users/+page.svelte" = 918
 "src/songmaker_acestep_worker/wrapper.py" = 1048
-"src/songmaker_cli/jobs/generation.py" = 1033
-"src/songmaker_cli/jobs/lora_training.py" = 1449
+"src/songmaker_cli/jobs/generation.py" = 1031
+"src/songmaker_cli/jobs/lora_training.py" = 1448
 "src/songmaker_cli/queue_streams.py" = 818
 "tests/songmaker_acestep_engine/test_client.py" = 818
 "tests/songmaker_acestep_worker/test_wrapper.py" = 1496

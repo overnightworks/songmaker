@@ -277,11 +277,7 @@ def load_song_meta(
 
     log.debug(
         "generation_meta.loaded",
-        extra={
-            "title": meta.title,
-            "album_name": album_name,
-            "generation_params": meta.generation_params or "none",
-        },
+        extra={"title": meta.title, "album_name": album_name, "params": meta.generation_params},
     )
     return meta, album_meta, reference_recording_id
 
@@ -789,10 +785,7 @@ async def run_generation_job(
     repaint_params = task_params if isinstance(task_params, RepaintTaskParams) else None
     cover_params = task_params if isinstance(task_params, CoverTaskParams) else None
     task_type = (cover_params and "cover") or (repaint_params and "repaint") or "generate"
-    log.info(
-        "generation_job.started",
-        extra={"job_id": job_id, "song_id": song_id, "count": count, "task_type": task_type},
-    )
+    log.info("generation_job.started", extra={"job_id": job_id, "task": task_type})
 
     admitted_worker = None
     request = GenerationJobRequest(
@@ -978,6 +971,7 @@ async def _generate_variant(
     import uuid
 
     progress.start_take(index)
+    failed_variant = {"job_id": job_id, "variant": index + 1, "count": count}
     try:
         worker_result = await jobs.dispatch_generation_on_worker(
             worker=admitted_worker,
@@ -1012,17 +1006,10 @@ async def _generate_variant(
     except (ReferenceDeletedDuringTake, WorkerHeld):
         raise
     except (NoCapacityError, WorkerTaskFailed) as exc:
-        log.warning(
-            "generation_variant.failed",
-            extra={"job_id": job_id, "variant": index + 1, "count": count},
-            exc_info=exc,
-        )
+        log.warning("generation_variant.failed", extra=failed_variant, exc_info=exc)
         return None, exc
     except Exception as exc:
-        log.exception(
-            "generation_variant.failed",
-            extra={"job_id": job_id, "variant": index + 1, "count": count},
-        )
+        log.exception("generation_variant.failed", extra=failed_variant)
         return None, exc
 
 

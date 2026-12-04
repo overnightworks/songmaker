@@ -890,10 +890,7 @@ def log_orphaned_lora_work_dirs(
     if orphaned:
         log.warning(
             "lora_work_dirs.orphaned",
-            extra={
-                "orphaned_count": len(orphaned),
-                "work_dirs": [str(path) for path in orphaned[:10]],
-            },
+            extra={"orphaned_count": len(orphaned), "work_dirs": [str(p) for p in orphaned[:10]]},
         )
 
 

@@ -51,10 +51,8 @@ def run_scoring_job(
     device: str = "cpu",
 ) -> None:
     """Run scoring in a background thread, updating DB status."""
-    log.info(
-        "scoring_job.started",
-        extra={"job_id": job_id, "generation_id": gen_id, "scorers": scorers or "all"},
-    )
+    log.info("scoring_job.started",
+             extra={"job_id": job_id, "generation_id": gen_id, "scorers": scorers or "all"})
 
     try:
         if job_is_terminal(db_factory, job_id):
@@ -79,10 +77,7 @@ def run_scoring_job(
                 error_message=message("jobFailure.scoringAudioMissing"),
                 error_type="setup_error",
             )
-            log.error(
-                "scoring_mp3.missing",
-                extra={"job_id": job_id, "mp3_rel_path": scoring_input.mp3_path_rel},
-            )
+            log.error("scoring_mp3.missing", extra={"job_id": job_id})
             return
 
         scorer = jobs.get_scorer_process()
@@ -112,12 +107,8 @@ def run_scoring_job(
 
         log.info(
             "scoring_job.scored",
-            extra={
-                "job_id": job_id,
-                "mp3_rel_path": scoring_input.mp3_path_rel,
-                "metric_count": len(song_scores.to_dict()),
-                "outcome_summary": song_scores.outcome_summary(),
-            },
+            extra={"job_id": job_id, "metric_count": len(song_scores.to_dict()),
+                   "outcome_summary": song_scores.outcome_summary()},
         )
         _finish_scoring_job(db_factory, job_id, scorer, song_scores)
 
