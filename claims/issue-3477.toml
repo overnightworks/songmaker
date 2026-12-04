@@ -1,8 +1,0 @@
-claim_id = "670369be91a54b468d136e9649712635"
-agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
-role = "builder"
-base = "032589c88d9c6f24d263d289a727f9defe2aa5f6"
-branch = "claude/issue-3477-quality-v0-30-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/coveragerc-ci.ini", ".github/workflows/release.yml", "docs", "frontend", "pyproject.toml", "quality/baseline.toml", "quality/config.toml", "scripts/check_requirement_citations.py", "src", "tests"]
-opened_commit = "01e44257dd2bc25306e70a9f74e9689e9f48c18a"
-whole_reason = "the pin does not move before the list is recorded, so the pin, the conversion of documents and citations and the recorded list move in one pull request."
