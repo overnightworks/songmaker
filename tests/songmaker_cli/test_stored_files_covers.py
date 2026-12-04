@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from io import BytesIO
@@ -28,6 +29,7 @@ from songmaker_cli.covers import (
     PLAYLIST_COVERS,
     SONG_COVERS,
     CoverKind,
+    cover_object_directory,
     cover_object_path,
     new_cover_key,
     resolve_cover_file,
@@ -211,6 +213,12 @@ class World:
         except FileNotFoundError:
             return False
         return True
+
+    def cover_key_on_row(self, case: CoverCase) -> str | None:
+        """The cover the owner's row names; none once the row is gone."""
+        with self.factory() as session:
+            row = session.get(case.row_model, case.entity_id)
+            return None if row is None else row.cover_key
 
     def listener_to(self, route_share_path: str | None) -> tuple[TestClient, str | None]:
         """Who reads, and the slug of the share the owner made first, if the route is shared."""
@@ -440,14 +448,22 @@ def test_a_store_that_cannot_be_reached_leaves_the_removal_done_and_the_claim_cl
     remove: Callable[[TestClient], Response],
     world_of,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     world = world_of(an_unreachable_object_store(monkeypatch))
     cover_key = world.hold_cover(case, (CLAIM,))
 
-    response = remove(world.owner)
+    with caplog.at_level(logging.WARNING):
+        response = remove(world.owner)
 
+    orphan_prefix = stored_file_key(cover_object_directory(case.kind, case.entity_id))
+    logged = "\n".join(
+        record.getMessage() for record in caplog.records if record.levelno == logging.WARNING
+    )
     assert response.status_code == 200
     assert not any(world.claim_holds(case, cover_key, variant) for variant in COVER_VARIANTS)
+    assert world.cover_key_on_row(case) is None
+    assert orphan_prefix in logged
 
 
 SUGGESTION_URL = f"/api/albums/album/cover-suggestions/{SUGGESTION_ID}"
