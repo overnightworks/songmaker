@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,12 +10,18 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from support.library_rows import a_song, a_take, a_version, an_album
-from support.object_store import an_object_store, isolate_stored_file_keys
+from support.object_store import (
+    an_object_store,
+    an_unreachable_object_store,
+    isolate_stored_file_keys,
+)
 from support.queue_stream_audio import shared_playlist_stream, stub_audio_build
-from support.web_app import make_test_app, seed_session
+from support.web_app import make_test_app, refusal_body, seed_session
 
 from songmaker_cli import queue_streams
 from songmaker_cli.db.models import User
+from songmaker_cli.object_store import ObjectStore
+from songmaker_cli.queue_streams import write_concat_file
 from songmaker_cli.stored_files import stored_file_key
 
 OWNER_ID = "user-a"
@@ -50,7 +55,7 @@ def library(
     stub_audio_build(monkeypatch)
     isolate_stored_file_keys(monkeypatch)
 
-    def open_library(*takes: TakeHeld) -> TestClient:
+    def open_library(*takes: TakeHeld, object_store: ObjectStore | None = None) -> TestClient:
         def seed(session: Session) -> None:
             session.add(User(id=OWNER_ID, username="usera"))
             session.flush()
@@ -69,7 +74,9 @@ def library(
                     is_picked=True,
                 )
 
-        client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
+        client, _ = make_test_app(
+            tmp_path, factory=pg_factory, seed_db=seed, object_store=object_store,
+        )
         for held in takes:
             _hold(tmp_path, held)
         seed_session(client, "usera")
@@ -101,13 +108,16 @@ class ConcatInputs:
 def concat_inputs(monkeypatch: pytest.MonkeyPatch) -> ConcatInputs:
     seen = ConcatInputs([], [])
 
-    def reading_concat(concat_path: Path, output_path: Path) -> None:
-        for name in re.findall(r"^file '(.*)'$", concat_path.read_text(), flags=re.MULTILINE):
-            seen.paths.append(Path(name))
-            seen.contents.append(Path(name).read_bytes())
+    def recording_concat_file(concat_path: Path, audio_paths: list[Path]) -> None:
+        seen.paths.extend(audio_paths)
+        seen.contents.extend(path.read_bytes() for path in audio_paths)
+        write_concat_file(concat_path, audio_paths)
+
+    def concat(_concat_path: Path, output_path: Path) -> None:
         output_path.write_bytes(b"\xff\xfb\x90\x00" * 100)
 
-    monkeypatch.setattr(queue_streams, "run_ffmpeg_concat", reading_concat)
+    monkeypatch.setattr(queue_streams, "write_concat_file", recording_concat_file)
+    monkeypatch.setattr(queue_streams, "run_ffmpeg_concat", concat)
     return seen
 
 
@@ -201,3 +211,17 @@ def test_a_claim_take_without_a_measured_duration_is_probed_not_skipped(library)
 
     assert answer["skipped"] == []
     assert [track["generation_id"] for track in answer["takes"]] == ["g0"]
+
+
+def test_the_pool_answers_503_not_from_the_claim_while_the_bucket_cannot_be_reached(
+    library, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = library(
+        TakeHeld("g0", CLAIM), object_store=an_unreachable_object_store(monkeypatch),
+    )
+
+    response = client.get("/api/library/pool-queue", params={"pool": "all"})
+
+    assert (response.status_code, response.json()) == (
+        503, refusal_body("objectStoreRefusal.unavailable"),
+    )
