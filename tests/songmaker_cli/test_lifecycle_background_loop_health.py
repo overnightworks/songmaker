@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock
 
 import fakeredis
 import pytest
+from support.log_fields import logged_field_values
 from support.loop_ticks import ScriptedTickLock, run_ticks_observing_status
 from support.web_app import (
     arrange_fake_async_redis,
@@ -394,7 +395,7 @@ def test_finished_lifecycle_loop_is_dead_outside_shutdown(
     health = response.json()["background_loops"][BackgroundLoopName.SESSION_CLEANUP]
     assert health["state"] == BackgroundLoopStatus.DEAD
     assert health["last_error"] == "task ended"
-    assert "Background loop session_cleanup ended" in caplog.text
+    assert logged_field_values(caplog, "loop_name") == [BackgroundLoopName.SESSION_CLEANUP]
 
 
 def test_failed_lifecycle_loop_logs_its_exception(
@@ -413,7 +414,7 @@ def test_failed_lifecycle_loop_logs_its_exception(
     assert response.status_code == 200
     matching_records = [
         record for record in caplog.records
-        if record.getMessage() == "Background loop session_cleanup ended"
+        if record.getMessage() == "background_loop.ended"
     ]
     assert len(matching_records) == 1
     assert isinstance(matching_records[0].exc_info[1], RuntimeError)

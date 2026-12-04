@@ -104,7 +104,7 @@ async def read_kind_roster(kind: WorkerLivenessSignal, leases: Leases) -> Roster
     try:
         return await leases.live()
     except StoreError:
-        log.warning("Could not read the %s worker roster", kind, exc_info=True)
+        log.warning("worker_roster_read.failed", extra={"worker_kind": kind}, exc_info=True)
         return None
 
 
@@ -190,7 +190,7 @@ async def keep_owner_lease(
         try:
             await ending.aclose()
         except StoreError:
-            log.warning("Could not end the owner lease; it lapses by itself", exc_info=True)
+            log.warning("owner_lease_end.failed", exc_info=True)
         finally:
             await asyncio.gather(watching, return_exceptions=True)
 
@@ -215,7 +215,7 @@ async def keep_kind_lease(
         try:
             await ending.aclose()
         except StoreError:
-            log.warning("Could not end the lease of %s; it lapses by itself", holder, exc_info=True)
+            log.warning("holder_lease_end.failed", extra={"holder": holder}, exc_info=True)
 
 
 async def _treat_a_new_generation_as_a_start(
@@ -230,13 +230,13 @@ async def _treat_a_new_generation_as_a_start(
         if hold.generation == known:
             continue
         known = hold.generation
-        log.warning("The owner lease of %s started anew; its jobs may have been failed", owner_id)
+        log.warning("owner_lease.restarted", extra={"owner_id": owner_id})
         if on_new_start is None:
             continue
         try:
             await on_new_start()
         except Exception:
-            log.exception("Could not reconcile the jobs of %s after a new start", owner_id)
+            log.exception("owner_job_reconcile.failed", extra={"owner_id": owner_id})
 
 
 def pid_one_start_ticks(stat_file: Path = PID_ONE_STAT_FILE) -> str:
@@ -279,7 +279,7 @@ def _record_alive(redis: Any, key: str, now: datetime) -> None:
     try:
         redis.set(key, now.isoformat(), ex=WORKER_LAST_ALIVE_TTL_SECONDS)
     except RedisError:
-        log.warning("Could not persist worker liveness", exc_info=True)
+        log.warning("worker_liveness_write.failed", exc_info=True)
 
 
 def _missing_signal_liveness(
@@ -296,7 +296,7 @@ def _missing_signal_liveness(
             return WorkerLiveness.UNKNOWN
         last_alive_at = datetime.fromisoformat(seen_at)
     except (RedisError, TypeError, ValueError):
-        log.warning("Could not read worker liveness", exc_info=True)
+        log.warning("worker_liveness_read.failed", exc_info=True)
         return WorkerLiveness.UNKNOWN
     grace = timedelta(seconds=worker_restart_grace_seconds(signal))
     now = aware_timestamp(now)
@@ -320,7 +320,7 @@ def acestep_worker_liveness(
         try:
             raw_state = redis.get(worker_state_key(worker_id))
         except RedisError:
-            log.warning("Could not read ACE-Step worker liveness", exc_info=True)
+            log.warning("acestep_liveness_read.failed", exc_info=True)
             return WorkerLiveness.UNKNOWN
         try:
             state = decode_redis_text(raw_state)
@@ -328,11 +328,11 @@ def acestep_worker_liveness(
                 continue
             parsed_state = json.loads(state)
         except (TypeError, ValueError):
-            log.warning("Could not decode ACE-Step worker liveness", exc_info=True)
+            log.warning("acestep_liveness_decode.failed", exc_info=True)
             malformed_state = True
             continue
         if not isinstance(parsed_state, Mapping):
-            log.warning("Could not decode ACE-Step worker liveness: expected an object")
+            log.warning("acestep_liveness_shape.rejected")
             malformed_state = True
             continue
         if worker_is_online(parsed_state):

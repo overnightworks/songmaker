@@ -7,6 +7,7 @@ import contextlib
 
 import pytest
 from logline import current_traceparent
+from support.app_processes import JOB_ENDED_EVENT
 from support.job_owner import given_owner_redis
 
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
@@ -15,7 +16,8 @@ from songmaker_cli.job_queue import ClaimedJob
 from songmaker_cli.job_types import JobFunction, JobStatus, JobType
 from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.scoring_worker import ScoringWorker
-from songmaker_cli.worker_base import JOB_ENDED_EVENT, JOB_STATUS_UNREADABLE_EVENT
+
+JOB_STATUS_UNREADABLE_EVENT = "queued_job.status_unreadable"
 
 
 @pytest.fixture

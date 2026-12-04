@@ -64,7 +64,7 @@
 "tests/songmaker_cli/test_lora_api.py" = 1138
 "tests/songmaker_cli/test_playlist_api.py" = 1054
 "tests/songmaker_cli/test_queue_streams.py" = 1903
-"tests/songmaker_cli/test_resource_event_api.py" = 1103
+"tests/songmaker_cli/test_resource_event_api.py" = 1098
 "tests/songmaker_cli/test_scheduler.py" = 1273
 "tests/songmaker_cli/test_server.py" = 1607
 "tests/songmaker_cli/test_sharing_api.py" = 2382
@@ -116,9 +116,6 @@
 
 [function_lines."src/songmaker_acestep_worker/wrapper.py"]
 "_register_protected_routes" = 76
-
-[function_lines."src/songmaker_cli/config.py"]
-"build_ace_config" = 59
 
 [function_lines."src/songmaker_cli/db/migrations/versions/2a5ce2401805_initial_schema_baseline.py"]
 "upgrade" = 173

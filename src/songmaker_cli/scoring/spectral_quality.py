@@ -76,8 +76,12 @@ def score_spectral_quality(
     max_flat = float(np.max(flat_values))
 
     log.info(
-        "Spectral: mean_flatness=%.4f, max=%.4f, artifacts=%d",
-        mean_flat, max_flat, len(artifacts),
+        "spectral_score.computed",
+        extra={
+            "mean_flatness": mean_flat,
+            "max_flatness": max_flat,
+            "artifact_count": len(artifacts),
+        },
     )
 
     return SpectralQualityScore(

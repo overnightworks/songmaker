@@ -40,9 +40,13 @@ def score_bpm(
     deviation = abs(best_bpm - requested_bpm) / requested_bpm * 100
 
     log.info(
-        "BPM: detected=%.1f, requested=%d, deviation=%.1f%%%s",
-        detected_bpm, requested_bpm, deviation,
-        " (octave-corrected)" if octave_corrected else "",
+        "bpm_score.computed",
+        extra={
+            "detected_bpm": detected_bpm,
+            "requested_bpm": requested_bpm,
+            "deviation_percent": deviation,
+            "octave_corrected": octave_corrected,
+        },
     )
 
     return BpmAccuracyScore(

@@ -39,4 +39,4 @@ class HttpMetricsMiddleware:
                 )
             except Exception:
                 # Metrics must not mask an exchange failure or invalidate a sent response.
-                log.exception("HTTP metrics recording failed")
+                log.exception("http_metrics.record_failed")

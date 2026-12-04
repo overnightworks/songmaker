@@ -48,12 +48,13 @@ from songmaker_cli.db.models import Job
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER
 from songmaker_cli.settings import Settings
-from songmaker_cli.worker_base import CRON_ENDED_EVENT, JOB_ENDED_EVENT
 from songmaker_cli.worker_liveness import owner_leases, worker_kind_leases
 
 T = TypeVar("T")
 
 HEALTH_PATH: Final = "/health"
+JOB_ENDED_EVENT: Final = "queued_job.ended"
+CRON_ENDED_EVENT: Final = "cron_job.ended"
 READY_DEADLINE_SECONDS: Final = 60.0
 READY_POLL_SECONDS: Final = 0.25
 TERMINATE_DEADLINE_SECONDS: Final = 15.0
