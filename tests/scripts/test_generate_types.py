@@ -107,6 +107,7 @@ type NumberList = list[int]
         (dict, "Record<string, unknown>"),
         (Literal["draft", 3], "'draft' | 3"),
         (Flavor, "'sweet' | 'sour'"),
+        (list[Flavor], "('sweet' | 'sour')[]"),
         (NumberList, "number[]"),
         (SeededChild, "SeededChild"),
     ],

@@ -12,13 +12,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from support.take_evidence_builder import an_evidence_record
 from support.web_app import hold_a_worker_lease, publish_worker_heartbeat
 
 from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.db.models import AceStepWorker, Album, Job, Song, User, Version
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
-from songmaker_cli.jobs.generation import persist_generation_row
+from songmaker_cli.jobs.take_persistence import persist_generation_row, stored_generation_params
 from songmaker_cli.scheduler import FetchedGeneration
 
 ONLINE_GPU_WORKER_ID = "online-gpu-worker"
@@ -49,9 +50,13 @@ def persist_via_post_process(*, ctx, generation_id, db_factory, **kwargs):
         ctx=ctx,
         generation_id=generation_id,
         seed=kwargs.get("worker_seed", 0),
-        cot_caption=kwargs.get("worker_cot_caption", ""),
-        cot_lyrics=kwargs.get("worker_cot_lyrics", ""),
-        delivered_batch_size=kwargs.get("worker_delivered_batch_size"),
+        generation_params=stored_generation_params(
+            ctx,
+            kwargs.get("worker_cot_caption", ""),
+            kwargs.get("worker_cot_lyrics", ""),
+            kwargs.get("worker_delivered_batch_size"),
+        ),
+        evidence=an_evidence_record(),
         job_id=kwargs["job_id"],
     )
 
@@ -59,8 +64,8 @@ def persist_via_post_process(*, ctx, generation_id, db_factory, **kwargs):
 def post_process_with_stubbed_audio(*, on_outputs_written, **kwargs):
     """Run the real post_process_generation; only the audio encoding is stubbed.
 
-    The stubs write the take's mp3, wav and raw wav, then report them together
-    with the worker's audio, so production's own cleanup is what removes them.
+    The stubs write the take's mp3, wav and raw wav, each holding its own name, then report
+    them together with the worker's audio, so production's own cleanup is what removes them.
     """
     from songmaker_cli.jobs.generation import post_process_generation
 
@@ -69,12 +74,12 @@ def post_process_with_stubbed_audio(*, on_outputs_written, **kwargs):
 
     def write_raw_wav(path, *_samples):
         outputs.append(Path(path))
-        Path(path).write_bytes(b"audio")
+        Path(path).write_bytes(Path(path).name.encode())
 
     def write_encoded_outputs(_decoded, _seed, mp3_path, wav_path, *_meta):
         for path in (mp3_path, wav_path):
             outputs.append(Path(path))
-            Path(path).write_bytes(b"audio")
+            Path(path).write_bytes(Path(path).name.encode())
         on_outputs_written([*outputs, worker_audio])
 
     with (
@@ -82,7 +87,7 @@ def post_process_with_stubbed_audio(*, on_outputs_written, **kwargs):
             "songmaker_cli.jobs.generation.decode_audio",
             return_value=MagicMock(left=b"", right=b"", sample_rate=44100),
         ),
-        patch("songmaker_audio_engine.write_stereo_wav", side_effect=write_raw_wav),
+        patch("songmaker_cli.jobs.generation.write_stereo_wav", side_effect=write_raw_wav),
         patch("songmaker_cli.jobs.generation.write_output", side_effect=write_encoded_outputs),
     ):
         return post_process_generation(**kwargs)

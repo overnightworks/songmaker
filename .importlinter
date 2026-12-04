@@ -67,6 +67,16 @@ forbidden_modules =
     fastapi
     starlette
 
+[importlinter:contract:take-evidence-is-pure-of-transport]
+name = A take's evidence check reaches neither the HTTP framework nor where files are read from
+type = forbidden
+source_modules =
+    songmaker_cli.take_evidence
+forbidden_modules =
+    fastapi
+    starlette
+    songmaker_cli.stored_files
+
 [importlinter:contract:application-layers]
 name = The application's layers point downward and routes stay apart
 type = layers
@@ -85,7 +95,7 @@ layers =
     agent
     cowriter
     mcp_server
-    (api_helpers) : (auth_dependencies) : (auth_stores) : (cleanup) : (config) : (cover_suggestions) : (oidc_client) : (page_language) : (object_store) : (queue_stream_build_lock) : (queue_stream_takes) : (queue_streams) : (reference_audio) : (refusals) : (scheduler) : (app_context) : (covers) : (generate) : (logging_config) : (middleware) : (redis_client) : (request_policies) : (library_cursor) : (shared_access) : (stored_files) : (stored_objects) : (lora_adapters)
+    (api_helpers) : (auth_dependencies) : (auth_stores) : (cleanup) : (config) : (cover_suggestions) : (oidc_client) : (page_language) : (object_store) : (queue_stream_build_lock) : (queue_stream_takes) : (queue_streams) : (reference_audio) : (refusals) : (scheduler) : (app_context) : (covers) : (generate) : (logging_config) : (middleware) : (redis_client) : (request_policies) : (library_cursor) : (shared_access) : (stored_files) : (stored_objects) : (lora_adapters) : (take_evidence)
     api_models
     (health_types) | (scoring)
     db

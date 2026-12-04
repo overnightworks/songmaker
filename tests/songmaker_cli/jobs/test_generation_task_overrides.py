@@ -204,7 +204,7 @@ def _spliced_samples(seeded_db, tmp_path: Path, make_wav_bytes, repaint_mode: st
                 left=repainted, right=repainted.copy(), sample_rate=_SPLICE_RATE, duration=1.0,
             ),
         ),
-        patch("songmaker_audio_engine.write_stereo_wav", side_effect=write_raw_wav),
+        patch("songmaker_cli.jobs.generation.write_stereo_wav", side_effect=write_raw_wav),
         patch("songmaker_cli.jobs.generation.write_output", side_effect=write_encoded_outputs),
     ):
         post_process_generation(

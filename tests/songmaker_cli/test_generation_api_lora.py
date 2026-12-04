@@ -18,10 +18,8 @@ from songmaker_cli.jobs._runtime import (
     GenerationSetupError,
     sanitize_error,
 )
-from songmaker_cli.jobs.generation import (
-    apply_user_lora_path,
-    extract_user_lora_id,
-)
+from songmaker_cli.jobs.generation import apply_user_lora_path
+from songmaker_cli.jobs.take_persistence import extract_user_lora_id
 
 USER_A = "u-alice"
 USER_B = "u-bob"

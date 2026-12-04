@@ -471,7 +471,7 @@ def _list_to_ts(annotation: Any) -> str:
     while get_origin(inner) is Annotated:
         inner = get_args(inner)[0]
     inner_type = _py_type_to_ts(inner)
-    if _is_union(inner):
+    if _is_union(inner) or " | " in inner_type:
         inner_type = f"({inner_type})"
     return f"{inner_type}[]"
 

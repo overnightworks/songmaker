@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 from support.postgres_lock_harness import CommitPause, StatementPause, race, wrote_to_tables
 from support.reference_rows import a_reference
+from support.take_evidence_builder import an_evidence_record
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.db.models import (
@@ -20,7 +21,8 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.db.queries.songs import update_song
-from songmaker_cli.jobs.generation import GenerationContext, persist_generation_row
+from songmaker_cli.jobs.generation import GenerationContext
+from songmaker_cli.jobs.take_persistence import persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
 OWNER = "u1"
@@ -79,7 +81,8 @@ class _World:
         )
         return lambda: persist_generation_row(
             db_factory=self.pg_factory, ctx=context, generation_id=take, seed=1,
-            cot_caption="", cot_lyrics="", delivered_batch_size=None, job_id=f"job-{take}",
+            generation_params={},
+            evidence=an_evidence_record(), job_id=f"job-{take}",
         )
 
     def save(self):

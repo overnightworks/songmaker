@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from support.postgres_lock_harness import StatementPause, race
+from support.take_evidence_builder import an_evidence_record
 from support.web_app import make_test_app, seed_session, seed_user
 
 from songmaker_acestep_engine.models import AceStepConfig
@@ -24,7 +25,8 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries.albums import restore_album
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.jobs.generation import GenerationContext, persist_generation_row
+from songmaker_cli.jobs.generation import GenerationContext
+from songmaker_cli.jobs.take_persistence import persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 from songmaker_cli.settings import get_settings
 
@@ -150,7 +152,8 @@ class _World:
         )
         return lambda: persist_generation_row(
             db_factory=self.pg_factory, ctx=context, generation_id=take, seed=1,
-            cot_caption="", cot_lyrics="", delivered_batch_size=None, job_id=job_id,
+            generation_params={},
+            evidence=an_evidence_record(), job_id=job_id,
         )
 
     def finish_job(self, job_id: str) -> None:
