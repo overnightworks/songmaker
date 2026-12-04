@@ -10,6 +10,7 @@ from typing import Callable
 import numpy as np
 import pytest
 from mutagen.id3 import ID3
+from support.log_fields import logged_events
 
 from songmaker_audio_engine.audio_io import (
     build_ffmpeg_cmd,
@@ -150,6 +151,60 @@ def test_master_audio_returns_arrays() -> None:
     left, right = master_audio(signal, signal.copy())
     assert len(left) == len(signal)
     assert len(right) == len(signal)
+
+
+def _logged(caplog: pytest.LogCaptureFixture) -> list[dict[str, object]]:
+    return logged_events(caplog, "songmaker_audio_engine.audio_io")
+
+
+def test_master_audio_writes_one_ended_line_and_no_started_line(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    signal = np.sin(np.linspace(0, 100, 44100 * 3)).astype(np.float64) * 0.5
+
+    with caplog.at_level("DEBUG"):
+        master_audio(signal, signal.copy(), target_lufs=-14.0, stereo_width=1.0)
+
+    [line] = _logged(caplog)
+    assert line["event"] == "mastering.ended"
+    assert line["outcome"] == "ok"
+    assert line["target_lufs"] == -14.0
+    assert line["stereo_width_ratio"] == 1.0
+
+
+def test_encode_mp3_writes_one_ended_line_and_no_started_line(
+    tmp_path: Path, locked_ffmpeg: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    left, right = _one_second_of_tone()
+
+    with caplog.at_level("DEBUG"):
+        encode_mp3(left, right, str(tmp_path / "song.mp3"), sample_rate=8000)
+
+    [line] = _logged(caplog)
+    assert line["event"] == "mp3_encoding.ended"
+    assert line["outcome"] == "ok"
+
+
+def test_encode_mp3_ffmpeg_failure_writes_one_failed_ended_line(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    stub = stub_dir / "ffmpeg"
+    stub.write_text("#!/bin/sh\nexit 1\n")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(stub_dir))
+    signal = np.zeros(100, dtype=np.float64)
+    other_signal = signal.copy()
+    output_path = str(tmp_path / "test.mp3")
+
+    with caplog.at_level("DEBUG"), pytest.raises(MasteringError):
+        encode_mp3(signal, other_signal, output_path)
+
+    [line] = _logged(caplog)
+    assert line["event"] == "mp3_encoding.ended"
+    assert line["outcome"] == "failed"
+    assert line["error_type"] == "CalledProcessError"
 
 
 def test_encode_mp3_no_ffmpeg(tmp_path: Path) -> None:

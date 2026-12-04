@@ -29,3 +29,12 @@ def logged_orphan_keys(caplog: pytest.LogCaptureFixture) -> set[str]:
 def logged_text(record: logging.LogRecord) -> str:
     """Every value a captured record carries, its event name and structured fields included."""
     return " ".join(str(value) for value in record.__dict__.values())
+
+
+def logged_events(caplog: pytest.LogCaptureFixture, logger_name: str) -> list[dict[str, object]]:
+    """Every record of `logger_name` as its event name under `event` plus its fields, in order."""
+    return [
+        {"event": record.getMessage(), **record.__dict__}
+        for record in caplog.records
+        if record.name == logger_name
+    ]
