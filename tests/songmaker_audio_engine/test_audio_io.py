@@ -195,9 +195,11 @@ def test_encode_mp3_ffmpeg_failure_writes_one_failed_ended_line(
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", str(stub_dir))
     signal = np.zeros(100, dtype=np.float64)
+    other_signal = signal.copy()
+    output_path = str(tmp_path / "test.mp3")
 
     with caplog.at_level("DEBUG"), pytest.raises(MasteringError):
-        encode_mp3(signal, signal.copy(), str(tmp_path / "test.mp3"))
+        encode_mp3(signal, other_signal, output_path)
 
     [line] = _logged(caplog)
     assert line["event"] == "mp3_encoding.ended"
