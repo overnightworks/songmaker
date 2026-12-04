@@ -80,7 +80,7 @@ def cleanup_expired_resource_events(ctx: AppContext) -> int:
         deleted = delete_resource_events_before(session, cutoff)
         session.commit()
     if deleted:
-        log.info("resource_events.cleaned", extra={"count": deleted})
+        log.info("resource_events.cleaned", extra={"deleted_count": deleted})
     return deleted
 
 
@@ -268,7 +268,7 @@ async def score_backfill_loop(app: FastAPI) -> None:
             else:
                 registry.record_success(BackgroundLoopName.SCORE_BACKFILL)
             if result.dispatched:
-                log.info("score_backfill.dispatched", extra={"count": result.dispatched})
+                log.info("score_backfill.dispatched", extra={"dispatched_count": result.dispatched})
         except Exception as exc:
             registry.record_failure(BackgroundLoopName.SCORE_BACKFILL, exc)
             log.exception("score_backfill_tick.failed")
@@ -319,7 +319,7 @@ def _recover_stale_jobs(
         session.commit()
     recovered_count = sum(recovered.values())
     if recovered_count:
-        log.warning("stale_jobs.recovered", extra={"count": recovered_count})
+        log.warning("stale_jobs.recovered", extra={"recovered_count": recovered_count})
     return recovered_count
 
 
@@ -350,7 +350,7 @@ def reconcile_admitted_generations(ctx: AppContext) -> int:
         log.warning("queue_depth.reconcile_failed", exc_info=True)
         return 0
     if removed:
-        log.warning("queue_depth_admissions.removed", extra={"count": removed})
+        log.warning("queue_depth_admissions.removed", extra={"removed_count": removed})
     return removed
 
 
@@ -370,7 +370,7 @@ def reconcile_crashed_loras(ctx: AppContext) -> int:
 
     reconciled = reconcile(ctx.db, ctx.audio_dir)
     if reconciled:
-        log.info("crashed_loras.reconciled", extra={"count": reconciled})
+        log.info("crashed_loras.reconciled", extra={"reconciled_count": reconciled})
     return reconciled
 
 
@@ -558,13 +558,13 @@ async def session_cleanup_loop(
         try:
             purged = await asyncio.to_thread(cleanup_sessions, ctx)
             if purged:
-                log.info("sessions.purged", extra={"count": purged})
+                log.info("sessions.purged", extra={"purged_count": purged})
         except Exception as exc:
             consecutive_failures = registry.record_failure(BackgroundLoopName.SESSION_CLEANUP, exc)
             if consecutive_failures >= BACKGROUND_LOOP_FAILURE_THRESHOLD:
                 log.exception(
                     "session_cleanup.failed_repeatedly",
-                    extra={"consecutive_failures": consecutive_failures},
+                    extra={"consecutive_failure_count": consecutive_failures},
                 )
             else:
                 log.warning("session_cleanup.failed", exc_info=True)

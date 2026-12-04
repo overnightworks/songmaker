@@ -462,8 +462,8 @@ def _sse_reconnect_delay(
         extra={
             "worker_id": worker.id,
             "task_id": task_id,
-            "attempt": reconnects,
-            "max_attempts": options.max_sse_reconnects,
+            "attempt_count": reconnects,
+            "max_attempt_count": options.max_sse_reconnects,
             "backoff_ms": round(backoff * 1000),
         },
         exc_info=error,

@@ -166,7 +166,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     with ctx.db() as session:
         deleted = delete_expired_sessions(session)
         if deleted:
-            log.info("startup_sessions.cleaned", extra={"count": deleted})
+            log.info("startup_sessions.cleaned", extra={"deleted_count": deleted})
         session.commit()
 
     await fail_jobs_of_dead_owners(ctx)
