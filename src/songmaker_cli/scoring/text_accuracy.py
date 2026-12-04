@@ -214,7 +214,7 @@ def get_whisper_model(
     with _whisper_cache_lock:
         if _whisper_model_key != cache_key:
             log.info(
-                "whisper_model.loading",
+                "whisper_model.started",
                 extra={"device": device, "compute_type": compute_type},
             )
             _whisper_model = WhisperModel(

@@ -101,11 +101,11 @@ def get_predictor(
     with _predictor_lock:
         if _predictor_device != device:
             if device == "cpu":
-                log.info("audiobox_model.loading", extra={"device": "cpu"})
+                log.info("audiobox_model.started", extra={"device": "cpu"})
                 with force_cpu_env():
                     _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             else:
-                log.info("audiobox_model.loading", extra={"device": device})
+                log.info("audiobox_model.started", extra={"device": device})
                 _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             _predictor_device = device
     return _predictor

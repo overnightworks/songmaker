@@ -278,7 +278,7 @@ class WorkerBase:
         """Say which start this worker is, open the database, then say this process lives."""
         configure(self.service_name)
 
-        log.info("worker.starting", extra={"worker_name": self.worker_name()})
+        log.info("worker.started", extra={"worker_name": self.worker_name()})
         write_readiness_file(self._readiness_file, self.owner_id, pid_one_start_ticks())
         # Opening the database may wait for it to start, in a thread so that a stop signal
         # reaches the loop; the lease says "alive" only after.
