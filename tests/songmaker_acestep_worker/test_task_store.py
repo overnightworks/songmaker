@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -430,6 +432,30 @@ def test_sweep_loop_drops_expired_terminal_tasks_and_keeps_the_rest(
     assert old_done is None
     assert running is not None
     assert fresh_done is not None
+
+
+def test_a_result_that_cannot_be_removed_is_logged_without_its_file_name(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    undeletable = tmp_path / "take-0123abcd.wav"
+    undeletable.mkdir()
+
+    async def go():
+        store = TaskStore()
+        task_id = await store.create("generate")
+        await store.complete(task_id, _generated(), result_file=undeletable)
+        return await store.discard_result(task_id)
+
+    with caplog.at_level(logging.WARNING):
+        _run(go())
+
+    assert caplog.records
+    assert "take-0123abcd" not in repr(
+        [
+            {k: v for k, v in record.__dict__.items() if k not in {"exc_info", "exc_text"}}
+            for record in caplog.records
+        ]
+    )
 
 
 def test_sweep_loop_continues_after_a_failed_sweep(

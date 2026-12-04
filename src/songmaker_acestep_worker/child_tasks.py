@@ -28,5 +28,5 @@ async def settle_child_task(child: asyncio.Task[Any]) -> None:
             child.result()
         return
     if not child.cancelled() and (failure := child.exception()) is not None:
-        log.error("Child task failed while its waiter was cancelled", exc_info=failure)
+        log.error("child_task.failed_while_waiter_cancelled", exc_info=failure)
     raise waiter_cancellation

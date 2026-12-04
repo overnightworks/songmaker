@@ -111,7 +111,7 @@ async def run_download(
             DownloadTaskResult(mode=mode, size_bytes=actual_size),
         )
     except Exception as exc:
-        log.exception("Download failed for mode %s", mode)
+        log.exception("model_download.failed", extra={"mode": mode})
         await task_store.fail(task_id, f"{type(exc).__name__}: {exc}")
     finally:
         progress_task.cancel()
