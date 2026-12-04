@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from support.job_owner import an_owner
+from support.log_fields import logged_field_values
 from support.setting_rows import store_setting_row
 
 from songmaker_cli.db.models import Album, Generation, Job, Song, User, Version
@@ -169,3 +170,22 @@ def test_child_scorer_timeout_leaves_the_job_completed(
     with factory() as session:
         job = session.query(Job).filter_by(id="j-score").one()
         assert job.status == "completed"
+
+
+def test_a_scoring_run_that_times_out_fails_the_job_as_a_timeout(
+    tmp_path: Path, pg_factory, caplog: pytest.LogCaptureFixture,
+) -> None:
+    factory, audio_dir = _seeded_generation(tmp_path, pg_factory)
+    scorer = MagicMock(score=MagicMock(side_effect=TimeoutError("scoring budget spent")))
+
+    with patch("songmaker_cli.jobs.get_scorer_process", return_value=scorer):
+        run_scoring_job(
+            "j-score", "g1", ["silence"], db_factory=factory, audio_dir=audio_dir,
+            owner=an_owner("o1"),
+        )
+
+    with factory() as session:
+        job = session.query(Job).filter_by(id="j-score").one()
+        assert (job.status, job.error_type) == ("failed", "timeout")
+    assert "scoring_job.timed_out" in caplog.messages
+    assert "j-score" in logged_field_values(caplog, "job_id")

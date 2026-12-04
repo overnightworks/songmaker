@@ -48,27 +48,26 @@
 "frontend/src/lib/stores/resourceSync.ts" = 1054
 "frontend/src/routes/layout.test.ts" = 1395
 "frontend/src/routes/settings/users/+page.svelte" = 918
-"src/songmaker_acestep_worker/wrapper.py" = 1048
-"src/songmaker_cli/jobs/generation.py" = 1033
-"src/songmaker_cli/jobs/lora_training.py" = 1449
-"src/songmaker_cli/queue_streams.py" = 818
+"src/songmaker_acestep_worker/wrapper.py" = 1047
+"src/songmaker_cli/jobs/generation.py" = 1031
+"src/songmaker_cli/jobs/lora_training.py" = 1448
 "tests/songmaker_acestep_engine/test_client.py" = 818
 "tests/songmaker_acestep_worker/test_wrapper.py" = 1496
 "tests/songmaker_acestep_worker/test_wrapper_train_lora.py" = 1177
 "tests/songmaker_cli/jobs/test_lora_training.py" = 1708
 "tests/songmaker_cli/test_admin_api.py" = 908
-"tests/songmaker_cli/test_api.py" = 4343
+"tests/songmaker_cli/test_api.py" = 4336
 "tests/songmaker_cli/test_db.py" = 2404
 "tests/songmaker_cli/test_db_postgresql.py" = 831
 "tests/songmaker_cli/test_jobs.py" = 3000
 "tests/songmaker_cli/test_library_api.py" = 1621
 "tests/songmaker_cli/test_lora_api.py" = 1138
 "tests/songmaker_cli/test_playlist_api.py" = 1054
-"tests/songmaker_cli/test_queue_streams.py" = 1929
+"tests/songmaker_cli/test_queue_streams.py" = 1903
 "tests/songmaker_cli/test_resource_event_api.py" = 1103
 "tests/songmaker_cli/test_scheduler.py" = 1273
-"tests/songmaker_cli/test_server.py" = 1631
-"tests/songmaker_cli/test_sharing_api.py" = 2385
+"tests/songmaker_cli/test_server.py" = 1607
+"tests/songmaker_cli/test_sharing_api.py" = 2382
 
 [function_lines."frontend/e2e/helpers.ts"]
 "constructor" = 73
@@ -154,7 +153,7 @@
 "_run_download_attempt" = 80
 
 [function_lines."src/songmaker_cli/jobs/scoring.py"]
-"run_scoring_job" = 90
+"run_scoring_job" = 88
 
 [function_lines."src/songmaker_cli/lora_api.py"]
 "api_add_sample" = 61
@@ -214,7 +213,6 @@ main = [["scripts/seed_e2e_filler_albums.py", "main"]]
 
 [clones."src/songmaker_cli/album_api.py"]
 api_delete_album_cover = [["src/songmaker_cli/song_api.py", "api_delete_song_cover"]]
-api_get_album_cover = [["src/songmaker_cli/playlist_api.py", "api_get_playlist_cover"], ["src/songmaker_cli/song_api.py", "api_get_song_cover"]]
 api_upload_album_cover = [["src/songmaker_cli/song_api.py", "api_upload_song_cover"]]
 
 [clones."src/songmaker_cli/api_models/loras.py"]
@@ -266,7 +264,6 @@ get_playlist_by_slug = [["src/songmaker_cli/db/queries/songs.py", "get_song_by_s
 set_playlist_cover_key = [["src/songmaker_cli/db/queries/songs.py", "set_song_cover_key"]]
 
 [clones."src/songmaker_cli/playlist_api.py"]
-api_delete_playlist = [["src/songmaker_cli/song_api.py", "api_delete_song"], ["src/songmaker_cli/song_api.py", "api_unshare_song"]]
 api_get_playlist_cover = [["src/songmaker_cli/song_api.py", "api_get_song_cover"]]
 api_unshare_playlist = [["src/songmaker_cli/song_api.py", "api_delete_song"], ["src/songmaker_cli/song_api.py", "api_unshare_song"]]
 

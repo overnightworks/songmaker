@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from support.object_store import (
     a_store_that_accepts_and_never_answers,
     a_store_that_drops_the_connection_mid_body,
+    a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
     call_within_the_stalled_bound,
 )
@@ -132,6 +133,16 @@ def test_deleted_objects_are_gone_and_a_missing_object_is_named_as_missing(
         object_store.get_bytes(f"{prefix}a")
 
 
+def test_an_object_exists_after_it_is_put_and_not_after_it_is_deleted(
+    object_store: ObjectStore, prefix: str,
+) -> None:
+    assert not object_store.exists(f"{prefix}a")
+    object_store.put_bytes(f"{prefix}a", b"", content_type="text/plain")
+    assert object_store.exists(f"{prefix}a")
+    object_store.delete([f"{prefix}a"])
+    assert not object_store.exists(f"{prefix}a")
+
+
 def test_a_range_beyond_the_object_is_refused(object_store: ObjectStore, prefix: str) -> None:
     object_store.put_bytes(f"{prefix}short", b"abc", content_type="text/plain")
 
@@ -226,6 +237,7 @@ def test_a_store_error_that_is_not_a_missing_key_or_range_reaches_the_caller_unc
     [
         pytest.param(lambda store: store.get_bytes("k"), id="read"),
         pytest.param(lambda store: store.put_bytes("k", b"x", content_type="text/plain"), id="put"),
+        pytest.param(lambda store: store.exists("k"), id="exists"),
         pytest.param(lambda store: store.delete(["k"]), id="delete"),
         pytest.param(lambda store: list(store.list("")), id="list"),
     ],
@@ -288,3 +300,10 @@ def test_deleting_more_keys_than_one_call_takes_removes_them_all(
     object_store.delete(keys)
 
     assert [entry.key for entry in object_store.list(prefix)] == []
+
+
+def test_keys_the_store_refuses_inside_an_answered_delete_are_returned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with a_store_that_refuses_keys_inside_an_answered_delete(monkeypatch, ["b"]) as store:
+        assert store.delete(["a", "b"]) == ["b"]

@@ -45,6 +45,9 @@ function layOut(trigger: Placement, panelHeight = PANEL_HEIGHT): void {
 const ONE_ITEM = '<button>Rename</button>';
 const TWO_ITEMS = '<div><button>Rename</button><button>Delete</button></div>';
 
+const THREE_ITEMS =
+	'<div><button>Rename</button><button>Share</button><button>Delete</button></div>';
+
 async function renderClosed(items = ONE_ITEM, hitboxFace = false): Promise<HTMLElement> {
 	const target = document.createElement('div');
 	document.body.append(target);
@@ -234,6 +237,122 @@ describe('MenuPopover keyboard', () => {
 
 		expect(document.activeElement?.textContent).toBe(to);
 	});
+
+	const ITEMS_WITH_DISABLED =
+		'<div><button>Rename</button><button disabled>Share</button><button>Delete</button></div>';
+
+	it.each([
+		{
+			case: 'ArrowDown moves to the next item',
+			items: THREE_ITEMS,
+			key: 'ArrowDown',
+			from: 'Rename',
+			to: 'Share'
+		},
+		{
+			case: 'ArrowUp moves to the previous item',
+			items: THREE_ITEMS,
+			key: 'ArrowUp',
+			from: 'Share',
+			to: 'Rename'
+		},
+		{
+			case: 'ArrowDown on the last item wraps to the first',
+			items: THREE_ITEMS,
+			key: 'ArrowDown',
+			from: 'Delete',
+			to: 'Rename'
+		},
+		{
+			case: 'ArrowUp on the first item wraps to the last',
+			items: THREE_ITEMS,
+			key: 'ArrowUp',
+			from: 'Rename',
+			to: 'Delete'
+		},
+		{
+			case: 'ArrowDown skips a disabled item',
+			items: ITEMS_WITH_DISABLED,
+			key: 'ArrowDown',
+			from: 'Rename',
+			to: 'Delete'
+		},
+		{
+			case: 'ArrowUp skips a disabled item',
+			items: ITEMS_WITH_DISABLED,
+			key: 'ArrowUp',
+			from: 'Delete',
+			to: 'Rename'
+		},
+		{
+			case: 'ArrowDown from the panel itself goes to the first item',
+			items: THREE_ITEMS,
+			key: 'ArrowDown',
+			from: null,
+			to: 'Rename'
+		},
+		{
+			case: 'ArrowUp from the panel itself goes to the last item',
+			items: THREE_ITEMS,
+			key: 'ArrowUp',
+			from: null,
+			to: 'Delete'
+		}
+	])('arrow keys move focus between items: $case', async ({ items, key, from, to }) => {
+		const panel = await openPopover(items);
+		if (from === null) panel.focus();
+		else [...panel.querySelectorAll('button')].find((item) => item.textContent === from)?.focus();
+
+		pressOnWindow(key);
+
+		expect(document.activeElement?.textContent).toBe(to);
+	});
+
+	it('arrow keys leave a panel without items alone', async () => {
+		await openPopover('<p>Nothing to choose</p>');
+		const event = new KeyboardEvent('keydown', {
+			key: 'ArrowDown',
+			bubbles: true,
+			cancelable: true
+		});
+
+		window.dispatchEvent(event);
+
+		expect(event.defaultPrevented).toBe(false);
+	});
+
+	it.each([
+		{ case: 'a text input', control: '<input type="text" />', keepsKey: true },
+		{ case: 'a textarea', control: '<textarea></textarea>', keepsKey: true },
+		{
+			case: 'a select',
+			control: '<select><option>One</option><option>Two</option></select>',
+			keepsKey: true
+		},
+		{ case: 'a radio', control: '<input type="radio" name="g" />', keepsKey: true },
+		{ case: 'a range', control: '<input type="range" />', keepsKey: true },
+		{ case: 'a checkbox', control: '<input type="checkbox" />', keepsKey: false },
+		{ case: 'a button input', control: '<input type="button" value="Go" />', keepsKey: false },
+		{ case: 'a submit input', control: '<input type="submit" value="Go" />', keepsKey: false },
+		{ case: 'a reset input', control: '<input type="reset" value="Go" />', keepsKey: false }
+	])(
+		'ArrowDown on $case keeps its key only when the control moves its own value',
+		async ({ control, keepsKey }) => {
+			const panel = await openPopover(`<div><button>Rename</button>${control}</div>`);
+			const field = panel.querySelector<HTMLElement>('input, textarea, select');
+			field?.focus();
+			const event = new KeyboardEvent('keydown', {
+				key: 'ArrowDown',
+				bubbles: true,
+				cancelable: true
+			});
+
+			field?.dispatchEvent(event);
+
+			expect(event.defaultPrevented).toBe(!keepsKey);
+			expect(document.activeElement === field).toBe(keepsKey);
+		}
+	);
 
 	it('Escape closes it and hands focus back to its trigger', async () => {
 		const target = await renderClosed();

@@ -285,7 +285,7 @@ def clear_completed_training_model_mode(
     try:
         completed_training_mode_path(audio_dir, user_id, lora_id).unlink(missing_ok=True)
     except OSError:
-        log.exception("Failed to remove completed LoRA training mode record")
+        log.exception("lora_training_mode_record.remove_failed")
 
 
 def _validate_completed_training_model_mode(
@@ -571,15 +571,15 @@ async def _worker_claimed_lora_handover(
             )
             response.raise_for_status()
     except httpx.HTTPError:
-        log.exception("Could not confirm LoRA hold handover for worker %s", worker.id)
+        log.exception("lora_hold_handover.unconfirmed", extra={"worker_id": worker.id})
         return _LoraHandoverProbe(claimed=None)
     try:
         payload = response.json()
     except ValueError:
-        log.error("Worker %s returned invalid JSON for LoRA handover status", worker.id)
+        log.error("lora_handover_status.invalid_json", extra={"worker_id": worker.id})
         return _LoraHandoverProbe(claimed=None)
     if not isinstance(payload, dict) or not isinstance(payload.get("claimed"), bool):
-        log.error("Worker %s returned an invalid LoRA handover status", worker.id)
+        log.error("lora_handover_status.invalid", extra={"worker_id": worker.id})
         return _LoraHandoverProbe(claimed=None)
     if payload["claimed"] is not True:
         return _LoraHandoverProbe(claimed=False)
@@ -609,7 +609,7 @@ async def release_lora_hold(
     except httpx.HTTPError:
         if not best_effort:
             raise
-        log.exception("Could not release LoRA hold for worker %s during cleanup", worker.id)
+        log.exception("lora_hold.release_failed", extra={"worker_id": worker.id})
 
 
 async def renew_lora_hold(worker: WorkerHandle, hold_token: str) -> None:
@@ -757,7 +757,7 @@ def cleanup_failed_lora_paths(
                     path.unlink()
         except OSError:
             removed_cleanly = False
-            log.exception("Failed to remove %s during LoRA cleanup", path)
+            log.exception("lora_cleanup_file.remove_failed")
     return removed_cleanly
 
 
@@ -889,9 +889,8 @@ def log_orphaned_lora_work_dirs(
     orphaned = _find_orphaned_lora_work_dirs(loras_root, active_ids)
     if orphaned:
         log.warning(
-            "Found %d orphaned LoRA work dir(s): %s",
-            len(orphaned),
-            ", ".join(str(path) for path in orphaned[:10]),
+            "lora_work_dirs.orphaned",
+            extra={"orphaned_count": len(orphaned)},
         )
 
 
@@ -926,7 +925,7 @@ def _log_failed_lora_cleanup(
     try:
         log_orphaned_lora_work_dirs(db_factory, audio_dir)
     except Exception:
-        log.exception("Failed to audit orphaned LoRA work dirs after cleanup error")
+        log.exception("lora_work_dirs.audit_failed")
 
 
 def reconcile_crashed_loras(
@@ -973,9 +972,9 @@ def reconcile_crashed_loras(
                 session.commit()
         except Exception:
             if lora_id is None:
-                log.exception("Failed to select a crashed LoRA for reconciliation")
+                log.exception("crashed_lora.select_failed")
                 return reconciled
-            log.exception("Failed to reconcile crashed LoRA %s", lora_id)
+            log.exception("crashed_lora.reconcile_failed", extra={"lora_id": lora_id})
             excluded_ids.add(lora_id)
             continue
 
@@ -1007,8 +1006,8 @@ def _completed_model_mode_for_lora(
     if completed_mode_record.job_id == training_job_id:
         return completed_mode_record.model_mode
     log.warning(
-        "Ignoring stale completed LoRA training mode record for job %s",
-        completed_mode_record.job_id,
+        "lora_training_mode_record.stale",
+        extra={"job_id": completed_mode_record.job_id},
     )
     return None
 
@@ -1105,10 +1104,10 @@ async def run_lora_training_job(
     except PreviousAdapterRestoredError as exc:
         _keep_restored_lora_adapter(db_factory, audio_dir, exc, job_id, lora_id, user_id)
     except LoraTrainingModelModeError as exc:
-        log.exception("LoRA training job %s returned an invalid model mode: %s", job_id, exc)
+        log.exception("lora_training_job.invalid_model_mode", extra={"job_id": job_id})
         _fail_lora_training(db_factory, audio_dir, exc, exc.error_type, job_id, lora_id, user_id)
     except Exception as exc:
-        log.exception("LoRA training job %s failed: %s", job_id, exc)
+        log.exception("lora_training_job.failed", extra={"job_id": job_id})
         _fail_lora_training(
             db_factory, audio_dir, exc, "lora_training_error", job_id, lora_id, user_id,
         )
@@ -1277,7 +1276,7 @@ def _complete_lora_training(
     worker_result, dataset_dir, tmp_output = submitted
     with db_factory() as session:
         if lock_active_job(session, job_id) is None:
-            log.warning("LoRA training job %s ended before its result landed; dropping it", job_id)
+            log.warning("lora_training_result.dropped", extra={"job_id": job_id})
             _remove_unlanded_lora_output(tmp_output)
             return
         completed_model_mode = _validate_completed_training_model_mode(
@@ -1315,7 +1314,7 @@ def _remove_unlanded_lora_output(tmp_output: Path) -> None:
     try:
         shutil.rmtree(tmp_output)
     except OSError:
-        log.exception("Failed to remove unlanded LoRA training output %s", tmp_output)
+        log.exception("lora_training_output.remove_failed")
 
 
 def validated_lora_adapter_handoff(
@@ -1373,11 +1372,11 @@ def _remove_replaced_lora_paths(dataset_dir: Path, final_dir: Path) -> None:
         try:
             shutil.rmtree(previous_dir)
         except OSError:
-            log.exception("Failed to remove previous LoRA adapter %s", previous_dir)
+            log.exception("lora_adapter.remove_failed")
     try:
         shutil.rmtree(dataset_dir)
     except OSError:
-        log.warning("Failed to remove dataset dir %s", dataset_dir)
+        log.warning("lora_dataset_dir.remove_failed", exc_info=True)
 
 
 def _handle_cancelled_lora_training(
@@ -1388,7 +1387,7 @@ def _handle_cancelled_lora_training(
     user_id: str,
 ) -> None:
     error_message = message("voiceFailure.cancelled")
-    log.warning("LoRA training job %s cancelled", job_id)
+    log.warning("lora_training_job.cancelled", extra={"job_id": job_id})
     cleanup_failed_lora_with_factory(
         lora_id=lora_id,
         user_id=user_id,
@@ -1408,7 +1407,7 @@ def _keep_restored_lora_adapter(
     lora_id: str,
     user_id: str,
 ) -> None:
-    log.exception("LoRA training job %s kept its previous adapter: %s", job_id, exc)
+    log.exception("lora_training_job.kept_previous_adapter", extra={"job_id": job_id})
     if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
         _log_failed_lora_cleanup(db_factory, audio_dir)
     def keep_previous_adapter(session: Session) -> None:

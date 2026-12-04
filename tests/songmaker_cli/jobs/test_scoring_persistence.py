@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from support.job_owner import an_owner
+from support.log_fields import logged_field_values
 
 from songmaker_cli.db.models import Album, Generation, Job, Score, Song, User, Version
 from songmaker_cli.db.queries.generations import save_scores
@@ -291,8 +292,9 @@ def test_scoring_job_logs_every_scorer_outcome(
     with caplog.at_level(logging.INFO):
         _score(scored_generation, result, tmp_path / "audio")
 
-    assert "text_accuracy=timed_out" in caplog.text
-    assert "silence=ok" in caplog.text
+    (outcome_summary,) = logged_field_values(caplog, "outcome_summary")
+    assert "text_accuracy=timed_out" in outcome_summary
+    assert "silence=ok" in outcome_summary
 
 
 def _transcribe(factory) -> None:

@@ -266,7 +266,10 @@ def test_a_workspace_that_cannot_be_removed_does_not_hide_the_failed_task(
         )
 
     assert snapshot.state == "error"
-    assert ("Failed to remove LoRA training workspace" in caplog.text) is is_reported
+    reported = any(
+        record.getMessage() == "lora_training_workspace.remove_failed" for record in caplog.records
+    )
+    assert reported is is_reported
 
 
 def test_a_workspace_inside_the_dataset_fails_the_training_and_keeps_every_dataset_file(

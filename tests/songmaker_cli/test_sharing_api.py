@@ -251,7 +251,6 @@ def test_shared_queue_manifest_rejects_resources_that_no_longer_exist(scope: str
     ],
 )
 def test_missing_shared_resources_raise_not_found(endpoint: str) -> None:
-    import asyncio
     from functools import partial
     from unittest.mock import MagicMock, patch
 
@@ -266,11 +265,9 @@ def test_missing_shared_resources_raise_not_found(endpoint: str) -> None:
     if endpoint == "album-stream":
         action = partial(get_shared_album_stream, "missing", request, db, ctx)
     elif endpoint == "song-cover":
-        coroutine = get_shared_song_cover("missing", request, db=db, ctx=ctx)
-        action = partial(asyncio.run, coroutine)
+        action = partial(get_shared_song_cover, "missing", request, db=db, ctx=ctx)
     elif endpoint == "playlist-cover":
-        coroutine = get_shared_playlist_cover("missing", request, db=db, ctx=ctx)
-        action = partial(asyncio.run, coroutine)
+        action = partial(get_shared_playlist_cover, "missing", request, db=db, ctx=ctx)
     else:
         action = partial(get_shared_playlist_stream, "missing", request, db, ctx)
     with (

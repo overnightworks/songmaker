@@ -55,7 +55,7 @@ def test_dry_run_reports_without_writes(retention_factory, tmp_path: Path) -> No
     _age(retention_factory, "g2", created_days_ago=60, archived_days_ago=45)
 
     report = run_generation_retention(
-        retention_factory, tmp_path / "audio", dry_run=True,
+        retention_factory, tmp_path / "audio", store=None, dry_run=True,
     )
 
     assert report.archived_ids == ["g1"]
@@ -71,7 +71,7 @@ def test_dry_run_reports_without_writes(retention_factory, tmp_path: Path) -> No
 def test_archive_stage_sets_flag_and_timestamp(retention_factory, tmp_path: Path) -> None:
     _age(retention_factory, "g1", created_days_ago=30)
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert report.archived_ids == ["g1"]
     with retention_factory() as session:
@@ -83,7 +83,7 @@ def test_archive_stage_sets_flag_and_timestamp(retention_factory, tmp_path: Path
 def test_hard_delete_removes_row(retention_factory, tmp_path: Path) -> None:
     _age(retention_factory, "g1", created_days_ago=60, archived_days_ago=45)
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert "g1" in report.deleted_ids
     with retention_factory() as session:
@@ -99,7 +99,7 @@ def test_picked_and_kept_are_preserved(retention_factory, tmp_path: Path) -> Non
     _age(retention_factory, "g1", created_days_ago=90)
     _age(retention_factory, "g2", created_days_ago=90)
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert "g1" not in report.archived_ids
     assert "g2" not in report.archived_ids
@@ -118,7 +118,7 @@ def test_src_generation_anchor_not_hard_deleted(
 
     _age(retention_factory, "g1", created_days_ago=90, archived_days_ago=60)
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert "g1" not in report.deleted_ids
     with retention_factory() as session:
@@ -133,7 +133,7 @@ def test_archived_generations_are_not_re_archived(
         session.commit()
     _age(retention_factory, "g1", created_days_ago=30, archived_days_ago=5)
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert "g1" not in report.archived_ids
 
@@ -161,7 +161,7 @@ def test_archived_take_is_deleted_only_past_the_end_of_the_final_deletion_period
         take.archived_at = now - timedelta(days=final_deletion_days) - past_period_end
         session.commit()
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio", now=now)
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None, now=now)
 
     assert ("g1" in report.deleted_ids) is is_deleted
 
@@ -226,7 +226,7 @@ def test_an_archived_pick_or_keep_past_the_window_is_not_deleted(
     files = _seed_audio_files(retention_factory, audio_dir, "g1")
     _mark_after_archiving(retention_factory, "g1", mark)
 
-    report = run_generation_retention(retention_factory, audio_dir)
+    report = run_generation_retention(retention_factory, audio_dir, store=None)
 
     assert report.deleted_ids == []
     with retention_factory() as session:
@@ -245,7 +245,7 @@ def test_an_archived_unmarked_take_past_the_window_is_deleted_with_its_scores_ra
         session.add(Rating(generation_id="g1", rating=4))
         session.commit()
 
-    report = run_generation_retention(retention_factory, audio_dir)
+    report = run_generation_retention(retention_factory, audio_dir, store=None)
 
     assert report.deleted_ids == ["g1"]
     with retention_factory() as session:
@@ -268,7 +268,7 @@ def test_a_dry_run_names_only_the_takes_a_real_run_would_delete(
     _mark_after_archiving(retention_factory, "g2", "is_picked")
     _age(retention_factory, "g3", created_days_ago=90, archived_days_ago=60)
 
-    report = run_generation_retention(retention_factory, audio_dir, dry_run=True)
+    report = run_generation_retention(retention_factory, audio_dir, store=None, dry_run=True)
 
     assert report.deleted_ids == ["g3"]
     with retention_factory() as session:
@@ -284,7 +284,7 @@ def test_an_archived_keep_that_is_also_an_anchor_is_not_deleted(
         session.commit()
     _mark_after_archiving(retention_factory, "g1", "is_kept")
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert report.deleted_ids == []
     with retention_factory() as session:
@@ -300,7 +300,7 @@ def test_the_report_names_exactly_the_takes_stage_one_wrote(
         keep_generation(session, "g2")
         session.commit()
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert report.archived_ids == ["g1"]
     with retention_factory() as session:
@@ -320,7 +320,7 @@ def test_a_take_unmarked_after_long_archiving_is_deleted_at_the_next_run(
         unmark(session, "g1")
         session.commit()
 
-    report = run_generation_retention(retention_factory, tmp_path / "audio")
+    report = run_generation_retention(retention_factory, tmp_path / "audio", store=None)
 
     assert report.deleted_ids == ["g1"]
 
@@ -341,7 +341,7 @@ def test_a_failed_commit_of_the_second_deletion_keeps_the_first_deleted_and_the_
 
     with session_commit_failure(retention_factory, when=is_second_commit):
         with pytest.raises(RuntimeError, match="commit failed"):
-            run_generation_retention(retention_factory, audio_dir)
+            run_generation_retention(retention_factory, audio_dir, store=None)
 
     with retention_factory() as session:
         assert get_generation(session, "g1") is None

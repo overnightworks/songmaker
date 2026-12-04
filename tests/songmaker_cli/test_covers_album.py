@@ -34,6 +34,7 @@ from songmaker_cli.constants import (
     JSON_REQUEST_BODY_MAX_BYTES,
 )
 from songmaker_cli.covers import (
+    ALBUM_COVERS,
     COVER_DIRNAME,
     COVER_JPEG_EXTENSION,
     COVER_JPEG_MAGIC,
@@ -46,7 +47,7 @@ from songmaker_cli.covers import (
     CoverRejectedError,
     CoverRejection,
     decode_cover_image,
-    remove_album_cover_files,
+    remove_claim_cover_files,
     resolve_cover_file,
     write_album_cover,
 )
@@ -451,7 +452,7 @@ def test_remove_album_cover_files_rejects_unsafe_album_ids(
         tmp_path, Path(COVER_DIRNAME) / "alice-album",
     )
     album_id = unsafe_cover_id(album_id, sibling_marker)
-    remove_album_cover_files(audio_dir, album_id)
+    remove_claim_cover_files(audio_dir, ALBUM_COVERS, album_id)
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
 
 
@@ -462,7 +463,7 @@ def test_remove_album_cover_files_does_not_rmtree_audio_dir(tmp_path: Path) -> N
     nested = audio_dir / "other"
     nested.mkdir()
     (nested / "file.txt").write_text("keep")
-    remove_album_cover_files(audio_dir, "..")
+    remove_claim_cover_files(audio_dir, ALBUM_COVERS, "..")
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
     assert (nested / "file.txt").read_text() == "keep"
 
@@ -477,7 +478,7 @@ def test_resolve_cover_file_rejects_unsafe_album_ids(
     album_id = unsafe_cover_id(album_id, sibling_marker)
     with pytest.raises(FileNotFoundError):
         resolve_cover_file(
-            audio_dir, album_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
+            audio_dir, ALBUM_COVERS, album_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
         )
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
 
@@ -504,7 +505,7 @@ def test_write_album_cover_restores_live_dir_if_publish_rename_fails(
     assert album_dir.is_dir()
     assert (album_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes() == original
     served = resolve_cover_file(
-        audio_dir, "alice-album", first_key, COVER_VARIANT_ORIGINAL,
+        audio_dir, ALBUM_COVERS, "alice-album", first_key, COVER_VARIANT_ORIGINAL,
     )
     assert served.is_file()
 
@@ -544,7 +545,7 @@ def test_write_album_cover_replaces_when_leftover_old_exists(tmp_path: Path) -> 
     cover_key = write_album_cover(audio_dir, "alice-album", jpeg_bytes())
     assert not old.exists()
     served = resolve_cover_file(
-        audio_dir, "alice-album", cover_key, COVER_VARIANT_ORIGINAL,
+        audio_dir, ALBUM_COVERS, "alice-album", cover_key, COVER_VARIANT_ORIGINAL,
     )
     assert served.is_file()
     assert served.name == f"{COVER_VARIANT_ORIGINAL}{COVER_JPEG_EXTENSION}"
@@ -577,7 +578,7 @@ def test_remove_album_cover_files_removes_live_old_and_staging(tmp_path: Path) -
     leftover_uuid.mkdir()
     leftover_plain.mkdir()
     (old / "x").write_text("x")
-    remove_album_cover_files(audio_dir, "alice-album")
+    remove_claim_cover_files(audio_dir, ALBUM_COVERS, "alice-album")
     assert not (covers / "alice-album").exists()
     assert not old.exists()
     assert not leftover_uuid.exists()

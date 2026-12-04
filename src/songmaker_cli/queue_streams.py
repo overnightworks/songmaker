@@ -45,17 +45,18 @@ from songmaker_cli.api_models.queue_streams import (
 )
 from songmaker_cli.api_models.songs import generation_version_lyrics
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.audio_paths import (
-    AudioFileNotFoundError,
-    AudioPathRejectedError,
-    canonical_audio_path,
-    resolve_audio_path,
-)
 from songmaker_cli.constants import REDIS_RL_QUEUE_STREAM_PREFIX, LimiterFailurePolicy
 from songmaker_cli.db.models import Generation, Song
 from songmaker_cli.db.queries.songs import list_songs
 from songmaker_cli.object_store import ObjectMissingError, StoredObject
 from songmaker_cli.queue_stream_build_lock import build_lock as _build_lock
+from songmaker_cli.queue_stream_takes import (
+    UNREADABLE_DURATION_DETAIL,
+    PreparedTake,
+    local_take_file,
+    prepare_take,
+    take_skip,
+)
 from songmaker_cli.redis_client import get_cached_redis_limiter
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.timestamps import utcnow
@@ -140,10 +141,7 @@ class QueueStreamSource:
 @dataclass(frozen=True)
 class QueueStreamPreparedSource:
     source: QueueStreamSource
-    audio_path: Path
-    duration: float
-    size: int
-    mtime_ns: int
+    take: PreparedTake
 
 
 @dataclass(frozen=True)
@@ -223,16 +221,15 @@ def _build_queue_stream_snapshot(
     windowed_by_count: bool = False,
 ) -> QueueStreamManifestResponse:
     snapshot_id = uuid.uuid4().hex
-    audio_paths: list[Path] = []
     tracks: list[QueueStreamTrackResponse] = []
     offset = 0.0
     for prepared in prepared_sources:
         source = prepared.source
-        end = offset + prepared.duration
-        tracks.append(_track_response(source, source.generation, prepared.duration, offset, end))
-        audio_paths.append(prepared.audio_path)
+        duration = prepared.take.duration
+        end = offset + duration
+        tracks.append(_track_response(source, source.generation, duration, offset, end))
         offset = end
-    _render_and_store_snapshot_audio(ctx, snapshot_id, audio_paths)
+    _render_and_store_snapshot_audio(ctx, snapshot_id, prepared_sources)
     manifest = QueueStreamManifest(
         snapshot_id=snapshot_id,
         scope=scope,
@@ -265,26 +262,12 @@ def prepare_queue_stream_admission(
     prepared: list[QueueStreamPreparedSource] = []
     total_duration = 0.0
     for source in sources:
-        gen = source.generation
-        if not gen.mp3_path:
-            raise HTTPException(422, "Queue contains a generation without audio")  # unread: share
-        audio_path = canonical_audio_path(ctx.audio_dir, gen.mp3_path)
-        try:
-            stat = audio_path.stat()
-        except FileNotFoundError as exc:
-            raise AudioFileNotFoundError(gen.mp3_path) from exc
-        duration = probe_audio_duration(audio_path)
-        total_duration += duration
+        take = prepare_take(ctx, source.generation, probe_audio_duration)
+        total_duration += take.duration
         if total_duration > QUEUE_STREAM_MAX_DURATION_SECONDS:
             raise HTTPException(422, QUEUE_STREAM_DURATION_LIMIT_DETAIL)  # unread: share
         prepared.append(
-            QueueStreamPreparedSource(
-                source=source,
-                audio_path=audio_path,
-                duration=duration,
-                size=stat.st_size,
-                mtime_ns=stat.st_mtime_ns,
-            )
+            QueueStreamPreparedSource(source=source, take=take)
         )
     return QueueStreamAdmission(
         prepared_sources=prepared,
@@ -316,9 +299,9 @@ def _content_hash(
             gen.version_id or "",
             gen.mp3_path or "",
             source.audio_url,
-            str(prepared.size),
-            str(prepared.mtime_ns),
-            f"{prepared.duration:.3f}",
+            str(prepared.take.size),
+            str(prepared.take.mtime_ns),
+            f"{prepared.take.duration:.3f}",
         ]
         hasher.update(b"\0")
         hasher.update("\x1f".join(parts).encode("utf-8"))
@@ -326,12 +309,22 @@ def _content_hash(
 
 
 def _render_and_store_snapshot_audio(
-    ctx: AppContext, snapshot_id: str, audio_paths: list[Path],
+    ctx: AppContext, snapshot_id: str, prepared_sources: list[QueueStreamPreparedSource],
 ) -> None:
-    """Concatenate the takes in a temporary directory and put the result in the bucket."""
+    """Concatenate the takes in a temporary directory, which also holds the takes fetched from
+    the bucket, and put the result in the bucket."""
     with tempfile.TemporaryDirectory(prefix="queue-stream-") as work_dir:
         concat_path = Path(work_dir) / "concat.txt"
         output_path = Path(work_dir) / "stream.mp3"
+        audio_paths = [
+            local_take_file(
+                ctx.object_store,
+                prepared.source.generation.mp3_path or "",
+                prepared.take,
+                Path(work_dir) / f"take-{number}.mp3",
+            )
+            for number, prepared in enumerate(prepared_sources)
+        ]
         write_concat_file(concat_path, audio_paths)
         run_ffmpeg_concat(concat_path, output_path)
         ctx.object_store.put_file(
@@ -435,7 +428,7 @@ def probe_audio_duration(audio_path: Path) -> float:
     """Request-boundary wrapper: an unreadable file is a 422, not a None."""
     duration = audio_files.read_audio_duration(audio_path)
     if duration is None:
-        raise HTTPException(422, "Could not read audio duration")  # unread: share
+        raise HTTPException(422, UNREADABLE_DURATION_DETAIL)  # unread: share
     return duration
 
 
@@ -640,31 +633,7 @@ def collect_library_pool_generations(
 
 
 def library_skip(ctx: AppContext, generation: Generation) -> QueueStreamSkipResponse | None:
-    if not generation.mp3_path:
-        return QueueStreamSkipResponse(
-            song_id=generation.song_id,
-            generation_id=generation.id,
-            reason="missing_path",
-        )
-    try:
-        audio_path = resolve_audio_path(ctx.audio_dir, generation.mp3_path)
-    except (AudioPathRejectedError, OSError):
-        return QueueStreamSkipResponse(
-            song_id=generation.song_id,
-            generation_id=generation.id,
-            reason="missing_file",
-        )
-    try:
-        with audio_path.open("rb") as audio_file:
-            audio_file.read(1)
-        probe_audio_duration(audio_path)
-    except (HTTPException, OSError):
-        return QueueStreamSkipResponse(
-            song_id=generation.song_id,
-            generation_id=generation.id,
-            reason="unreadable_file",
-        )
-    return None
+    return take_skip(ctx, generation, probe_audio_duration)
 
 
 @dataclass

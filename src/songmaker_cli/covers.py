@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import shutil
 import uuid
+from dataclasses import dataclass
 from enum import StrEnum
 from io import BytesIO
 from pathlib import Path
@@ -91,6 +92,19 @@ class CoverRejectedError(Exception):
         self.reason = reason
 
 
+@dataclass(frozen=True)
+class CoverKind:
+    """A kind of cover: the directory it lives under and the refusal for an unsafe owner id."""
+
+    dirname: str
+    invalid_id: CoverRejection
+
+
+ALBUM_COVERS: Final = CoverKind(COVER_DIRNAME, CoverRejection.INVALID_ALBUM_ID)
+SONG_COVERS: Final = CoverKind(SONG_COVER_DIRNAME, CoverRejection.INVALID_SONG_ID)
+PLAYLIST_COVERS: Final = CoverKind(PLAYLIST_COVER_DIRNAME, CoverRejection.INVALID_PLAYLIST_ID)
+
+
 def sniff_cover_format(payload: bytes) -> str | None:
     if payload.startswith(COVER_JPEG_MAGIC):
         return COVER_FORMAT_JPEG
@@ -114,52 +128,6 @@ def cover_media_type(variant: str, cover_key: str) -> str:
     if variant == COVER_VARIANT_ORIGINAL and cover_key_extension(cover_key) == COVER_KEY_PNG:
         return COVER_MEDIA_TYPE_PNG
     return COVER_MEDIA_TYPE_JPEG
-
-
-def album_cover_file_exists(audio_dir: Path, album_id: str, cover_key: str | None) -> bool:
-    return _cover_file_exists(
-        audio_dir, COVER_DIRNAME, album_id, cover_key, CoverRejection.INVALID_ALBUM_ID,
-    )
-
-
-def song_cover_file_exists(audio_dir: Path, song_id: str, cover_key: str | None) -> bool:
-    return _cover_file_exists(
-        audio_dir, SONG_COVER_DIRNAME, song_id, cover_key, CoverRejection.INVALID_SONG_ID,
-    )
-
-
-def playlist_cover_file_exists(
-    audio_dir: Path, playlist_id: str, cover_key: str | None,
-) -> bool:
-    return _cover_file_exists(
-        audio_dir, PLAYLIST_COVER_DIRNAME, playlist_id, cover_key,
-        CoverRejection.INVALID_PLAYLIST_ID,
-    )
-
-
-def resolve_cover_file(
-    audio_dir: Path, album_id: str, cover_key: str | None, variant: str,
-) -> Path:
-    return _resolve_cover_file(
-        audio_dir, COVER_DIRNAME, album_id, cover_key, variant, CoverRejection.INVALID_ALBUM_ID,
-    )
-
-
-def resolve_song_cover_file(
-    audio_dir: Path, song_id: str, cover_key: str | None, variant: str,
-) -> Path:
-    return _resolve_cover_file(
-        audio_dir, SONG_COVER_DIRNAME, song_id, cover_key, variant, CoverRejection.INVALID_SONG_ID,
-    )
-
-
-def resolve_playlist_cover_file(
-    audio_dir: Path, playlist_id: str, cover_key: str | None, variant: str,
-) -> Path:
-    return _resolve_cover_file(
-        audio_dir, PLAYLIST_COVER_DIRNAME, playlist_id, cover_key, variant,
-        CoverRejection.INVALID_PLAYLIST_ID,
-    )
 
 
 def decode_cover_image(payload: bytes) -> tuple[Image.Image, str]:
@@ -189,35 +157,26 @@ def decode_cover_image(payload: bytes) -> tuple[Image.Image, str]:
 def write_album_cover(
     audio_dir: Path, album_id: str, payload: bytes, *, ai_generated: bool = False,
 ) -> str:
-    return write_cover(
-        audio_dir, COVER_DIRNAME, album_id, payload,
-        invalid_id=CoverRejection.INVALID_ALBUM_ID, ai_generated=ai_generated,
-    )
+    return write_cover(audio_dir, ALBUM_COVERS, album_id, payload, ai_generated=ai_generated)
 
 
 def write_song_cover(audio_dir: Path, song_id: str, payload: bytes) -> str:
-    return write_cover(
-        audio_dir, SONG_COVER_DIRNAME, song_id, payload,
-        invalid_id=CoverRejection.INVALID_SONG_ID,
-    )
+    return write_cover(audio_dir, SONG_COVERS, song_id, payload)
 
 
 def write_playlist_cover(audio_dir: Path, playlist_id: str, payload: bytes) -> str:
-    return write_cover(
-        audio_dir, PLAYLIST_COVER_DIRNAME, playlist_id, payload,
-        invalid_id=CoverRejection.INVALID_PLAYLIST_ID,
-    )
+    return write_cover(audio_dir, PLAYLIST_COVERS, playlist_id, payload)
 
 
 def write_cover(
     audio_dir: Path,
-    dirname: str,
+    kind: CoverKind,
     entity_id: str,
     payload: bytes,
     *,
-    invalid_id: CoverRejection,
     ai_generated: bool = False,
 ) -> str:
+    dirname, invalid_id = kind.dirname, kind.invalid_id
     final_raw = _cover_entity_dir(audio_dir, dirname, entity_id, invalid_id)
     image, fmt = decode_cover_image(payload)
     cover_key = new_cover_key(fmt)
@@ -251,34 +210,14 @@ def write_cover(
     return cover_key
 
 
-def remove_album_cover_files(audio_dir: Path, album_id: str) -> None:
-    remove_cover_files(
-        audio_dir, COVER_DIRNAME, album_id, invalid_id=CoverRejection.INVALID_ALBUM_ID,
-    )
-
-
-def remove_song_cover_files(audio_dir: Path, song_id: str) -> None:
-    remove_cover_files(
-        audio_dir, SONG_COVER_DIRNAME, song_id, invalid_id=CoverRejection.INVALID_SONG_ID,
-    )
-
-
-def remove_playlist_cover_files(audio_dir: Path, playlist_id: str) -> None:
-    remove_cover_files(
-        audio_dir, PLAYLIST_COVER_DIRNAME, playlist_id,
-        invalid_id=CoverRejection.INVALID_PLAYLIST_ID,
-    )
-
-
-def remove_cover_files(
-    audio_dir: Path, dirname: str, entity_id: str, *, invalid_id: CoverRejection,
-) -> None:
+def remove_claim_cover_files(audio_dir: Path, kind: CoverKind, entity_id: str) -> None:
+    """Remove every file of the owner's covers from the claim."""
     try:
-        final = _cover_entity_dir(audio_dir, dirname, entity_id, invalid_id)
+        final = _cover_entity_dir(audio_dir, kind.dirname, entity_id, kind.invalid_id)
     except CoverRejectedError:
-        log.warning(_COVER_PATH_TRAVERSAL_LOG, dirname)
+        log.warning(_COVER_PATH_TRAVERSAL_LOG, kind.dirname)
         return
-    covers_root = _covers_root(audio_dir, dirname)
+    covers_root = _covers_root(audio_dir, kind.dirname)
     parent = final.parent
     to_remove = [final, parent / _cover_old_name(entity_id)]
     if parent.is_dir():
@@ -292,46 +231,21 @@ def remove_cover_files(
         _rmtree_confined_cover_dir(path, covers_root)
 
 
-def _cover_file_exists(
+def resolve_cover_file(
     audio_dir: Path,
-    dirname: str,
-    entity_id: str,
-    cover_key: str | None,
-    invalid_id: CoverRejection,
-) -> bool:
-    if cover_key_extension(cover_key) is None:
-        return False
-    try:
-        path = _resolve_cover_file(
-            audio_dir, dirname, entity_id, cover_key, COVER_VARIANT_ORIGINAL,
-            invalid_id,
-        )
-    except (CoverRejectedError, OSError):
-        return False
-    return path.is_file()
-
-
-def _resolve_cover_file(
-    audio_dir: Path,
-    dirname: str,
+    kind: CoverKind,
     entity_id: str,
     cover_key: str | None,
     variant: str,
-    invalid_id: CoverRejection,
 ) -> Path:
-    if variant not in COVER_VARIANTS:
-        raise CoverRejectedError(CoverRejection.VARIANT_UNKNOWN)
-    if cover_key is None or cover_key_extension(cover_key) is None:
-        raise FileNotFoundError
+    checked_key = _checked_cover_key(cover_key, variant)
     try:
-        candidate = _cover_variant_path(
-            audio_dir, dirname, entity_id, cover_key, variant, invalid_id,
-        )
+        entity_dir = _cover_entity_dir(audio_dir, kind.dirname, entity_id, kind.invalid_id)
     except CoverRejectedError as exc:
         raise FileNotFoundError from exc
-    covers_root = _covers_root(audio_dir, dirname)
+    candidate = entity_dir / _variant_file_name(checked_key, variant)
     try:
-        path = confined_under(covers_root, candidate)
+        path = confined_under(_covers_root(audio_dir, kind.dirname), candidate)
     except OSError as exc:
         raise FileNotFoundError from exc
     if path is None or not path.is_file():
@@ -339,30 +253,55 @@ def _resolve_cover_file(
     return path
 
 
+def cover_object_directory(kind: CoverKind, entity_id: str) -> str:
+    """The path, under the bucket's file prefix, that holds every cover of one owner."""
+    _require_safe_cover_id(entity_id, kind.invalid_id)
+    return f"{kind.dirname}/{entity_id}"
+
+
+def cover_object_path(
+    kind: CoverKind, entity_id: str, cover_key: str | None, variant: str,
+) -> str:
+    """The path, under the bucket's file prefix, of one file of the cover the row names.
+
+    Raises `CoverRejectedError` for an unknown variant and `FileNotFoundError` when the row has
+    no cover or names an owner or cover that is not a plain path segment.
+    """
+    checked_key = _checked_cover_key(cover_key, variant)
+    try:
+        _require_safe_cover_id(checked_key, kind.invalid_id)
+        directory = cover_object_directory(kind, entity_id)
+    except CoverRejectedError as exc:
+        raise FileNotFoundError from exc
+    return f"{directory}/{checked_key}/{_variant_file_name(checked_key, variant)}"
+
+
+def _checked_cover_key(cover_key: str | None, variant: str) -> str:
+    """The row's cover key; raises `CoverRejectedError` for an unknown variant, then
+    `FileNotFoundError` when the row has no cover."""
+    if variant not in COVER_VARIANTS:
+        raise CoverRejectedError(CoverRejection.VARIANT_UNKNOWN)
+    if cover_key is None or cover_key_extension(cover_key) is None:
+        raise FileNotFoundError
+    return cover_key
+
+
+def _variant_file_name(cover_key: str, variant: str) -> str:
+    if variant != COVER_VARIANT_ORIGINAL:
+        return f"{variant}{COVER_JPEG_EXTENSION}"
+    extension = (
+        COVER_JPEG_EXTENSION
+        if cover_key_extension(cover_key) == COVER_KEY_JPEG
+        else COVER_PNG_EXTENSION
+    )
+    return f"{COVER_VARIANT_ORIGINAL}{extension}"
+
+
 def _cover_entity_dir(
     audio_dir: Path, dirname: str, entity_id: str, invalid_id: CoverRejection,
 ) -> Path:
     _require_safe_cover_id(entity_id, invalid_id)
     return audio_dir / dirname / entity_id
-
-
-def _cover_variant_path(
-    audio_dir: Path,
-    dirname: str,
-    entity_id: str,
-    cover_key: str,
-    variant: str,
-    invalid_id: CoverRejection,
-) -> Path:
-    entity_dir = _cover_entity_dir(audio_dir, dirname, entity_id, invalid_id)
-    if variant == COVER_VARIANT_ORIGINAL:
-        extension = (
-            COVER_JPEG_EXTENSION
-            if cover_key_extension(cover_key) == COVER_KEY_JPEG
-            else COVER_PNG_EXTENSION
-        )
-        return entity_dir / f"{COVER_VARIANT_ORIGINAL}{extension}"
-    return entity_dir / f"{variant}{COVER_JPEG_EXTENSION}"
 
 
 def _normalized_original(image: Image.Image, fmt: str) -> Image.Image:

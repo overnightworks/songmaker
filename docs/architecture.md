@@ -692,6 +692,9 @@ Shared album and playlist streams release the request session before building
 count-windowed snapshots. Admission in `queue_streams.py` caps measured audio
 at six hours; a longer queue receives 422 rather than a shortened stream. A
 take whose duration cannot be read refuses the shared stream with 422.
+`queue_stream_takes.py` finds each take in the bucket first, else on the claim: a bucket take's
+duration is its row's (unreadable exactly when the row has none) and ffmpeg reads it from a
+temporary copy; a claim take is probed by reading it.
 The ffmpeg timeout is 336 seconds, derived from that cap, the measured-rate
 policy and its reserve. `tests/songmaker_cli/test_queue_streams.py` proves admission before
 ffmpeg and request-session release through the shared builders;
@@ -734,6 +737,24 @@ that cannot be reached is answered `503`, never from the claim, so every audio r
 plain `def` that runs in a worker thread and a stalled store holds only that thread.
 `tests/songmaker_cli/test_queue_streams_cache.py` proves each rule against a real
 Garage, as `tests/songmaker_cli/test_object_store.py` does the adapter.
+
+A playlist's playable check asks the same two places (`take_is_present`). Deleting a take
+(`delete_take_files`) runs after the commit that deletes its rows and removes its files from
+the claim and from the bucket; a file it cannot remove stays as an orphan its log names, and
+no row is brought back. The take and version delete routes and the admin retention run pass
+the web's store; the music worker holds none and passes `store=None`, which removes the claim
+files only.
+
+Covers and cover suggestions follow the same rules (`stored_files.py`). A cover lives under
+its row's `cover_key` (`cover_object_path` in `covers.py`: the owner's id, the key, then
+`original.*`, `card.jpg` and `detail.jpg`); `cover_file_response` serves it from the bucket,
+else from the claim, and `cover_file_exists` makes the same check for the shared views. A
+suggestion is read from the bucket, else the claim, by the route that serves it and by the
+promote. `remove_cover_files` deletes the owner's whole prefix and
+`remove_cover_suggestion_files` the named suggestions, in both places after the commit of the
+row's change. `store=None` removes the claim files only: the music worker's expiry cron holds
+no store, and the cover runner's staging reconcile and publish rollback remove suggestion
+files that only the claim holds.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
@@ -1229,6 +1250,8 @@ client of a preflight CORS answers itself, as it does that of every other reques
 (the gates and `current_user`, the stream endpoints' direct call included). The bracketed bearer layer exists only while `TOKEN_CLIENTS` names a client or MCP is on. No layer reads the Host:
 `ALLOWED_HOSTS` is the Origin allowlist only, so a foreign Host is decided like a listed one. Library refusals carry security
 headers; CORS preflights remain outside the library stack.
+
+A setting `create_app` hands webauth (the composition call, the protected resource, the install) and webauth refuses stops `create_app` with one sentence, `<SETTING> is refused: <rule>`, that names songmaker's own setting and webauth's rule, never the value (`app_context.naming_refused_webauth_setting`, whose map is the one owner of which setting supplies which webauth field). A field with no songmaker setting reads `webauth refused <field>: <rule>`.
 
 The gateway turn's tools are hand tools (`agent/tools.py`), one per `COWRITER_TOOLS` entry; each acts only for the turn's principal. No co-writer turn or cover runs on a Claude CLI, so no song content reaches one. Trust and the named gaps: [Co-writer turn through the gateway](security.md#co-writer-turn-through-the-gateway).
 
