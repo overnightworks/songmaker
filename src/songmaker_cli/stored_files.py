@@ -29,7 +29,7 @@ from songmaker_cli.object_store import ObjectMissingError, ObjectRangeError
 
 if TYPE_CHECKING:
     from songmaker_cli.app_context import AppContext
-    from songmaker_cli.object_store import ObjectStore
+    from songmaker_cli.object_store import ObjectStore, StoredObject
 
 log = logging.getLogger(__name__)
 
@@ -138,6 +138,15 @@ def _claim_response(audio_dir: Path, stored_path: str, *, public: bool) -> FileR
     )
 
 
+def stored_take(ctx: AppContext, stored_path: str) -> StoredObject | None:
+    """The bucket's object of the take, or None when the bucket holds none.
+
+    An unreachable bucket raises `ObjectStoreUnavailableError`.
+    """
+    key = stored_file_key(stored_path)
+    return next((found for found in ctx.object_store.list(key) if found.key == key), None)
+
+
 def take_is_present(ctx: AppContext, stored_path: str) -> bool:
     """Whether the bucket or the claim holds the take's file.
 
@@ -145,7 +154,7 @@ def take_is_present(ctx: AppContext, stored_path: str) -> bool:
     claim.
     """
     try:
-        if ctx.object_store.exists(stored_file_key(stored_path)):
+        if stored_take(ctx, stored_path) is not None:
             return True
         resolve_audio_path(ctx.audio_dir, stored_path)
     except (AudioPathRejectedError, OSError):

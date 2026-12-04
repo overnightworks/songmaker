@@ -38,8 +38,8 @@ def master_audio(
         raise MasteringError("Cannot master empty audio")
 
     log.info(
-        "Mastering: multiband -> stereo(%.1fx) -> LUFS(%.1f) -> clip",
-        stereo_width, target_lufs,
+        "mastering.started",
+        extra={"stereo_width_ratio": stereo_width, "target_lufs": target_lufs},
     )
     return master_stereo(
         left, right,
@@ -77,7 +77,7 @@ def encode_mp3(
     try:
         subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
         os.replace(tmp_path, mp3_path)
-        log.info("Encoded MP3: %s", mp3_path)
+        log.info("mp3.encoded")
     except subprocess.CalledProcessError as exc:
         try:
             os.unlink(tmp_path)
