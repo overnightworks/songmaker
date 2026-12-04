@@ -740,6 +740,8 @@ def test_suggestion_cleanup_refuses_paths_outside_its_private_tree(tmp_path: Pat
     marker = tmp_path / "marker.png"
     marker.write_bytes(_png_bytes())
 
-    remove_cover_suggestion_files(audio_dir, ["../marker.png", "covers/album/original.png"])
+    remove_cover_suggestion_files(
+        audio_dir, ["../marker.png", "covers/album/original.png"], store=None,
+    )
 
     assert marker.exists()

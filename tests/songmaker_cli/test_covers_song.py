@@ -40,10 +40,11 @@ from songmaker_cli.covers import (
     COVER_STAGING_DIRNAME_SUFFIX,
     COVER_VARIANT_ORIGINAL,
     SONG_COVER_DIRNAME,
+    SONG_COVERS,
     CoverRejectedError,
     CoverRejection,
-    remove_song_cover_files,
-    resolve_song_cover_file,
+    remove_claim_cover_files,
+    resolve_cover_file,
     write_album_cover,
     write_song_cover,
 )
@@ -478,7 +479,7 @@ def test_remove_song_cover_files_rejects_unsafe_song_ids(
         tmp_path, Path(SONG_COVER_DIRNAME) / "alice-song",
     )
     song_id = unsafe_cover_id(song_id, sibling_marker)
-    remove_song_cover_files(audio_dir, song_id)
+    remove_claim_cover_files(audio_dir, SONG_COVERS, song_id)
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
 
 
@@ -491,7 +492,7 @@ def test_remove_song_cover_files_logs_its_category_without_the_rejected_id(
     rejected_id = "private-user-content/song"
 
     with caplog.at_level("WARNING", logger="songmaker_cli.covers"):
-        remove_song_cover_files(audio_dir, rejected_id)
+        remove_claim_cover_files(audio_dir, SONG_COVERS, rejected_id)
 
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
     assert rejected_id not in caplog.text
@@ -505,7 +506,7 @@ def test_remove_song_cover_files_does_not_rmtree_audio_dir(tmp_path: Path) -> No
     nested = audio_dir / "other"
     nested.mkdir()
     (nested / "file.txt").write_text("keep")
-    remove_song_cover_files(audio_dir, "..")
+    remove_claim_cover_files(audio_dir, SONG_COVERS, "..")
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
     assert (nested / "file.txt").read_text() == "keep"
 
@@ -519,8 +520,8 @@ def test_resolve_song_cover_file_rejects_unsafe_song_ids(
     )
     song_id = unsafe_cover_id(song_id, sibling_marker)
     with pytest.raises(FileNotFoundError):
-        resolve_song_cover_file(
-            audio_dir, song_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
+        resolve_cover_file(
+            audio_dir, SONG_COVERS, song_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
         )
     assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
 
@@ -546,8 +547,8 @@ def test_write_song_cover_restores_live_dir_if_publish_rename_fails(
         write_song_cover(audio_dir, "alice-song", image)
     assert song_dir.is_dir()
     assert (song_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes() == original
-    served = resolve_song_cover_file(
-        audio_dir, "alice-song", first_key, COVER_VARIANT_ORIGINAL,
+    served = resolve_cover_file(
+        audio_dir, SONG_COVERS, "alice-song", first_key, COVER_VARIANT_ORIGINAL,
     )
     assert served.is_file()
 
@@ -564,8 +565,8 @@ def test_write_song_cover_replaces_when_leftover_old_exists(tmp_path: Path) -> N
     assert old.is_dir()
     cover_key = write_song_cover(audio_dir, "alice-song", jpeg_bytes())
     assert not old.exists()
-    served = resolve_song_cover_file(
-        audio_dir, "alice-song", cover_key, COVER_VARIANT_ORIGINAL,
+    served = resolve_cover_file(
+        audio_dir, SONG_COVERS, "alice-song", cover_key, COVER_VARIANT_ORIGINAL,
     )
     assert served.is_file()
     assert served.name == f"{COVER_VARIANT_ORIGINAL}{COVER_JPEG_EXTENSION}"

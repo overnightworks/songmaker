@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
-from songmaker_cli.api_helpers import cover_file_response
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
 from songmaker_cli.constants import (
     COVER_NOT_FOUND,
@@ -19,9 +17,10 @@ from songmaker_cli.constants import (
     HTTP_NOT_FOUND,
 )
 from songmaker_cli.covers import (
-    resolve_cover_file,
-    resolve_playlist_cover_file,
-    resolve_song_cover_file,
+    ALBUM_COVERS,
+    PLAYLIST_COVERS,
+    SONG_COVERS,
+    CoverKind,
 )
 from songmaker_cli.db.models import Album, Playlist, Song
 from songmaker_cli.db.queries.albums import get_album_by_slug
@@ -54,6 +53,7 @@ from songmaker_cli.shared_access import (
 from songmaker_cli.stored_files import (
     QUEUE_STREAM_AUDIO_CACHE_CONTROL,
     RANGE_NOT_SATISFIABLE_DETAIL,
+    cover_file_response,
     ranged_object_response,
     take_response,
 )
@@ -83,16 +83,16 @@ def _presented_audio_response(
 def _shared_cover_response(
     request: Request,
     resolve_entity: Callable[[], Album | Song | Playlist | None],
-    audio_dir: Path,
+    ctx: AppContext,
     variant: str,
     version: str | None,
-    resolve_file: Callable[[Path, str, str | None, str], Path] = resolve_cover_file,
-) -> FileResponse:
+    kind: CoverKind = ALBUM_COVERS,
+) -> Response:
     check_shared_rate_limit(request)
     entity = resolve_entity()
     if entity is None:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
-    return cover_file_response(resolve_file, audio_dir, entity, variant, version)
+    return cover_file_response(ctx, kind, entity, variant, version)
 
 
 def validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -> None:
@@ -133,16 +133,16 @@ def validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -
     responses={404: {"description": "Shared album or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_album_cover(
+def get_shared_album_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _shared_cover_response(
-        request, lambda: get_album_by_slug(db, slug), ctx.audio_dir, variant, v,
+        request, lambda: get_album_by_slug(db, slug), ctx, variant, v,
     )
 
 
@@ -168,19 +168,19 @@ def get_shared_audio(
     responses={404: {"description": "Shared song, album, or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_song_album_cover(
+def get_shared_song_album_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     def resolve_album() -> Album | None:
         song = get_song_by_slug(db, slug)
         return song.album if song else None
 
-    return _shared_cover_response(request, resolve_album, ctx.audio_dir, variant, v)
+    return _shared_cover_response(request, resolve_album, ctx, variant, v)
 
 
 @router.get(
@@ -188,17 +188,16 @@ async def get_shared_song_album_cover(
     responses={404: {"description": "Shared song or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_song_cover(
+def get_shared_song_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _shared_cover_response(
-        request, lambda: get_song_by_slug(db, slug), ctx.audio_dir, variant, v,
-        resolve_song_cover_file,
+        request, lambda: get_song_by_slug(db, slug), ctx, variant, v, SONG_COVERS,
     )
 
 
@@ -224,19 +223,19 @@ def get_shared_song_audio(
     responses={404: {"description": "Shared generation, album, or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_generation_album_cover(
+def get_shared_generation_album_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     def resolve_album() -> Album | None:
         generation = get_presented_generation(db, slug)
         return generation.song.album if generation else None
 
-    return _shared_cover_response(request, resolve_album, ctx.audio_dir, variant, v)
+    return _shared_cover_response(request, resolve_album, ctx, variant, v)
 
 
 @router.get(
@@ -263,17 +262,16 @@ def get_shared_gen_audio(
     responses={404: {"description": "Shared playlist or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_playlist_cover(
+def get_shared_playlist_cover(
     slug: str,
     request: Request,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     return _shared_cover_response(
-        request, lambda: get_playlist_by_slug(db, slug), ctx.audio_dir, variant, v,
-        resolve_playlist_cover_file,
+        request, lambda: get_playlist_by_slug(db, slug), ctx, variant, v, PLAYLIST_COVERS,
     )
 
 
@@ -282,7 +280,7 @@ async def get_shared_playlist_cover(
     responses={404: {"description": "Shared playlist, album, or cover not found"}},
     openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
 )
-async def get_shared_playlist_album_cover(
+def get_shared_playlist_album_cover(
     slug: str,
     album_id: str,
     request: Request,
@@ -290,7 +288,7 @@ async def get_shared_playlist_album_cover(
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     db: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     def resolve_album() -> Album:
         playlist = get_playlist_by_slug(db, slug)
         if not playlist:
@@ -304,7 +302,7 @@ async def get_shared_playlist_album_cover(
             raise HTTPException(404, COVER_NOT_FOUND)  # unread: share
         return album
 
-    return _shared_cover_response(request, resolve_album, ctx.audio_dir, variant, v)
+    return _shared_cover_response(request, resolve_album, ctx, variant, v)
 
 
 @router.get(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
 
@@ -14,7 +14,6 @@ from songmaker_cli.api_helpers import (
     check_own_playlist_access,
     check_song_access,
     check_song_access_including_deleted,
-    cover_file_response,
     gen_params_to_json,
     owner_filter,
     page_has_more,
@@ -51,9 +50,8 @@ from songmaker_cli.constants import (
     ResourceType,
 )
 from songmaker_cli.covers import (
+    SONG_COVERS,
     CoverRejectedError,
-    remove_song_cover_files,
-    resolve_song_cover_file,
     write_song_cover,
 )
 from songmaker_cli.db.models import Song
@@ -90,7 +88,7 @@ from songmaker_cli.db.queries.versions import VersionInUseError, delete_version,
 from songmaker_cli.db.soft_delete import RestoreWindowExpiredError
 from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.refusals import Refusal
-from songmaker_cli.stored_files import delete_take_files
+from songmaker_cli.stored_files import cover_file_response, delete_take_files, remove_cover_files
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 
@@ -475,18 +473,16 @@ def api_share_song(
     responses={404: {"description": "Song or cover not found"}},
     openapi_extra=exclude_route(Exclusion.BROWSER_ONLY),
 )
-async def api_get_song_cover(
+def api_get_song_cover(
     song_id: str,
     variant: str = Query(COVER_VARIANT_DETAIL),
     v: str | None = Query(None, alias=COVER_VERSION_QUERY),
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
-) -> FileResponse:
+) -> Response:
     song = check_song_access(session, song_id, user)
-    return cover_file_response(
-        resolve_song_cover_file, ctx.audio_dir, song, variant, v,
-    )
+    return cover_file_response(ctx, SONG_COVERS, song, variant, v)
 
 
 @router.post("/songs/{song_id}/cover", openapi_extra=exclude_route(Exclusion.BROWSER_ONLY))
@@ -520,7 +516,7 @@ def api_delete_song_cover(
     song = set_song_cover_key(session, song.id, None)
     record_audit(session, user.id, AuditAction.UPDATE, ResourceType.SONG, song.id)
     session.commit()
-    remove_song_cover_files(ctx.audio_dir, song.id)
+    remove_cover_files(ctx.audio_dir, SONG_COVERS, song.id, store=ctx.object_store)
     return _song_response(song)
 
 

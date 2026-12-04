@@ -1,9 +1,10 @@
-"""Stored audio files: a row's path as a bucket key, and what the web does with a take's files.
+"""Stored files: a row's path as a bucket key, and what the web does with a take's or cover's files.
 
-A take is read from the bucket first and from the claim (the audio directory) when the bucket
-holds no object of it. An unreachable bucket is never answered from the claim: it surfaces as
-`ObjectStoreUnavailableError`, which the server answers 503. Deleting a take removes its files
-from both places. Calls block, so every caller runs them off the event loop.
+A take or cover is read from the bucket first and from the claim (the audio directory) when the
+bucket holds no object of it. An unreachable bucket is never answered from the claim: it
+surfaces as `ObjectStoreUnavailableError`, which the server answers 503. Deleting a take or
+cover removes its files from both places. Calls block, so every caller runs them off the event
+loop.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import TYPE_CHECKING, Final, NoReturn
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
+from songmaker_cli.api_helpers import raise_cover_refusal
 from songmaker_cli.audio_paths import (
     AudioFileNotFoundError,
     AudioPathRejectedError,
@@ -23,12 +25,30 @@ from songmaker_cli.audio_paths import (
     require_canonical_audio_filename,
     resolve_audio_path,
 )
-from songmaker_cli.constants import AUDIO_FILE_NOT_FOUND, AUDIO_MEDIA_TYPES, HTTP_NOT_FOUND
+from songmaker_cli.constants import (
+    AUDIO_FILE_NOT_FOUND,
+    AUDIO_MEDIA_TYPES,
+    COVER_NOT_FOUND,
+    HTTP_NOT_FOUND,
+)
+from songmaker_cli.covers import (
+    COVER_CACHE_CONTROL,
+    COVER_RESPONSE_HEADERS,
+    COVER_VARIANT_ORIGINAL,
+    CoverKind,
+    CoverRejectedError,
+    cover_media_type,
+    cover_object_directory,
+    cover_object_path,
+    remove_claim_cover_files,
+    resolve_cover_file,
+)
 from songmaker_cli.db.queries.generations import delete_generation_files, generation_file_set
 from songmaker_cli.object_store import ObjectMissingError, ObjectRangeError
 
 if TYPE_CHECKING:
     from songmaker_cli.app_context import AppContext
+    from songmaker_cli.db.models import Album, Playlist, Song
     from songmaker_cli.object_store import ObjectStore
 
 log = logging.getLogger(__name__)
@@ -176,6 +196,12 @@ def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
             keys.extend(stored_file_key(name) for name in generation_file_set(relative_path))
         except AudioPathRejectedError:
             log.warning("Path blocked in object delete: %s", relative_path)
+    delete_stored_objects(store, keys)
+
+
+def delete_stored_objects(store: ObjectStore, keys: list[str]) -> None:
+    """Remove the keys; one the store refuses, or a store that cannot answer, leaves orphans the
+    log names, because the caller has committed its rows first."""
     try:
         refused = store.delete(keys)
     except Exception:
@@ -183,3 +209,95 @@ def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
         return
     if refused:
         log.warning("Orphaned objects after delete: %s", refused)
+
+
+def cover_file_response(
+    ctx: AppContext,
+    kind: CoverKind,
+    entity: Album | Song | Playlist,
+    variant: str,
+    version: str | None,
+) -> Response:
+    """Serve an entity's stored cover: from the bucket, else from the claim.
+
+    The caller has already decided that this person may see the cover. An unreachable bucket is
+    never answered from the claim.
+    """
+    if version is not None and version != entity.cover_key:
+        raise HTTPException(404, COVER_NOT_FOUND)  # unread: media
+    try:
+        key = stored_file_key(cover_object_path(kind, entity.id, entity.cover_key, variant))
+        return ranged_object_response(
+            ctx.object_store,
+            key,
+            None,
+            media_type=cover_media_type(variant, entity.cover_key or ""),
+            cache_control=COVER_CACHE_CONTROL,
+        )
+    except CoverRejectedError as exc:
+        raise_cover_refusal(exc)
+    except ObjectMissingError:
+        return _claim_cover_response(ctx.audio_dir, kind, entity, variant)
+    except FileNotFoundError:
+        raise HTTPException(404, COVER_NOT_FOUND)  # unread: media
+
+
+def _claim_cover_response(
+    audio_dir: Path, kind: CoverKind, entity: Album | Song | Playlist, variant: str,
+) -> FileResponse:
+    try:
+        path = resolve_cover_file(audio_dir, kind, entity.id, entity.cover_key, variant)
+    except FileNotFoundError:
+        raise HTTPException(404, COVER_NOT_FOUND)  # unread: media
+    return FileResponse(
+        path,
+        media_type=cover_media_type(variant, entity.cover_key or ""),
+        headers=COVER_RESPONSE_HEADERS,
+    )
+
+
+def cover_file_exists(
+    ctx: AppContext, kind: CoverKind, entity_id: str, cover_key: str | None,
+) -> bool:
+    """Whether the bucket or the claim holds the cover's original.
+
+    An unreachable bucket raises `ObjectStoreUnavailableError` and is never answered from the
+    claim.
+    """
+    try:
+        path = cover_object_path(kind, entity_id, cover_key, COVER_VARIANT_ORIGINAL)
+        if ctx.object_store.exists(stored_file_key(path)):
+            return True
+        return resolve_cover_file(
+            ctx.audio_dir, kind, entity_id, cover_key, COVER_VARIANT_ORIGINAL,
+        ).is_file()
+    except (CoverRejectedError, OSError):
+        return False
+
+
+def remove_cover_files(
+    audio_dir: Path, kind: CoverKind, entity_id: str, *, store: ObjectStore | None,
+) -> None:
+    """Remove every cover of the owner from the claim and, given a store, from the bucket.
+
+    The caller has committed the row's change first, so an object that cannot be removed stays
+    as an orphan the log names. `store=None` removes the claim files only, for a process that
+    holds no store.
+    """
+    remove_claim_cover_files(audio_dir, kind, entity_id)
+    if store is not None:
+        _delete_cover_objects(store, kind, entity_id)
+
+
+def _delete_cover_objects(store: ObjectStore, kind: CoverKind, entity_id: str) -> None:
+    try:
+        directory = cover_object_directory(kind, entity_id)
+    except CoverRejectedError:
+        return
+    prefix = f"{stored_file_key(directory)}/"
+    try:
+        keys = [stored.key for stored in store.list(prefix)]
+    except Exception:
+        log.warning("Orphaned cover objects after delete under: %s", prefix, exc_info=True)
+        return
+    delete_stored_objects(store, keys)
