@@ -14,7 +14,7 @@ from support.web_app import (
 )
 
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.audio_paths import USER_LORAS_DIRNAME, lora_relative_root
+from songmaker_cli.audio_paths import USER_LORAS_DIRNAME, lora_relative_root, stored_file_key
 from songmaker_cli.constants import USER_LORA_DATASET_DIRNAME, USER_LORA_OUTPUT_DIRNAME, LoraStatus
 from songmaker_cli.db.models import AuditLog, Job, User, UserLora
 from songmaker_cli.db.queries.loras import get_user_lora
@@ -26,7 +26,6 @@ from songmaker_cli.lifecycle import (
     run_stale_job_reaper_tick,
 )
 from songmaker_cli.messages import message
-from songmaker_cli.stored_files import stored_file_key
 from songmaker_cli.worker_liveness import owner_leases
 
 

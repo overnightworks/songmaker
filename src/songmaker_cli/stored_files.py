@@ -24,8 +24,8 @@ from songmaker_cli.audio_paths import (
     AudioFileNotFoundError,
     AudioPathRejectedError,
     canonical_audio_path,
-    require_canonical_audio_filename,
     resolve_audio_path,
+    stored_file_key,
 )
 from songmaker_cli.constants import (
     AUDIO_FILE_NOT_FOUND,
@@ -55,7 +55,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-STORED_FILE_KEY_PREFIX: Final = "files/"
 DEFAULT_AUDIO_MEDIA_TYPE: Final = "application/octet-stream"
 # A take's file is written once under its name and never changes, so a browser
 # may keep it for good; "private" forbids any shared cache (CDN, proxy) from
@@ -65,12 +64,6 @@ AUDIO_FILE_CACHE_CONTROL: Final = "private, max-age=31536000, immutable"
 # no cache may keep it past the request.
 QUEUE_STREAM_AUDIO_CACHE_CONTROL: Final = "no-store"
 RANGE_NOT_SATISFIABLE_DETAIL: Final = "Requested range not satisfiable"
-
-
-def stored_file_key(relative_path: str) -> str:
-    """The bucket key of a row's stored relative path; refuses a path that is not canonical."""
-    require_canonical_audio_filename(relative_path)
-    return f"{STORED_FILE_KEY_PREFIX}{relative_path}"
 
 
 def ranged_object_response(

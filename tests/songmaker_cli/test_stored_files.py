@@ -26,13 +26,13 @@ from support.object_store import (
 )
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.cleanup import run_generation_retention
 from songmaker_cli.db.models import Generation, Playlist, PlaylistEntry
 from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
 from songmaker_cli.stored_files import (
     AUDIO_FILE_CACHE_CONTROL,
     delete_stored_file_object,
-    stored_file_key,
 )
 
 OWNER_ID = "owner-id"

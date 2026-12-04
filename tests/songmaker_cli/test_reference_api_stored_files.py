@@ -27,9 +27,9 @@ from support.reference_api_world import (
     signed_in_as,
 )
 
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.object_store import ObjectStore
 from songmaker_cli.request_policies import API_CACHE_CONTROL
-from songmaker_cli.stored_files import stored_file_key
 
 CLAIM = StoredFilePlace.CLAIM
 BUCKET = StoredFilePlace.BUCKET

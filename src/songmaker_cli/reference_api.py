@@ -29,6 +29,7 @@ from songmaker_cli.api_models import (
     StatusResponse,
 )
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
 from songmaker_cli.constants import (
@@ -72,8 +73,8 @@ from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.settings import get_settings
 from songmaker_cli.stored_files import (
     audio_media_type,
+    delete_stored_file_object,
     ranged_object_response,
-    stored_file_key,
 )
 from songmaker_cli.timestamps import utcnow
 
@@ -310,9 +311,8 @@ def api_delete_reference(
         raise Refusal(409, "referenceRefusal.inUse") from None
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.REFERENCE, recording_id)
     session.commit()
-    outcome = remove_reference_file(
-        ctx.audio_dir, user.id, storage_path, store=ctx.object_store,
-    )
+    delete_stored_file_object(ctx.object_store, storage_path)
+    outcome = remove_reference_file(ctx.audio_dir, user.id, storage_path)
     log.log(
         logging.WARNING if outcome is RemovalOutcome.FAILED else logging.INFO,
         "Reference %s of user %s deleted: file %s", recording_id, user.id, outcome.value,

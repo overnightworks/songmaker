@@ -12,7 +12,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from songmaker_cli.stored_files import stored_file_key
+from songmaker_cli.audio_paths import stored_file_key
 
 if TYPE_CHECKING:
     from songmaker_cli.object_store import ObjectStore

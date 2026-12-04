@@ -24,8 +24,8 @@ from types import ModuleType
 import boto3
 import pytest
 
+from songmaker_cli import audio_paths, queue_streams
 from songmaker_cli import object_store as object_store_module
-from songmaker_cli import queue_streams, stored_files
 from songmaker_cli.object_store import ObjectStore, StoredObject
 
 BUCKET_VARIABLE = "TEST_S3_BUCKET"
@@ -276,7 +276,7 @@ def isolate_queue_stream_keys(monkeypatch: pytest.MonkeyPatch) -> str:
 
 
 def isolate_stored_file_keys(monkeypatch: pytest.MonkeyPatch) -> str:
-    return _isolate_key_prefix(monkeypatch, stored_files, "STORED_FILE_KEY_PREFIX")
+    return _isolate_key_prefix(monkeypatch, audio_paths, "STORED_FILE_KEY_PREFIX")
 
 
 @pytest.fixture

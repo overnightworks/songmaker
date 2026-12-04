@@ -19,9 +19,9 @@ from support.lora_api_world import (
 from support.object_store import StoredFilePlace, an_unreachable_object_store
 
 from songmaker_cli.app_context import AppContext
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import UserLoraSample
 from songmaker_cli.object_store import ObjectStore, ObjectStoreUnavailableError
-from songmaker_cli.stored_files import stored_file_key
 
 CLAIM = StoredFilePlace.CLAIM
 BUCKET = StoredFilePlace.BUCKET

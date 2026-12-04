@@ -9,6 +9,7 @@ from typing import Final
 log = logging.getLogger(__name__)
 
 USER_LORAS_DIRNAME: Final[str] = "user_loras"
+STORED_FILE_KEY_PREFIX: Final = "files/"
 
 
 class AudioPathRejectedError(Exception):
@@ -87,6 +88,12 @@ def require_canonical_audio_filename(filename: str) -> None:
     if audio_path.as_posix() != filename:
         log.warning("non-canonical audio path rejected")
         raise AudioPathRejectedError("audio path is not in canonical form")
+
+
+def stored_file_key(relative_path: str) -> str:
+    """The bucket key of a row's stored relative path; refuses a path that is not canonical."""
+    require_canonical_audio_filename(relative_path)
+    return f"{STORED_FILE_KEY_PREFIX}{relative_path}"
 
 
 def canonical_audio_filename(audio_dir: Path, filename: str) -> str | None:

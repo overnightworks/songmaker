@@ -11,7 +11,12 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from songmaker_cli.api_helpers import Actor, can_access_album
-from songmaker_cli.audio_paths import AudioPathRejectedError, canonical_audio_path, confined_under
+from songmaker_cli.audio_paths import (
+    AudioPathRejectedError,
+    canonical_audio_path,
+    confined_under,
+    stored_file_key,
+)
 from songmaker_cli.constants import ALBUM_COVER_SUGGESTIONS_DIRNAME
 from songmaker_cli.covers import COVER_CACHE_CONTROL, COVER_MEDIA_TYPE_PNG, COVER_RESPONSE_HEADERS
 from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction_ends
@@ -24,7 +29,6 @@ from songmaker_cli.object_store import ObjectMissingError
 from songmaker_cli.stored_files import (
     delete_stored_objects,
     ranged_object_response,
-    stored_file_key,
 )
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 

@@ -14,6 +14,7 @@ from support.object_store import StoredFilePlace
 from support.reference_rows import a_reference
 from support.web_app import make_test_app, refusal_body, seed_session, web_client
 
+from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import (
     Album,
     Generation,
@@ -22,7 +23,6 @@ from songmaker_cli.db.models import (
     User,
     Version,
 )
-from songmaker_cli.stored_files import stored_file_key
 from songmaker_cli.timestamps import utcnow
 
 if TYPE_CHECKING:
