@@ -28,7 +28,8 @@ from songmaker_cli.cron_schedule import (
     serve_due_crons,
 )
 from songmaker_cli.redis_client import create_async_redis
-from songmaker_cli.worker_base import CRON_ENDED_EVENT
+
+CRON_ENDED_EVENT = "cron_job.ended"
 
 DAILY = (
     Cron.AUDIT_LOG_RETENTION,

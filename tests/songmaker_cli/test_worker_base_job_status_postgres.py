@@ -15,7 +15,9 @@ from songmaker_cli.job_queue import ClaimedJob
 from songmaker_cli.job_types import JobFunction, JobStatus, JobType
 from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.scoring_worker import ScoringWorker
-from songmaker_cli.worker_base import JOB_ENDED_EVENT, JOB_STATUS_UNREADABLE_EVENT
+
+JOB_ENDED_EVENT = "queued_job.ended"
+JOB_STATUS_UNREADABLE_EVENT = "queued_job.status_unreadable"
 
 
 @pytest.fixture

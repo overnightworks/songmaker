@@ -305,7 +305,7 @@ def test_pipeline_warns_on_unknown_scorer(
 
     with caplog.at_level(logging.WARNING):
         _run_pipeline(fake_mp3, scorers=["nonexistent"], registry=clean_registry)
-    assert "Unknown scorer" in caplog.text
+    assert "scorer_name.unknown" in caplog.messages
 
 
 def test_pipeline_rejects_a_missing_audio_file(
@@ -345,7 +345,7 @@ def test_pipeline_rejects_wrong_return_type(
         scores = _run_pipeline(fake_mp3, registry=clean_registry)
 
     assert scores.silence is None
-    assert "expected SilenceScore" in caplog.text
+    assert "scorer_result.rejected" in caplog.messages
 
 
 # ── Concurrency tests ────────────────────────────────────────────

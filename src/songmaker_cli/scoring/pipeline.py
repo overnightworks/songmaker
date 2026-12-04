@@ -216,7 +216,7 @@ class ScorerRegistry:
             try:
                 importlib.import_module(mod_name)
             except ImportError:
-                log.debug("Scorer module %s unavailable (missing dependency)", mod_name)
+                log.debug("scorer_module.unavailable", extra={"module_name": mod_name})
 
 
 default_registry = ScorerRegistry(autoload=True)
@@ -273,21 +273,21 @@ def run_scorer(name: str, call: Callable[[], object], timeout: int) -> ScorerExe
     Never raises — a scorer's fate is data, so one scorer cannot abort the
     run and only a successful one may overwrite a stored score.
     """
-    log.info("Running scorer: %s (budget %ds)", name, timeout)
+    log.info("scorer.started", extra={"scorer_name": name, "timeout_ms": timeout * 1000})
     try:
         value = call_with_timeout(call, timeout, name)
     except ScorerTimeout as exc:
-        log.error("Scorer '%s' timed out after %ds — keeping its stored score", name, timeout)
+        log.error("scorer.timed_out", extra={"scorer_name": name, "timeout_ms": timeout * 1000})
         return _ended(name, ScorerOutcome.TIMED_OUT, str(exc))
     except Exception as exc:  # noqa: BLE001 — scorer failures must not block others
-        log.exception("Scorer '%s' failed", name)
+        log.exception("scorer.failed", extra={"scorer_name": name})
         return _ended(name, ScorerOutcome.FAILED, str(exc))
 
     expected_type = SCORE_TYPES[name]
     if not isinstance(value, expected_type):
         log.warning(
-            "Scorer '%s' returned %s, expected %s",
-            name, type(value).__name__, expected_type.__name__,
+            "scorer_result.rejected",
+            extra={"scorer_name": name, "result_type": type(value).__name__},
         )
         return _ended(
             name, ScorerOutcome.FAILED,
@@ -303,9 +303,9 @@ def _unrunnable(name: str, reg: ScorerRegistry) -> ScorerExecution | None:
     process does not run at all is a caller mistake and only warns.
     """
     if name in VALID_SCORER_NAMES:
-        log.warning("Scorer '%s' is not registered — skipping", name)
+        log.warning("scorer.skipped", extra={"scorer_name": name})
         return _ended(name, ScorerOutcome.SKIPPED, "scorer not registered")
-    log.warning("Unknown scorer: %s (available: %s)", name, ", ".join(reg.all_names()))
+    log.warning("scorer_name.unknown", extra={"scorer_name": name})
     return None
 
 

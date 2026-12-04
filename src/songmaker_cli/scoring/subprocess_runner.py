@@ -181,10 +181,7 @@ class ScorerProcess:
         did or did not get around to, the next request gets a fresh process.
         """
         if self._tainted and self.alive:
-            log.warning(
-                "Scorer subprocess (PID %d) still runs a scorer over budget — replacing it",
-                self._process.pid,
-            )
+            log.warning("scorer_subprocess.replaced", extra={"pid": self._process.pid})
             self._kill()
         elif self.alive:
             return expect_present(self._conn, "A live scorer child has a connection")
@@ -195,7 +192,7 @@ class ScorerProcess:
         child_conn.close()
         self._conn = parent_conn
         self._tainted = False
-        log.info("Scorer subprocess started (PID %d)", self._process.pid)
+        log.info("scorer_subprocess.started", extra={"pid": self._process.pid})
         return parent_conn
 
     def score(
@@ -242,7 +239,7 @@ class ScorerProcess:
                 except (BrokenPipeError, EOFError, ConnectionResetError):
                     if attempt == 2:
                         raise RuntimeError("Scorer subprocess crashed twice — aborting")
-                    log.warning("Scorer subprocess died mid-scoring — respawning and retrying")
+                    log.warning("scorer_subprocess.died")
                     self._cleanup_dead()
 
     def _poll_response(
@@ -271,10 +268,9 @@ class ScorerProcess:
                 )
             on_progress(msg.completed, msg.total, msg.scorer_name)
 
-        scorer_desc = ", ".join(scorers) if scorers else "all"
         log.error(
-            "Scorer subprocess timed out after %ds — killing (requested scorers: %s)",
-            config.pipeline_timeout, scorer_desc,
+            "scorer_subprocess.timed_out",
+            extra={"timeout_ms": config.pipeline_timeout * 1000},
         )
         self._kill()
         raise TimeoutError(f"Scoring timed out after {config.pipeline_timeout}s")
@@ -293,10 +289,7 @@ class ScorerProcess:
             if not self.alive:
                 self._cleanup_dead()
                 return
-            log.warning(
-                "Recycling scorer subprocess (PID %d) — a scorer over budget still runs in it",
-                self._process.pid,
-            )
+            log.warning("scorer_subprocess.recycled", extra={"pid": self._process.pid})
             self._kill()
 
     def shutdown(self) -> None:
@@ -308,7 +301,7 @@ class ScorerProcess:
                 self._conn.send(ShutdownRequest())
                 self._process.join(timeout=5)
         except (OSError, EOFError):
-            log.debug("Shutdown send failed — subprocess may have already exited", exc_info=True)
+            log.debug("scorer_shutdown_send.failed", exc_info=True)
         if self.alive:
             self._kill()
         self._cleanup_dead()
@@ -318,7 +311,7 @@ class ScorerProcess:
             os.kill(self._process.pid, signal.SIGTERM)
             self._process.join(timeout=5)
             if self._process.is_alive():
-                log.warning("Scorer subprocess did not exit after SIGTERM — sending SIGKILL")
+                log.warning("scorer_subprocess.killed")
                 os.kill(self._process.pid, signal.SIGKILL)
                 self._process.join(timeout=5)
         self._cleanup_dead()
@@ -328,7 +321,7 @@ class ScorerProcess:
             try:
                 self._conn.close()
             except OSError:
-                log.debug("Failed to close scorer connection during cleanup", exc_info=True)
+                log.debug("scorer_connection_close.failed", exc_info=True)
         self._conn = None
         self._process = None
 
