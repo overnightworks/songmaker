@@ -107,14 +107,7 @@ def run_scoring_job(
         if not _persist_scores(db_factory, job_id, gen_id, song_scores):
             return
 
-        log.info(
-            "scoring_job.scored",
-            extra={
-                "job_id": job_id,
-                "metric_count": len(song_scores.to_dict()),
-                "outcome_summary": song_scores.outcome_summary(),
-            },
-        )
+        _log_scored(job_id, song_scores)
         _finish_scoring_job(db_factory, job_id, scorer, song_scores)
 
     except TimeoutError as exc:
@@ -135,6 +128,17 @@ def run_scoring_job(
             error_message=sanitize_error(exc, job_id),
             error_type="scoring_error",
         )
+
+
+def _log_scored(job_id: str, song_scores: SongScores) -> None:
+    log.info(
+        "scoring_job.scored",
+        extra={
+            "job_id": job_id,
+            "metric_count": len(song_scores.to_dict()),
+            "outcome_summary": song_scores.outcome_summary(),
+        },
+    )
 
 
 def _pipeline_config(device: str) -> PipelineConfig:

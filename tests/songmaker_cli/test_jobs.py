@@ -2495,7 +2495,6 @@ def test_load_model_on_worker_5xx_logs_response_body_with_job_id(seeded_db, capl
     with patch("httpx.AsyncClient", return_value=fake_client):
         run_async(load_model_on_worker("w1-job", "w1", "sft",
             db_factory=seeded_db, owner=an_owner("o1")))
-
     assert "w1-job" in logged_field_values(caplog, "job_id")
     assert long_tail in caplog.text
     with seeded_db() as session:
