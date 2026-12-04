@@ -20,7 +20,7 @@ scripts/test_postgresql.sh tests/songmaker_cli/test_acestep_state_redis.py
 cd frontend && pnpm exec vitest run src/lib/stores/player.test.ts
 
 # Full suite — CI only, or when the operator asks
-pytest tests/ -n auto --cov=songmaker_cli --cov=songmaker_audio_engine --cov=songmaker_acestep_engine --cov=songmaker_acestep_worker --cov-report=term-missing --cov-report=xml:reports/coverage.xml --cov-config=.github/workflows/coveragerc-shard.ini
+pytest tests/ -n auto --cov=songmaker_cli --cov=songmaker_audio_engine --cov=songmaker_acestep_engine --cov=songmaker_acestep_worker --cov-report=term-missing --cov-report=xml:reports/coverage.xml --cov-config=.github/workflows/coveragerc-ci.ini
 cd frontend && pnpm check && pnpm lint && pnpm test:coverage && pnpm build
 ```
 
