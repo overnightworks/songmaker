@@ -213,7 +213,10 @@ def get_whisper_model(
     cache_key = f"{model_dir}:{device}"
     with _whisper_cache_lock:
         if _whisper_model_key != cache_key:
-            log.info("whisper_model.loading", extra={"device": device, "compute_type": compute_type})
+            log.info(
+                "whisper_model.loading",
+                extra={"device": device, "compute_type": compute_type},
+            )
             _whisper_model = WhisperModel(
                 str(model_dir),
                 device=device,
