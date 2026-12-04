@@ -1,36 +1,23 @@
-"""Where a voice's adapter lives: a claim directory swapped into place, or an object.
+"""The claim directory `lora/` that holds a voice's adapter.
 
-A row whose `storage_path` is a key under its voice's `adapters/` names an object; any other
-value names the claim directory `lora/`, which a retraining swaps with `lora.previous` and which
-a crash leaves to the web's reconciliation to restore.
+A retraining swaps it with `lora.previous`; a crash leaves the swap to the web's reconciliation
+to restore.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final
 
-from songmaker_cli.audio_paths import lora_relative_root
-
 LORA_ADAPTER_DESCRIPTION: Final = "LoRA adapter"
-ADAPTER_OBJECTS_DIRNAME: Final = "adapters"
 
 
 class PreviousAdapterRestoredError(RuntimeError):
     def __init__(self, message: str, previous_model_mode: str) -> None:
         super().__init__(message)
         self.previous_model_mode = previous_model_mode
-
-
-def names_adapter_object(user_id: str, lora_id: str, storage_path: str | None) -> bool:
-    """Whether the row's adapter value is an object key of this voice rather than a claim path."""
-    return (
-        storage_path is not None
-        and PurePosixPath(storage_path).parent
-        == lora_relative_root(user_id, lora_id) / ADAPTER_OBJECTS_DIRNAME
-    )
 
 
 def recover_claim_adapter(

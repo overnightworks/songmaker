@@ -22,6 +22,7 @@ from support.lora_training_world import (
     fail_the_adapter_move_into_place,
     patch_worker_calls,
 )
+from support.object_store import an_object_store
 from support.web_app import SettledFakeAsyncRedis
 from support.wrapper_deps import reserved_gpu_hold
 
@@ -612,7 +613,8 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
         get_job(session, "job-1").status = JobStatus.FAILED
         session.commit()
 
-    assert reconcile_crashed_loras(db_factory, seeded["audio_dir"]) == reconciled_count
+    reconciled = reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
+    assert reconciled == reconciled_count
     assert (final_dir / "adapter_config.json").exists()
     assert not previous_dir.exists()
     with db_factory() as session:
@@ -649,7 +651,7 @@ def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
     original_cleanup = lora_training.cleanup_failed_lora_paths
     monkeypatch.setattr(lora_training, "clear_completed_training_model_mode", lambda *_args: None)
     monkeypatch.setattr(lora_training, "cleanup_failed_lora_paths", lambda *_args: True)
-    assert reconcile_crashed_loras(db_factory, seeded["audio_dir"]) == 1
+    assert reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store()) == 1
     monkeypatch.setattr(lora_training, "clear_completed_training_model_mode", original_clear)
     monkeypatch.setattr(lora_training, "cleanup_failed_lora_paths", original_cleanup)
 
@@ -664,7 +666,7 @@ def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
     temporary_dir.mkdir()
     (temporary_dir / "partial-adapter").write_text("incomplete")
 
-    assert reconcile_crashed_loras(db_factory, seeded["audio_dir"]) == 1
+    assert reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store()) == 1
 
     assert (final_dir / "adapter_config.json").exists()
     assert not (final_dir / "partial-adapter").exists()

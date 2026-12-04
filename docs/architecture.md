@@ -761,15 +761,15 @@ stored path (`{user}/refs/{name}`) from the bucket, else from the claim, after t
 check and the owner-path check; `remove_reference_file` runs after the row's commit and removes
 the claim file and the object. A voice sample has no serving route. Copying a take into a
 sample (`copy_take_file`) reads the take from the bucket, else the claim, and still writes the
-sample to the claim; the sample delete route (`delete_voice_sample_file`) removes the claim file
-and the object after the row's commit. The announced-reference cron passes `store=None` and
-removes the claim file only.
+sample to the claim; the sample delete route and a failed sample save (`delete_voice_sample_file`)
+remove the claim file and the object, the route after the row's commit. The announced-reference
+cron passes `store=None` and removes the claim file only.
 
-A voice's adapter is a claim directory or an object. `lora_adapters.py` owns both: the swap of
-`lora/` with `lora.previous` and its recovery, and `names_adapter_object`, which tells a row
-whose `storage_path` is a key under the voice's `adapters/` from one that names the claim
-directory. The crashed-training reconciliation keeps a voice whose row names an object ready
-with that row unchanged, and decides a claim-directory row by the claim as before.
+A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
+`lora/` with `lora.previous` and its recovery. A reader tries the row's `storage_path` as an
+object key, then as the claim directory. The crashed-training reconciliation asks the store about
+that key: an object keeps the voice ready with the row unchanged, no object leaves the decision to
+the claim as before, and a store that cannot answer leaves the voice for the next tick.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album

@@ -10,8 +10,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from pydantic import BaseModel, ValidationError
 from redis.asyncio import Redis
@@ -53,7 +54,6 @@ from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS, STALE_JOB_T
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lora_adapters import (
     PreviousAdapterRestoredError,
-    names_adapter_object,
     recover_claim_adapter,
     replace_claim_adapter,
 )
@@ -69,10 +69,14 @@ from songmaker_cli.scheduler import (
     worker_request_headers,
 )
 from songmaker_cli.settings import LoraTrainingJobConfig
+from songmaker_cli.stored_files import stored_file_key
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwner
 
 from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, write_if_active
+
+if TYPE_CHECKING:
+    from songmaker_cli.object_store import ObjectStore
 
 log = logging.getLogger(__name__)
 
@@ -884,8 +888,12 @@ def _log_failed_lora_cleanup(
 def reconcile_crashed_loras(
     db_factory: sessionmaker[Session],
     audio_dir: Path,
+    store: ObjectStore,
 ) -> int:
-    """Reconcile terminal-job LoRAs one locked row and transaction at a time."""
+    """Reconcile terminal-job LoRAs one locked row and transaction at a time.
+
+    A store that cannot answer fails that voice's reconcile, which the next tick retries.
+    """
     reconciled = 0
     excluded_ids: set[str] = set()
     error_message = message("voiceFailure.crashed")
@@ -893,7 +901,7 @@ def reconcile_crashed_loras(
     while True:
         lora_id: str | None = None
         user_id: str | None = None
-        recovered_adapter = False
+        survival = AdapterSurvival.NONE
         completed_model_mode: str | None = None
         try:
             with db_factory() as session:
@@ -908,9 +916,9 @@ def reconcile_crashed_loras(
                     lora_id,
                     lora.training_job_id,
                 )
-                recovered_adapter = _adapter_survives_crash(audio_dir, lora, completed_model_mode)
+                survival = _adapter_survival(audio_dir, store, lora, completed_model_mode)
                 _persist_crashed_lora_reconciliation(
-                    session, lora, completed_model_mode, recovered_adapter, error_message,
+                    session, lora, completed_model_mode, survival, error_message,
                 )
                 session.commit()
         except Exception:
@@ -922,7 +930,7 @@ def reconcile_crashed_loras(
             continue
 
         reconciled += 1
-        if recovered_adapter and completed_model_mode is not None:
+        if survival is not AdapterSurvival.NONE and completed_model_mode is not None:
             clear_completed_training_model_mode(audio_dir, user_id, lora_id)
         if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
             _log_failed_lora_cleanup(db_factory, audio_dir)
@@ -962,9 +970,12 @@ def _mark_lora_ready(
     model_mode: str | None,
     audit_detail: str,
     *,
+    storage_path: str | None = None,
     completed_at: datetime | None = None,
 ) -> None:
-    storage_rel = str(lora_relative_root(user_id, lora_id) / USER_LORA_OUTPUT_DIRNAME)
+    storage_rel = storage_path or str(
+        lora_relative_root(user_id, lora_id) / USER_LORA_OUTPUT_DIRNAME,
+    )
     update_user_lora(
         session,
         lora_id,
@@ -984,52 +995,63 @@ def _mark_lora_ready(
     )
 
 
-def _adapter_survives_crash(
-    audio_dir: Path, lora: UserLora, completed_model_mode: str | None,
-) -> bool:
-    """Whether the voice still holds an adapter: its object, else the claim's after its swap."""
-    if names_adapter_object(lora.user_id, lora.id, lora.storage_path):
-        return True
-    return recover_claim_adapter(
+class AdapterSurvival(Enum):
+    OBJECT_KEPT = "object_kept"
+    CLAIM_RECOVERED = "claim_recovered"
+    NONE = "none"
+
+
+def _adapter_survival(
+    audio_dir: Path, store: ObjectStore, lora: UserLora, completed_model_mode: str | None,
+) -> AdapterSurvival:
+    """Where the voice still holds an adapter: the row's value as an object key, else the claim.
+
+    The claim's adapter is the directory after its swap is settled.
+    """
+    if lora.storage_path is not None and store.exists(stored_file_key(lora.storage_path)):
+        return AdapterSurvival.OBJECT_KEPT
+    if recover_claim_adapter(
         _output_dir(audio_dir, lora.user_id, lora.id),
         _tmp_training_dir(audio_dir, lora.user_id, lora.id),
         training_recorded=completed_model_mode is not None,
-    )
+    ):
+        return AdapterSurvival.CLAIM_RECOVERED
+    return AdapterSurvival.NONE
 
 
 def _persist_crashed_lora_reconciliation(
     session: Session,
     lora: UserLora,
     completed_model_mode: str | None,
-    recovered_adapter: bool,
+    survival: AdapterSurvival,
     error_message: Message,
 ) -> None:
-    if not recovered_adapter:
-        cleanup_failed_lora(
-            session=session,
-            lora_id=lora.id,
-            user_id=lora.user_id,
-            error_message=error_message,
-        )
-    elif names_adapter_object(lora.user_id, lora.id, lora.storage_path):
-        update_user_lora(session, lora.id, status=LoraStatus.READY, clear_error=True)
-        record_audit(
-            session,
-            lora.user_id,
-            AuditAction.TRAIN_LORA,
-            ResourceType.LORA,
-            lora.id,
-            "ready: kept adapter object after interrupted training",
-        )
-    else:
-        _mark_lora_ready(
-            session,
-            lora.id,
-            lora.user_id,
-            completed_model_mode,
-            "ready: recovered complete adapter after interrupted training",
-            completed_at=utcnow(),
-        )
+    match survival:
+        case AdapterSurvival.NONE:
+            cleanup_failed_lora(
+                session=session,
+                lora_id=lora.id,
+                user_id=lora.user_id,
+                error_message=error_message,
+            )
+        case AdapterSurvival.OBJECT_KEPT:
+            _mark_lora_ready(
+                session,
+                lora.id,
+                lora.user_id,
+                None,
+                "ready: kept adapter object after interrupted training",
+                storage_path=lora.storage_path,
+            )
+        case AdapterSurvival.CLAIM_RECOVERED:
+            _mark_lora_ready(
+                session,
+                lora.id,
+                lora.user_id,
+                completed_model_mode,
+                "ready: recovered complete adapter after interrupted training",
+                completed_at=utcnow(),
+            )
 
 
 async def run_lora_training_job(
