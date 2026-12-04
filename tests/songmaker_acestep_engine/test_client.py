@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from support.acestep_http import acestep_http
 from support.acestep_http import mock_http_response as _mock_response
+from support.log_fields import logged_field_values
 
 from songmaker_acestep_engine.client import (
     AUDIO_UPLOAD_FIELDS,
@@ -280,9 +281,7 @@ def test_failure_without_gpu_marker_remains_generic(detail: str) -> None:
     ],
 )
 def test_poll_result_failure_caps_the_cause_and_logs_no_message_text(
-    caplog: pytest.LogCaptureFixture,
-    detail: str,
-    error_type: type[GenerationFailedError],
+    caplog: pytest.LogCaptureFixture, detail: str, error_type: type[GenerationFailedError],
 ) -> None:
     """Classify before the cap; the failure line carries no ACE-Step message text."""
     with caplog.at_level("ERROR", logger="songmaker_acestep_engine.client"):
@@ -290,9 +289,9 @@ def test_poll_result_failure_caps_the_cause_and_logs_no_message_text(
 
     message = str(excinfo.value)
     assert len(message) == MAX_CAUSE_CHARS
-    assert message.startswith("RuntimeError: x")
-    assert message.endswith("\u2026")
+    assert message.startswith("RuntimeError: x") and message.endswith("\u2026")
     assert [detail in str(vars(record)) for record in caplog.records] == [False]
+    assert logged_field_values(caplog, "error_type") == [error_type.__name__]
 
 
 @pytest.mark.parametrize("audio_path", ["/v1/audio?path=test.wav", "output/song.wav"])
