@@ -3,6 +3,6 @@ agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
 role = "builder"
 base = "f793434eb50cfafcbbe01f2dbfae89e783a1be1c"
 branch = "claude/issue-3647-a-training-takes-its-samples-as-uploads"
-scope = ["docs/acestep.md", "src/songmaker_acestep_worker", "tests/support/fake_training_worker.py"]
+scope = ["docs/acestep.md", "quality/baseline.toml", "src/songmaker_acestep_worker", "tests/songmaker_acestep_worker", "tests/support/fake_training_worker.py"]
 opened_commit = "11670b167e932b35c418733b357021bb861886a3"
 whole_reason = "One protocol change of the acestep worker's training: inputs, dataset materialisation and the adapter result belong to one wrapper package and cannot split without a half-working training."
