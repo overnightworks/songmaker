@@ -151,8 +151,8 @@ def remove_cover_suggestion_files(
     """Remove each suggestion's png from the claim and, given a store, from the bucket.
 
     The caller has committed the rows' deletion first, so an object the store cannot remove
-    stays as an orphan the log names. `store=None` removes the claim files only, for a process
-    that holds no store.
+    stays as an orphan the log names. `store=None` removes the claim files only, for a caller
+    whose suggestion files only the claim holds.
     """
     keys: list[str] = []
     root = (audio_dir / ALBUM_COVER_SUGGESTIONS_DIRNAME).resolve()

@@ -749,7 +749,9 @@ else from the claim, and `cover_file_exists` makes the same check for the shared
 suggestion is read from the bucket, else the claim, by the route that serves it and by the
 promote. `remove_cover_files` deletes the owner's whole prefix and
 `remove_cover_suggestion_files` the named suggestions, in both places after the commit of the
-row's change; the music worker's expiry cron and the staging reconcile pass `store=None`.
+row's change. `store=None` removes the claim files only: the music worker's expiry cron holds
+no store, and the cover runner's staging reconcile and publish rollback remove suggestion
+files that only the claim holds.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album

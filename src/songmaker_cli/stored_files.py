@@ -281,8 +281,8 @@ def remove_cover_files(
     """Remove every cover of the owner from the claim and, given a store, from the bucket.
 
     The caller has committed the row's change first, so an object that cannot be removed stays
-    as an orphan the log names. `store=None` removes the claim files only, for a process that
-    holds no store.
+    as an orphan the log names. `store=None` removes the claim files only, for a caller that has
+    no store to pass (the music worker's expiry cron).
     """
     remove_claim_cover_files(audio_dir, kind, entity_id)
     if store is not None:
