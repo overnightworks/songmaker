@@ -437,7 +437,8 @@ def test_every_stop_of_a_picture_run_is_one_of_the_agents_problems(
         world.run_next()
 
     job = world.job(job_id)
-    assert (job.status, job.error_type) == (JobStatus.FAILED, problem.value)
+    assert job.status == JobStatus.FAILED
+    assert job.error_type == problem.value
     assert logged_field_values(caplog, "problem") == [problem.value]
     [detail] = logged_field_values(caplog, "reason", event="cover_job.problem_recorded")
     assert detail and detail != problem.value
