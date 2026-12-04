@@ -244,7 +244,7 @@ When an `acestep-worker` container starts:
 2. `/health` returns **503** with detail `"awaiting control plane registration"`.
 3. A background task tries to register with the control plane (`POST /api/internal/workers/register`). Backoff schedule: **1s → 2s → 5s → 10s → 30s → 60s ± 20% jitter forever**. The worker does not give up.
 4. Container logs show one `acestep_worker.started` record (`worker_id`, `registration` = `enabled` or `disabled`) plus one `worker_registration_attempt.failed` warning per failed registration, carrying `attempt`, `retry_delay_ms` and the failure's traceback.
-5. Once registration succeeds, the log emits `"Worker {id} registered with control plane"`, `/health` flips to **200 OK**, the docker healthcheck flips to healthy, and traffic flows.
+5. Once registration succeeds, the log emits one `worker.registered` record (`worker_id`), `/health` flips to **200 OK**, the docker healthcheck flips to healthy, and traffic flows.
 6. The heartbeat loop (separate from the registration task) starts publishing to `songmaker:acestep:worker:{id}` every 5 s.
 
 If a worker is stuck in step 3:
