@@ -45,7 +45,10 @@ def decode_audio(ace_result) -> DecodedAudio:
     except AudioDecodeError as exc:
         raise GenerationError(f"ACE-Step audio decode failed: {exc}") from exc
     duration = len(left) / sample_rate
-    log.info("Audio decoded: %.1fs at %d Hz", duration, sample_rate)
+    log.info(
+        "audio.decoded",
+        extra={"audio_ms": round(duration * 1000), "sample_rate_hz": sample_rate},
+    )
     return DecodedAudio(left=left, right=right, sample_rate=sample_rate, duration=duration)
 
 
@@ -143,8 +146,12 @@ def splice_repaint_raw(
         right[splice_start:splice_end] = repainted.right[splice_start:splice_end]
 
     log.info(
-        "Spliced repaint: %.2fs-%.2fs into source (%.0fms crossfade)",
-        ace_config.repainting_start, ace_config.repainting_end, CROSSFADE_SECONDS * 1000,
+        "repaint.spliced",
+        extra={
+            "start_ms": round(ace_config.repainting_start * 1000),
+            "end_ms": round(ace_config.repainting_end * 1000),
+            "crossfade_ms": round(CROSSFADE_SECONDS * 1000),
+        },
     )
     return DecodedAudio(left=left, right=right, sample_rate=sr, duration=n / sr)
 

@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from support.library_rows import a_song, a_take, a_version, an_album
+from support.log_fields import logged_field_values
 from support.web_app import (
     BUILT_SHELL,
     TEST_ORIGIN,
@@ -1022,11 +1023,7 @@ def test_shared_audio_hides_path_traversal_as_a_missing_file(
     assert missing_response.status_code == 404
     assert missing_response.json()["detail"] == "Not Found"
     assert traversal_response.headers == missing_response.headers
-    traversal_log = next(
-        record for record in caplog.records
-        if record.name == "songmaker_cli.audio_paths"
-    ).getMessage()
-    assert traversal_log == "Audio path traversal denied"
+    assert logged_field_values(caplog, "reason", event="audio_path.rejected") == ["escapes_root"]
 
 
 def test_shared_audio_not_found_bad_slug(sharing_app: TestClient) -> None:

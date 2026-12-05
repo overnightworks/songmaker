@@ -339,8 +339,15 @@ async def api_generate_song(
         session, user.id, AuditAction.GENERATE, ResourceType.SONG,
         song_id, f"count={req.count}",
     )
-    log.info("Generate: song=%s, count=%d, job=%s, model=%s",
-             song.id, req.count, job.id, active_model_id)
+    log.info(
+        "generation.enqueued",
+        extra={
+            "song_id": song.id,
+            "take_count": req.count,
+            "job_id": job.id,
+            "model_id": active_model_id,
+        },
+    )
     return await _finish_music_admission(session, ctx, job, shortfall)
 
 
@@ -465,7 +472,7 @@ async def api_repaint_generation(
         session, user.id, AuditAction.REPAINT, ResourceType.GENERATION, gen_id,
         f"range={req.repainting_start:.2f}-{req.repainting_end:.2f}",
     )
-    log.info("Repaint generation job enqueued")
+    log.info("repaint_job.enqueued", extra={"job_id": job.id})
     return await _finish_music_admission(session, ctx, job, shortfall)
 
 
@@ -529,7 +536,7 @@ async def api_cover_generation(
         session, user.id, AuditAction.COVER, ResourceType.GENERATION, gen_id,
         f"strength={req.audio_cover_strength:.2f}",
     )
-    log.info("Cover generation job enqueued")
+    log.info("cover_job.enqueued", extra={"job_id": job.id})
     return await _finish_music_admission(session, ctx, job, shortfall)
 
 

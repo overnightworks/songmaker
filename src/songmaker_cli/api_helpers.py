@@ -218,7 +218,7 @@ async def _read_owner_liveness_or_unknown(
     try:
         return await owner_lease_liveness(owner_leases, stamps)
     except StoreError:
-        _log.warning("Could not read owner liveness", exc_info=True)
+        _log.warning("owner_liveness.read_failed", exc_info=True)
         return {}
 
 
@@ -640,7 +640,7 @@ def enforce_rate_limit(
     policy: LimiterFailurePolicy,
     limit: int,
     window_seconds: int,
-    unavailable_log_message: str,
+    limiter_name: str,
 ) -> None:
     """Check the request budget; raise ``RateLimitRejected`` when it is spent.
 
@@ -651,7 +651,7 @@ def enforce_rate_limit(
     try:
         allowed = limiter.is_allowed(key, limit=limit, window_seconds=window_seconds)
     except Exception as exc:
-        _log.warning(unavailable_log_message)
+        _log.warning("rate_limiter.unavailable", extra={"limiter": limiter_name})
         if policy is LimiterFailurePolicy.FAIL_OPEN:
             return
         raise RateLimiterUnavailable from exc

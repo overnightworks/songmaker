@@ -15,6 +15,7 @@ from PIL import Image
 from sqlalchemy.orm import Session, sessionmaker
 from support.image_files import png_bytes
 from support.library_rows import a_song, a_take, a_version, an_album
+from support.log_fields import logged_field_values
 from support.object_store import an_unreachable_object_store
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
@@ -30,7 +31,6 @@ from songmaker_cli.covers import (
     PLAYLIST_COVERS,
     SONG_COVERS,
     CoverKind,
-    cover_object_directory,
     cover_object_path,
     new_cover_key,
     resolve_cover_file,
@@ -456,14 +456,12 @@ def test_an_unreachable_store_leaves_the_removal_done_the_claim_clean_and_the_or
     with caplog.at_level(logging.WARNING):
         response = remove(world.owner)
 
-    orphan_prefix = stored_file_key(cover_object_directory(case.kind, case.entity_id))
-    logged = "\n".join(
-        record.getMessage() for record in caplog.records if record.levelno == logging.WARNING
-    )
     assert response.status_code == 200
     assert not any(world.claim_holds(case, cover_key, variant) for variant in COVER_VARIANTS)
     assert world.cover_key_on_row(case) is None
-    assert orphan_prefix in logged
+    assert logged_field_values(caplog, "entity_id", event="cover_objects.orphaned") == [
+        case.entity_id,
+    ]
 
 
 SUGGESTION_URL = f"/api/albums/album/cover-suggestions/{SUGGESTION_ID}"

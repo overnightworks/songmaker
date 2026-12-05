@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from support.log_fields import logged_field_values
 from support.worker_settings import worker_settings
 
 import songmaker_cli.music_worker as music_worker_module
@@ -299,10 +300,8 @@ def test_a_voice_whose_directory_stays_is_logged_as_a_warning(
     with caplog.at_level(logging.WARNING):
         world.run_the_daily_purge(monkeypatch)
 
-    assert any(
-        record.levelno == logging.WARNING and record.name == "songmaker_cli.cleanup"
-        and "stuck-directory" in record.getMessage()
-        for record in caplog.records
+    assert "stuck-directory" in logged_field_values(
+        caplog, "lora_id", event="voice_directory.remove_failed",
     )
 
 
