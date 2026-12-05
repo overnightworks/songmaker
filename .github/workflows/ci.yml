@@ -167,7 +167,14 @@ jobs:
           COVERAGE_FILE: reports/coverage-data-backend
         run: |
           mkdir -p reports
-          uv run --no-sync --frozen --no-build pytest tests/ -n auto --tb=short --junitxml=reports/backend-junit.xml --cov=songmaker_cli --cov=songmaker_audio_engine --cov=songmaker_acestep_engine --cov=songmaker_acestep_worker --cov-report=term-missing --cov-config=.github/workflows/coveragerc-shard.ini
+          uv run --no-sync --frozen --no-build coverage run --rcfile=.github/workflows/coveragerc-ci.ini -m pytest tests/ -n auto --tb=short --junitxml=reports/backend-junit.xml
+
+      # coverage run writes one data file per measured process; the combine joins them into the one file the upload names.
+      - name: Join the shard's coverage data
+        if: ${{ !cancelled() }}
+        env:
+          COVERAGE_FILE: reports/coverage-data-backend
+        run: uv run --no-sync --frozen --no-build coverage combine --rcfile=.github/workflows/coveragerc-ci.ini
 
       # The aggregator proves from these files that the shards together ran every
       # collected test and judges the floors over their coverage data; a shard
@@ -265,7 +272,7 @@ jobs:
 
       # The listing is made with the shards' checkout, extras and Python and without
       # a shard selection, so it holds every test a shard may run. It has no pipe,
-      # so the step fails on pytest's own exit code; -n and --cov change no node id.
+      # so the step fails on pytest's own exit code; -n and coverage change no node id.
       - name: Collect the backend tests
         if: ${{ !cancelled() }}
         run: |
