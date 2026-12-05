@@ -73,7 +73,13 @@ the initial cursor reads finish in a function-local DB session before streaming
 begins. Polls use independent short sessions, and every connection ends after at
 most 60 seconds so session expiry or revocation is enforced on reconnect.
 
-A take's evidence record (`take_evidence`, written with the take) is as trustworthy as the database: whoever can change the row can change the record with the file it describes, and nothing outside the database vouches for it.
+A take's evidence record (`take_evidence`, written with the take) is as trustworthy as the database: whoever can change the row can change the record with the file it describes. What stands outside the database is the daily anchor: `python -m songmaker_cli.anchor_evidence` stamps one Merkle root per UTC day through OpenTimestamps (`evidence_anchors`, `evidence_anchor_proofs`, `take_evidence_anchors`), so a record that was part of a stamped day cannot be backdated past that day's Bitcoin attestation, which `ots verify` reads outside songmaker; songmaker itself checks no block.
+
+- **What leaves.** Only a day's Merkle root (32 bytes) with the time of the request, to the library's public aggregators over outbound HTTPS (TCP 443); no record, file digest, person or take identifier. The platform's egress allows 443 to the internet with cluster networks excepted.
+- **What a proof reveals.** A day's proof carries only the calendars' path to the root. Each leaf is the hash of a document that holds the record's random id, so a sibling digest in the proof of one record reveals nothing about another record's files.
+- **Whitelist and bounds.** A calendar's answer counts only when every attestation in it is a pending one whose URI is on the `opentimestamps` library's calendar whitelist; a pending URI outside it is never requested, so a calendar cannot make the process call an address it chooses, nor the cluster. Every request has a timeout and a timeout counts as unreachable; the library reads at most 10,000 bytes of an answer and follows a redirect only to https on the same host.
+- **Insert-only.** The three tables are only added to and read by `db/queries/take_evidence.py`; no code updates or deletes a row, apart from a link going with its record. That holds by the query module alone: manual SQL or future code that writes there can replace a day, a named residual risk. The migration's `downgrade()` refuses while a day is stamped.
+- **Not covered.** A day every calendar lost is not re-stamped and shows pending; a backup restored from before a stamp stamps those days again later, with a later time.
 
 ## Proxy trust
 

@@ -101,7 +101,8 @@ def test_upgrade_on_an_empty_database_creates_all_tables(empty_postgresql_url) -
         "chat_messages", "conversations", "conversation_summaries", "cowriter_user_memories",
         "cowriter_song_memories", "cowriter_album_memories", "acestep_workers", "user_loras",
         "user_lora_samples", "resource_event_cursors", "resource_events", "user_song_work",
-        "reference_recordings", "take_evidence", "alembic_version",
+        "reference_recordings", "take_evidence", "evidence_anchors", "evidence_anchor_proofs",
+        "take_evidence_anchors", "alembic_version",
     }
     assert tables == expected
 

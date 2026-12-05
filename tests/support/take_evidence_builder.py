@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from songmaker_cli.take_evidence import EvidenceRecord, canonical_recipe
+from songmaker_cli.take_evidence import EvidenceRecord, canonical_document
 
 PLACEHOLDER_DIGEST = "0" * 64
 
 
 def an_evidence_record() -> EvidenceRecord:
     """A record with placeholder file digests and a recipe whose digest matches its document."""
-    recipe_document, recipe_sha256 = canonical_recipe({"seed": 1})
+    recipe_document, recipe_sha256 = canonical_document({"seed": 1})
     return EvidenceRecord(
         raw_sha256=PLACEHOLDER_DIGEST,
         master_sha256=PLACEHOLDER_DIGEST,

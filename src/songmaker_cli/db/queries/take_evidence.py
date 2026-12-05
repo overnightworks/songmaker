@@ -1,11 +1,21 @@
-"""Take evidence queries: a record is added and read, never changed."""
+"""Take evidence queries: a record, a day's anchor and its proofs are added and read, never
+changed; a record's link to its day goes only with the record."""
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from collections.abc import Sequence
+from datetime import date, datetime
+
+from sqlalchemy import Date, insert, literal, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
-from songmaker_cli.db.take_evidence_model import TakeEvidence
+from songmaker_cli.db.take_evidence_model import (
+    EvidenceAnchor,
+    EvidenceAnchorProof,
+    TakeEvidence,
+    TakeEvidenceAnchor,
+)
 
 
 def add_take_evidence(
@@ -40,3 +50,63 @@ def latest_take_evidence(session: Session, generation_id: str) -> TakeEvidence |
         .order_by(TakeEvidence.created_at.desc(), TakeEvidence.id)
         .limit(1),
     ).first()
+
+
+def unanchored_evidence(session: Session, *, before: datetime) -> list[TakeEvidence]:
+    """Every record created before `before` that no day holds yet, ordered ``(created_at, id)``."""
+    return list(
+        session.scalars(
+            select(TakeEvidence)
+            .outerjoin(TakeEvidenceAnchor)
+            .where(TakeEvidenceAnchor.evidence_id.is_(None), TakeEvidence.created_at < before)
+            .order_by(TakeEvidence.created_at, TakeEvidence.id),
+        ),
+    )
+
+
+def anchored_days(session: Session) -> set[date]:
+    return set(session.scalars(select(EvidenceAnchor.day)))
+
+
+def latest_anchor_proofs(session: Session) -> list[EvidenceAnchorProof]:
+    """Each stamped day's current proof, its newest row, oldest day first."""
+    return list(
+        session.scalars(
+            select(EvidenceAnchorProof)
+            .ext(distinct_on(EvidenceAnchorProof.day))
+            .order_by(
+                EvidenceAnchorProof.day, EvidenceAnchorProof.created_at.desc(),
+                EvidenceAnchorProof.id,
+            ),
+        ),
+    )
+
+
+def add_anchor(
+    session: Session,
+    *,
+    day: date,
+    root_sha256: str,
+    leaf_sha256s: Sequence[str],
+    proof: bytes,
+    evidence_ids: Sequence[str],
+) -> None:
+    """Add a day's anchor with its first proof, and link the records of `evidence_ids` that
+    still exist to it; the caller's transaction commits them together."""
+    session.add(
+        EvidenceAnchor(day=day, root_sha256=root_sha256, leaf_sha256s=list(leaf_sha256s)),
+    )
+    session.add(EvidenceAnchorProof(day=day, proof=proof))
+    session.flush()
+    session.execute(
+        insert(TakeEvidenceAnchor).from_select(
+            ["evidence_id", "day"],
+            select(TakeEvidence.id, literal(day, Date)).where(TakeEvidence.id.in_(evidence_ids)),
+        ),
+    )
+
+
+def add_anchor_proof(session: Session, *, day: date, proof: bytes) -> None:
+    """Append a day's upgraded proof; earlier proofs stay."""
+    session.add(EvidenceAnchorProof(day=day, proof=proof))
+    session.flush()
