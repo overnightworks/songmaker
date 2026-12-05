@@ -99,7 +99,7 @@
 	);
 	const skipped = $derived(isLibraryQueue ? $libraryQueueSkipped : []);
 	const skippedComplete = $derived(isLibraryQueue ? $libraryQueueSkippedComplete : true);
-	const queueVm = $derived(presentation.queue);
+	const queueVm = $derived(presentation.queue());
 	const source: NowPlayingSource | null = $derived.by(() => {
 		const playing = $playbackSource;
 		return playing ? { ...playing, open: () => leaveFor(() => openSource(playing)) } : null;

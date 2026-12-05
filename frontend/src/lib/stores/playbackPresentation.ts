@@ -54,7 +54,8 @@ interface PlaybackPresentation {
 	// is blocked; null while the take speaks for itself.
 	startWords: StartWords | null;
 	// The queue marks the shown take's place; a waiting or blocked start marks none.
-	queue: QueueViewModel;
+	// A reader, so only the surface that shows the queue builds its rows.
+	queue: () => QueueViewModel;
 	transport: TransportState;
 	currentTime: number;
 	duration: number;
@@ -90,7 +91,6 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 				: blockedNotice
 					? { songTitle: blockedNotice, albumTitle: '', artist: '' }
 					: null;
-			const queue = buildQueueViewModel($ctx, shownTake, $songs);
 			const transport = transportOfTheStart(current, $notice, audioPlayer.transport, $pending);
 			const currentTime = shownTake ? audioPlayer.currentTime : 0;
 			const duration = shownTake ? audioPlayer.duration : 0;
@@ -115,7 +115,10 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 				startLine: (idleLabel) =>
 					startLineOf($notice, waitingSong, blockedNotice, loadingLabel, idleLabel),
 				startWords,
-				queue: startWords ? { ...queue, currentIndex: -1 } : queue,
+				queue: () => {
+					const queue = buildQueueViewModel($ctx, shownTake, $songs);
+					return startWords ? { ...queue, currentIndex: -1 } : queue;
+				},
 				transport,
 				currentTime,
 				duration,

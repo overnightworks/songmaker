@@ -99,17 +99,17 @@
 		canNext?: boolean;
 		onprev?: () => void;
 		onnext?: () => void;
-		// Shuffle shows only where there is an order to shuffle: a single
-		// shared song leaves all three out.
+		// Shuffle shows only where there is an order to shuffle: a single shared song leaves all three out.
 		shuffle?: boolean;
 		shuffleLabel?: string;
 		onToggleShuffle?: () => void;
-		// Play and the slider act on audioPlayer unless the caller owns them: a share page starts its first track before anything is loaded; timeline is the state the caller reads from its own player.
+		// Play and the slider act on audioPlayer unless the caller owns them: a share page starts its first track before anything is loaded.
 		transportOverride?: typeof audioPlayer.transport | null;
+		// The caller supplies the time and duration, and whether its take is the one the player holds.
 		timeline?: { currentTime: number; duration: number; takeIsCurrent: boolean } | null;
 		onTogglePlay?: () => void;
 		onSeek?: (seconds: number) => void;
-		// Playback ran out with nothing after it: Play becomes '↻ Play again' (the player itself is back at 0:00).
+		// Playback ran out with nothing after it: Play becomes '↻ Play again'; the slider holds the end.
 		ended?: boolean;
 		// Why there is nothing to play; Play is dimmed and this line says so.
 		unplayableNotice?: string | null;
