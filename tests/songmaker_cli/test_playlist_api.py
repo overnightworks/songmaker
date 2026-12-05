@@ -14,6 +14,7 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 from support.cover_refusals import COVER_UNSUPPORTED_TYPE
 from support.library_rows import a_song, a_take, a_version, an_album
+from support.log_fields import logged_field_values
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -1051,4 +1052,6 @@ def test_playlist_response_logs_warning_when_entries_is_none(
     with caplog.at_level("WARNING", logger="songmaker_cli.api_models.playlists"):
         resp = PlaylistResponse.from_orm(fake_playlist, reaches=lambda _: True)
     assert resp.entry_count == 0
-    assert any("entries=None" in r.message for r in caplog.records)
+    assert logged_field_values(caplog, "playlist_id", event="playlist.entries_missing") == [
+        "pl-broken",
+    ]

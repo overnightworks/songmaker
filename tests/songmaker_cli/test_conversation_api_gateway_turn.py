@@ -384,7 +384,7 @@ def test_a_refused_agent_file_ends_the_turn_unavailable_and_is_logged(world, mon
         backend.cowriter_agent.cache_clear()
 
     assert (problem["status"], problem["problem"]) == (503, "unavailable")
-    assert "agent file" in caplog.text
+    assert "agent_file.refused" in [record.getMessage() for record in caplog.records]
     assert world.stack.gateway_requests == []
 
 
