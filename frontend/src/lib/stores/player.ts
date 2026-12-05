@@ -641,10 +641,7 @@ export const collectionTransport = derived(
 	[playbackSource, playStartNotice, pendingStart],
 	([$source, $notice, $pending]) =>
 		(kind: PlaybackSource['kind'], id: string): CollectionTransport => {
-			const current =
-				shownTakeOf(audioPlayer.current, $notice, $pending) !== null &&
-				$source?.kind === kind &&
-				$source.id === id;
+			const current = shownTakeNow() !== null && $source?.kind === kind && $source.id === id;
 			const waiting = kind === 'album' && waitingStartOf($notice, $pending)?.albumId === id;
 			if (waiting) {
 				return {
@@ -982,7 +979,7 @@ export function escapeNowPlaying(): void {
 // entry. The listener stays where they are; the bar and the playing row show
 // the result.
 export function playTake(gen: GenerationItem, song: SongItem): void {
-	if (isTakeCurrent(gen)) {
+	if (shownTakeNow()?.generation.id === gen.id) {
 		audioPlayer.toggle();
 		return;
 	}
@@ -1017,19 +1014,10 @@ function shownTakeNow(): PlaybackInfo | null {
 	return shownTakeOf(audioPlayer.current, get(playStartNotice), get(pendingStart));
 }
 
-// Whether a take is the one the transport holds. The generation's id settles
-// it.
-function isTakeCurrent(gen: GenerationItem): boolean {
-	return shownTakeNow()?.generation.id === gen.id;
-}
-
 function playlistEntryRow(playlist: PlaylistDetailItem, index: number): TakeRow {
 	const entry = playlist.entries[index];
 	return {
-		alreadyLoaded:
-			entry !== undefined &&
-			shownTakeNow() !== null &&
-			isPlaylistEntryCurrent(entry, get(queueContext)),
+		alreadyLoaded: entry !== undefined && isPlaylistEntryCurrent(entry, get(queueContext)),
 		start: () => playPlaylistFrom(playlist, index)
 	};
 }
@@ -1333,7 +1321,7 @@ export function isPlaylistEntryCurrent(entry: PlaylistEntryItem, ctx: QueueConte
 }
 
 function playingPlaylistEntry(ctx: QueueContext): PlaylistEntryItem | undefined {
-	const current = audioPlayer.current;
+	const current = shownTakeNow();
 	if (ctx.type !== 'playlist' || !current) return undefined;
 	const playing = ctx.entries[currentPlaylistIndex(ctx, current)];
 	return playing && holdsEntryTake(current, playing) ? playing : undefined;

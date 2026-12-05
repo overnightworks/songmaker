@@ -30,7 +30,7 @@ import { pageText } from '#lib/utils/page-words.ts';
 // What a surface without a take says in the place of the take's title and
 // detail: the song a start waits on, the network's one sentence, or the
 // failure a start ended in.
-export interface StartLine {
+interface StartLine {
 	title: string;
 	detail: string | null;
 	sentence: boolean;
@@ -173,10 +173,10 @@ export const isGenerationShown = derived(
 );
 
 export const isPlaylistEntryShown = derived(
-	[shownPlayback, queueContext],
-	([shown, $ctx]) =>
+	[playStartNotice, pendingStart, queueContext],
+	([, , $ctx]) =>
 		(entry: PlaylistEntryItem): boolean =>
-			shown() !== null && isPlaylistEntryCurrent(entry, $ctx)
+			isPlaylistEntryCurrent(entry, $ctx)
 );
 
 export const isSongStarting = derived(
