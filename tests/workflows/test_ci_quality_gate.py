@@ -143,7 +143,7 @@ def test_g3_new_action_references_are_commit_pinned(job_id):
 def test_backend_runs_the_database_tests_against_its_own_postgres_service():
     shard = JOBS["backend-shard"]
     (test_step,) = [s for s in shard["steps"] if s.get("name") == "Run tests with coverage"]
-    assert " -m " not in test_step["run"]
+    assert " -m " not in test_step["run"].split(" pytest ", 1)[1]
     service_port = shard["services"]["postgres"]["ports"][0].split(":")[0]
     (database_url,) = [url for key, url in shard["env"].items() if key.endswith("DATABASE_URL")]
     assert f"@localhost:{service_port}/" in database_url
