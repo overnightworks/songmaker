@@ -10,43 +10,21 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from support.migration_chain import rows_in, seeded_then_upgraded
-from support.reference_link_migration import execute
+from support.reference_link_migration import execute, insert_evidence_record, seed_a_take
 
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.d4b8e6a2c915_each_day_of_evidence_is_anchored"
 )
 ANCHOR_TABLES = ("evidence_anchors", "evidence_anchor_proofs", "take_evidence_anchors")
 DAY = "2026-12-03"
+TAKE = "take"
+RECORD = "record"
 DIGEST = "0" * 64
 
 
 def _seed_a_record(engine: Engine) -> None:
-    execute(
-        engine,
-        "INSERT INTO albums (id, title, artist, subtitle, year, colors, created_at) "
-        "VALUES ('album', 'A', 'B', '', 0, '{}', CURRENT_TIMESTAMP)",
-    )
-    execute(
-        engine,
-        "INSERT INTO songs (id, title, album_id, vocal_language, track_number, created_at, "
-        "updated_at, slug) VALUES ('song', 'S', 'album', '', 1, CURRENT_TIMESTAMP, "
-        "CURRENT_TIMESTAMP, 's')",
-    )
-    execute(
-        engine,
-        "INSERT INTO generations (id, song_id, generation_number, mp3_path, status, "
-        "is_archived, is_picked, is_kept, model_mode, created_at, is_shared) "
-        "VALUES ('take', 'song', 1, 'take', 'completed', :off, :off, :off, 'sft', "
-        "CURRENT_TIMESTAMP, :off)",
-        off=False,
-    )
-    execute(
-        engine,
-        "INSERT INTO take_evidence (id, generation_id, raw_sha256, master_sha256, mp3_sha256, "
-        "recipe_document, recipe_sha256, created_at) VALUES ('record', 'take', :digest, "
-        ":digest, :digest, '{}', :digest, CURRENT_TIMESTAMP)",
-        digest=DIGEST,
-    )
+    seed_a_take(engine, TAKE)
+    insert_evidence_record(engine, RECORD, TAKE)
 
 
 def _stamp_the_day(engine: Engine) -> None:
@@ -62,7 +40,8 @@ def _stamp_the_day(engine: Engine) -> None:
 def _link_the_record(engine: Engine) -> None:
     execute(
         engine,
-        "INSERT INTO take_evidence_anchors (evidence_id, day) VALUES ('record', :day)",
+        "INSERT INTO take_evidence_anchors (evidence_id, day) VALUES (:id, :day)",
+        id=RECORD,
         day=DAY,
     )
 
@@ -90,7 +69,7 @@ def test_a_link_goes_with_its_record_and_the_day_stays(upgraded: Engine) -> None
     _stamp_the_day(upgraded)
     _link_the_record(upgraded)
 
-    execute(upgraded, "DELETE FROM take_evidence WHERE id = 'record'")
+    execute(upgraded, "DELETE FROM take_evidence WHERE id = :id", id=RECORD)
 
     assert rows_in(upgraded, "evidence_anchors") == 1
     assert rows_in(upgraded, "take_evidence_anchors") == 0

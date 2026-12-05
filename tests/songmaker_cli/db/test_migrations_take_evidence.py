@@ -10,48 +10,22 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 from support.migration_chain import rows_in, seeded_then_upgraded
-from support.reference_link_migration import execute
+from support.reference_link_migration import execute, insert_evidence_record, seed_a_take
 
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.c9e3a71d52b4_takes_get_an_evidence_record"
 )
 TABLE = "take_evidence"
 TAKE = "take-1"
-DIGEST = "0" * 64
+RECORD = "record"
 
 
 def _seed_a_take(engine: Engine) -> None:
-    execute(
-        engine,
-        "INSERT INTO albums (id, title, artist, subtitle, year, colors, created_at) "
-        "VALUES ('album', 'A', 'B', '', 0, '{}', CURRENT_TIMESTAMP)",
-    )
-    execute(
-        engine,
-        "INSERT INTO songs (id, title, album_id, vocal_language, track_number, created_at, "
-        "updated_at, slug) VALUES ('song', 'S', 'album', '', 1, CURRENT_TIMESTAMP, "
-        "CURRENT_TIMESTAMP, 's')",
-    )
-    execute(
-        engine,
-        "INSERT INTO generations (id, song_id, generation_number, mp3_path, status, "
-        "is_archived, is_picked, is_kept, model_mode, created_at, is_shared) "
-        "VALUES (:id, 'song', 1, :id, 'completed', :off, :off, :off, 'sft', CURRENT_TIMESTAMP, "
-        ":off)",
-        id=TAKE,
-        off=False,
-    )
+    seed_a_take(engine, TAKE)
 
 
 def _insert_record(engine: Engine, generation_id: str = TAKE) -> None:
-    execute(
-        engine,
-        "INSERT INTO take_evidence (id, generation_id, raw_sha256, master_sha256, mp3_sha256, "
-        "recipe_document, recipe_sha256, created_at) VALUES ('record', :generation_id, :digest, "
-        ":digest, :digest, '{}', :digest, CURRENT_TIMESTAMP)",
-        generation_id=generation_id,
-        digest=DIGEST,
-    )
+    insert_evidence_record(engine, RECORD, generation_id)
 
 
 @pytest.fixture
