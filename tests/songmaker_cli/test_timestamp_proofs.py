@@ -6,6 +6,7 @@ import hashlib
 from urllib.error import URLError
 
 import pytest
+from opentimestamps.calendar import DEFAULT_AGGREGATORS
 from opentimestamps.core.notary import PendingAttestation
 from opentimestamps.core.op import OpSHA256
 from opentimestamps.core.serialize import BytesSerializationContext
@@ -137,7 +138,7 @@ def test_every_calendar_request_carries_a_timeout() -> None:
 
 
 def test_the_public_calendars_are_the_librarys_aggregators() -> None:
-    assert len(public_calendars()) >= MINIMUM_CALENDARS
+    assert public_calendars() == tuple(DEFAULT_AGGREGATORS)
 
 
 def test_a_calendar_that_has_not_got_the_commitment_yet_is_no_error_and_changes_nothing() -> None:
