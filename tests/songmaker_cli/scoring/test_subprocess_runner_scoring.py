@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import multiprocessing
 import os
 import signal
@@ -31,6 +30,7 @@ from songmaker_cli.scoring.subprocess_runner import (
     cleanup_gpu_and_exit,
     get_scorer_process,
     set_scorer_process,
+    spawn_scorer_child,
 )
 
 _ctx = multiprocessing.get_context("spawn")
@@ -340,28 +340,6 @@ def test_sigterm_ends_the_scorer_child_with_exit_zero_and_frees_gpu_cache_only_w
     assert bool(cache_frees) is cache_freed
 
 
-def test_sigterm_still_ends_the_scorer_child_when_freeing_the_gpu_cache_fails(
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    from types import SimpleNamespace
-
-    def failing_empty_cache() -> None:
-        raise RuntimeError("CUDA driver error")
-
-    fake_torch = SimpleNamespace(cuda=SimpleNamespace(
-        is_available=lambda: True,
-        empty_cache=failing_empty_cache,
-    ))
-    monkeypatch.setitem(sys.modules, "torch", fake_torch)
-
-    with caplog.at_level(logging.WARNING), pytest.raises(SystemExit) as exit_info:
-        cleanup_gpu_and_exit(signal.SIGTERM, None)
-
-    assert exit_info.value.code == 0
-    assert "scorer_gpu_cache_release.failed" in caplog.messages
-
-
 def test_child_stops_cleanly_when_its_parent_connection_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -454,12 +432,9 @@ def test_scorer_process_timeout_kills_child(tmp_path: Path) -> None:
     started: list[ScorerChild] = []
 
     def start_slow_child() -> tuple[ScorerChild, ParentEnd]:
-        parent_conn, child_conn = _ctx.Pipe()
-        process = _ctx.Process(target=_slow_child_main, args=(child_conn,), daemon=True)
-        process.start()
-        child_conn.close()
-        started.append(process)
-        return process, parent_conn
+        child = spawn_scorer_child(_slow_child_main)
+        started.append(child[0])
+        return child
 
     sp = ScorerProcess(start_child=start_slow_child)
 

@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import httpx
 import pytest
@@ -104,8 +104,7 @@ def _fake_train_runner(operation_events: list[str], train_events: list[str]):
     return fake_train_runner
 
 
-@dataclass
-class TrainScenario:
+class TrainScenario(NamedTuple):
     """A worker's deps and what its fake model loader and training runner recorded."""
 
     deps: WorkerDeps

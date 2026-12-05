@@ -109,14 +109,6 @@ type ParentEnd = ScorerConnection[ChildRequest, ScoreProgressUpdate | ScoreRespo
 ChildStarter = Callable[[], tuple[ScorerChild, ParentEnd]]
 
 
-def spawn_scorer_child() -> tuple[ScorerChild, ParentEnd]:
-    parent_conn, child_conn = _ctx.Pipe()
-    process = _ctx.Process(target=_logged_child_main, args=(child_conn,), daemon=True)
-    process.start()
-    child_conn.close()
-    return process, parent_conn
-
-
 def cleanup_gpu_and_exit(_signum: int, _frame: object) -> None:
     try:
         import torch
@@ -197,6 +189,16 @@ def _logged_child_main(conn: ChildEnd) -> None:
     """
     configure(SCORING_SERVICE_NAME)
     child_main(conn)
+
+
+def spawn_scorer_child(
+    target: Callable[[ChildEnd], None] = _logged_child_main,
+) -> tuple[ScorerChild, ParentEnd]:
+    parent_conn, child_conn = _ctx.Pipe()
+    process = _ctx.Process(target=target, args=(child_conn,), daemon=True)
+    process.start()
+    child_conn.close()
+    return process, parent_conn
 
 
 class ScorerProcess:

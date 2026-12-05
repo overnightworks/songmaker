@@ -182,8 +182,7 @@ def test_train_lora_happy_path_emits_sse_events(
 ) -> None:
     import json
 
-    worker = train_scenario(tmp_path)
-    deps = worker.deps
+    deps, _, operation_events = train_scenario(tmp_path)
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     app = create_app(deps)
@@ -230,7 +229,7 @@ def test_train_lora_happy_path_emits_sse_events(
     assert all(event["train_epochs"] == 500 for event in progress_events)
     assert any(event["current_epoch"] == 250 for event in progress_events)
     assert any(event["training_started_at"] is not None for event in progress_events)
-    assert worker.operation_events == [
+    assert operation_events == [
         "load_model:sft",
         "train_lora:sft",
     ]
@@ -372,8 +371,7 @@ def test_train_lora_allows_only_one_concurrent_handover_for_a_hold_token(
 ) -> None:
     from fastapi import HTTPException
 
-    worker = train_scenario(tmp_path)
-    deps = worker.deps
+    deps, train_events, _ = train_scenario(tmp_path)
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -406,7 +404,7 @@ def test_train_lora_allows_only_one_concurrent_handover_for_a_hold_token(
         assert await deps.task_store.get(accepted[0].task_id) is not None
         assert len(spawned) == 1
         await spawned[0]
-        assert worker.train_events == ["start:8101"]
+        assert train_events == ["start:8101"]
         assert not deps.gpu_hold_handover_tokens
 
     monkeypatch.setattr("songmaker_acestep_worker.wrapper.spawn_background", spawned.append)
@@ -1066,8 +1064,7 @@ def test_default_train_lora_runner_fails_on_zero_samples(tmp_path: Path, train_b
 def test_train_lora_rejects_unsafe_shared_paths_before_creating_task(
     tmp_path: Path, invalid_path: str, train_scenario, train_body
 ) -> None:
-    worker = train_scenario(tmp_path)
-    deps = worker.deps
+    deps, _, operation_events = train_scenario(tmp_path)
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     outside_dataset = tmp_path / "outside-dataset"
@@ -1107,7 +1104,7 @@ def test_train_lora_rejects_unsafe_shared_paths_before_creating_task(
         )
 
     assert response.status_code == 422
-    assert worker.operation_events == ["load_model:sft"]
+    assert operation_events == ["load_model:sft"]
 
 
 def test_cancellation_waits_for_staging_copy_before_workspace_cleanup(
