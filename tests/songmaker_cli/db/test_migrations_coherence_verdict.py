@@ -14,6 +14,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
+from support.log_fields import logged_field_values
 from support.reference_link_migration import seed_users
 
 from songmaker_cli.db.models import Album, Generation, Score, Song, Version
@@ -71,10 +72,6 @@ def _seed(
                 id=name, generation_id="g1", scorer=(scorers or {}).get(name, "batch"), value=value,
             ))
         session.commit()
-
-
-def _alembic_messages(caplog) -> list[str]:
-    return [r.getMessage() for r in caplog.records if r.name.startswith("alembic")]
 
 
 def _stored_text(engine) -> dict[str, str]:
@@ -135,8 +132,7 @@ def test_upgrade_logs_how_many_rows_it_changed(database, migration, caplog):
             "one": dict(KEYS), "two": {"lyrical_coherence": 3}, "three": {"lyrical_summary": "s"},
             "four": dict(UNRELATED), "five": {}, "six": None, "seven": [],
         })
-    messages = _alembic_messages(caplog)
-    assert any("changed 3 scores rows" in message for message in messages)
+    assert logged_field_values(caplog, "score_count", event="coherence_verdicts.deleted") == [3]
 
 
 def test_a_second_upgrade_changes_nothing_and_logs_zero(database, migration, caplog):
@@ -146,7 +142,8 @@ def test_a_second_upgrade_changes_nothing_and_logs_zero(database, migration, cap
     with caplog.at_level(logging.INFO, logger="alembic"):
         command.upgrade(config, migration.revision)
     assert _stored_text(engine) == once
-    assert any("changed 0 scores rows" in message for message in _alembic_messages(caplog))
+    event = "coherence_verdicts.deleted"
+    assert logged_field_values(caplog, "score_count", event=event)[-1:] == [0]
 
 
 def test_downgrade_raises_and_leaves_database_and_rows_as_upgraded(database, migration):

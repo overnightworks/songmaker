@@ -405,7 +405,7 @@ def get_countdown_publication(session: Session) -> CountdownPublication:
             raise CountdownRowUnusable(CountdownRowFault.MISSING, 0)
         return CountdownPublication(row.id, _published_instant(row.value_text))
     except CountdownRowUnusable as unusable:
-        log.exception("Reference countdown row unusable (rows=%d)", unusable.row_count)
+        log.exception("countdown_row.rejected", extra={"row_count": unusable.row_count})
         raise
 
 

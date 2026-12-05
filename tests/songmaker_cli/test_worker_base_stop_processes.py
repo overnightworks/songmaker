@@ -16,7 +16,7 @@ from support.app_processes import (
     web_processes,
 )
 
-WAITING_FOR_THE_DATABASE = "Waiting up to"
+WAITING_FOR_THE_DATABASE = "database_wait.started"
 WAIT_BEGINS_WITHIN_SECONDS = 30.0
 STOPS_WITHIN_SECONDS = 8.0
 

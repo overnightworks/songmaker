@@ -59,7 +59,7 @@ def upgrade() -> None:
         .select_from(jobs)
         .where(jobs.c.queue_reason.is_not(None), jobs.c.queue_reason_message.is_(None)),
     ).scalar_one()
-    logger.info("Stored queue waits as messages: %d unrecognized waits became NULL", unrecognized)
+    logger.info("queue_waits.stored", extra={"unrecognized_count": unrecognized})
     op.create_check_constraint(SHAPE_CONSTRAINT, "jobs", SHAPE_CHECK)
     op.drop_column("jobs", "queue_reason")
 

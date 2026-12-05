@@ -504,7 +504,7 @@ def _recover_stale_job_if_unchanged(
     )
     session.expire(job)
     if result.rowcount != 1:
-        log.debug("Skipped stale-job recovery because job %s changed", job.id)
+        log.debug("stale_job_recovery.skipped", extra={"job_id": job.id})
         return False
     return True
 
@@ -577,7 +577,7 @@ def recover_jobs_of_dead_owners(
             recovered[job_type] = recovered.get(job_type, 0) + 1
     session.flush()
     if recovered:
-        log.warning("Failed the jobs of owners that are gone: %s", recovered)
+        log.warning("owner_jobs.failed", extra={"job_count": sum(recovered.values())})
     return recovered
 
 
@@ -614,11 +614,7 @@ def recover_stale_jobs_by_age_and_type(
             recovered_by_type[job.type] = recovered_by_type.get(job.type, 0) + 1
     session.flush()
     if recovered_by_type:
-        log.info(
-            "Recovered %d stale job(s) by liveness policy: %s",
-            sum(recovered_by_type.values()),
-            recovered_by_type,
-        )
+        log.info("stale_jobs.recovered", extra={"job_count": sum(recovered_by_type.values())})
     return recovered_by_type
 
 

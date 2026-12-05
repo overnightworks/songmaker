@@ -68,8 +68,12 @@ def test_an_unknown_sentence_becomes_sql_null_and_its_count_is_logged(upgraded, 
             sa.select(jobs.c.id).where(jobs.c[NEW_COLUMN].is_(None))
         ).scalars())
     assert null_ids == {"unknown", "none"}
-    logged = [r.getMessage() for r in caplog.get_records("setup") if r.name.startswith("alembic")]
-    assert any("1 unrecognized" in line for line in logged)
+    unrecognized_counts = [
+        record.__dict__["unrecognized_count"]
+        for record in caplog.get_records("setup")
+        if record.getMessage() == "queue_waits.stored"
+    ]
+    assert unrecognized_counts == [1]
 
 
 

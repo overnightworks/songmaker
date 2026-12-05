@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from sqlalchemy import create_engine
-from sqlalchemy.engine import URL, make_url
+from sqlalchemy.engine import URL
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -83,11 +83,7 @@ def wait_for_database(
     sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Block until the database accepts a connection; raise the last error after the bound."""
-    shown = make_url(url)
-    log.info(
-        "Waiting up to %ss for the database at %s:%s",
-        STORE_STARTUP_WAIT_SECONDS, shown.host, shown.port,
-    )
+    log.info("database_wait.started", extra={"wait_ms": STORE_STARTUP_WAIT_SECONDS * 1000})
     deadline = now() + STORE_STARTUP_WAIT_SECONDS
     while True:
         try:
@@ -97,7 +93,7 @@ def wait_for_database(
                 raise
             sleep(STORE_STARTUP_RETRY_DELAY_SECONDS)
         else:
-            log.info("Database answers at %s:%s", shown.host, shown.port)
+            log.info("database.answered")
             return
 
 
@@ -155,8 +151,7 @@ def connect_db(url: URL | str) -> sessionmaker[Session]:
         pool_pre_ping=True,
     )
 
-    shown = make_url(url)
-    log.info("Database initialized: %s:%s/%s", shown.host, shown.port, shown.database)
+    log.info("database.initialized")
     return sessionmaker(bind=engine)
 
 
