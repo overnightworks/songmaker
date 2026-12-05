@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-import logging
+import json
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from urllib.error import URLError
 
 import pytest
+from logline.testing import configured
 from sqlalchemy import func, select
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
 from support.fake_calendars import (
     ALICE,
@@ -21,11 +23,11 @@ from support.fake_calendars import (
     bitcoin_heights_in,
 )
 from support.library_rows import a_song, a_take, an_album
-from support.log_fields import logged_field_values
 from support.take_evidence_builder import an_evidence_record
 
 from songmaker_cli import anchor_evidence
 from songmaker_cli.anchor_evidence import AnchorReport, run_anchor
+from songmaker_cli.db.engine import DatabaseNotAtHeadError
 from songmaker_cli.db.queries.take_evidence import latest_anchor_proofs
 from songmaker_cli.db.take_evidence_model import (
     EvidenceAnchor,
@@ -297,31 +299,6 @@ def test_a_day_nobody_confirmed_yet_adds_no_proof_and_no_failure(world: World) -
     )
 
 
-def test_an_unreachable_calendar_leaves_a_pending_day_failed_and_stamping_still_runs(
-    world: World,
-) -> None:
-    world.add_record("a", _created_at(FIRST_DAY))
-    world.run(_created_at(SECOND_DAY, 1))
-    world.calendars.calendars[0].failure = URLError("unreachable")
-    world.add_record("b", _created_at(SECOND_DAY))
-
-    report = world.run()
-
-    assert report.failure_reason is not None
-    assert (len(world.proofs(FIRST_DAY)), SECOND_DAY in world.anchors()) == (1, True)
-
-
-def test_an_unreachable_calendar_does_not_fail_a_day_another_calendar_completed(
-    world: World,
-) -> None:
-    _stamped_day_with_a_confirmation(world, confirmed_by=world.calendars.calendars[1])
-    world.calendars.calendars[0].failure = URLError("unreachable")
-
-    report = world.run()
-
-    assert (report.failure_reason, report.upgrades.calendar_errors) == (None, 1)
-
-
 def test_a_deleted_records_link_goes_and_the_day_stays_as_it_was(world: World) -> None:
     world.add_record("a", _created_at(FIRST_DAY))
     world.add_record("b", _created_at(FIRST_DAY, 13))
@@ -335,86 +312,109 @@ def test_a_deleted_records_link_goes_and_the_day_stays_as_it_was(world: World) -
     assert (world.anchors()[FIRST_DAY].leaf_sha256s, world.proofs(FIRST_DAY)) == (anchor, proofs)
 
 
+def _point_main_at(monkeypatch: pytest.MonkeyPatch, url: URL) -> None:
+    monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+
+
+def _days_ago(count: int) -> date:
+    return datetime.now(UTC).date() - timedelta(days=count)
+
+
 @pytest.fixture
 def main_runs_on(
-    world: World, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    world: World, postgresql_url: URL, fresh_settings: None, monkeypatch: pytest.MonkeyPatch,
 ) -> World:
-    """``main`` reads this test's database, reports through ``caplog`` and asks the fakes."""
-    caplog.set_level(logging.INFO)
-    monkeypatch.setattr(anchor_evidence, "configure", lambda _service: None)
-    monkeypatch.setattr(anchor_evidence, "init_db", lambda _url: world.factory)
-    monkeypatch.setattr(anchor_evidence, "connection_url_from_settings", lambda _settings: "")
-    monkeypatch.setattr(anchor_evidence, "utcnow", lambda: NOW)
+    """``main`` reads this test's database through ``DATABASE_URL`` and asks the fakes."""
+    _point_main_at(monkeypatch, postgresql_url)
     return world
 
 
-def _ended_line(caplog: pytest.LogCaptureFixture) -> dict[str, object]:
-    lines = [r for r in caplog.records if r.getMessage() == CRON_ENDED_EVENT]
-    assert len(lines) == 1
-    return lines[0].__dict__
+def _ended_line(output: str) -> dict[str, object]:
+    lines = [json.loads(line) for line in output.splitlines()]
+    ended = [line for line in lines if line["event"] == CRON_ENDED_EVENT]
+    assert len(ended) == 1
+    return ended[0]
+
+
+def _run_main(
+    calendars: FakeCalendars, capsys: pytest.CaptureFixture[str],
+) -> tuple[int, dict[str, object]]:
+    with configured(anchor_evidence.SERVICE_NAME):
+        status = anchor_evidence.main(client_for=calendars)
+    return status, _ended_line(capsys.readouterr().out)
 
 
 def test_main_with_nothing_due_exits_zero_asks_no_calendar_and_writes_one_ended_line(
-    main_runs_on: World, caplog: pytest.LogCaptureFixture,
+    main_runs_on: World, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    status = anchor_evidence.main(client_for=main_runs_on.calendars)
+    status, line = _run_main(main_runs_on.calendars, capsys)
 
-    line = _ended_line(caplog)
     assert (status, main_runs_on.calendars.requested) == (0, [])
     assert (line["outcome"], line["stamped"], line["pending"]) == ("ok", 0, 0)
-    assert logged_field_values(caplog, "job_function", event=CRON_ENDED_EVENT) == [
-        anchor_evidence.CRON_NAME,
-    ]
+    assert line["job_function"] == anchor_evidence.CRON_NAME
 
 
 def test_main_stamps_a_due_day_and_ends_ok_with_its_counts(
-    main_runs_on: World, caplog: pytest.LogCaptureFixture,
+    main_runs_on: World, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_runs_on.add_record("a", _created_at(FIRST_DAY))
+    main_runs_on.add_record("a", _created_at(_days_ago(2)))
 
-    status = anchor_evidence.main(client_for=main_runs_on.calendars)
+    status, line = _run_main(main_runs_on.calendars, capsys)
 
-    line = _ended_line(caplog)
     assert (status, line["outcome"], line["stamped"], line["pending"]) == (0, "ok", 1, 1)
 
 
 def test_main_with_a_due_day_and_too_few_calendars_exits_one_and_the_line_says_failed(
-    main_runs_on: World, caplog: pytest.LogCaptureFixture,
+    main_runs_on: World, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_runs_on.add_record("a", _created_at(FIRST_DAY))
+    main_runs_on.add_record("a", _created_at(_days_ago(2)))
     for calendar in main_runs_on.calendars.calendars[1:]:
         calendar.failure = URLError("unreachable")
 
-    status = anchor_evidence.main(client_for=main_runs_on.calendars)
+    status, line = _run_main(main_runs_on.calendars, capsys)
 
-    line = _ended_line(caplog)
     assert (status, line["outcome"], line["stamped"]) == (1, "failed", 0)
     assert line["calendar_errors"] == len(main_runs_on.calendars.calendars) - 1
 
 
 def test_main_with_an_error_on_a_day_another_calendar_completed_exits_zero_counting_it(
-    main_runs_on: World, caplog: pytest.LogCaptureFixture,
+    main_runs_on: World, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_runs_on.add_record("a", _created_at(FIRST_DAY))
-    main_runs_on.run(_created_at(SECOND_DAY, 1))
+    main_runs_on.add_record("a", _created_at(_days_ago(2)))
+    main_runs_on.run(_created_at(_days_ago(1), 1))
     main_runs_on.calendars.calendars[0].failure = URLError("unreachable")
     main_runs_on.calendars.calendars[1].confirmed_in_block = BLOCK_HEIGHT
 
-    status = anchor_evidence.main(client_for=main_runs_on.calendars)
+    status, line = _run_main(main_runs_on.calendars, capsys)
 
-    line = _ended_line(caplog)
     assert (status, line["outcome"], line["calendar_errors"], line["upgraded"]) == (0, "ok", 1, 1)
 
 
 def test_main_with_an_error_that_leaves_a_day_pending_exits_one_after_stamping(
-    main_runs_on: World, caplog: pytest.LogCaptureFixture,
+    main_runs_on: World, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    main_runs_on.add_record("a", _created_at(FIRST_DAY))
-    main_runs_on.run(_created_at(SECOND_DAY, 1))
-    main_runs_on.add_record("b", _created_at(SECOND_DAY))
+    first_day, second_day = _days_ago(2), _days_ago(1)
+    main_runs_on.add_record("a", _created_at(first_day))
+    main_runs_on.run(_created_at(second_day, 1))
+    main_runs_on.add_record("b", _created_at(second_day))
     main_runs_on.calendars.calendars[0].failure = URLError("unreachable")
 
-    status = anchor_evidence.main(client_for=main_runs_on.calendars)
+    status, line = _run_main(main_runs_on.calendars, capsys)
 
-    line = _ended_line(caplog)
     assert (status, line["outcome"], line["stamped"], line["pending"]) == (1, "failed", 1, 2)
+    assert (len(main_runs_on.proofs(first_day)), second_day in main_runs_on.anchors()) == (1, True)
+
+
+def test_main_on_a_database_not_at_head_still_writes_its_one_failed_ended_line(
+    empty_postgresql_url: URL,
+    fresh_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _point_main_at(monkeypatch, empty_postgresql_url)
+
+    with pytest.raises(DatabaseNotAtHeadError):
+        _run_main(FakeCalendars(), capsys)
+
+    line = _ended_line(capsys.readouterr().out)
+    assert (line["outcome"], line["error_type"]) == ("failed", "DatabaseNotAtHeadError")
