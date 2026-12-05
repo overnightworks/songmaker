@@ -22,3 +22,10 @@ label = "audit-architecture"
 landings = 100
 days = 7
 run = "Run the atelier audit skill with the architecture check goal."
+
+[[audit]]
+name = "security"
+label = "audit-security"
+landings = 100
+days = 30
+run = "Run the atelier audit skill with the security lens."
