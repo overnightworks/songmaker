@@ -340,8 +340,8 @@ def test_pipeline_rejects_wrong_return_type(
     def wrong_type_scorer(
         mp3_path: Path, meta: object = None, audio_data: object = None,
         config: object = None,
-    ) -> str:
-        return "not a SilenceScore"  # type: ignore[return-value]
+    ) -> object:
+        return "not a SilenceScore"
 
     with caplog.at_level(logging.WARNING):
         scores = _run_pipeline(fake_mp3, registry=clean_registry)

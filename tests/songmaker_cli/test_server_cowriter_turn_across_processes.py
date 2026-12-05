@@ -10,7 +10,7 @@ from support.app_processes import WebProcess, poll_until
 from support.web_cluster_world import SCRIPTED_REPLY, StandInCluster
 
 PERSON_NAME = "pat"
-REFRESH_TOKEN = "refresh-token-of-pat"  # noqa: S105
+REFRESH_TOKEN = "refresh-token-of-pat"
 QUESTION = "Which key suits a lullaby?"
 REQUEST_TIMEOUT_SECONDS = 10.0
 GATEWAY_DEADLINE_SECONDS = 20.0

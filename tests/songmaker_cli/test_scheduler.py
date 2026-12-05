@@ -370,7 +370,7 @@ def test_pick_worker_ignores_unreadable_heartbeat_instead_of_preferring_it(
 def _make_stream_client(events_or_exc) -> AsyncMock:
     if isinstance(events_or_exc, Exception):
 
-        async def _aiter_text():  # noqa: D401
+        async def _aiter_text():
             raise events_or_exc
             yield ""  # pragma: no cover
     else:

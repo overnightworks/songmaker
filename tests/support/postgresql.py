@@ -197,7 +197,7 @@ class PostgresqlTestDatabases:
         if self._baseline is None:
             try:
                 self._create_migrated_worker_database()
-            except Exception as failure:  # noqa: BLE001 - any failure makes the database unusable
+            except Exception as failure:
                 raise self._become_unusable(
                     f"{self._worker_name} could not be created and migrated: {failure!r}", failure,
                 ) from failure
@@ -355,7 +355,7 @@ class PostgresqlTestDatabases:
         try:
             self.drop_database(self._database_url(self._worker_name))
             self._create_migrated_worker_database()
-        except Exception as failure:  # noqa: BLE001 - any failure makes the database unusable
+        except Exception as failure:
             self._become_unusable(
                 f"{self._worker_name} could not be recreated after {cause!r}: {failure!r}", cause,
             )

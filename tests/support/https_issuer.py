@@ -87,13 +87,13 @@ def _realm_handler() -> type[BaseHTTPRequestHandler]:
     class IssuerRequestHandler(BaseHTTPRequestHandler):
         server: _RealmServer
 
-        def do_GET(self) -> None:  # noqa: N802 - the name http.server dispatches on
+        def do_GET(self) -> None:
             if self.path == _KEY_SET_PATH:
                 self._answer(200, self.server.realm.key_set(self.path))
             else:
                 self._answer(_NOT_FOUND, b"")
 
-        def do_POST(self) -> None:  # noqa: N802 - the name http.server dispatches on
+        def do_POST(self) -> None:
             if self.path != _TOKEN_PATH:
                 self._answer(_NOT_FOUND, b"")
                 return
@@ -114,7 +114,7 @@ def _realm_handler() -> type[BaseHTTPRequestHandler]:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: object) -> None:
             """Keep the test output free of per-request lines."""
 
     return IssuerRequestHandler
