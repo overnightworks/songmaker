@@ -81,14 +81,13 @@ beforeEach(async () => {
 	resetLibraryContextForTests();
 	fetchAlbums.mockClear().mockResolvedValue(albumsPage());
 	fetchSongs.mockClear().mockResolvedValue(songsPage());
+	selectedSongId.set(null);
 	resetLibraryDataForTests();
 	albumList.set([album()]);
 	songList.set([
 		song({ id: 's1', title: 'Tide', track_number: 1 }),
 		song({ id: 's2', title: 'Ebb', track_number: 2 })
 	]);
-	selectedSongId.set(null);
-	openCollection.set(null);
 	railTreeQuery.set('');
 	setShuffle(false);
 	closeNowPlaying();
