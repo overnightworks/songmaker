@@ -13,7 +13,7 @@ from agents.mcp_server import relayed_call
 from agents.member import CallMeta, Party, PartyKind, RelayedCallRefusal
 from agents.tools import ToolFacts, ToolKind
 from agents.turn import Principal
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from sqlalchemy.orm import sessionmaker
 from support.mcp_world import (
@@ -26,8 +26,8 @@ from support.realm import ADMIN_GROUP, AGENT_GROUP, LOGIN_GROUP, MCP_GROUP
 from support.token_world import TokenWorld
 from webauth.ports import AccountKind
 
-from songmaker_cli import server
 from songmaker_cli.agent.mcp import ToolEffect, agent_tool
+from songmaker_cli.api import router as api_router
 from songmaker_cli.db.models import AuditLog, User
 
 RELAY_TOOL = "tell_relayed_call"
@@ -127,7 +127,7 @@ def relaying(
     router = APIRouter()
 
     @router.get(
-        f"/api/{RELAY_TOOL}",
+        f"/{RELAY_TOOL}",
         description="Tell whom the relayed call says were present.",
         openapi_extra=agent_tool(
             name=RELAY_TOOL, effect=ToolEffect.READ_ONLY,
@@ -139,13 +139,7 @@ def relaying(
         assert call is not None
         return _RelayedPeople(subs=[party.principal.sub for party in call.told_present])
 
-    include_routers = server._include_routers
-
-    def include_routers_and_relay(app: FastAPI) -> None:
-        include_routers(app)
-        app.include_router(router)
-
-    monkeypatch.setattr(server, "_include_routers", include_routers_and_relay)
+    monkeypatch.setattr(api_router, "routes", [*api_router.routes, *router.routes])
     monkeypatch.setenv("TOKEN_CLIENTS", TokenWorld.HAL)
     return build_mcp_world(tmp_path, monkeypatch, pg_factory, lifespans)
 
