@@ -120,9 +120,9 @@ def _record_background_loop_completion(
         exception = task.exception()
         registry.mark_dead(name, exception)
         if exception is not None:
-            log.error("background_loop.ended", extra={"loop_name": name}, exc_info=exception)
+            log.error("background_loop.failed", extra={"loop_name": name}, exc_info=exception)
             return
-    log.error("background_loop.ended", extra={"loop_name": name})
+    log.error("background_loop.stopped", extra={"loop_name": name})
 
 
 def start_background_loops(
