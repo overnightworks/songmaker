@@ -28,7 +28,7 @@
 "frontend/src/lib/components/LoraDetail.svelte" = 952
 "frontend/src/lib/components/NowPlaying.test.ts" = 1010
 "frontend/src/lib/components/NowPlayingFrame.svelte" = 1032
-"frontend/src/lib/components/PlayerBar.test.ts" = 1614
+"frontend/src/lib/components/PlayerBar.test.ts" = 1609
 "frontend/src/lib/components/SongDetailView.svelte" = 915
 "frontend/src/lib/components/SongDetailView.test.ts" = 1419
 "frontend/src/lib/components/WorkerPoolPanel.test.ts" = 919

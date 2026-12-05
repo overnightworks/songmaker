@@ -11,11 +11,10 @@ import {
 	genDefaults,
 	loadPausedTakeOfAnotherAlbum,
 	makePlayback,
-	queuedSongDefaults
+	queuedSongDefaults,
+	STARTING_SONG
 } from '#lib/test-utils/queue-scenarios.ts';
 import { words } from '#lib/words/en.ts';
-
-const STARTING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
 
 function readPresentation() {
 	return get(playbackPresentation)();

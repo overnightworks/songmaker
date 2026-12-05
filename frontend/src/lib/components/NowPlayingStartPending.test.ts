@@ -10,14 +10,15 @@ import { queueContext } from '#lib/stores/queue.ts';
 import { makeAlbum, makeSong } from '#lib/test-utils/factories.ts';
 import {
 	loadPausedTakeOfAnotherAlbum,
-	queuedSongDefaults
+	queuedSongDefaults,
+	STARTING_SONG
 } from '#lib/test-utils/queue-scenarios.ts';
+import { playButton } from '#lib/test-utils/transport-face.ts';
 import { words } from '#lib/words/en.ts';
 import NowPlaying from './NowPlaying.svelte';
 import PlayerBar from './PlayerBar.svelte';
 
 const LOADED_TITLE = 'Earlier Song';
-const STARTING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
 
 vi.mock('$app/navigation', async () =>
 	(await import('#lib/test-utils/app-navigation.ts')).fakeAppNavigation()
@@ -25,12 +26,6 @@ vi.mock('$app/navigation', async () =>
 
 let component: ReturnType<typeof mount> | undefined;
 let target: HTMLDivElement;
-
-function playButton(): HTMLButtonElement {
-	const button = target.querySelector<HTMLButtonElement>('.play-btn');
-	if (!button) throw new Error('Expected a play control');
-	return button;
-}
 
 interface SurfaceDriver {
 	name: string;
@@ -145,8 +140,8 @@ describe('NowPlaying and PlayerBar share playback presentation', () => {
 			expect({
 				title: surface.title(),
 				cover: surface.coverSrc(),
-				busy: playButton().getAttribute('aria-busy'),
-				label: playButton().getAttribute('aria-label'),
+				busy: playButton(target).getAttribute('aria-busy'),
+				label: playButton(target).getAttribute('aria-label'),
 				loadingWord: target.textContent?.includes(words['player.loading'])
 			}).toEqual({
 				title: STARTING_SONG.songTitle,
@@ -208,8 +203,8 @@ describe('NowPlaying and PlayerBar share playback presentation', () => {
 			expect({
 				title: surface.title(),
 				cover: surface.coverSrc(),
-				label: playButton().getAttribute('aria-label'),
-				disabled: playButton().disabled
+				label: playButton(target).getAttribute('aria-label'),
+				disabled: playButton(target).disabled
 			}).toEqual({
 				title: words['player.startBlocked'],
 				cover: null,
@@ -217,7 +212,7 @@ describe('NowPlaying and PlayerBar share playback presentation', () => {
 				disabled: false
 			});
 
-			playButton().click();
+			playButton(target).click();
 			await tick();
 
 			expect(playIdleStart).toHaveBeenCalledOnce();
@@ -232,7 +227,7 @@ describe('NowPlaying and PlayerBar share playback presentation', () => {
 			const toggle = vi.spyOn(audioPlayer, 'toggle').mockImplementation(() => {});
 			await surface.mount();
 
-			playButton().click();
+			playButton(target).click();
 			await Promise.resolve();
 			await tick();
 
@@ -240,7 +235,7 @@ describe('NowPlaying and PlayerBar share playback presentation', () => {
 			expect(toggle).not.toHaveBeenCalled();
 
 			retry.mockResolvedValue(false);
-			playButton().click();
+			playButton(target).click();
 			await Promise.resolve();
 			await tick();
 
