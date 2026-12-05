@@ -1,4 +1,4 @@
-"""Databases and the seed-then-upgrade arrangement of the reference-link migration tests."""
+"""Shared database helpers and seeds of the migration tests."""
 
 from __future__ import annotations
 
