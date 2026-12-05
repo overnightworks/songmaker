@@ -88,6 +88,7 @@ beforeEach(async () => {
 		song({ id: 's2', title: 'Ebb', track_number: 2 })
 	]);
 	selectedSongId.set(null);
+	openCollection.set(null);
 	railTreeQuery.set('');
 	setShuffle(false);
 	closeNowPlaying();
