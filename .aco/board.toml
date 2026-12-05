@@ -8,3 +8,17 @@ dependency_paths = [
   "pyproject.toml",
   "uv.lock",
 ]
+
+[[audit]]
+name = "tests-and-ownership"
+label = "audit-tests-ownership"
+landings = 50
+days = 7
+run = "Run the atelier audit skill with the tests and ownership lenses."
+
+[[audit]]
+name = "architecture"
+label = "audit-architecture"
+landings = 100
+days = 7
+run = "Run the atelier audit skill with the architecture check goal."
