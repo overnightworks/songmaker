@@ -21,6 +21,6 @@ jobs:
       security-events: write
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/codeql.yml@8746031f243b168caaab61bff5961bb3349e5b62 # v0.32.0
+    uses: overnightworks/quality/.github/workflows/codeql.yml@4a710ae22fe86de793fd3b528f010b5edc76f403 # v0.33.0
     with:
       languages: '["actions", "javascript-typescript", "python"]'
