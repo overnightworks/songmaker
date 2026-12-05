@@ -30,7 +30,9 @@ landings = 100
 days = 30
 run = "Run the atelier audit skill with the security lens."
 
-# SonarCloud/CodeQL (atelier:sonar-distributor, weekly) is no entry: a clean run opens no
-# distributor, so no labelled issue ever holds an `audited through` line and aco would list
-# it as no_anchor after every run. Its trigger is the quality gate's sonar job on every
-# pull request and the head's weekly read.
+[[audit]]
+name = "sonarcloud-codeql"
+label = "audit-sonar"
+landings = 100
+days = 7
+run = "Run the atelier sonar-distributor skill as a standing run: open the distributor with this entry's label and an `audited through` line, and close it at once when the read is CLEAN."
