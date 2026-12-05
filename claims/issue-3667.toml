@@ -1,0 +1,8 @@
+claim_id = "94fc876417e1426a8c28d037f31fe8db"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "788576e8cfe8f0383f15bd2bef0207f74544da2e"
+branch = "claude/issue-3667-songmaker-s-shards-collect-with-coverage"
+scope = [".github/workflows", "docs/testing.md", "pyproject.toml", "quality/config.toml"]
+opened_commit = "a3debb938e3e092ff656952a533f8b00440012ea"
+whole_reason = "One measurement path: the shard command, its settings, the combine step and the document that describes them change together or two paths stay."
