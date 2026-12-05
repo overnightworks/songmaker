@@ -5,9 +5,12 @@ from __future__ import annotations
 import logging
 import re
 import threading
+from collections.abc import Iterable
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Protocol
 
+from songmaker_cli.invariants import expect_present
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.models import TextAccuracyScore
 from songmaker_cli.scoring.pipeline import AudioData, PipelineConfig, register
@@ -15,7 +18,15 @@ from songmaker_cli.whisper_cues import WhisperCue, WhisperWordCue
 
 log = logging.getLogger(__name__)
 
-_whisper_model: object | None = None
+
+
+class WhisperTranscriber(Protocol):
+    """The one call of the loaded Whisper model that scoring makes."""
+
+    def transcribe(self, audio: str, **options: object) -> tuple[Iterable[object], object]: ...
+
+
+_whisper_model: WhisperTranscriber | None = None
 _whisper_model_key: str | None = None
 _whisper_cache_lock = threading.Lock()
 
@@ -203,7 +214,7 @@ def clean_lyrics(text: str) -> str:
 def get_whisper_model(
     model_dir: Path,
     device: str = "cpu",
-) -> object:
+) -> WhisperTranscriber:
     from faster_whisper import WhisperModel
 
     from songmaker_cli.constants import WHISPER_COMPUTE_TYPE
@@ -224,7 +235,7 @@ def get_whisper_model(
                 local_files_only=True,
             )
             _whisper_model_key = cache_key
-    return _whisper_model
+    return expect_present(_whisper_model, "A Whisper model is loaded for the requested key")
 
 
 def _as_seconds(value: object) -> float | None:
@@ -279,7 +290,7 @@ def _cue_from_whisper_segment(segment: object) -> WhisperCue | None:
 def transcribe(
     mp3_path: Path,
     language: str | None,
-    model: object,
+    model: WhisperTranscriber,
     initial_prompt: str | None = None,
 ) -> tuple[str, list[WhisperCue], str | None]:
     from songmaker_cli.constants import WHISPER_BEAM_SIZE, WHISPER_TEMPERATURE
@@ -294,7 +305,7 @@ def transcribe(
     }
     if initial_prompt:
         kwargs["initial_prompt"] = initial_prompt
-    segments_gen, info = model.transcribe(str(mp3_path), **kwargs)  # type: ignore[union-attr]
+    segments_gen, info = model.transcribe(str(mp3_path), **kwargs)
     cues = [
         cue for cue in (_cue_from_whisper_segment(seg) for seg in segments_gen) if cue is not None
     ]

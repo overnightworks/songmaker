@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+import logging
 import multiprocessing
 import os
 import signal
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 from songmaker_cli.constants import SECRET_ENV_KEYS
+from songmaker_cli.invariants import expect_present
 from songmaker_cli.scoring.models import ScorerOutcome, ScorerRun, SongScores
 from songmaker_cli.scoring.subprocess_runner import (
     EnvProbeRequest,
     EnvProbeResponse,
+    ParentEnd,
     ScoreProgressUpdate,
+    ScorerChild,
     ScoreRequest,
     ScoreResponse,
     ScorerProcess,
@@ -50,7 +55,7 @@ class _FakeConnection:
     def __init__(
         self,
         *,
-        incoming: list[object] | None = None,
+        incoming: list[Any] | None = None,
         send_error: BaseException | None = None,
     ) -> None:
         self._incoming = list(incoming or [])
@@ -63,7 +68,7 @@ class _FakeConnection:
         if self._send_error is not None:
             raise self._send_error
 
-    def recv(self) -> object:
+    def recv(self) -> Any:
         if not self._incoming:
             raise EOFError
         return self._incoming.pop(0)
@@ -251,7 +256,7 @@ def test_child_publishes_progress_and_a_terminal_pipeline_result(
     monkeypatch.setattr(pipeline, "run_scoring_pipeline", run_pipeline)
     monkeypatch.setattr("songmaker_cli.scoring.subprocess_runner.signal.signal", lambda *_: None)
 
-    child_main(conn)  # type: ignore[arg-type]
+    child_main(conn)
 
     assert conn.closed is True
     assert conn.sent[0] == ScoreProgressUpdate(completed=1, total=1, scorer_name="silence")
@@ -298,7 +303,7 @@ def test_child_logs_a_score_job_under_its_job_id(
     monkeypatch.setattr(pipeline, "run_scoring_pipeline", run_pipeline)
     monkeypatch.setattr("songmaker_cli.scoring.subprocess_runner.signal.signal", lambda *_: None)
     try:
-        child_main(conn)  # type: ignore[arg-type]
+        child_main(conn)
     finally:
         structlog.contextvars.clear_contextvars()
 
@@ -335,6 +340,28 @@ def test_sigterm_ends_the_scorer_child_with_exit_zero_and_frees_gpu_cache_only_w
     assert bool(cache_frees) is cache_freed
 
 
+def test_sigterm_still_ends_the_scorer_child_when_freeing_the_gpu_cache_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from types import SimpleNamespace
+
+    def failing_empty_cache() -> None:
+        raise RuntimeError("CUDA driver error")
+
+    fake_torch = SimpleNamespace(cuda=SimpleNamespace(
+        is_available=lambda: True,
+        empty_cache=failing_empty_cache,
+    ))
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(SystemExit) as exit_info:
+        cleanup_gpu_and_exit(signal.SIGTERM, None)
+
+    assert exit_info.value.code == 0
+    assert "scorer_gpu_cache_release.failed" in caplog.messages
+
+
 def test_child_stops_cleanly_when_its_parent_connection_closes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -345,7 +372,7 @@ def test_child_stops_cleanly_when_its_parent_connection_closes(
     monkeypatch.setattr(pipeline.default_registry, "ensure_loaded", lambda: None)
     monkeypatch.setattr("songmaker_cli.scoring.subprocess_runner.signal.signal", lambda *_: None)
 
-    child_main(conn)  # type: ignore[arg-type]
+    child_main(conn)
 
     assert conn.sent == []
     assert conn.closed is False
@@ -424,13 +451,17 @@ def test_scorer_process_timeout_kills_child(tmp_path: Path) -> None:
     mp3 = tmp_path / "test.mp3"
     mp3.write_bytes(b"fake")
 
-    sp = ScorerProcess()
-    parent_conn, child_conn = _ctx.Pipe()
-    sp._process = _ctx.Process(target=_slow_child_main, args=(child_conn,), daemon=True)
-    sp._process.start()
-    child_conn.close()
-    sp._conn = parent_conn
-    pid = sp._process.pid
+    started: list[ScorerChild] = []
+
+    def start_slow_child() -> tuple[ScorerChild, ParentEnd]:
+        parent_conn, child_conn = _ctx.Pipe()
+        process = _ctx.Process(target=_slow_child_main, args=(child_conn,), daemon=True)
+        process.start()
+        child_conn.close()
+        started.append(process)
+        return process, parent_conn
+
+    sp = ScorerProcess(start_child=start_slow_child)
 
     config = PipelineConfig(device="cpu", pipeline_timeout=1)
     with pytest.raises(TimeoutError):
@@ -442,7 +473,7 @@ def test_scorer_process_timeout_kills_child(tmp_path: Path) -> None:
 
     assert not sp.alive
     with pytest.raises(OSError):
-        os.kill(pid, 0)
+        os.kill(expect_present(started[0].pid, "A started child has a pid"), 0)
 
 
 def test_scorer_process_restarts_after_kill(tmp_path: Path) -> None:
@@ -619,11 +650,8 @@ def test_scorer_process_times_out_before_waiting_for_a_child_response(
     from songmaker_cli.scoring.pipeline import PipelineConfig
 
     conn = _FakeConnection()
-    sp = ScorerProcess()
-    process = _FakeProcess(pid=7124, exits_after_joins=1)
+    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7124, exits_after_joins=1), conn))
     signals: list[signal.Signals] = []
-    sp._process = process  # type: ignore[assignment]
-    sp._conn = conn  # type: ignore[assignment]
     monotonic_values = iter((10.0, 11.0))
     monkeypatch.setattr(subprocess_runner.time, "monotonic", lambda: next(monotonic_values))
     monkeypatch.setattr(
@@ -632,14 +660,13 @@ def test_scorer_process_times_out_before_waiting_for_a_child_response(
         lambda _pid, signal_number: signals.append(signal_number),
     )
     config = PipelineConfig(device="cpu", pipeline_timeout=1)
-    with patch.object(sp, "_ensure_started", return_value=conn):
-        with pytest.raises(TimeoutError, match="1s"):
-            sp.score(
-                Path("song.mp3"),
-                scorers=["silence"],
-                config=config,
-                on_progress=_ignore_progress,
-            )
+    with pytest.raises(TimeoutError, match="1s"):
+        sp.score(
+            Path("song.mp3"),
+            scorers=["silence"],
+            config=config,
+            on_progress=_ignore_progress,
+        )
 
     assert conn.sent
     assert signals == [signal.SIGTERM]
@@ -649,12 +676,10 @@ def test_scorer_process_times_out_before_waiting_for_a_child_response(
 def test_scorer_process_recycles_a_live_child_immediately(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sp = ScorerProcess()
-    process = _FakeProcess(pid=7122, exits_after_joins=1)
     conn = _FakeConnection()
+    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7122, exits_after_joins=1), conn))
+    sp._ensure_started()
     signals: list[signal.Signals] = []
-    sp._process = process  # type: ignore[assignment]
-    sp._conn = conn  # type: ignore[assignment]
     monkeypatch.setattr(
         "songmaker_cli.scoring.subprocess_runner.os.kill",
         lambda _pid, signal_number: signals.append(signal_number),
@@ -673,9 +698,7 @@ def test_scorer_process_times_out_without_a_signal_when_the_child_is_already_gon
     from songmaker_cli.scoring.pipeline import PipelineConfig
 
     conn = _FakeConnection()
-    sp = ScorerProcess()
-    sp._process = _FakeProcess(pid=7125, exits_after_joins=0)  # type: ignore[assignment]
-    sp._conn = conn  # type: ignore[assignment]
+    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7125, exits_after_joins=0), conn))
     signals: list[signal.Signals] = []
     monkeypatch.setattr(
         "songmaker_cli.scoring.subprocess_runner.os.kill",
@@ -684,9 +707,8 @@ def test_scorer_process_times_out_without_a_signal_when_the_child_is_already_gon
 
     mp3 = Path("song.mp3")
     config = PipelineConfig(device="cpu", pipeline_timeout=1)
-    with patch.object(sp, "_ensure_started", return_value=conn):
-        with pytest.raises(TimeoutError, match="1s"):
-            sp.score(mp3, scorers=["silence"], config=config, on_progress=_ignore_progress)
+    with pytest.raises(TimeoutError, match="1s"):
+        sp.score(mp3, scorers=["silence"], config=config, on_progress=_ignore_progress)
 
     assert signals == []
     assert conn.closed is True
@@ -694,9 +716,9 @@ def test_scorer_process_times_out_without_a_signal_when_the_child_is_already_gon
 
 @pytest.mark.parametrize("release", (ScorerProcess.shutdown, ScorerProcess.recycle))
 def test_scorer_process_releases_the_connection_of_an_already_dead_child(release) -> None:
-    sp = ScorerProcess()
     conn = _FakeConnection()
-    sp._conn = conn  # type: ignore[assignment]
+    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7126, exits_after_joins=0), conn))
+    sp._ensure_started()
 
     release(sp)
 
@@ -707,12 +729,10 @@ def test_scorer_process_releases_the_connection_of_an_already_dead_child(release
 def test_scorer_process_shutdown_escalates_for_a_child_that_ignores_its_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sp = ScorerProcess()
-    process = _FakeProcess(pid=7123, exits_after_joins=3)
     conn = _FakeConnection()
+    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7123, exits_after_joins=3), conn))
+    sp._ensure_started()
     signals: list[signal.Signals] = []
-    sp._process = process  # type: ignore[assignment]
-    sp._conn = conn  # type: ignore[assignment]
     monkeypatch.setattr(
         "songmaker_cli.scoring.subprocess_runner.os.kill",
         lambda _pid, signal_number: signals.append(signal_number),

@@ -15,8 +15,8 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from multiprocessing.connection import Connection
 from pathlib import Path
+from typing import Protocol
 
 from logline import configure
 
@@ -77,13 +77,53 @@ class EnvProbeResponse:
     present: frozenset[str]
 
 
+type ChildRequest = ScoreRequest | ShutdownRequest | EnvProbeRequest
+type ChildReply = ScoreProgressUpdate | ScoreResponse | EnvProbeResponse
+
+
+class ScorerConnection[Sent, Received](Protocol):
+    """One end of the pipe between the scorer process and its child."""
+
+    def send(self, message: Sent) -> None: ...
+
+    def recv(self) -> Received: ...
+
+    def poll(self, timeout: float) -> bool: ...
+
+    def close(self) -> None: ...
+
+
+class ScorerChild(Protocol):
+    """The part of a spawned child process the scorer process drives."""
+
+    @property
+    def pid(self) -> int | None: ...
+
+    def is_alive(self) -> bool: ...
+
+    def join(self, timeout: float) -> None: ...
+
+
+type ChildEnd = ScorerConnection[ChildReply, ChildRequest]
+type ParentEnd = ScorerConnection[ChildRequest, ScoreProgressUpdate | ScoreResponse]
+ChildStarter = Callable[[], tuple[ScorerChild, ParentEnd]]
+
+
+def spawn_scorer_child() -> tuple[ScorerChild, ParentEnd]:
+    parent_conn, child_conn = _ctx.Pipe()
+    process = _ctx.Process(target=_logged_child_main, args=(child_conn,), daemon=True)
+    process.start()
+    child_conn.close()
+    return process, parent_conn
+
+
 def cleanup_gpu_and_exit(_signum: int, _frame: object) -> None:
     try:
         import torch
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-    except Exception:  # noqa: S110 - signal handler frees the GPU cache best effort and the process exits next
-        pass
+    except Exception:
+        log.warning("scorer_gpu_cache_release.failed", exc_info=True)
     raise SystemExit(0)
 
 
@@ -103,7 +143,7 @@ def _scrub_secret_env_vars() -> None:
             del os.environ[key]
 
 
-def child_main(conn: Connection) -> None:
+def child_main(conn: ChildEnd) -> None:
     _scrub_secret_env_vars()
 
     from songmaker_cli.scoring.pipeline import default_registry, run_scoring_pipeline
@@ -149,7 +189,7 @@ def child_main(conn: Connection) -> None:
             conn.send(ScoreResponse(scores=None, error=str(exc)))
 
 
-def _logged_child_main(conn: Connection) -> None:
+def _logged_child_main(conn: ChildEnd) -> None:
     """The spawned child's entry: it writes its lines through logline, as its parent does.
 
     A spawned process starts without its parent's logging setup, so a scorer's failure would
@@ -161,9 +201,10 @@ def _logged_child_main(conn: Connection) -> None:
 
 class ScorerProcess:
 
-    def __init__(self) -> None:
-        self._process: multiprocessing.Process | None = None
-        self._conn: Connection | None = None
+    def __init__(self, start_child: ChildStarter = spawn_scorer_child) -> None:
+        self._start_child = start_child
+        self._process: ScorerChild | None = None
+        self._conn: ParentEnd | None = None
         self._pipe_lock = threading.Lock()
         # A scorer over budget was abandoned inside this child and still runs
         # there. Set and read under _pipe_lock, so the next request — even a
@@ -174,7 +215,7 @@ class ScorerProcess:
     def alive(self) -> bool:
         return self._process is not None and self._process.is_alive()
 
-    def _ensure_started(self) -> Connection:
+    def _ensure_started(self) -> ParentEnd:
         """The connection to a child fit to serve a request.
 
         A tainted child is never handed out: whatever the job that tainted it
@@ -186,14 +227,10 @@ class ScorerProcess:
         elif self.alive:
             return expect_present(self._conn, "A live scorer child has a connection")
         self._cleanup_dead()
-        parent_conn, child_conn = _ctx.Pipe()
-        self._process = _ctx.Process(target=_logged_child_main, args=(child_conn,), daemon=True)
-        self._process.start()
-        child_conn.close()
-        self._conn = parent_conn
+        self._process, self._conn = self._start_child()
         self._tainted = False
         log.info("scorer_subprocess.started", extra={"pid": self._process.pid})
-        return parent_conn
+        return self._conn
 
     def score(
         self,
@@ -244,7 +281,7 @@ class ScorerProcess:
 
     def _poll_response(
         self,
-        conn: Connection,
+        conn: ParentEnd,
         config: PipelineConfig,
         on_progress: Callable[[int, int, str], None],
     ) -> SongScores:
