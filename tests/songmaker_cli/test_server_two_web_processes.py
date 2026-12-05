@@ -38,10 +38,10 @@ with web_processes(Path(root), database_url=database_url, redis_url=redis_url) a
 
 
 def _is_alive(pid: int) -> bool:
-    """A zombie awaiting its reaper no longer runs."""
+    """A zombie awaiting its reaper no longer runs; a read racing the exit raises ESRCH."""
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return False
     return state != "Z"
 
