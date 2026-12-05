@@ -96,4 +96,5 @@ def insert_bare_job(
 def rows_in(engine: Engine, table: str) -> int:
     """How many rows `table` holds."""
     with engine.connect() as connection:
-        return connection.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar_one()  # noqa: S608 - fixed table names
+        count = sa.select(sa.func.count()).select_from(sa.table(table))
+        return connection.execute(count).scalar_one()
