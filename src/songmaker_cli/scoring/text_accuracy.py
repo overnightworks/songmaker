@@ -19,7 +19,6 @@ from songmaker_cli.whisper_cues import WhisperCue, WhisperWordCue
 log = logging.getLogger(__name__)
 
 
-
 class WhisperTranscriber(Protocol):
     """The one call of the loaded Whisper model that scoring makes."""
 

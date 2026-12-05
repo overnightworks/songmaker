@@ -8,7 +8,6 @@ import signal
 import sys
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -51,11 +50,11 @@ def _set_required_settings_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SONGMAKER_INTERNAL_TOKEN", "test-internal-token")
 
 
-class _FakeConnection:
+class _FakeConnection[Received]:
     def __init__(
         self,
         *,
-        incoming: list[Any] | None = None,
+        incoming: list[Received] | None = None,
         send_error: BaseException | None = None,
     ) -> None:
         self._incoming = list(incoming or [])
@@ -68,7 +67,7 @@ class _FakeConnection:
         if self._send_error is not None:
             raise self._send_error
 
-    def recv(self) -> Any:
+    def recv(self) -> Received:
         if not self._incoming:
             raise EOFError
         return self._incoming.pop(0)

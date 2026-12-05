@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from support.log_fields import logged_events
 
 from songmaker_cli.scoring.pipeline import PipelineConfig
 from songmaker_cli.scoring.subprocess_runner import ScorerProcess, cleanup_gpu_and_exit
@@ -71,4 +72,6 @@ def test_sigterm_still_ends_the_scorer_child_when_freeing_the_gpu_cache_fails(
         cleanup_gpu_and_exit(signal.SIGTERM, None)
 
     assert exit_info.value.code == 0
-    assert "scorer_gpu_cache_release.failed" in caplog.messages
+    (event,) = logged_events(caplog, "songmaker_cli.scoring.subprocess_runner")
+    assert event["event"] == "scorer_gpu_cache_release.failed"
+    assert event["levelno"] == logging.WARNING

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+import dataclasses
 
 import pytest
 
@@ -21,8 +21,8 @@ _OPTIONAL_KEYS = (
 )
 
 
-def _cell(**changes: Any) -> AceStepConfig:
-    return AceStepConfig(prompt="test", lyrics="la la", **changes)
+def _cell(**changes: object) -> AceStepConfig:
+    return dataclasses.replace(AceStepConfig(prompt="test", lyrics="la la"), **changes)
 
 
 @pytest.mark.parametrize(

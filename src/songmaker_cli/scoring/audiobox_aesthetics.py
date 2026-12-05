@@ -24,7 +24,6 @@ from songmaker_cli.scoring.pipeline import AudioData, PipelineConfig, register
 log = logging.getLogger(__name__)
 
 
-
 class AestheticsPredictor(Protocol):
     """The one call of the loaded AudioBox model that scoring makes."""
 
