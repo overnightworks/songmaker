@@ -16,7 +16,7 @@ from songmaker_cli.timestamp_proofs import public_calendars
 ALICE = "https://alice.btc.calendar.opentimestamps.org"
 BOB = "https://bob.btc.calendar.opentimestamps.org"
 CAROL = "https://finney.calendar.eternitywall.com"
-DAVE = "https://calendar.catallaxy.com"
+DAVE = "https://btc.calendar.catallaxy.com"
 OUTSIDE_THE_WHITELIST = "https://calendar.example.com"
 BLOCK_HEIGHT = 912345
 

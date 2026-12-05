@@ -36,7 +36,6 @@ songmaker_cli/conversation_api.py:api_conversation_messages # HTTP dispatcher: r
 songmaker_cli/conversation_api.py:api_delete_conversation # HTTP dispatcher: router.delete('/conversations/{conversation_id}', responses={404: {'description': 'Conversation does not exist'}})
 songmaker_cli/conversation_api.py:api_list_conversations # HTTP dispatcher: router.get('/conversations')
 songmaker_cli/conversation_api.py:api_new_conversation # HTTP dispatcher: router.post('/conversations/new')
-songmaker_cli/db/engine.py:resolve_database_url # Operational callers scripts/seed_e2e_*.py, scripts/archive_e2e_albums.py and the other scripts outside src
 songmaker_cli/db/queries/auth.py:get_user_by_username # Operational callers scripts/seed_e2e_*.py and scripts/archive_e2e_albums.py outside src
 songmaker_cli/db/migrations/versions/c7e1a4d9b2f8_a_job_failure_is_stored_as_a_message.py:RETIRED_STORED_KEYS # Read by scripts/check_refusal_keys.py, which parses the migration source and never imports it
 songmaker_cli/generation_api.py:api_active_generation # HTTP dispatcher: router.get('/songs/{song_id}/active-generation')

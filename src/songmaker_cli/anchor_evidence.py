@@ -20,8 +20,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from logline import configure
 from sqlalchemy.orm import Session, sessionmaker
 
-from songmaker_cli.db.database_url import connection_url_from_settings
-from songmaker_cli.db.engine import init_db
+from songmaker_cli.db.engine import init_db, resolve_database_url
 from songmaker_cli.db.queries.take_evidence import (
     add_anchor,
     add_anchor_proof,
@@ -29,7 +28,6 @@ from songmaker_cli.db.queries.take_evidence import (
     latest_anchor_proofs,
     unanchored_evidence,
 )
-from songmaker_cli.settings import get_settings
 from songmaker_cli.take_evidence import anchored_record_document
 from songmaker_cli.timestamp_proofs import (
     CalendarClientFactory,
@@ -183,7 +181,7 @@ def main(client_for: CalendarClientFactory = remote_calendar) -> int:
     """Run the anchor once; the exit status is 1 when the run failed."""
     configure(SERVICE_NAME)
     with cron_timer(CRON_NAME) as timer:
-        factory = init_db(connection_url_from_settings(get_settings()))
+        factory = init_db(resolve_database_url())
         try:
             report = run_anchor(
                 factory, now=utcnow(), calendars=public_calendars(), client_for=client_for,
