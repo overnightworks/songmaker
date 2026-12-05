@@ -1,8 +1,0 @@
-claim_id = "134b1f58c6a74776a1acdab7d8cdba9a"
-agent = "Claude 8e1828c4-a0ba-4545-8e10-6d00c2bd37a4"
-role = "builder"
-base = "33210a7de65181c93e2d4b801d88897352800b34"
-branch = "claude/issue-3659-cleanup-stored-files-and-the-remaining-r"
-scope = ["src/songmaker_cli/admin_api.py", "src/songmaker_cli/agent/backend.py", "src/songmaker_cli/api_helpers.py", "src/songmaker_cli/api_models/playlists.py", "src/songmaker_cli/api_models/songs.py", "src/songmaker_cli/audio_paths.py", "src/songmaker_cli/cleanup.py", "src/songmaker_cli/generate.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/internal_api.py", "src/songmaker_cli/lora_api.py", "src/songmaker_cli/queue_streams.py", "src/songmaker_cli/stored_files.py"]
-opened_commit = "09d6babdaca76a8d993e653852fa4f6055207596"
-whole_reason = "One mechanical rule applied across the remaining modules, the last of the container."
