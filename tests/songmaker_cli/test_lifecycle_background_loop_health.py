@@ -395,7 +395,9 @@ def test_finished_lifecycle_loop_is_dead_outside_shutdown(
     health = response.json()["background_loops"][BackgroundLoopName.SESSION_CLEANUP]
     assert health["state"] == BackgroundLoopStatus.DEAD
     assert health["last_error"] == "task ended"
-    assert logged_field_values(caplog, "loop_name") == [BackgroundLoopName.SESSION_CLEANUP]
+    assert logged_field_values(caplog, "loop_name", event="background_loop.stopped") == [
+        BackgroundLoopName.SESSION_CLEANUP
+    ]
 
 
 def test_failed_lifecycle_loop_logs_its_exception(
@@ -412,12 +414,12 @@ def test_failed_lifecycle_loop_logs_its_exception(
         response = client.get("/health/details", headers=monitoring_headers)
 
     assert response.status_code == 200
-    matching_records = [
-        record for record in caplog.records
-        if record.getMessage() == "background_loop.ended"
+    exceptions = [
+        exc_info[1]
+        for exc_info in logged_field_values(caplog, "exc_info", event="background_loop.failed")
     ]
-    assert len(matching_records) == 1
-    assert isinstance(matching_records[0].exc_info[1], RuntimeError)
+    assert len(exceptions) == 1
+    assert isinstance(exceptions[0], RuntimeError)
 
 
 def test_externally_cancelling_one_lifecycle_loop_marks_only_that_loop_dead(
