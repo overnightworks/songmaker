@@ -13,7 +13,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from agents.mcp_server import McpPersonFront, RouteTools, route_tools
+from agents.mcp_server import Caller, McpPersonFront, RouteTools, route_tools
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from agents.tools import Principal, not_an_agent_tool
 from agents.tools import ToolEffect as ToolEffect
@@ -25,6 +25,7 @@ from webauth.middleware.bearer_gate import (
     resource_person,
 )
 from webauth.policies import AuthorizedParties
+from webauth.ports import AccountKind
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -94,8 +95,11 @@ def mount_mcp_front(
     if resource is None:
         return None
 
-    def resolve_person(scope: Scope) -> Principal:
-        return Principal(iss=issuer, sub=resource_person(HTTPConnection(scope)).id)
+    def resolve_person(scope: Scope) -> Caller:
+        person = resource_person(HTTPConnection(scope))
+        return Caller(
+            Principal(iss=issuer, sub=person.id), agent_account=person.kind is AccountKind.AGENT,
+        )
 
     front = McpPersonFront(tools.tools, resolve_person=resolve_person)
     app.router.add_route(MCP_ENDPOINT_PATH, front, include_in_schema=False)

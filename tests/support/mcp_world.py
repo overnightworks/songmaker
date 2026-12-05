@@ -11,8 +11,10 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from agents.mcp_client.results import call_meta_in_request
 from agents.mcp_wire import PROTOCOL_VERSION
 from agents.mcp_wire import PROTOCOL_VERSION_HEADER as PROTOCOL_HEADER
+from agents.member import CallMeta
 from fastapi.testclient import TestClient
 from mcp.shared.inbound import MCP_METHOD_HEADER, MCP_NAME_HEADER, NAME_BEARING_METHODS
 from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
@@ -104,10 +106,15 @@ class McpWorld:
     def agent(self, subject: str = TokenWorld.ALICE, **options: object) -> dict[str, str]:
         return {"Authorization": f"Bearer {self.agent_token(subject, **options)}"}
 
-    def rpc(self, method: str, params: dict | None = None, *, headers: dict[str, str]):
+    def rpc(
+        self, method: str, params: dict | None = None, *, headers: dict[str, str],
+        call_meta: CallMeta | None = None,
+    ):
+        relayed = {} if call_meta is None else call_meta.model_dump(mode="json")
         envelope = {
             PROTOCOL_VERSION_META_KEY: PROTOCOL_VERSION,
             CLIENT_CAPABILITIES_META_KEY: {},
+            **(call_meta_in_request(relayed) if relayed else {}),
         }
         message = {
             "jsonrpc": "2.0", "id": 1, "method": method,
@@ -125,10 +132,13 @@ class McpWorld:
         reply = self.rpc("tools/list", headers=self.agent(**options))
         return {tool["name"] for tool in reply.json()["result"]["tools"]}
 
-    def call(self, tool: str, arguments: dict | None = None, **options: object) -> ToolReply:
+    def call(
+        self, tool: str, arguments: dict | None = None, *, call_meta: CallMeta | None = None,
+        **options: object,
+    ) -> ToolReply:
         reply = self.rpc(
             "tools/call", {"name": tool, "arguments": arguments or {}},
-            headers=self.agent(**options),
+            headers=self.agent(**options), call_meta=call_meta,
         )
         result = reply.json()["result"]
         return ToolReply(reply.status_code, result.get("isError", False),
