@@ -1,0 +1,8 @@
+claim_id = "8cf7eaab8ecb497e960eceb026c352f8"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "397174e1e85ab519685be2712535bd2ef0506c28"
+branch = "claude/issue-3640-the-person-front-resolves-a-caller-for-t"
+scope = ["docs/security.md", "pyproject.toml", "src/songmaker_cli/agent/mcp.py", "tests/songmaker_cli/test_mcp_server_agent_account.py", "tests/support/mcp_world.py", "uv.lock"]
+opened_commit = "dbe321f5b6415d1afedd1cd582e873e9c6e35942"
+whole_reason = "The resolver, the pin it needs and the one test that proves it change together; the test helper gains the call meta the test sends."
