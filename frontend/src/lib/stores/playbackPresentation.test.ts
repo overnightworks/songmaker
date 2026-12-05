@@ -2,18 +2,32 @@ import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import { albumList, resetLibraryDataForTests, songList } from '#lib/stores/libraryData.ts';
-import { isSongShown, playbackPresentation } from '#lib/stores/playbackPresentation.ts';
+import {
+	isGenerationShown,
+	isPlaylistEntryShown,
+	isSongShown,
+	isSongStarting,
+	playbackPresentation
+} from '#lib/stores/playbackPresentation.ts';
 import * as playerStore from '#lib/stores/player.ts';
 import { playStartNotice, setPendingStart } from '#lib/stores/playStartState.ts';
 import { queueContext } from '#lib/stores/queue.ts';
-import { makeAlbum, makeGeneration, makeSong } from '#lib/test-utils/factories.ts';
+import {
+	makeAlbum,
+	makeGeneration,
+	makePlaylistEntry,
+	makeSong
+} from '#lib/test-utils/factories.ts';
 import {
 	genDefaults,
 	loadPausedTakeOfAnotherAlbum,
 	makePlayback,
+	playlistQueue,
+	QUEUE_PLAYLIST,
 	queuedSongDefaults,
 	STARTING_SONG
 } from '#lib/test-utils/queue-scenarios.ts';
+import { pageText } from '#lib/utils/page-words.ts';
 import { words } from '#lib/words/en.ts';
 
 function readPresentation() {
@@ -246,4 +260,91 @@ describe('playbackPresentation', () => {
 			expect(toggle).toHaveBeenCalledTimes(expectToggle ? 1 : 0);
 		}
 	);
+
+	describe('while the take of a song stays loaded', () => {
+		const albumHeaderStart = { albumId: 'a1', songId: null, song: STARTING_SONG };
+		const songRowStart = { albumId: 'a1', songId: 's1', song: STARTING_SONG };
+		const stoppedTake = {
+			song: true,
+			generation: true,
+			playlistEntry: true,
+			collection: true
+		};
+		const noMark = {
+			song: false,
+			generation: false,
+			playlistEntry: false,
+			collection: false
+		};
+
+		it.each([
+			{
+				caseName: 'no start is pending, the take keeps its marks',
+				notice: 'idle',
+				pending: null,
+				marks: stoppedTake,
+				starting: false,
+				line: null
+			},
+			{
+				caseName: 'an album header start loads, no mark stays and no row is starting',
+				notice: 'building',
+				pending: albumHeaderStart,
+				marks: noMark,
+				starting: false,
+				line: { title: 'Opening Move', detail: words['player.loading'], sentence: false }
+			},
+			{
+				caseName: 'a song row start loads, the loading song is named and its row starting',
+				notice: 'building',
+				pending: songRowStart,
+				marks: noMark,
+				starting: true,
+				line: { title: 'Opening Move', detail: words['player.loading'], sentence: false }
+			},
+			{
+				caseName: 'a start waits for the network, it names its album',
+				notice: 'awaiting-network',
+				pending: songRowStart,
+				marks: noMark,
+				starting: true,
+				line: { title: 'Opening Move', detail: 'Nachtstrom', sentence: false }
+			},
+			{
+				caseName: 'the network blocks a start, one sentence replaces the take',
+				notice: 'blocked',
+				pending: null,
+				marks: noMark,
+				starting: false,
+				line: { title: words['player.startBlocked'], detail: null, sentence: true }
+			},
+			{
+				caseName: 'a start failed, the take keeps its marks',
+				notice: 'error',
+				pending: null,
+				marks: stoppedTake,
+				starting: false,
+				line: {
+					title: pageText('player.startFailed', { source: 'Anywhere' }),
+					detail: words['player.pressPlayToRetry'],
+					sentence: false
+				}
+			}
+		] as const)('$caseName', ({ notice, pending, marks, starting, line }) => {
+			loadPausedTakeOfAnotherAlbum('Earlier Song');
+			const entry = makePlaylistEntry({ id: 'e9', song_id: 's9', generation_id: 'g9' });
+			queueContext.set(playlistQueue([entry], 0));
+			setPendingStart(pending);
+			playStartNotice.set(notice);
+
+			expect({
+				song: get(isSongShown)('s9'),
+				generation: get(isGenerationShown)(makeGeneration({ id: 'g9' })),
+				playlistEntry: get(isPlaylistEntryShown)(entry),
+				collection: get(playerStore.collectionTransport)('playlist', QUEUE_PLAYLIST.id).current
+			}).toEqual(marks);
+			expect(get(isSongStarting)('s1')).toBe(starting);
+			expect(readPresentation().startLine('Anywhere')).toEqual(line);
+		});
+	});
 });

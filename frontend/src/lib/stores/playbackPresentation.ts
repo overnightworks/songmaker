@@ -1,5 +1,5 @@
 import { derived, type Readable } from 'svelte/store';
-import type { SongItem } from '#lib/api/types.ts';
+import type { GenerationItem, PlaylistEntryItem, SongItem } from '#lib/api/types.ts';
 import {
 	audioPlayer,
 	transportWaitingNotice,
@@ -12,6 +12,7 @@ import {
 	pendingStart,
 	playStartNotice,
 	shownTakeOf,
+	startingSongId,
 	transportOfTheStart,
 	waitingStartOf,
 	type PlayStartNotice
@@ -19,18 +20,30 @@ import {
 import {
 	canPlayNextSong,
 	canPlayPrevSong,
+	isPlaylistEntryCurrent,
 	playIdleStart,
 	retryLastPlayIntent
 } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';
 import { pageText } from '#lib/utils/page-words.ts';
 
+// What a surface without a take says in the place of the take's title and
+// detail: the song a start waits on, the network's one sentence, or the
+// failure a start ended in.
+export interface StartLine {
+	title: string;
+	detail: string | null;
+	sentence: boolean;
+}
+
 interface PlaybackPresentation {
 	current: PlaybackInfo | null;
 	shownTake: PlaybackInfo | null;
 	waitingSong: LockScreenTitle | null;
 	blockedNotice: string | null;
-	startNotice: PlayStartNotice;
+	loadingLabel: string | null;
+	holdsStart: boolean;
+	startLine: (idleLabel: string) => StartLine | null;
 	transport: TransportState;
 	currentTime: number;
 	duration: number;
@@ -54,6 +67,8 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 			const current = audioPlayer.current;
 			const waitingSong = waitingStartOf($notice, $pending)?.song ?? null;
 			const blockedNotice = $notice === 'blocked' ? pageText('player.startBlocked') : null;
+			const loadingLabel =
+				waitingSong && $notice === 'building' ? pageText('player.loading') : null;
 			const shownTake = shownTakeOf(current, $notice, $pending);
 			const transport = transportOfTheStart(current, $notice, audioPlayer.transport, $pending);
 			const currentTime = shownTake ? audioPlayer.currentTime : 0;
@@ -74,7 +89,10 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 				shownTake,
 				waitingSong,
 				blockedNotice,
-				startNotice: $notice,
+				loadingLabel,
+				holdsStart: current !== null || $pending !== null,
+				startLine: (idleLabel) =>
+					startLineOf($notice, waitingSong, blockedNotice, loadingLabel, idleLabel),
 				transport,
 				currentTime,
 				duration,
@@ -99,11 +117,71 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 	}
 );
 
-// Single current-song predicate for list and rail rows: tracks play-start
-// suppression alongside audioPlayer.current without subscribing to currentTime.
-export const isSongShown = derived(
+function startLineOf(
+	notice: PlayStartNotice,
+	waitingSong: LockScreenTitle | null,
+	blockedNotice: string | null,
+	loadingLabel: string | null,
+	idleLabel: string
+): StartLine | null {
+	if (waitingSong) {
+		return {
+			title: waitingSong.songTitle,
+			detail: loadingLabel ?? waitingSong.albumTitle,
+			sentence: false
+		};
+	}
+	if (blockedNotice) return { title: blockedNotice, detail: null, sentence: true };
+	if (notice === 'building' || notice === 'restoring') {
+		return { title: pageText('player.loading'), detail: idleLabel, sentence: false };
+	}
+	if (notice === 'empty') {
+		return { title: pageText('player.nothingToPlay'), detail: null, sentence: false };
+	}
+	if (notice === 'error') {
+		return {
+			title: pageText('player.startFailed', { source: idleLabel }),
+			detail: pageText('player.pressPlayToRetry'),
+			sentence: false
+		};
+	}
+	return null;
+}
+
+// The take the transport holds and no pending or blocked start supersedes,
+// read inside a template so audioPlayer.current is tracked beside the start
+// state without subscribing to currentTime.
+const shownPlayback: Readable<() => PlaybackInfo | null> = derived(
 	[playStartNotice, pendingStart],
 	([$notice, $pending]) =>
+		(): PlaybackInfo | null =>
+			shownTakeOf(audioPlayer.current, $notice, $pending)
+);
+
+export const isSongShown = derived(
+	shownPlayback,
+	(shown) =>
 		(songId: string): boolean =>
-			shownTakeOf(audioPlayer.current, $notice, $pending)?.songId === songId
+			shown()?.songId === songId
+);
+
+export const isGenerationShown = derived(
+	shownPlayback,
+	(shown) =>
+		(generation: GenerationItem): boolean =>
+			shown()?.generation.id === generation.id
+);
+
+export const isPlaylistEntryShown = derived(
+	[shownPlayback, queueContext],
+	([shown, $ctx]) =>
+		(entry: PlaylistEntryItem): boolean =>
+			shown() !== null && isPlaylistEntryCurrent(entry, $ctx)
+);
+
+export const isSongStarting = derived(
+	startingSongId,
+	($starting) =>
+		(songId: string): boolean =>
+			$starting === songId
 );

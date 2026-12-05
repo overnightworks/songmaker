@@ -7,7 +7,6 @@
 		albumSongsErrorMessage,
 		albumSongsLoad
 	} from '#lib/stores/libraryData.ts';
-	import { pendingStart } from '#lib/stores/playStartState.ts';
 	import { playbackPresentation } from '#lib/stores/playbackPresentation.ts';
 	import { idlePlayTarget } from '#lib/stores/idlePlayTarget.ts';
 	import {
@@ -65,10 +64,7 @@
 
 	const presentation = $derived($playbackPresentation());
 	const current = $derived(presentation.current);
-	const startNotice = $derived(presentation.startNotice);
 	const barTransport = $derived(presentation.transport);
-	const waitingSong = $derived(presentation.waitingSong);
-	const blockedNotice = $derived(presentation.blockedNotice);
 	const shownTake = $derived(presentation.shownTake);
 	const shownTime = $derived(presentation.currentTime);
 	const shownDuration = $derived(presentation.duration);
@@ -89,6 +85,7 @@
 			albums: $albumList
 		})
 	);
+	const startLine = $derived(presentation.startLine(idleTarget.label));
 	const detailId = $props.id();
 	// The phone names where the music comes from under the title; the
 	// desktop row, and a queue with no source, name the take.
@@ -156,7 +153,7 @@
 	// A start paused from the lock screen stays there, paused, as a take would.
 	$effect(() => {
 		updateMediaSessionPlaybackState(
-			transportOffersPause(barTransport) ? 'playing' : current || $pendingStart ? 'paused' : 'none'
+			transportOffersPause(barTransport) ? 'playing' : presentation.holdsStart ? 'paused' : 'none'
 		);
 	});
 
@@ -234,25 +231,15 @@
 						{pageText('player.detailLoading')}
 					</span>{:else if inlineFailure}<span class="error-text">{inlineFailure}</span>{/if}
 			</span>
-		{:else if waitingSong}
-			<span class="track-title">{waitingSong.songTitle}</span>
-			<span class="track-detail">
-				{startNotice === 'building' ? pageText('player.loading') : waitingSong.albumTitle}
+		{:else if startLine}
+			<span
+				class="track-title"
+				class:track-sentence={startLine.sentence}
+				title={startLine.sentence ? startLine.title : undefined}
+			>
+				{startLine.title}
 			</span>
-		{:else if blockedNotice}
-			<span class="track-title track-sentence" title={blockedNotice}>
-				{blockedNotice}
-			</span>
-		{:else if startNotice === 'building' || startNotice === 'restoring'}
-			<span class="track-title">{pageText('player.loading')}</span>
-			<span class="track-detail">{idleTarget.label}</span>
-		{:else if startNotice === 'empty'}
-			<span class="track-title">{pageText('player.nothingToPlay')}</span>
-		{:else if startNotice === 'error'}
-			<span class="track-title">
-				{pageText('player.startFailed', { source: idleTarget.label })}
-			</span>
-			<span class="track-detail">{pageText('player.pressPlayToRetry')}</span>
+			{#if startLine.detail}<span class="track-detail">{startLine.detail}</span>{/if}
 		{:else}
 			<span class="track-title">{idleTarget.label}</span>
 			<span class="track-detail">{pageText('player.play')}</span>

@@ -138,9 +138,7 @@
 					shownTake.generation.version_number,
 					shownTake.generation.generation_number
 				)
-			: waitingSong && presentation.startNotice === 'building'
-				? pageText('player.loading')
-				: ''
+			: (presentation.loadingLabel ?? '')
 	);
 
 	// Own-take resolution for the judging panel: resolved against songList via

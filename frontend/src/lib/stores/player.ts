@@ -641,7 +641,10 @@ export const collectionTransport = derived(
 	[playbackSource, playStartNotice, pendingStart],
 	([$source, $notice, $pending]) =>
 		(kind: PlaybackSource['kind'], id: string): CollectionTransport => {
-			const current = audioPlayer.current !== null && $source?.kind === kind && $source.id === id;
+			const current =
+				shownTakeOf(audioPlayer.current, $notice, $pending) !== null &&
+				$source?.kind === kind &&
+				$source.id === id;
 			const waiting = kind === 'album' && waitingStartOf($notice, $pending)?.albumId === id;
 			if (waiting) {
 				return {
@@ -1009,16 +1012,24 @@ async function playRow(row: TakeRow): Promise<void> {
 	else await row.start();
 }
 
+// The take the transport holds and no pending or blocked start supersedes.
+function shownTakeNow(): PlaybackInfo | null {
+	return shownTakeOf(audioPlayer.current, get(playStartNotice), get(pendingStart));
+}
+
 // Whether a take is the one the transport holds. The generation's id settles
 // it.
 function isTakeCurrent(gen: GenerationItem): boolean {
-	return audioPlayer.current?.generation.id === gen.id;
+	return shownTakeNow()?.generation.id === gen.id;
 }
 
 function playlistEntryRow(playlist: PlaylistDetailItem, index: number): TakeRow {
 	const entry = playlist.entries[index];
 	return {
-		alreadyLoaded: entry !== undefined && isPlaylistEntryCurrent(entry, get(queueContext)),
+		alreadyLoaded:
+			entry !== undefined &&
+			shownTakeNow() !== null &&
+			isPlaylistEntryCurrent(entry, get(queueContext)),
 		start: () => playPlaylistFrom(playlist, index)
 	};
 }
@@ -1046,9 +1057,8 @@ export async function playPlaylistEntry(
 // A song box on the album page (#1383) does the same for the album: it plays
 // the song with the rest of the album queued around it.
 export async function playAlbumSong(albumId: string, songId: string): Promise<void> {
-	const shown = shownTakeOf(audioPlayer.current, get(playStartNotice), get(pendingStart));
 	await playRow({
-		alreadyLoaded: shown?.songId === songId,
+		alreadyLoaded: shownTakeNow()?.songId === songId,
 		start: () => playAlbum(albumId, { songId })
 	});
 }
