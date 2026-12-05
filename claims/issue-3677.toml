@@ -1,7 +1,0 @@
-claim_id = "5eaea9d1c0fa4f91b4f11ea6391a1a2c"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "b6ce80ae707592bf01eacec1b1966cd7ff4a891f"
-branch = "claude/issue-3677-standing-audits-are-declared"
-scope = [".aco/board.toml"]
-opened_commit = "908936d21081df497388b877f6db09fc0d73ecf7"
