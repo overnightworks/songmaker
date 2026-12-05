@@ -110,11 +110,14 @@ class McpWorld:
         self, method: str, params: dict | None = None, *, headers: dict[str, str],
         call_meta: CallMeta | None = None,
     ):
-        relayed = {} if call_meta is None else call_meta.model_dump(mode="json")
         envelope = {
             PROTOCOL_VERSION_META_KEY: PROTOCOL_VERSION,
             CLIENT_CAPABILITIES_META_KEY: {},
-            **(call_meta_in_request(relayed) if relayed else {}),
+            **(
+                {}
+                if call_meta is None
+                else call_meta_in_request(call_meta.model_dump(mode="json"))
+            ),
         }
         message = {
             "jsonrpc": "2.0", "id": 1, "method": method,
