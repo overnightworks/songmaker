@@ -38,11 +38,7 @@
 		windowEnded
 	} from '#lib/stores/player.ts';
 	import { playbackPresentation } from '#lib/stores/playbackPresentation.ts';
-	import {
-		libraryQueueSkippedComplete,
-		playbackSource,
-		queueContext
-	} from '#lib/stores/queue.ts';
+	import { libraryQueueSkippedComplete, playbackSource, queueContext } from '#lib/stores/queue.ts';
 	import { libraryTakePool, type LibraryTakePool } from '#lib/stores/playbackSettings.ts';
 	import { pendingTakeUse, type TakeUse } from '#lib/stores/recipe.ts';
 	import {
