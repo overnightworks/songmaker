@@ -1,0 +1,7 @@
+claim_id = "f64edbf4e16a4ba3b2d2386ac799efec"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "c70f4e225d2e85e1e3bf64af5a17bace5438e77a"
+branch = "fix/filelock-advisories"
+scope = ["uv.lock"]
+opened_commit = "355869d1fe1b774e74b8d6e6d0d6b24c77e21c32"
