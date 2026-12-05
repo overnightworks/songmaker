@@ -35,8 +35,8 @@ def _auth_headers() -> dict[str, str]:
     return {INTERNAL_TOKEN_HEADER: "test-internal-token"}
 
 
-def test_train_lora_rejects_missing_training_configuration(tmp_path: Path, train_lora_deps) -> None:
-    deps = train_lora_deps(tmp_path)
+def test_train_lora_rejects_missing_training_configuration(tmp_path: Path, train_scenario) -> None:
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     app = create_app(deps)
@@ -55,8 +55,8 @@ def test_train_lora_rejects_missing_training_configuration(tmp_path: Path, train
     assert response.status_code == 422
 
 
-def test_train_lora_requires_loaded_mode(tmp_path: Path, train_lora_deps, train_body) -> None:
-    deps = train_lora_deps(tmp_path)
+def test_train_lora_requires_loaded_mode(tmp_path: Path, train_scenario, train_body) -> None:
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     app = create_app(deps)
@@ -74,8 +74,8 @@ def test_train_lora_requires_loaded_mode(tmp_path: Path, train_lora_deps, train_
     assert resp.status_code == 409
 
 
-def test_gpu_hold_endpoints_accept_only_the_current_token(tmp_path: Path, train_lora_deps) -> None:
-    deps = train_lora_deps(tmp_path)
+def test_gpu_hold_endpoints_accept_only_the_current_token(tmp_path: Path, train_scenario) -> None:
+    deps = train_scenario(tmp_path).deps
     app = create_app(deps)
     with TestClient(app) as client:
         first = client.post("/gpu_hold/reserve", headers=_auth_headers())
@@ -157,8 +157,8 @@ def test_worker_settings_require_a_nonempty_internal_token(monkeypatch: pytest.M
     assert settings.songmaker_internal_token.get_secret_value() == "token"
 
 
-def test_train_lora_501_when_runner_missing(tmp_path: Path, train_lora_deps, train_body) -> None:
-    deps = train_lora_deps(tmp_path, with_train_runner=False)
+def test_train_lora_501_when_runner_missing(tmp_path: Path, train_scenario, train_body) -> None:
+    deps = train_scenario(tmp_path, with_train_runner=False).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     _run(deps.cache.load("sft"))
@@ -178,11 +178,12 @@ def test_train_lora_501_when_runner_missing(tmp_path: Path, train_lora_deps, tra
 
 
 def test_train_lora_happy_path_emits_sse_events(
-    tmp_path: Path, train_lora_deps, train_body
+    tmp_path: Path, train_scenario, train_body
 ) -> None:
     import json
 
-    deps = train_lora_deps(tmp_path)
+    worker = train_scenario(tmp_path)
+    deps = worker.deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     app = create_app(deps)
@@ -229,16 +230,16 @@ def test_train_lora_happy_path_emits_sse_events(
     assert all(event["train_epochs"] == 500 for event in progress_events)
     assert any(event["current_epoch"] == 250 for event in progress_events)
     assert any(event["training_started_at"] is not None for event in progress_events)
-    assert deps._operation_events == [  # type: ignore[attr-defined]
+    assert worker.operation_events == [
         "load_model:sft",
         "train_lora:sft",
     ]
 
 
 def test_train_lora_renews_before_creating_its_task_and_releases_after_success(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -278,10 +279,10 @@ def test_train_lora_renews_before_creating_its_task_and_releases_after_success(
     _run(scenario())
 
 
-def test_release_rejects_a_hold_claimed_by_a_training_task(tmp_path: Path, train_lora_deps) -> None:
+def test_release_rejects_a_hold_claimed_by_a_training_task(tmp_path: Path, train_scenario) -> None:
     from fastapi import HTTPException
 
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
 
     async def scenario() -> None:
         hold_token = await reserved_gpu_hold(deps.redis, deps.worker_id)
@@ -302,7 +303,7 @@ def test_release_rejects_a_hold_claimed_by_a_training_task(tmp_path: Path, train
 
 
 def test_handover_claim_cannot_race_a_coordinator_release(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario
 ) -> None:
     from fastapi import HTTPException
 
@@ -312,7 +313,7 @@ def test_handover_claim_cannot_race_a_coordinator_release(
         release_gpu_hold_handover,
     )
 
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     claim_entered = asyncio.Event()
     allow_claim = asyncio.Event()
 
@@ -348,8 +349,8 @@ def test_handover_claim_cannot_race_a_coordinator_release(
     _run(scenario())
 
 
-def test_handover_does_not_report_a_claim_without_a_task(tmp_path: Path, train_lora_deps) -> None:
-    deps = train_lora_deps(tmp_path)
+def test_handover_does_not_report_a_claim_without_a_task(tmp_path: Path, train_scenario) -> None:
+    deps = train_scenario(tmp_path).deps
 
     async def scenario() -> None:
         async with deps.gpu_hold_handover_lock:
@@ -367,11 +368,12 @@ def test_handover_does_not_report_a_claim_without_a_task(tmp_path: Path, train_l
 
 
 def test_train_lora_allows_only_one_concurrent_handover_for_a_hold_token(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
     from fastapi import HTTPException
 
-    deps = train_lora_deps(tmp_path)
+    worker = train_scenario(tmp_path)
+    deps = worker.deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -404,7 +406,7 @@ def test_train_lora_allows_only_one_concurrent_handover_for_a_hold_token(
         assert await deps.task_store.get(accepted[0].task_id) is not None
         assert len(spawned) == 1
         await spawned[0]
-        assert getattr(deps, "_train_events") == ["start:8101"]
+        assert worker.train_events == ["start:8101"]
         assert not deps.gpu_hold_handover_tokens
 
     monkeypatch.setattr("songmaker_acestep_worker.wrapper.spawn_background", spawned.append)
@@ -412,11 +414,11 @@ def test_train_lora_allows_only_one_concurrent_handover_for_a_hold_token(
 
 
 def test_train_lora_releases_handover_claim_after_setup_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
     from fastapi import HTTPException
 
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -475,9 +477,9 @@ def test_train_lora_releases_handover_claim_after_setup_failure(
 
 
 def test_train_lora_releases_handover_claim_after_connection_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -515,9 +517,9 @@ def test_train_lora_releases_handover_claim_after_connection_error(
 
 
 def test_train_lora_releases_handover_claim_when_setup_is_cancelled(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -562,9 +564,9 @@ def test_train_lora_releases_handover_claim_when_setup_is_cancelled(
 
 
 def test_train_lora_releases_the_hold_when_the_runner_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -600,9 +602,9 @@ def test_train_lora_releases_the_hold_when_the_runner_fails(
 
 
 def test_train_lora_releases_the_hold_when_the_runner_is_cancelled(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -644,9 +646,9 @@ def test_train_lora_releases_the_hold_when_the_runner_is_cancelled(
 
 
 def test_worker_renewal_failure_releases_hold_and_cache_before_background_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     renewal_started = asyncio.Event()
@@ -705,11 +707,11 @@ def test_worker_renewal_failure_releases_hold_and_cache_before_background_error(
 
 
 def test_train_lora_rejects_an_expired_hold_before_returning_a_task_id(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_lora_deps, train_body
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, train_scenario, train_body
 ) -> None:
     from fastapi import HTTPException
 
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     spawned: list[object] = []
@@ -744,10 +746,10 @@ def test_train_lora_rejects_an_expired_hold_before_returning_a_task_id(
     _run(scenario())
 
 
-def test_train_lora_pins_mode_from_eviction(tmp_path: Path, train_lora_deps, train_body) -> None:
+def test_train_lora_pins_mode_from_eviction(tmp_path: Path, train_scenario, train_body) -> None:
     """A training task in flight increments the cache's in-use count so
     the mode is protected from eviction."""
-    deps = train_lora_deps(tmp_path)
+    deps = train_scenario(tmp_path).deps
     _run(deps.cache.load("sft"))
 
     release_event = asyncio.Event()
@@ -1062,9 +1064,10 @@ def test_default_train_lora_runner_fails_on_zero_samples(tmp_path: Path, train_b
     ],
 )
 def test_train_lora_rejects_unsafe_shared_paths_before_creating_task(
-    tmp_path: Path, invalid_path: str, train_lora_deps, train_body
+    tmp_path: Path, invalid_path: str, train_scenario, train_body
 ) -> None:
-    deps = train_lora_deps(tmp_path)
+    worker = train_scenario(tmp_path)
+    deps = worker.deps
     dataset_dir = deps.shared_audio_root / "dataset"
     dataset_dir.mkdir()
     outside_dataset = tmp_path / "outside-dataset"
@@ -1104,7 +1107,7 @@ def test_train_lora_rejects_unsafe_shared_paths_before_creating_task(
         )
 
     assert response.status_code == 422
-    assert getattr(deps, "_operation_events") == ["load_model:sft"]
+    assert worker.operation_events == ["load_model:sft"]
 
 
 def test_cancellation_waits_for_staging_copy_before_workspace_cleanup(

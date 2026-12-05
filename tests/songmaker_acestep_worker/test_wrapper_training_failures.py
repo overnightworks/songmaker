@@ -70,8 +70,8 @@ def _failing(message: str) -> Callable[..., Any]:
     return fail
 
 
-def test_a_held_worker_refuses_a_second_reservation(tmp_path: Path, train_lora_deps) -> None:
-    app = create_app(train_lora_deps(tmp_path))
+def test_a_held_worker_refuses_a_second_reservation(tmp_path: Path, train_scenario) -> None:
+    app = create_app(train_scenario(tmp_path).deps)
     with TestClient(app) as client:
         first = client.post("/gpu_hold/reserve", headers=INTERNAL_HEADERS)
         second = client.post("/gpu_hold/reserve", headers=INTERNAL_HEADERS)

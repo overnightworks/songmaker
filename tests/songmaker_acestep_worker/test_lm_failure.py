@@ -55,7 +55,11 @@ class _Worker:
             worker_id=_WORKER_ID,
             cache=cache,
             task_store=TaskStore(),
-            heartbeat=None,  # type: ignore[arg-type]
+            heartbeat=HeartbeatLoop(
+                redis=self.redis,
+                worker_id=_WORKER_ID,
+                state_provider=lambda: build_state_payload(self.deps),
+            ),
             redis=self.redis,
             registry_client=None,
             registration=None,
@@ -64,11 +68,6 @@ class _Worker:
             internal_token="test-internal-token",
             generate_runner=None,
             request_shutdown=self._record_shutdown_request,
-        )
-        self.deps.heartbeat = HeartbeatLoop(
-            redis=self.redis,
-            worker_id=_WORKER_ID,
-            state_provider=lambda: build_state_payload(self.deps),
         )
 
     def _record_shutdown_request(self, exit_code: int) -> None:

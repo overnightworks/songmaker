@@ -104,7 +104,16 @@ def _fake_train_runner(operation_events: list[str], train_events: list[str]):
     return fake_train_runner
 
 
-def _build_train_lora_deps(tmp_path: Path, with_train_runner: bool = True) -> WorkerDeps:
+@dataclass
+class TrainScenario:
+    """A worker's deps and what its fake model loader and training runner recorded."""
+
+    deps: WorkerDeps
+    train_events: list[str]
+    operation_events: list[str]
+
+
+def _build_train_scenario(tmp_path: Path, with_train_runner: bool = True) -> TrainScenario:
     redis = settled_fake_redis()
     operation_events: list[str] = []
 
@@ -133,7 +142,11 @@ def _build_train_lora_deps(tmp_path: Path, with_train_runner: bool = True) -> Wo
         worker_id="w0",
         cache=cache,
         task_store=task_store,
-        heartbeat=None,  # type: ignore[arg-type]
+        heartbeat=HeartbeatLoop(
+            redis=redis,
+            worker_id="w0",
+            state_provider=lambda: _heartbeat_state(deps),
+        ),
         redis=redis,
         registry_client=None,
         registration=None,
@@ -146,14 +159,7 @@ def _build_train_lora_deps(tmp_path: Path, with_train_runner: bool = True) -> Wo
         input_pool=InputPool(tmp_path / "inputs"),
     )
     deps.shared_audio_root.mkdir()
-    deps.heartbeat = HeartbeatLoop(
-        redis=redis,
-        worker_id="w0",
-        state_provider=lambda: _heartbeat_state(deps),
-    )
-    deps._train_events = train_events  # type: ignore[attr-defined]
-    deps._operation_events = operation_events  # type: ignore[attr-defined]
-    return deps
+    return TrainScenario(deps, train_events, operation_events)
 
 
 async def _heartbeat_state(deps: WorkerDeps) -> dict[str, Any]:
@@ -161,8 +167,8 @@ async def _heartbeat_state(deps: WorkerDeps) -> dict[str, Any]:
 
 
 @pytest.fixture
-def train_lora_deps() -> Callable[..., WorkerDeps]:
-    return _build_train_lora_deps
+def train_scenario() -> Callable[..., TrainScenario]:
+    return _build_train_scenario
 
 
 def _train_body(**overrides: object) -> dict[str, object]:
@@ -219,13 +225,13 @@ class TrainLoraWorker:
 @pytest.fixture
 def train_lora_worker(
     tmp_path: Path,
-    train_lora_deps: Callable[..., WorkerDeps],
+    train_scenario: Callable[..., TrainScenario],
     train_body: Callable[..., dict[str, object]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Callable[[], Any]:
     @asynccontextmanager
     async def worker() -> AsyncIterator[TrainLoraWorker]:
-        deps = train_lora_deps(tmp_path)
+        deps = train_scenario(tmp_path).deps
         (deps.shared_audio_root / "dataset").mkdir()
         spawned: list[Any] = []
         monkeypatch.setattr("songmaker_acestep_worker.wrapper.spawn_background", spawned.append)

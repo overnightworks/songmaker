@@ -70,7 +70,7 @@ from songmaker_acestep_worker.models import (
     UnpinModelRequest,
     WorkerTaskEvent,
 )
-from songmaker_acestep_worker.registry_client import RegistryClient, WorkerRegistration
+from songmaker_acestep_worker.registry_client import WorkerRegistrar, WorkerRegistration
 from songmaker_acestep_worker.settings import (
     DEFAULT_SHARED_AUDIO_ROOT,
     DEFAULT_TRAINING_WORKSPACE_DIRNAME,
@@ -99,7 +99,7 @@ class WorkerDeps:
     task_store: TaskStore
     heartbeat: HeartbeatLoop
     redis: Redis
-    registry_client: RegistryClient | None
+    registry_client: WorkerRegistrar | None
     registration: WorkerRegistration | None
     checkpoint_dir: Path
     audio_output_dir: Path
