@@ -395,14 +395,11 @@ def test_list_workers_ignores_invalid_heartbeat(client: TestClient, caplog) -> N
         {"renamed_loaded": ["sft"], "gpu_healthy": True},
     )
     resp = client.get("/api/admin/workers")
-
+    invalid = logged_field_values(caplog, "worker_id", event="worker_heartbeat.invalid")
     assert resp.status_code == 200
-    worker = resp.json()["workers"][0]
-    assert worker["state"] is None
-    assert worker["status"] == "offline"
-    assert logged_field_values(caplog, "worker_id", event="worker_heartbeat.invalid") == [
-        "renamed-field",
-    ]
+    assert resp.json()["workers"][0]["state"] is None
+    assert resp.json()["workers"][0]["status"] == "offline"
+    assert invalid == ["renamed-field"]
 
     registry = client.get("/api/admin/registry")
     assert registry.status_code == 200
