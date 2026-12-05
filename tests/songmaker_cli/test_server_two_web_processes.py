@@ -132,7 +132,7 @@ def test_a_child_whose_parent_is_already_gone_dies_before_it_runs() -> None:
     not_the_parent = os.getpid() + 1
     child = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(600)"],
-        preexec_fn=partial(die_with_parent, not_the_parent),  # noqa: PLW1509 - runs in the child
+        preexec_fn=partial(die_with_parent, not_the_parent),
     )
     try:
         assert child.wait(timeout=CHILD_DEATH_DEADLINE_SECONDS) == -signal.SIGKILL

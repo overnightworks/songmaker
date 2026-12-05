@@ -40,7 +40,7 @@ def test_a_scorer_process_that_crashes_leaves_one_json_line_with_its_traceback()
         "_logged_child_main(object())"
     )
 
-    completed = subprocess.run(  # noqa: S603 - runs this interpreter on a fixed program
+    completed = subprocess.run(
         [sys.executable, "-I", "-c", crash_on_first_message],
         capture_output=True, text=True, timeout=60, check=False,
     )

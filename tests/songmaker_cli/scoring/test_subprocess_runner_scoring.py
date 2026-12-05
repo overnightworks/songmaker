@@ -756,7 +756,7 @@ def test_concurrent_score_calls_are_serialized(tmp_path: Path) -> None:
             )
             with results_lock:
                 results.append(r)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             with results_lock:
                 results.append(exc)
 

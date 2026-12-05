@@ -96,7 +96,7 @@ def pytest_output(tmp_path_factory: pytest.TempPathFactory) -> Scenario:
     environment["PYTHONPATH"] = f"{REPOSITORY_ROOT / 'tests'}:{REPOSITORY_ROOT / 'src'}"
 
     def run_pytest(*arguments: str, **shard_variables: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 - the interpreter running this test
+        return subprocess.run(
             [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *arguments],
             cwd=suite,
             env=environment | shard_variables,
@@ -315,7 +315,7 @@ def test_the_command_exits_with_the_verdict(pytest_output, tmp_path, refusal):
     scenario = pytest_output if refusal is None else REFUSALS[refusal](pytest_output)[0]
     lay_out(tmp_path, scenario)
 
-    result = subprocess.run(  # noqa: S603 - the interpreter running this test
+    result = subprocess.run(
         [sys.executable, str(SCRIPT), str(scenario.expected_reports)],
         cwd=tmp_path,
         capture_output=True,

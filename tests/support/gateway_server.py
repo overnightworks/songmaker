@@ -26,10 +26,10 @@ _HEADERS_OF_THE_TRANSPORT: Final = frozenset({"content-length", "transfer-encodi
 
 def _gateway_handler(gateway: FakeGateway) -> type[BaseHTTPRequestHandler]:
     class GatewayRequestHandler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802 - the name http.server dispatches on
+        def do_GET(self) -> None:
             self._answer()
 
-        def do_POST(self) -> None:  # noqa: N802 - the name http.server dispatches on
+        def do_POST(self) -> None:
             self._answer()
 
         def _answer(self) -> None:
@@ -72,7 +72,7 @@ def _gateway_handler(gateway: FakeGateway) -> type[BaseHTTPRequestHandler]:
             readable, _, _ = select.select([self.connection], [], [], 0)
             return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
 
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        def log_message(self, format: str, *args: object) -> None:
             """Keep the test output free of per-request lines."""
 
     return GatewayRequestHandler

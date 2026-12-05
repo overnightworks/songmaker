@@ -28,7 +28,7 @@ class Tool:
     name: str
     method: str
     template: str
-    arguments: Arguments = lambda subject, other: {}  # noqa: ARG005
+    arguments: Arguments = lambda subject, other: {}
     crossed: bool = False
 
     def arguments_for(self, subject: str, other: str | None = None) -> dict:
