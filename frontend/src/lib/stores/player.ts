@@ -89,6 +89,7 @@ import {
 	pendingStart,
 	playStartNotice,
 	setPendingStart,
+	shownTakeOf,
 	startAwaitsNetwork,
 	transportOfTheStart,
 	waitingStartOf,
@@ -1045,8 +1046,9 @@ export async function playPlaylistEntry(
 // A song box on the album page (#1383) does the same for the album: it plays
 // the song with the rest of the album queued around it.
 export async function playAlbumSong(albumId: string, songId: string): Promise<void> {
+	const shown = shownTakeOf(audioPlayer.current, get(playStartNotice), get(pendingStart));
 	await playRow({
-		alreadyLoaded: isSongCurrent(songId),
+		alreadyLoaded: shown?.songId === songId,
 		start: () => playAlbum(albumId, { songId })
 	});
 }
@@ -1330,12 +1332,6 @@ function playingPlaylistEntry(ctx: QueueContext): PlaylistEntryItem | undefined 
 function listenSourcePlaylistId(ctx: QueueContext): string | null {
 	if (ctx.type !== 'playlist' || !playingPlaylistEntry(ctx)) return null;
 	return ctx.playlist.id;
-}
-
-// Whether a song is the one the transport is holding right now, whichever of
-// its takes that is: an album row and its rail track mark the song, not a take.
-export function isSongCurrent(songId: string): boolean {
-	return audioPlayer.current?.songId === songId;
 }
 
 // A playlist entry's `position` is the playlist's order of record, so a
