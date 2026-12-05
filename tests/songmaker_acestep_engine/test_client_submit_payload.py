@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from songmaker_acestep_engine.client import build_submit_payload
@@ -19,8 +21,8 @@ _OPTIONAL_KEYS = (
 )
 
 
-def _cell(**changes: object) -> AceStepConfig:
-    return AceStepConfig(prompt="test", lyrics="la la", **changes)  # type: ignore[arg-type]
+def _cell(**changes: Any) -> AceStepConfig:
+    return AceStepConfig(prompt="test", lyrics="la la", **changes)
 
 
 @pytest.mark.parametrize(

@@ -10,6 +10,7 @@ allow_population_by_field_name which pydantic v2 has renamed but still honours.
 """
 from __future__ import annotations
 
+import importlib
 import inspect
 import re
 import sys
@@ -28,6 +29,7 @@ from songmaker_acestep_engine.client import (
     AceStepClient,
     build_submit_payload,
 )
+from songmaker_acestep_engine.models import AceStepConfig
 
 _VENDORED_ACESTEP_PATH = (
     Path(__file__).resolve().parents[2] / "vendor" / "acestep"
@@ -38,25 +40,24 @@ if str(_VENDORED_ACESTEP_PATH) not in sys.path:
 with warnings.catch_warnings():
     warnings.filterwarnings("ignore", message=".*allow_population_by_field_name.*")
     try:
-        from acestep.api.http.release_task_models import (  # type: ignore[import-not-found]
-            GenerateMusicRequest,
-        )
+        GenerateMusicRequest = importlib.import_module(
+            "acestep.api.http.release_task_models",
+        ).GenerateMusicRequest
     except ImportError as exc:
-        GenerateMusicRequest = None  # type: ignore[assignment,misc]
         _VENDORED_IMPORT_ERROR = str(exc)
     else:
         _VENDORED_IMPORT_ERROR = ""
 
 # Per test, not for the module, so every test is collected and reported as skipped by its node id.
 pytestmark = pytest.mark.skipif(
-    GenerateMusicRequest is None,
+    bool(_VENDORED_IMPORT_ERROR),
     reason=f"vendored acestep package not importable: {_VENDORED_IMPORT_ERROR}",
 )
 
 try:
-    from acestep.api.http.release_task_request_parser import (  # type: ignore[import-not-found]
-        parse_release_task_request,
-    )
+    parse_release_task_request = importlib.import_module(
+        "acestep.api.http.release_task_request_parser",
+    ).parse_release_task_request
 except ImportError:
     # Source: vendor/acestep/acestep/api/http/release_task_request_parser.py:110-111
     _FORK_MULTIPART_AUDIO_FIELDS = {
@@ -79,8 +80,6 @@ else:
             r'ctx_upload = form\.get\("([^\"]+)"\)',
         ),
     }
-
-from songmaker_acestep_engine.models import AceStepConfig  # noqa: E402
 
 
 def _base_config(**overrides) -> AceStepConfig:
