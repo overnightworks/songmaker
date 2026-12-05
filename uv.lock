@@ -1413,8 +1413,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.85.0"
-source = { git = "https://github.com/overnightworks/agents?rev=v0.85.0#a3f53852a73973490b73cf70168a0356abbe27f7" }
+version = "0.96.0"
+source = { git = "https://github.com/overnightworks/agents?rev=v0.96.0#ced7b0799a8be93cd16ecc10529383c94d380477" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -2351,8 +2351,8 @@ requires-dist = [
     { name = "numba", marker = "extra == 'whisper'" },
     { name = "numpy", specifier = ">=1.26,<3" },
     { name = "nvidia-ml-py3", marker = "extra == 'acestep-worker'", specifier = ">=7.352,<8" },
-    { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?rev=v0.85.0" },
-    { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?rev=v0.85.0" },
+    { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?rev=v0.96.0" },
+    { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?rev=v0.96.0" },
     { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?rev=v0.43.1" },
     { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
