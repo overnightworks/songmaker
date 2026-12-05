@@ -44,13 +44,15 @@ with warnings.catch_warnings():
             "acestep.api.http.release_task_models",
         ).GenerateMusicRequest
     except ImportError as exc:
+        _VENDORED_IMPORTABLE = False
         _VENDORED_IMPORT_ERROR = str(exc)
     else:
+        _VENDORED_IMPORTABLE = True
         _VENDORED_IMPORT_ERROR = ""
 
 # Per test, not for the module, so every test is collected and reported as skipped by its node id.
 pytestmark = pytest.mark.skipif(
-    bool(_VENDORED_IMPORT_ERROR),
+    not _VENDORED_IMPORTABLE,
     reason=f"vendored acestep package not importable: {_VENDORED_IMPORT_ERROR}",
 )
 
