@@ -12,7 +12,6 @@
 		takeVersion
 	} from '#lib/constants/now-playing.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
-	import { songList } from '#lib/stores/libraryData.ts';
 	import {
 		openAlbum,
 		openPlaylist,
@@ -40,7 +39,6 @@
 	} from '#lib/stores/player.ts';
 	import { playbackPresentation } from '#lib/stores/playbackPresentation.ts';
 	import {
-		buildQueueViewModel,
 		libraryQueueSkippedComplete,
 		playbackSource,
 		queueContext
@@ -95,10 +93,7 @@
 	const surface = $derived($nowPlayingSurface === 'docked' ? 'docked' : 'full');
 	const presentation = $derived($playbackPresentation());
 	const shownTake = $derived(presentation.shownTake);
-	const waitingSong = $derived(presentation.waitingSong);
-	const blockedNotice = $derived(presentation.blockedNotice);
 	const ctx = $derived($queueContext);
-	const songs = $derived($songList);
 	const shuffle = $derived($shuffleEnabled);
 	const isLibraryQueue = $derived(ctx.type === 'library');
 	// Only the library queue is built from a take pool, so only it hands the
@@ -108,26 +103,14 @@
 	);
 	const skipped = $derived(isLibraryQueue ? $libraryQueueSkipped : []);
 	const skippedComplete = $derived(isLibraryQueue ? $libraryQueueSkippedComplete : true);
-	// The again line follows which takes of a song queue can still play, which
-	// songs decides.
-	const queueVm = $derived(buildQueueViewModel(ctx, presentation.current, songs));
+	const queueVm = $derived(presentation.queue);
 	const source: NowPlayingSource | null = $derived.by(() => {
 		const playing = $playbackSource;
 		return playing ? { ...playing, open: () => leaveFor(() => openSource(playing)) } : null;
 	});
 
 	const shownInfo = $derived(
-		waitingSong
-			? {
-					...info,
-					songTitle: waitingSong.songTitle,
-					albumTitle: waitingSong.albumTitle,
-					artist: waitingSong.artist,
-					lyrics: ''
-				}
-			: blockedNotice
-				? { ...info, songTitle: blockedNotice, albumTitle: '', artist: '', lyrics: '' }
-				: info
+		presentation.startWords ? { ...info, ...presentation.startWords, lyrics: '' } : info
 	);
 	const albumLine = $derived(
 		[shownInfo.albumTitle, shownInfo.artist].filter((part) => part.length > 0).join(' · ')

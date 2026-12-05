@@ -24,7 +24,7 @@ import {
 	playIdleStart,
 	retryLastPlayIntent
 } from '#lib/stores/player.ts';
-import { queueContext } from '#lib/stores/queue.ts';
+import { buildQueueViewModel, queueContext, type QueueViewModel } from '#lib/stores/queue.ts';
 import { pageText } from '#lib/utils/page-words.ts';
 
 // What a surface without a take says in the place of the take's title and
@@ -36,6 +36,12 @@ interface StartLine {
 	sentence: boolean;
 }
 
+interface StartWords {
+	songTitle: string;
+	albumTitle: string;
+	artist: string;
+}
+
 interface PlaybackPresentation {
 	current: PlaybackInfo | null;
 	shownTake: PlaybackInfo | null;
@@ -44,6 +50,11 @@ interface PlaybackPresentation {
 	loadingLabel: string | null;
 	holdsStart: boolean;
 	startLine: (idleLabel: string) => StartLine | null;
+	// The words Now Playing shows in place of the take's while a start waits or
+	// is blocked; null while the take speaks for itself.
+	startWords: StartWords | null;
+	// The queue marks the shown take's place; a waiting or blocked start marks none.
+	queue: QueueViewModel;
 	transport: TransportState;
 	currentTime: number;
 	duration: number;
@@ -70,6 +81,16 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 			const loadingLabel =
 				waitingSong && $notice === 'building' ? pageText('player.loading') : null;
 			const shownTake = shownTakeOf(current, $notice, $pending);
+			const startWords = waitingSong
+				? {
+						songTitle: waitingSong.songTitle,
+						albumTitle: waitingSong.albumTitle,
+						artist: waitingSong.artist
+					}
+				: blockedNotice
+					? { songTitle: blockedNotice, albumTitle: '', artist: '' }
+					: null;
+			const queue = buildQueueViewModel($ctx, shownTake, $songs);
 			const transport = transportOfTheStart(current, $notice, audioPlayer.transport, $pending);
 			const currentTime = shownTake ? audioPlayer.currentTime : 0;
 			const duration = shownTake ? audioPlayer.duration : 0;
@@ -93,6 +114,8 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 				holdsStart: current !== null || $pending !== null,
 				startLine: (idleLabel) =>
 					startLineOf($notice, waitingSong, blockedNotice, loadingLabel, idleLabel),
+				startWords,
+				queue: startWords ? { ...queue, currentIndex: -1 } : queue,
 				transport,
 				currentTime,
 				duration,

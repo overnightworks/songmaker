@@ -104,16 +104,24 @@
 		shuffle?: boolean;
 		shuffleLabel?: string;
 		onToggleShuffle?: () => void;
-		// Play and the slider act on audioPlayer unless the caller supplies its own state.
+		// Play and the slider act on the audioPlayer unless the caller owns
+		// what they mean: a share page starts its first track before anything
+		// is loaded, and starts again once it played to its end.
 		transportOverride?: typeof audioPlayer.transport | null;
+		// The state the frame reads in place of audioPlayer's: the caller
+		// supplies the time, the duration and whether its take is the one
+		// the player holds.
 		timeline?: { currentTime: number; duration: number; takeIsCurrent: boolean } | null;
 		onTogglePlay?: () => void;
 		onSeek?: (seconds: number) => void;
-		// Playback ran out with nothing after it: Play becomes '↻ Play again' and the slider holds the end.
+		// The caller's playback ran out with nothing after it: Play becomes
+		// '↻ Play again' and the slider stays at the end, where the player
+		// itself goes back to 0:00.
 		ended?: boolean;
 		// Why there is nothing to play; Play is dimmed and this line says so.
 		unplayableNotice?: string | null;
-		// Phone right-panel trigger (read only where a rightPanel is given).
+		// The phone's trigger for the right panel: what plays next and the
+		// panel's name. Read only where a rightPanel is given.
 		upNextTitle?: string | null;
 		rightPanelLabel?: string;
 		// The mobile sheet's accessible name. Independent of rightPanelLabel

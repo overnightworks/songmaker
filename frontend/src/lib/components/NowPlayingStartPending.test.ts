@@ -7,10 +7,12 @@ import * as playerStore from '#lib/stores/player.ts';
 import { nowPlayingSurface } from '#lib/stores/player.ts';
 import { playStartNotice, setPendingStart } from '#lib/stores/playStartState.ts';
 import { queueContext } from '#lib/stores/queue.ts';
-import { makeAlbum, makeSong } from '#lib/test-utils/factories.ts';
+import { makeAlbum, makeGeneration, makeSong } from '#lib/test-utils/factories.ts';
 import {
 	loadPausedTakeOfAnotherAlbum,
 	queuedSongDefaults,
+	genDefaults,
+	makePlayback,
 	STARTING_SONG
 } from '#lib/test-utils/queue-scenarios.ts';
 import { playButton } from '#lib/test-utils/transport-face.ts';
@@ -163,30 +165,43 @@ describe('NowPlaying and PlayerBar share playback presentation', () => {
 	);
 
 	it('NowPlaying zeroes timeline and disables seek slider during pending and blocked starts', async () => {
+		const loaded = audioPlayer.current;
+		const otherSong = makeSong({ ...queuedSongDefaults(), id: 's8', title: 'Later Song' });
+		queueContext.set({
+			type: 'library',
+			takes: [
+				...(loaded ? [loaded] : []),
+				makePlayback(makeGeneration({ ...genDefaults, id: 'g8', song_id: 's8' }), otherSong)
+			]
+		});
 		await SURFACES[0].mount();
 		const times = () =>
 			[...target.querySelectorAll('.progress-times .time')].map((el) => el.textContent?.trim());
 		const seekDisabled = () => target.querySelector<HTMLInputElement>('.seek-input')?.disabled;
+		const queueMarks = () => target.querySelectorAll('.queue-row[aria-current="true"]').length;
 
-		expect({ times: times(), seekDisabled: seekDisabled() }).toEqual({
+		expect({ times: times(), seekDisabled: seekDisabled(), queueMarks: queueMarks() }).toEqual({
 			times: ['0:42', '3:00'],
-			seekDisabled: false
+			seekDisabled: false,
+			queueMarks: 1
 		});
 
 		playStartNotice.set('building');
 		setPendingStart({ albumId: 'a1', songId: 's1', song: STARTING_SONG });
 		await tick();
-		expect({ times: times(), seekDisabled: seekDisabled() }).toEqual({
+		expect({ times: times(), seekDisabled: seekDisabled(), queueMarks: queueMarks() }).toEqual({
 			times: ['0:00', '0:00'],
-			seekDisabled: true
+			seekDisabled: true,
+			queueMarks: 0
 		});
 
 		setPendingStart(null);
 		playStartNotice.set('blocked');
 		await tick();
-		expect({ times: times(), seekDisabled: seekDisabled() }).toEqual({
+		expect({ times: times(), seekDisabled: seekDisabled(), queueMarks: queueMarks() }).toEqual({
 			times: ['0:00', '0:00'],
-			seekDisabled: true
+			seekDisabled: true,
+			queueMarks: 0
 		});
 	});
 
