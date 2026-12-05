@@ -21,7 +21,7 @@ from support.cover_refusals import (
     COVER_VARIANT_UNKNOWN,
 )
 from support.image_files import jpeg_bytes, png_bytes
-from support.log_fields import logged_field_values
+from support.log_fields import logged_events, logged_field_values
 from support.web_app import authed_test_app, seed_user, web_client
 
 from songmaker_cli.cleanup import run_cleanup_expired
@@ -441,7 +441,7 @@ def test_cleanup_expired_unlinks_covers_and_logs_deletions_only_after_commit(
         with caplog.at_level(logging.INFO, logger="songmaker_cli.cleanup"):
             with pytest.raises(RuntimeError, match="commit failed"):
                 run_cleanup_expired(pg_factory, audio_dir)
-        assert not [record for record in caplog.records if record.getMessage().endswith(".purged")]
+        assert logged_events(caplog, "songmaker_cli.cleanup") == []
         assert live_album_dir.is_dir()
         assert expired_album_dir.is_dir()
         return
