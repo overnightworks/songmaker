@@ -9,6 +9,12 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
+from agents.mcp_server import relayed_call
+from agents.member import CallMeta, Party, PartyKind, RelayedCallRefusal
+from agents.tools import ToolFacts, ToolKind
+from agents.turn import Principal
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
 from sqlalchemy.orm import sessionmaker
 from support.mcp_world import (
     AGENT_SUBJECT,
@@ -20,7 +26,11 @@ from support.realm import ADMIN_GROUP, AGENT_GROUP, LOGIN_GROUP, MCP_GROUP
 from support.token_world import TokenWorld
 from webauth.ports import AccountKind
 
+from songmaker_cli.agent.mcp import ToolEffect, agent_tool
+from songmaker_cli.api import router as api_router
 from songmaker_cli.db.models import AuditLog, User
+
+RELAY_TOOL = "tell_relayed_call"
 
 
 def _account_kinds(mcp: McpWorld) -> dict[str, AccountKind]:
@@ -102,3 +112,58 @@ def test_agent_claims_outside_the_agent_group_keep_a_person_account_a_person(mcp
     mcp.call("list_albums", {}, **agent_claims(groups=(LOGIN_GROUP, MCP_GROUP)))
 
     assert _account_kinds(mcp)[TokenWorld.ALICE] == AccountKind.PERSON
+
+
+class _RelayedPeople(BaseModel):
+    subs: list[str]
+
+
+@pytest.fixture
+def relaying(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory: sessionmaker,
+    lifespans: ExitStack,
+) -> McpWorld:
+    """The MCP world whose app also serves a tool that declares facts and tells the relayed call."""
+    router = APIRouter()
+
+    @router.get(
+        f"/{RELAY_TOOL}",
+        description="Tell whom the relayed call says were present.",
+        openapi_extra=agent_tool(
+            name=RELAY_TOOL, effect=ToolEffect.READ_ONLY,
+            facts=ToolFacts(kind=ToolKind.FROM_ARGUMENTS),
+        ),
+    )
+    def tell_relayed_call(request: Request) -> _RelayedPeople:
+        call = relayed_call(request.scope)
+        assert call is not None
+        return _RelayedPeople(subs=[party.principal.sub for party in call.told_present])
+
+    monkeypatch.setattr(api_router, "routes", [*api_router.routes, *router.routes])
+    monkeypatch.setenv("TOKEN_CLIENTS", TokenWorld.HAL)
+    return build_mcp_world(tmp_path, monkeypatch, pg_factory, lifespans)
+
+
+def _call_meta_of(world: McpWorld, subject: str) -> CallMeta:
+    principal = Principal(iss=world.world.issuer.issuer, sub=subject)
+    return CallMeta(told_present=(Party(principal=principal, kind=PartyKind.AGENT),))
+
+
+def test_an_agent_accounts_relayed_call_reaches_a_tool_that_declares_facts(
+    relaying: McpWorld,
+) -> None:
+    meta = _call_meta_of(relaying, AGENT_SUBJECT)
+
+    reply = relaying.call(RELAY_TOOL, subject=AGENT_SUBJECT, call_meta=meta, **agent_claims())
+
+    assert (reply.is_error, reply.json()) == (False, {"subs": [AGENT_SUBJECT]})
+
+
+def test_a_persons_relayed_call_is_refused_as_no_agent_account(relaying: McpWorld) -> None:
+    meta = _call_meta_of(relaying, TokenWorld.ALICE)
+
+    reply = relaying.call(RELAY_TOOL, call_meta=meta)
+
+    assert (reply.is_error, reply.json()) == (
+        True, {"refused": RelayedCallRefusal.NOT_AN_AGENT_ACCOUNT.value},
+    )
