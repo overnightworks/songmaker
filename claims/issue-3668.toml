@@ -1,8 +1,0 @@
-claim_id = "612507ff85634b20a3a069c60c12d735"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "43ef44b6d0c0dc48523c30cd08a0d72182d95490"
-branch = "claude/issue-3668-types-are-honest-and-dead-suppression-co"
-scope = ["quality/baseline.toml", "scripts/check_type_findings.txt", "src/songmaker_acestep_worker/__main__.py", "src/songmaker_acestep_worker/wrapper.py", "src/songmaker_cli/scoring/audiobox_aesthetics.py", "src/songmaker_cli/scoring/pipeline.py", "src/songmaker_cli/scoring/subprocess_runner.py", "src/songmaker_cli/scoring/text_accuracy.py", "tests"]
-opened_commit = "8883ae0217d3aa5030adcfb4bd20e38668f07019"
-whole_reason = "One marker kind across its test callers: the ports, the fakes that implement them and the dead codes in the same test files change together or the files are touched twice."
