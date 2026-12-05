@@ -1,0 +1,7 @@
+claim_id = "96240a635eb54040944ba5b55b6c662c"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "c70f4e225d2e85e1e3bf64af5a17bace5438e77a"
+branch = "claude/issue-3683-the-weekly-sonarcloud-and-codeql-read-is"
+scope = [".aco/board.toml"]
+opened_commit = "790b5b09505452408c42bba011699969b41320bd"
