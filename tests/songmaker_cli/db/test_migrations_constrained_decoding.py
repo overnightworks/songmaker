@@ -22,13 +22,12 @@ MIGRATION = (
 )
 PREVIOUS_REVISION = "a4c7e19b3d52"
 UNRELATED = {"guidance_scale": 7.0, "bpm": 96}
+EVENT = "constrained_decoding.deleted"
 
 
 @pytest.fixture
 def migration():
     return importlib.import_module(MIGRATION)
-
-EVENT = "constrained_decoding.deleted"
 
 
 def _seed_params_of_takes(engine, values: dict[str, dict | list | None]) -> None:
