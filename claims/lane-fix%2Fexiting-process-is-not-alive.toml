@@ -1,7 +1,0 @@
-claim_id = "e0fe1e1578514688bbfb516100126fc2"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "788576e8cfe8f0383f15bd2bef0207f74544da2e"
-branch = "fix/exiting-process-is-not-alive"
-scope = ["tests/songmaker_cli/test_server_two_web_processes.py"]
-opened_commit = "34a77f186792408a3a14711cc10f94abba3b13ef"
