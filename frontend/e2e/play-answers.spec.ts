@@ -66,9 +66,18 @@ test.describe('a tap on Play on a stalling connection', () => {
 			const [stoppedTrack, startingTrack] = library.albumTracks;
 			const rowOf = (songTitle: string) =>
 				workspace(page).getByRole('button', { name: nameStartingWith(songTitle) });
-			const title = page.locator('#now-playing-title');
+			const nowPlaying = page.getByRole('dialog');
+			const title = nowPlaying.locator('#now-playing-title');
 			await page.goto(`/album/${library.albumId}`);
 			await rowOf(stoppedTrack.songTitle).click();
+			await expect(
+				page
+					.getByRole('contentinfo')
+					.getByRole('button', { name: words['transport.pause'], exact: true })
+			).toBeVisible();
+			// A reload leaves the take loaded and the album's other songs unfetched, so their
+			// takes are still on their way when the next song starts.
+			await page.reload();
 			await openNowPlayingFromBar(page, 'mobile', stoppedTrack.songTitle);
 			await expect(title).toHaveText(stoppedTrack.songTitle);
 			const stall = async (route: { abort: (reason: string) => Promise<void> }) => {
@@ -82,16 +91,16 @@ test.describe('a tap on Play on a stalling connection', () => {
 			await rowOf(startingTrack.songTitle).dispatchEvent('click');
 
 			await expect(title).toHaveText(startingTrack.songTitle, { timeout: ANSWERS_AT_ONCE_MS });
-			await expect(page.getByText(words['player.loading'], { exact: true })).toBeVisible({
+			await expect(nowPlaying.getByText(words['player.loading'], { exact: true })).toBeVisible({
 				timeout: ANSWERS_AT_ONCE_MS
 			});
-			await expect(page.getByText(stoppedTrack.songTitle, { exact: true })).toHaveCount(0);
+			await expect(nowPlaying.getByText(stoppedTrack.songTitle, { exact: true })).toHaveCount(0);
 
 			await expect(title).toHaveText(words['player.startBlocked'], {
 				timeout: TAKES_STALL_MS + 5_000
 			});
-			await expect(page.getByText(words['player.loading'], { exact: true })).toHaveCount(0);
-			await expect(page.getByText(stoppedTrack.songTitle, { exact: true })).toHaveCount(0);
+			await expect(nowPlaying.getByText(words['player.loading'], { exact: true })).toHaveCount(0);
+			await expect(nowPlaying.getByText(stoppedTrack.songTitle, { exact: true })).toHaveCount(0);
 			await expect(page.getByRole('alert')).toHaveCount(0);
 
 			await page.unroute((url) => SONG_TAKES_PATH.test(url.pathname), stall);
