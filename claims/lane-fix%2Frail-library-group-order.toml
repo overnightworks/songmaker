@@ -1,8 +1,0 @@
-claim_id = "10616221961e46b3af2a74e54b8ba236"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "397174e1e85ab519685be2712535bd2ef0506c28"
-branch = "fix/rail-library-group-order"
-scope = ["frontend/src/lib/components/shell"]
-opened_commit = "c7df02434379218ef2c8e165a68b73a4da8d6392"
-whole_reason = "The failing test and the component or shared test state it depends on sit in this one folder; the cause decides which file changes."
