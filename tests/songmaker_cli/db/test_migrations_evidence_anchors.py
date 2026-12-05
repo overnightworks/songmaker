@@ -5,12 +5,11 @@ from __future__ import annotations
 import importlib
 
 import pytest
-import sqlalchemy as sa
 from alembic import command
 from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
-from support.migration_chain import seeded_then_upgraded
+from support.migration_chain import rows_in, seeded_then_upgraded
 from support.reference_link_migration import execute
 
 MIGRATION = importlib.import_module(
@@ -68,11 +67,6 @@ def _link_the_record(engine: Engine) -> None:
     )
 
 
-def _rows_in(engine: Engine, table: str) -> int:
-    with engine.connect() as connection:
-        return connection.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar_one()
-
-
 @pytest.fixture
 def upgraded(reference_link_database) -> Engine:
     return seeded_then_upgraded(
@@ -81,8 +75,8 @@ def upgraded(reference_link_database) -> Engine:
 
 
 def test_upgrade_keeps_the_existing_record_and_links_nothing(upgraded: Engine) -> None:
-    assert _rows_in(upgraded, "take_evidence") == 1
-    assert [_rows_in(upgraded, table) for table in ANCHOR_TABLES] == [0, 0, 0]
+    assert rows_in(upgraded, "take_evidence") == 1
+    assert [rows_in(upgraded, table) for table in ANCHOR_TABLES] == [0, 0, 0]
 
 
 def test_a_second_anchor_for_a_day_is_refused(upgraded: Engine) -> None:
@@ -98,8 +92,8 @@ def test_a_link_goes_with_its_record_and_the_day_stays(upgraded: Engine) -> None
 
     execute(upgraded, "DELETE FROM take_evidence WHERE id = 'record'")
 
-    assert _rows_in(upgraded, "evidence_anchors") == 1
-    assert _rows_in(upgraded, "take_evidence_anchors") == 0
+    assert rows_in(upgraded, "evidence_anchors") == 1
+    assert rows_in(upgraded, "take_evidence_anchors") == 0
 
 
 def test_a_link_to_a_day_that_was_not_stamped_is_refused(upgraded: Engine) -> None:
@@ -114,7 +108,7 @@ def test_downgrade_refuses_once_a_day_is_stamped(reference_link_database, upgrad
     with pytest.raises(RuntimeError, match="restore a backup instead"):
         command.downgrade(config, MIGRATION.down_revision)
 
-    assert _rows_in(upgraded, "evidence_anchors") == 1
+    assert rows_in(upgraded, "evidence_anchors") == 1
 
 
 def test_downgrade_drops_the_empty_tables_and_keeps_the_record(
@@ -125,4 +119,4 @@ def test_downgrade_drops_the_empty_tables_and_keeps_the_record(
     command.downgrade(config, MIGRATION.down_revision)
 
     remaining = set(inspect(upgraded).get_table_names())
-    assert (remaining.isdisjoint(ANCHOR_TABLES), _rows_in(upgraded, "take_evidence")) == (True, 1)
+    assert (remaining.isdisjoint(ANCHOR_TABLES), rows_in(upgraded, "take_evidence")) == (True, 1)

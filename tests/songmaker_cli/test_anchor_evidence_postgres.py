@@ -45,7 +45,7 @@ THIRD_DAY = date(2026, 12, 5)
 TODAY = NOW.date()
 
 
-def _at(day: date, hour: int = 12, minute: int = 0) -> datetime:
+def _created_at(day: date, hour: int = 12, minute: int = 0) -> datetime:
     return datetime(day.year, day.month, day.day, hour, minute, tzinfo=UTC)
 
 
@@ -116,9 +116,9 @@ def world(pg_factory: sessionmaker[Session]) -> World:
 def test_a_past_day_is_stamped_once_with_its_records_in_order_and_each_linked(
     world: World,
 ) -> None:
-    world.add_record("b", _at(FIRST_DAY, 9))
-    world.add_record("a", _at(FIRST_DAY, 9, 30))
-    world.add_record("c", _at(FIRST_DAY, 9))
+    world.add_record("b", _created_at(FIRST_DAY, 9))
+    world.add_record("a", _created_at(FIRST_DAY, 9, 30))
+    world.add_record("c", _created_at(FIRST_DAY, 9))
 
     report = world.run()
 
@@ -132,7 +132,7 @@ def test_a_past_day_is_stamped_once_with_its_records_in_order_and_each_linked(
 
 
 def test_the_calendars_receive_the_stored_root(world: World) -> None:
-    world.add_record("a", _at(FIRST_DAY))
+    world.add_record("a", _created_at(FIRST_DAY))
 
     world.run()
 
@@ -142,7 +142,7 @@ def test_the_calendars_receive_the_stored_root(world: World) -> None:
 
 
 def test_today_is_not_stamped(world: World) -> None:
-    world.add_record("a", _at(TODAY, 1))
+    world.add_record("a", _created_at(TODAY, 1))
 
     report = world.run()
 
@@ -150,7 +150,7 @@ def test_today_is_not_stamped(world: World) -> None:
 
 
 def test_a_second_run_writes_and_submits_nothing(world: World) -> None:
-    world.add_record("a", _at(FIRST_DAY))
+    world.add_record("a", _created_at(FIRST_DAY))
     world.run()
     submissions, rows = world.submissions(), world.row_counts()
 
@@ -162,8 +162,8 @@ def test_a_second_run_writes_and_submits_nothing(world: World) -> None:
 
 
 def test_missed_days_are_stamped_oldest_first(world: World) -> None:
-    world.add_record("second", _at(SECOND_DAY))
-    world.add_record("first", _at(FIRST_DAY))
+    world.add_record("second", _created_at(SECOND_DAY))
+    world.add_record("first", _created_at(FIRST_DAY))
 
     report = world.run()
 
@@ -178,10 +178,10 @@ def test_missed_days_are_stamped_oldest_first(world: World) -> None:
 def test_a_record_committed_after_its_day_was_stamped_joins_the_next_stamped_day(
     world: World,
 ) -> None:
-    world.add_record("early", _at(FIRST_DAY))
-    world.run(_at(SECOND_DAY, 1))
-    world.add_record("late", _at(FIRST_DAY, 23, 59))
-    world.add_record("next", _at(SECOND_DAY))
+    world.add_record("early", _created_at(FIRST_DAY))
+    world.run(_created_at(SECOND_DAY, 1))
+    world.add_record("late", _created_at(FIRST_DAY, 23, 59))
+    world.add_record("next", _created_at(SECOND_DAY))
 
     world.run()
 
@@ -194,9 +194,9 @@ def test_a_record_committed_after_its_day_was_stamped_joins_the_next_stamped_day
 def test_a_late_record_of_a_stamped_day_is_stamped_in_the_next_day_without_records(
     world: World,
 ) -> None:
-    world.add_record("early", _at(FIRST_DAY))
-    world.run(_at(SECOND_DAY, 1))
-    world.add_record("late", _at(FIRST_DAY, 23, 59))
+    world.add_record("early", _created_at(FIRST_DAY))
+    world.run(_created_at(SECOND_DAY, 1))
+    world.add_record("late", _created_at(FIRST_DAY, 23, 59))
 
     world.run()
 
@@ -204,8 +204,8 @@ def test_a_late_record_of_a_stamped_day_is_stamped_in_the_next_day_without_recor
 
 
 def test_a_record_of_a_later_day_waits_for_its_own_day(world: World) -> None:
-    world.add_record("first", _at(FIRST_DAY))
-    world.add_record("third", _at(THIRD_DAY))
+    world.add_record("first", _created_at(FIRST_DAY))
+    world.add_record("third", _created_at(THIRD_DAY))
 
     world.run()
 
@@ -214,8 +214,8 @@ def test_a_record_of_a_later_day_waits_for_its_own_day(world: World) -> None:
 
 
 def test_a_record_deleted_while_its_day_is_stamped_does_not_fail_the_day(world: World) -> None:
-    world.add_record("gone", _at(FIRST_DAY, 9))
-    world.add_record("kept", _at(FIRST_DAY, 10))
+    world.add_record("gone", _created_at(FIRST_DAY, 9))
+    world.add_record("kept", _created_at(FIRST_DAY, 10))
 
     def delete_the_record() -> None:
         with world.factory.begin() as session:
@@ -232,7 +232,7 @@ def test_a_record_deleted_while_its_day_is_stamped_does_not_fail_the_day(world: 
 def test_fewer_than_two_answering_calendars_write_nothing_and_the_next_run_stamps(
     world: World,
 ) -> None:
-    world.add_record("a", _at(FIRST_DAY))
+    world.add_record("a", _created_at(FIRST_DAY))
     for calendar in world.calendars.calendars[1:]:
         calendar.failure = URLError("unreachable")
 
@@ -247,8 +247,8 @@ def test_fewer_than_two_answering_calendars_write_nothing_and_the_next_run_stamp
 
 
 def test_a_short_day_stops_the_run_so_a_later_day_is_not_stamped_first(world: World) -> None:
-    world.add_record("first", _at(FIRST_DAY))
-    world.add_record("second", _at(SECOND_DAY))
+    world.add_record("first", _created_at(FIRST_DAY))
+    world.add_record("second", _created_at(SECOND_DAY))
     for calendar in world.calendars.calendars[1:]:
         calendar.failure = URLError("unreachable")
 
@@ -258,8 +258,8 @@ def test_a_short_day_stops_the_run_so_a_later_day_is_not_stamped_first(world: Wo
 
 
 def _stamped_day_with_a_confirmation(world: World, *, confirmed_by: FakeCalendar) -> None:
-    world.add_record("a", _at(FIRST_DAY))
-    world.run(_at(SECOND_DAY, 1))
+    world.add_record("a", _created_at(FIRST_DAY))
+    world.run(_created_at(SECOND_DAY, 1))
     confirmed_by.confirmed_in_block = BLOCK_HEIGHT
 
 
@@ -287,8 +287,8 @@ def test_a_complete_day_is_not_asked_again_and_a_rerun_adds_nothing(world: World
 
 
 def test_a_day_nobody_confirmed_yet_adds_no_proof_and_no_failure(world: World) -> None:
-    world.add_record("a", _at(FIRST_DAY))
-    world.run(_at(SECOND_DAY, 1))
+    world.add_record("a", _created_at(FIRST_DAY))
+    world.run(_created_at(SECOND_DAY, 1))
 
     report = world.run()
 
@@ -300,10 +300,10 @@ def test_a_day_nobody_confirmed_yet_adds_no_proof_and_no_failure(world: World) -
 def test_an_unreachable_calendar_leaves_a_pending_day_failed_and_stamping_still_runs(
     world: World,
 ) -> None:
-    world.add_record("a", _at(FIRST_DAY))
-    world.run(_at(SECOND_DAY, 1))
+    world.add_record("a", _created_at(FIRST_DAY))
+    world.run(_created_at(SECOND_DAY, 1))
     world.calendars.calendars[0].failure = URLError("unreachable")
-    world.add_record("b", _at(SECOND_DAY))
+    world.add_record("b", _created_at(SECOND_DAY))
 
     report = world.run()
 
@@ -323,8 +323,8 @@ def test_an_unreachable_calendar_does_not_fail_a_day_another_calendar_completed(
 
 
 def test_a_deleted_records_link_goes_and_the_day_stays_as_it_was(world: World) -> None:
-    world.add_record("a", _at(FIRST_DAY))
-    world.add_record("b", _at(FIRST_DAY, 13))
+    world.add_record("a", _created_at(FIRST_DAY))
+    world.add_record("b", _created_at(FIRST_DAY, 13))
     world.run()
     anchor, proofs = world.anchors()[FIRST_DAY].leaf_sha256s, world.proofs(FIRST_DAY)
 
@@ -370,7 +370,7 @@ def test_main_with_nothing_due_exits_zero_asks_no_calendar_and_writes_one_ended_
 def test_main_stamps_a_due_day_and_ends_ok_with_its_counts(
     main_runs_on: World, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    main_runs_on.add_record("a", _at(FIRST_DAY))
+    main_runs_on.add_record("a", _created_at(FIRST_DAY))
 
     status = anchor_evidence.main(client_for=main_runs_on.calendars)
 
@@ -381,7 +381,7 @@ def test_main_stamps_a_due_day_and_ends_ok_with_its_counts(
 def test_main_with_a_due_day_and_too_few_calendars_exits_one_and_the_line_says_failed(
     main_runs_on: World, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    main_runs_on.add_record("a", _at(FIRST_DAY))
+    main_runs_on.add_record("a", _created_at(FIRST_DAY))
     for calendar in main_runs_on.calendars.calendars[1:]:
         calendar.failure = URLError("unreachable")
 
@@ -395,8 +395,8 @@ def test_main_with_a_due_day_and_too_few_calendars_exits_one_and_the_line_says_f
 def test_main_with_an_error_on_a_day_another_calendar_completed_exits_zero_counting_it(
     main_runs_on: World, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    main_runs_on.add_record("a", _at(FIRST_DAY))
-    main_runs_on.run(_at(SECOND_DAY, 1))
+    main_runs_on.add_record("a", _created_at(FIRST_DAY))
+    main_runs_on.run(_created_at(SECOND_DAY, 1))
     main_runs_on.calendars.calendars[0].failure = URLError("unreachable")
     main_runs_on.calendars.calendars[1].confirmed_in_block = BLOCK_HEIGHT
 
@@ -409,9 +409,9 @@ def test_main_with_an_error_on_a_day_another_calendar_completed_exits_zero_count
 def test_main_with_an_error_that_leaves_a_day_pending_exits_one_after_stamping(
     main_runs_on: World, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    main_runs_on.add_record("a", _at(FIRST_DAY))
-    main_runs_on.run(_at(SECOND_DAY, 1))
-    main_runs_on.add_record("b", _at(SECOND_DAY))
+    main_runs_on.add_record("a", _created_at(FIRST_DAY))
+    main_runs_on.run(_created_at(SECOND_DAY, 1))
+    main_runs_on.add_record("b", _created_at(SECOND_DAY))
     main_runs_on.calendars.calendars[0].failure = URLError("unreachable")
 
     status = anchor_evidence.main(client_for=main_runs_on.calendars)

@@ -5,12 +5,11 @@ from __future__ import annotations
 import importlib
 
 import pytest
-import sqlalchemy as sa
 from alembic import command
 from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
-from support.migration_chain import seeded_then_upgraded
+from support.migration_chain import rows_in, seeded_then_upgraded
 from support.reference_link_migration import execute
 
 MIGRATION = importlib.import_module(
@@ -55,11 +54,6 @@ def _insert_record(engine: Engine, generation_id: str = TAKE) -> None:
     )
 
 
-def _rows_in(engine: Engine, table: str) -> int:
-    with engine.connect() as connection:
-        return connection.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar_one()  # noqa: S608 - fixed table names
-
-
 @pytest.fixture
 def upgraded(reference_link_database) -> Engine:
     return seeded_then_upgraded(
@@ -68,7 +62,7 @@ def upgraded(reference_link_database) -> Engine:
 
 
 def test_upgrade_keeps_the_existing_take_and_gives_it_no_record(upgraded: Engine) -> None:
-    assert (_rows_in(upgraded, "generations"), _rows_in(upgraded, TABLE)) == (1, 0)
+    assert (rows_in(upgraded, "generations"), rows_in(upgraded, TABLE)) == (1, 0)
 
 
 def test_a_record_goes_with_its_take(upgraded: Engine) -> None:
@@ -76,7 +70,7 @@ def test_a_record_goes_with_its_take(upgraded: Engine) -> None:
 
     execute(upgraded, "DELETE FROM generations WHERE id = :id", id=TAKE)
 
-    assert _rows_in(upgraded, TABLE) == 0
+    assert rows_in(upgraded, TABLE) == 0
 
 
 def test_a_record_of_a_take_that_does_not_exist_is_refused(upgraded: Engine) -> None:
@@ -93,7 +87,7 @@ def test_a_take_may_have_more_than_one_record(upgraded: Engine) -> None:
         "master_sha256, mp3_sha256, recipe_document, recipe_sha256, created_at FROM take_evidence",
     )
 
-    assert _rows_in(upgraded, TABLE) == 2
+    assert rows_in(upgraded, TABLE) == 2
 
 
 def test_downgrade_drops_the_table_and_keeps_the_take(
@@ -103,6 +97,6 @@ def test_downgrade_drops_the_table_and_keeps_the_take(
 
     command.downgrade(config, MIGRATION.down_revision)
 
-    assert (TABLE in inspect(upgraded).get_table_names(), _rows_in(upgraded, "generations")) == (
+    assert (TABLE in inspect(upgraded).get_table_names(), rows_in(upgraded, "generations")) == (
         False, 1,
     )
