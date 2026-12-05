@@ -1045,13 +1045,10 @@ def test_playlist_response_logs_warning_when_entries_is_none(
     from songmaker_cli.api_models.playlists import PlaylistResponse
 
     fake_playlist = SimpleNamespace(
-        id="pl-broken", title="T", slug="t", entries=None,
-        is_shared=False, share_slug=None, cover_key=None,
-        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        id="pl-broken", title="T", slug="t", entries=None, is_shared=False, share_slug=None,
+        cover_key=None, created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
     with caplog.at_level("WARNING", logger="songmaker_cli.api_models.playlists"):
-        resp = PlaylistResponse.from_orm(fake_playlist, reaches=lambda _: True)
-    assert resp.entry_count == 0
-    assert logged_field_values(caplog, "playlist_id", event="playlist.entries_missing") == [
-        "pl-broken",
-    ]
+        assert PlaylistResponse.from_orm(fake_playlist, reaches=lambda _: True).entry_count == 0
+    logged = logged_field_values(caplog, "playlist_id", event="playlist.entries_missing")
+    assert logged == ["pl-broken"]
