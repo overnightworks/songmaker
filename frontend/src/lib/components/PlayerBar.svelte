@@ -7,12 +7,8 @@
 		albumSongsErrorMessage,
 		albumSongsLoad
 	} from '#lib/stores/libraryData.ts';
-	import {
-		pendingStart,
-		playStartNotice,
-		transportOfTheStart,
-		waitingStartOf
-	} from '#lib/stores/playStartState.ts';
+	import { pendingStart } from '#lib/stores/playStartState.ts';
+	import { playbackPresentation } from '#lib/stores/playbackPresentation.ts';
 	import { idlePlayTarget } from '#lib/stores/idlePlayTarget.ts';
 	import {
 		closeNowPlaying,
@@ -20,13 +16,9 @@
 		nowPlayingOpen,
 		nowPlayingSurface,
 		openNowPlaying,
-		playIdleStart,
 		playNextSong,
 		playPrevSong,
-		canPlayPrevSong,
-		canPlayNextSong,
 		registerNowPlayingTrigger,
-		retryLastPlayIntent,
 		shuffleEnabled,
 		shuffleLabel,
 		toggleShuffle
@@ -45,8 +37,7 @@
 	import {
 		audioPlayer,
 		transportIsBusy,
-		transportOffersPause,
-		transportWaitingNotice
+		transportOffersPause
 	} from '#lib/services/audioPlayer.svelte.ts';
 	import { REDUCED_MOTION_MEDIA, MINI_PLAYER_WITHOUT_COVER_MEDIA } from '#lib/constants/media.ts';
 	import TransportBarFrame from './TransportBarFrame.svelte';
@@ -72,28 +63,19 @@
 	let roomForCover = $state(true);
 	let nowPlayingTrigger: HTMLButtonElement | undefined = $state();
 
-	const current = $derived(audioPlayer.current);
-	const transport = $derived(audioPlayer.transport);
-	const currentTime = $derived(audioPlayer.currentTime);
-	const duration = $derived(audioPlayer.duration);
-	const startNotice = $derived($playStartNotice);
-	// A start that waits for the network shows as the transport's own wait, here
-	// and on the lock screen, which is the only surface with the screen off.
-	const barTransport = $derived(
-		transportOfTheStart(current, startNotice, transport, $pendingStart)
-	);
-	const waitingSong = $derived(waitingStartOf(startNotice, $pendingStart)?.song ?? null);
-	// While a start waits, the bar names it in place of any take still loaded,
-	// so the take it shows, and a press acts on, is none (#1330).
-	const shownTake = $derived(waitingSong || startNotice === 'blocked' ? null : current);
-	// A waiting start has no position yet, so the timeline shows none rather
-	// than where the take it replaced was paused.
-	const shownTime = $derived(shownTake ? currentTime : 0);
-	const shownDuration = $derived(shownTake ? duration : 0);
-	const errorMsg = $derived(transportWaitingNotice(barTransport) ?? audioPlayer.error);
+	const presentation = $derived($playbackPresentation());
+	const current = $derived(presentation.current);
+	const startNotice = $derived(presentation.startNotice);
+	const barTransport = $derived(presentation.transport);
+	const waitingSong = $derived(presentation.waitingSong);
+	const blockedNotice = $derived(presentation.blockedNotice);
+	const shownTake = $derived(presentation.shownTake);
+	const shownTime = $derived(presentation.currentTime);
+	const shownDuration = $derived(presentation.duration);
+	const errorMsg = $derived(presentation.errorMsg);
 
-	const isPlaying = $derived(transport === 'playing');
-	const isLoading = $derived(transportIsBusy(transport));
+	const isPlaying = $derived(barTransport === 'playing');
+	const isLoading = $derived(transportIsBusy(barTransport));
 
 	const songs = $derived($songList);
 	const docked = $derived($nowPlayingSurface === 'docked');
@@ -118,14 +100,9 @@
 			shownTake.generation.generation_number
 		);
 	});
-	const prevSong = $derived(canPlayPrevSong(current, songs, ctx));
-	const nextSong = $derived(canPlayNextSong(current, songs, ctx));
-
-	const playingSong = $derived(songs.find((item) => item.id === shownTake?.songId));
-	const playingAlbumId = $derived(playingSong?.album_id);
-	const coverUrl = $derived(
-		$albumList.find((item) => item.id === playingAlbumId)?.cover?.card ?? null
-	);
+	const playingSong = $derived(presentation.playingSong);
+	const playingAlbumId = $derived(presentation.playingAlbumId);
+	const coverUrl = $derived(presentation.coverUrl);
 
 	// A cut title shows the rest of itself once, then rests at its start with
 	// its ellipsis again; a title that fits, or a listener who asked for less
@@ -151,16 +128,6 @@
 		);
 		return () => scroll.cancel();
 	};
-
-	function togglePlay(): void {
-		if (!shownTake) {
-			void playIdleStart();
-			return;
-		}
-		void retryLastPlayIntent().then((retried) => {
-			if (!retried) audioPlayer.toggle();
-		});
-	}
 
 	// The docked panel is a disclosure the bar owns: the same press that opened
 	// it puts it away again. A dialog surface only ever opens from here.
@@ -194,7 +161,7 @@
 	});
 
 	$effect(() => {
-		if (shownTake) updateMediaSessionPositionState(currentTime, duration);
+		if (shownTake) updateMediaSessionPositionState(shownTime, shownDuration);
 		else clearMediaSessionPositionState();
 	});
 
@@ -272,9 +239,9 @@
 			<span class="track-detail">
 				{startNotice === 'building' ? pageText('player.loading') : waitingSong.albumTitle}
 			</span>
-		{:else if startNotice === 'blocked'}
-			<span class="track-title track-sentence" title={pageText('player.startBlocked')}>
-				{pageText('player.startBlocked')}
+		{:else if blockedNotice}
+			<span class="track-title track-sentence" title={blockedNotice}>
+				{blockedNotice}
 			</span>
 		{:else if startNotice === 'building' || startNotice === 'restoring'}
 			<span class="track-title">{pageText('player.loading')}</span>
@@ -304,14 +271,14 @@
 		currentTime={shownTime}
 		duration={shownDuration}
 		{formatTime}
-		canPrev={Boolean(prevSong)}
-		canNext={Boolean(nextSong)}
+		canPrev={presentation.canPrev}
+		canNext={presentation.canNext}
 		onPrev={playPrevSong}
 		onNext={playNextSong}
 		shuffle={$shuffleEnabled}
 		shuffleLabel={$shuffleLabel}
 		onToggleShuffle={() => void toggleShuffle()}
-		onTogglePlay={togglePlay}
+		onTogglePlay={presentation.togglePlay}
 		onSeek={(seconds) => audioPlayer.seek(seconds)}
 		{trackInfo}
 		nowPlayingOpen={$nowPlayingOpen}

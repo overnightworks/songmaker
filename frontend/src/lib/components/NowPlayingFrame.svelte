@@ -48,6 +48,7 @@
 		shuffleLabel,
 		onToggleShuffle,
 		transportOverride = null,
+		timeline = null,
 		onTogglePlay = () => audioPlayer.toggle(),
 		onSeek = (seconds) => audioPlayer.seek(seconds),
 		ended = false,
@@ -103,20 +104,16 @@
 		shuffle?: boolean;
 		shuffleLabel?: string;
 		onToggleShuffle?: () => void;
-		// Play and the slider act on the audioPlayer unless the caller owns
-		// what they mean: a share page starts its first track before anything
-		// is loaded, and starts again once it played to its end.
+		// Play and the slider act on audioPlayer unless the caller supplies its own state.
 		transportOverride?: typeof audioPlayer.transport | null;
+		timeline?: { currentTime: number; duration: number; takeIsCurrent: boolean } | null;
 		onTogglePlay?: () => void;
 		onSeek?: (seconds: number) => void;
-		// The caller's playback ran out with nothing after it: Play becomes
-		// '↻ Play again' and the slider stays at the end, where the player
-		// itself goes back to 0:00.
+		// Playback ran out with nothing after it: Play becomes '↻ Play again' and the slider holds the end.
 		ended?: boolean;
 		// Why there is nothing to play; Play is dimmed and this line says so.
 		unplayableNotice?: string | null;
-		// The phone's trigger for the right panel: what plays next and the
-		// panel's name. Read only where a rightPanel is given.
+		// Phone right-panel trigger (read only where a rightPanel is given).
 		upNextTitle?: string | null;
 		rightPanelLabel?: string;
 		// The mobile sheet's accessible name. Independent of rightPanelLabel
@@ -151,15 +148,17 @@
 	const albumLine = $derived(
 		[info.albumTitle, info.artist].filter((part) => part.length > 0).join(' · ')
 	);
-	// Before the player holds a take, the slider shows where it would start
-	// and how long it runs.
+	const hasCurrentTake = $derived(timeline ? timeline.takeIsCurrent : audioPlayer.current !== null);
 	const duration = $derived(
-		audioPlayer.current === null ? (info.generation.audio_duration_sec ?? 0) : audioPlayer.duration
+		timeline?.duration ??
+			(audioPlayer.current === null
+				? (info.generation.audio_duration_sec ?? 0)
+				: audioPlayer.duration)
 	);
-	const currentTime = $derived(ended ? duration : audioPlayer.currentTime);
-	// The words follow the take the player holds; no line is sung before it
-	// holds one or once playback ended (the player stands back at 0:00 then).
-	const sungAt = $derived(ended || audioPlayer.current === null ? null : audioPlayer.currentTime);
+	const currentTime = $derived(
+		ended ? duration : (timeline?.currentTime ?? audioPlayer.currentTime)
+	);
+	const sungAt = $derived(ended || !hasCurrentTake ? null : currentTime);
 	const transport = $derived(transportOverride ?? audioPlayer.transport);
 	const notice = $derived(unplayableNotice ?? transportWaitingNotice(transport));
 

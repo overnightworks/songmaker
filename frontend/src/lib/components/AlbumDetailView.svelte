@@ -26,7 +26,8 @@
 		updateAlbumInList
 	} from '#lib/stores/libraryData.ts';
 	import { startingSongId } from '#lib/stores/playStartState.ts';
-	import { isSongCurrent, playAlbum, playAlbumSong, selectedAlbumId } from '#lib/stores/player.ts';
+	import { isSongShown } from '#lib/stores/playbackPresentation.ts';
+	import { playAlbum, playAlbumSong, selectedAlbumId } from '#lib/stores/player.ts';
 	import { selectSong } from '#lib/stores/navigation.ts';
 	import { historyLayerState, holdOpenWhile } from '#lib/stores/layers.ts';
 	import { setOpenCollection } from '#lib/stores/collection.ts';
@@ -414,7 +415,7 @@
 						title={s.title}
 						meta={pageText('albumPage.songTakes', s.generation_count)}
 						noPick={songLacksPick(s)}
-						current={$startingSongId === null && isSongCurrent(s.id)}
+						current={$isSongShown(s.id)}
 						pending={$startingSongId === s.id}
 						onclick={() => onSongTap(s)}
 						onedit={() => selectSong(s.id)}

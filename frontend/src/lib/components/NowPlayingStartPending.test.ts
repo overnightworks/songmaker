@@ -1,11 +1,20 @@
 import { mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
+import { openCollection } from '#lib/stores/collection.ts';
+import { albumList, resetLibraryDataForTests, songList } from '#lib/stores/libraryData.ts';
+import * as playerStore from '#lib/stores/player.ts';
 import { nowPlayingSurface } from '#lib/stores/player.ts';
 import { playStartNotice, setPendingStart } from '#lib/stores/playStartState.ts';
-import { loadPausedTakeOfAnotherAlbum } from '#lib/test-utils/queue-scenarios.ts';
+import { queueContext } from '#lib/stores/queue.ts';
+import { makeAlbum, makeSong } from '#lib/test-utils/factories.ts';
+import {
+	loadPausedTakeOfAnotherAlbum,
+	queuedSongDefaults
+} from '#lib/test-utils/queue-scenarios.ts';
 import { words } from '#lib/words/en.ts';
 import NowPlaying from './NowPlaying.svelte';
+import PlayerBar from './PlayerBar.svelte';
 
 const LOADED_TITLE = 'Earlier Song';
 const STARTING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
@@ -17,18 +26,71 @@ vi.mock('$app/navigation', async () =>
 let component: ReturnType<typeof mount> | undefined;
 let target: HTMLDivElement;
 
-function shownTitle(): string | undefined {
-	return target.querySelector('#now-playing-title')?.textContent?.trim();
+function playButton(): HTMLButtonElement {
+	const button = target.querySelector<HTMLButtonElement>('.play-btn');
+	if (!button) throw new Error('Expected a play control');
+	return button;
 }
+
+interface SurfaceDriver {
+	name: string;
+	mount: () => Promise<void>;
+	title: () => string | undefined;
+	coverSrc: () => string | null;
+	expectedCover: string;
+}
+
+const SURFACES: SurfaceDriver[] = [
+	{
+		name: 'NowPlaying',
+		mount: async () => {
+			nowPlayingSurface.set('full');
+			const info = audioPlayer.current;
+			if (!info) throw new Error('Expected a loaded take');
+			component = mount(NowPlaying, { target, props: { info } });
+			await tick();
+		},
+		title: () => target.querySelector('#now-playing-title')?.textContent?.trim(),
+		coverSrc: () => target.querySelector('.cover-art img')?.getAttribute('src') ?? null,
+		expectedCover: '/covers/earlier-detail.webp'
+	},
+	{
+		name: 'PlayerBar',
+		mount: async () => {
+			nowPlayingSurface.set('closed');
+			component = mount(PlayerBar, { target });
+			await tick();
+		},
+		title: () => target.querySelector('.track-title')?.textContent?.trim(),
+		coverSrc: () => target.querySelector('.track-cover img')?.getAttribute('src') ?? null,
+		expectedCover: '/covers/earlier-card.webp'
+	}
+];
 
 beforeEach(() => {
 	target = document.body.appendChild(document.createElement('div'));
 	vi.stubGlobal('Audio', vi.fn());
+	vi.stubGlobal(
+		'matchMedia',
+		vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+	);
+	vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+	queueContext.set({ type: 'library' });
+	openCollection.set({ kind: 'album', id: 'a1' });
+	albumList.set([
+		makeAlbum({
+			id: 'a9',
+			title: 'Earlier Album',
+			cover: { card: '/covers/earlier-card.webp', detail: '/covers/earlier-detail.webp' }
+		}),
+		makeAlbum({ id: 'a1', title: STARTING_SONG.albumTitle })
+	]);
+	songList.set([
+		makeSong({ ...queuedSongDefaults(), id: 's9', album_id: 'a9', title: LOADED_TITLE })
+	]);
 	loadPausedTakeOfAnotherAlbum(LOADED_TITLE);
-	nowPlayingSurface.set('full');
-	const info = audioPlayer.current;
-	if (!info) throw new Error('Expected a loaded take');
-	component = mount(NowPlaying, { target, props: { info } });
+	audioPlayer.currentTime = 42;
+	audioPlayer.duration = 180;
 });
 
 afterEach(async () => {
@@ -37,27 +99,152 @@ afterEach(async () => {
 	setPendingStart(null);
 	playStartNotice.set('idle');
 	nowPlayingSurface.set('closed');
+	audioPlayer.current = null;
+	audioPlayer.currentTime = 0;
+	audioPlayer.duration = 0;
 	audioPlayer.destroy();
+	resetLibraryDataForTests();
 	document.body.replaceChildren();
 	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
-describe('NowPlaying while a tapped start has no take yet', () => {
-	it('names the song loading with Loading in place of the take it silenced, until the start ends', async () => {
+describe('NowPlaying and PlayerBar share playback presentation', () => {
+	it.each(
+		SURFACES.flatMap((surface) => [
+			{
+				surface,
+				surfaceName: surface.name,
+				notice: 'building' as const,
+				busy: 'true',
+				expectLoadingWord: true
+			},
+			{
+				surface,
+				surfaceName: surface.name,
+				notice: 'awaiting-network' as const,
+				busy: 'true',
+				expectLoadingWord: false
+			},
+			{
+				surface,
+				surfaceName: surface.name,
+				notice: 'gave-up-on-network' as const,
+				busy: 'false',
+				expectLoadingWord: false
+			}
+		])
+	)(
+		'$surfaceName names waitingSong, hides old cover, and matches transport during $notice',
+		async ({ surface, notice, busy, expectLoadingWord }) => {
+			await surface.mount();
+			playStartNotice.set(notice);
+			setPendingStart({ albumId: 'a1', songId: 's1', song: STARTING_SONG });
+			await tick();
+
+			expect({
+				title: surface.title(),
+				cover: surface.coverSrc(),
+				busy: playButton().getAttribute('aria-busy'),
+				label: playButton().getAttribute('aria-label'),
+				loadingWord: target.textContent?.includes(words['player.loading'])
+			}).toEqual({
+				title: STARTING_SONG.songTitle,
+				cover: null,
+				busy,
+				label: words['transport.pause'],
+				loadingWord: expectLoadingWord
+			});
+
+			playStartNotice.set('idle');
+			setPendingStart(null);
+			await tick();
+
+			expect({ title: surface.title(), cover: surface.coverSrc() }).toEqual({
+				title: LOADED_TITLE,
+				cover: surface.expectedCover
+			});
+		}
+	);
+
+	it('NowPlaying zeroes timeline and disables seek slider during pending and blocked starts', async () => {
+		await SURFACES[0].mount();
+		const times = () =>
+			[...target.querySelectorAll('.progress-times .time')].map((el) => el.textContent?.trim());
+		const seekDisabled = () => target.querySelector<HTMLInputElement>('.seek-input')?.disabled;
+
+		expect({ times: times(), seekDisabled: seekDisabled() }).toEqual({
+			times: ['0:42', '3:00'],
+			seekDisabled: false
+		});
+
 		playStartNotice.set('building');
 		setPendingStart({ albumId: 'a1', songId: 's1', song: STARTING_SONG });
 		await tick();
+		expect({ times: times(), seekDisabled: seekDisabled() }).toEqual({
+			times: ['0:00', '0:00'],
+			seekDisabled: true
+		});
 
-		expect({
-			title: shownTitle(),
-			loading: target.textContent?.includes(words['player.loading']),
-			busy: target.querySelector('.play-btn')?.getAttribute('aria-busy')
-		}).toEqual({ title: STARTING_SONG.songTitle, loading: true, busy: 'true' });
-
-		playStartNotice.set('idle');
 		setPendingStart(null);
+		playStartNotice.set('blocked');
 		await tick();
-
-		expect(shownTitle()).toBe(LOADED_TITLE);
+		expect({ times: times(), seekDisabled: seekDisabled() }).toEqual({
+			times: ['0:00', '0:00'],
+			seekDisabled: true
+		});
 	});
+
+	it.each(SURFACES.map((surface) => ({ surface, surfaceName: surface.name })))(
+		'$surfaceName clears old take on blocked start, shows startBlocked, and retries via playIdleStart',
+		async ({ surface }) => {
+			const playIdleStart = vi.spyOn(playerStore, 'playIdleStart').mockResolvedValue();
+			const toggle = vi.spyOn(audioPlayer, 'toggle').mockImplementation(() => {});
+			await surface.mount();
+
+			playStartNotice.set('blocked');
+			await tick();
+
+			expect({
+				title: surface.title(),
+				cover: surface.coverSrc(),
+				label: playButton().getAttribute('aria-label'),
+				disabled: playButton().disabled
+			}).toEqual({
+				title: words['player.startBlocked'],
+				cover: null,
+				label: words['transport.play'],
+				disabled: false
+			});
+
+			playButton().click();
+			await tick();
+
+			expect(playIdleStart).toHaveBeenCalledOnce();
+			expect(toggle).not.toHaveBeenCalled();
+		}
+	);
+
+	it.each(SURFACES.map((surface) => ({ surface, surfaceName: surface.name })))(
+		'$surfaceName tries retryLastPlayIntent before audioPlayer.toggle on an active take',
+		async ({ surface }) => {
+			const retry = vi.spyOn(playerStore, 'retryLastPlayIntent').mockResolvedValue(true);
+			const toggle = vi.spyOn(audioPlayer, 'toggle').mockImplementation(() => {});
+			await surface.mount();
+
+			playButton().click();
+			await Promise.resolve();
+			await tick();
+
+			expect(retry).toHaveBeenCalledOnce();
+			expect(toggle).not.toHaveBeenCalled();
+
+			retry.mockResolvedValue(false);
+			playButton().click();
+			await Promise.resolve();
+			await tick();
+
+			expect(toggle).toHaveBeenCalledOnce();
+		}
+	);
 });

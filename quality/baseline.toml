@@ -27,7 +27,7 @@
 "frontend/src/lib/components/LibraryWall.test.ts" = 924
 "frontend/src/lib/components/LoraDetail.svelte" = 952
 "frontend/src/lib/components/NowPlaying.test.ts" = 1010
-"frontend/src/lib/components/NowPlayingFrame.svelte" = 1033
+"frontend/src/lib/components/NowPlayingFrame.svelte" = 1032
 "frontend/src/lib/components/PlayerBar.test.ts" = 1614
 "frontend/src/lib/components/SongDetailView.svelte" = 915
 "frontend/src/lib/components/SongDetailView.test.ts" = 1419
@@ -43,7 +43,7 @@
 "frontend/src/lib/stores/libraryContext.ts" = 1178
 "frontend/src/lib/stores/navigation.test.ts" = 2964
 "frontend/src/lib/stores/player.test.ts" = 4761
-"frontend/src/lib/stores/player.ts" = 1757
+"frontend/src/lib/stores/player.ts" = 1753
 "frontend/src/lib/stores/resourceSync.test.ts" = 2019
 "frontend/src/lib/stores/resourceSync.ts" = 1054
 "frontend/src/routes/layout.test.ts" = 1395
