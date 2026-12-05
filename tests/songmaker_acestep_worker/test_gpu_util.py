@@ -41,23 +41,22 @@ class _FakeNVMLError(Exception):
     pass
 
 
-def _install_fake_pynvml(monkeypatch: pytest.MonkeyPatch, *, fails: bool) -> MagicMock:
-    fake = ModuleType("pynvml")
-    fake.NVMLError = _FakeNVMLError  # type: ignore[attr-defined]
-    fake.nvmlInit = MagicMock()  # type: ignore[attr-defined]
-    fake.nvmlShutdown = MagicMock()  # type: ignore[attr-defined]
-
-    if fails:
-        def _raise_handle(_index: int):
-            raise _FakeNVMLError("Driver/library version mismatch")
-
-        fake.nvmlDeviceGetHandleByIndex = _raise_handle  # type: ignore[attr-defined]
-    else:
-        handle = MagicMock()
-        fake.nvmlDeviceGetHandleByIndex = MagicMock(return_value=handle)  # type: ignore[attr-defined]
+class _FakePynvml(ModuleType):
+    def __init__(self, *, fails: bool) -> None:
+        super().__init__("pynvml")
+        self.NVMLError = _FakeNVMLError
+        self.nvmlInit = MagicMock()
+        self.nvmlShutdown = MagicMock()
+        self.nvmlDeviceGetHandleByIndex = MagicMock(
+            return_value=MagicMock(),
+            side_effect=_FakeNVMLError("Driver/library version mismatch") if fails else None,
+        )
         info = MagicMock(used=2 * 1024 * 1024 * 1024, total=24 * 1024 * 1024 * 1024)
-        fake.nvmlDeviceGetMemoryInfo = MagicMock(return_value=info)  # type: ignore[attr-defined]
+        self.nvmlDeviceGetMemoryInfo = MagicMock(return_value=info)
 
+
+def _install_fake_pynvml(monkeypatch: pytest.MonkeyPatch, *, fails: bool) -> _FakePynvml:
+    fake = _FakePynvml(fails=fails)
     monkeypatch.setitem(sys.modules, "pynvml", fake)
     return fake
 

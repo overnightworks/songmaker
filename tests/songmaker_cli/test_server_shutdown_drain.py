@@ -22,7 +22,7 @@ from songmaker_cli.messages import message
 from songmaker_cli.settings import Settings
 
 PERSON_NAME = "pat"
-REFRESH_TOKEN = "refresh-token-of-pat"  # noqa: S105
+REFRESH_TOKEN = "refresh-token-of-pat"
 DRAIN_SECONDS = 6
 TEARDOWN_SECONDS = 5.0
 STREAM_CLOSE_SECONDS = SSE_POLL_INTERVAL_SECONDS + 1.5

@@ -47,7 +47,7 @@ def recorded_node_ids(report: Path) -> list[list[str]]:
     return [
         [
             prop.attrib["value"]
-            for prop in case.iter("property")  # noqa: S314 - the test's own junit report
+            for prop in case.iter("property")
             if prop.attrib["name"] == NODE_ID_PROPERTY
         ]
         for case in ET.parse(report).iter("testcase")  # noqa: S314 - the test's own junit report

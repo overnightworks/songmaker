@@ -37,7 +37,7 @@ from songmaker_cli.agent.tools import cowriter_hand_tools
 if TYPE_CHECKING:
     from fastapi.testclient import TestClient
 
-A_REFRESH_TOKEN = "fake-refresh-token"  # noqa: S105
+A_REFRESH_TOKEN = "fake-refresh-token"
 GATEWAY_ORIGIN = "http://gateway.test:4000"
 _KEY_FILE_NAME = "gateway.key"
 _DUMMY_KEY = "dummy-key-for-tests"

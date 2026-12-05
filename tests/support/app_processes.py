@@ -239,7 +239,7 @@ class WebProcesses:
                 **environment,
             },
             stdout=log, stderr=subprocess.STDOUT,
-            preexec_fn=partial(die_with_parent, os.getpid()),  # noqa: PLW1509 - runs in the child
+            preexec_fn=partial(die_with_parent, os.getpid()),
         )
         return process, log, log_path
 

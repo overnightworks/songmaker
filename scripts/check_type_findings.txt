@@ -228,7 +228,6 @@ src/songmaker_cli/refusals.py :: arg-type :: Argument 2 to "add_exception_handle
 src/songmaker_cli/resource_event_api.py :: arg-type :: Argument "cursor" to "ResourceEventStreamState" has incompatible type "int | None"; expected "int"
 src/songmaker_cli/resource_event_api.py :: arg-type :: Argument 1 to "has_replay_gap" has incompatible type "int | None"; expected "int"
 src/songmaker_cli/scheduler.py :: arg-type :: Argument 1 to "AceStepPhase" has incompatible type "Any | None"; expected "str"
-src/songmaker_cli/scoring/audiobox_aesthetics.py :: attr-defined :: "object" has no attribute "forward"
 src/songmaker_cli/scoring/pipeline.py :: arg-type :: Argument "sr" to "AudioData" has incompatible type "int | float"; expected "int"
 src/songmaker_cli/scoring/pipeline.py :: arg-type :: Argument 2 to "SongScores" has incompatible type "**dict[str, object]"; expected "AudioBoxScore | None"
 src/songmaker_cli/scoring/pipeline.py :: arg-type :: Argument 2 to "SongScores" has incompatible type "**dict[str, object]"; expected "BpmAccuracyScore | None"
@@ -239,13 +238,9 @@ src/songmaker_cli/scoring/pipeline.py :: arg-type :: Argument 2 to "SongScores" 
 src/songmaker_cli/scoring/pipeline.py :: misc :: "None" not callable
 src/songmaker_cli/scoring/subprocess_runner.py :: arg-type :: Argument 1 to "kill" has incompatible type "int | None"; expected "int"
 src/songmaker_cli/scoring/subprocess_runner.py :: arg-type :: Argument 1 to "kill" has incompatible type "int | None"; expected "int"
-src/songmaker_cli/scoring/subprocess_runner.py :: assignment :: Incompatible types in assignment (expression has type "SpawnProcess", variable has type "Process | None")
-src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "Process | None" has no attribute "join"
-src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "Process | None" has no attribute "pid"
-src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "Process | None" has no attribute "pid"
-src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "Process | None" has no attribute "pid"
-src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "Process | None" has no attribute "start"
-src/songmaker_cli/scoring/text_accuracy.py :: attr-defined :: "object" has no attribute "transcribe"
+src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "ScorerChild | None" has no attribute "join"
+src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "ScorerChild | None" has no attribute "pid"
+src/songmaker_cli/scoring/subprocess_runner.py :: union-attr :: Item "None" of "ScorerChild | None" has no attribute "pid"
 src/songmaker_cli/server.py :: misc :: Cannot infer type of lambda
 src/songmaker_cli/settings_api.py :: pydantic-orm :: "PresetResponse" does not have from_attributes=True
 src/songmaker_cli/settings_api.py :: pydantic-orm :: "PresetResponse" does not have from_attributes=True

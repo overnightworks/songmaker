@@ -96,7 +96,7 @@ def pytest_output(tmp_path_factory: pytest.TempPathFactory) -> Scenario:
     environment["PYTHONPATH"] = f"{REPOSITORY_ROOT / 'tests'}:{REPOSITORY_ROOT / 'src'}"
 
     def run_pytest(*arguments: str, **shard_variables: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 - the interpreter running this test
+        return subprocess.run(
             [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *arguments],
             cwd=suite,
             env=environment | shard_variables,
@@ -124,36 +124,42 @@ def cases_of(root: ET.Element) -> list[ET.Element]:
     return list(root.iter("testcase"))
 
 
+def found(parent: ET.Element, path: str) -> ET.Element:
+    element = parent.find(path)
+    if element is None:
+        raise AssertionError(f"the junit report has no {path}")
+    return element
+
+
 def node_id_of(case: ET.Element) -> str:
-    return case.find("properties/property").attrib["value"]  # type: ignore[union-attr]
+    return found(case, "properties/property").attrib["value"]
 
 
 def remove_a_case(root: ET.Element) -> None:
-    suite = root.find("testsuite")
-    suite.remove(cases_of(root)[0])  # type: ignore[union-attr]
+    found(root, "testsuite").remove(cases_of(root)[0])
 
 
 def remove_every_case(root: ET.Element) -> None:
     for case in cases_of(root):
-        root.find("testsuite").remove(case)  # type: ignore[union-attr]
+        found(root, "testsuite").remove(case)
 
 
 def remove_the_property_of_a_case(root: ET.Element) -> None:
     case = cases_of(root)[0]
-    case.remove(case.find("properties"))  # type: ignore[arg-type]
+    case.remove(found(case, "properties"))
 
 
 def repeat_a_case(root: ET.Element) -> None:
-    root.find("testsuite").append(cases_of(root)[0])  # type: ignore[union-attr]
+    found(root, "testsuite").append(cases_of(root)[0])
 
 
 def rename_a_node_id(root: ET.Element) -> None:
-    cases_of(root)[0].find("properties/property").set("value", "tests/gone.py::test_gone")  # type: ignore[union-attr]
+    found(cases_of(root)[0], "properties/property").set("value", "tests/gone.py::test_gone")
 
 
 def with_a_case_of(report: str, other: str) -> str:
     foreign_case = cases_of(ET.fromstring(other))[0]  # noqa: S314 - a real report
-    return damaged(report, lambda root: root.find("testsuite").append(foreign_case))  # type: ignore[union-attr]
+    return damaged(report, lambda root: found(root, "testsuite").append(foreign_case))
 
 
 def with_report(scenario: Scenario, index: int, report: str) -> tuple[str, ...]:
@@ -315,7 +321,7 @@ def test_the_command_exits_with_the_verdict(pytest_output, tmp_path, refusal):
     scenario = pytest_output if refusal is None else REFUSALS[refusal](pytest_output)[0]
     lay_out(tmp_path, scenario)
 
-    result = subprocess.run(  # noqa: S603 - the interpreter running this test
+    result = subprocess.run(
         [sys.executable, str(SCRIPT), str(scenario.expected_reports)],
         cwd=tmp_path,
         capture_output=True,

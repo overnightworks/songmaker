@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import json
+import logging
+import signal
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from support.log_fields import logged_events
 
 from songmaker_cli.scoring.pipeline import PipelineConfig
-from songmaker_cli.scoring.subprocess_runner import ScorerProcess
+from songmaker_cli.scoring.subprocess_runner import ScorerProcess, cleanup_gpu_and_exit
 
 
 def test_a_scorer_failing_in_the_child_is_one_json_line_with_its_exception(
@@ -40,7 +44,7 @@ def test_a_scorer_process_that_crashes_leaves_one_json_line_with_its_traceback()
         "_logged_child_main(object())"
     )
 
-    completed = subprocess.run(  # noqa: S603 - runs this interpreter on a fixed program
+    completed = subprocess.run(
         [sys.executable, "-I", "-c", crash_on_first_message],
         capture_output=True, text=True, timeout=60, check=False,
     )
@@ -49,3 +53,25 @@ def test_a_scorer_process_that_crashes_leaves_one_json_line_with_its_traceback()
     (crash,) = [line for line in lines if line["level"] == "critical"]
     assert completed.returncode != 0
     assert "Traceback" in crash["exception"]
+
+
+def test_sigterm_still_ends_the_scorer_child_when_freeing_the_gpu_cache_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def failing_empty_cache() -> None:
+        raise RuntimeError("CUDA driver error")
+
+    fake_torch = SimpleNamespace(cuda=SimpleNamespace(
+        is_available=lambda: True,
+        empty_cache=failing_empty_cache,
+    ))
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(SystemExit) as exit_info:
+        cleanup_gpu_and_exit(signal.SIGTERM, None)
+
+    assert exit_info.value.code == 0
+    (event,) = logged_events(caplog, "songmaker_cli.scoring.subprocess_runner")
+    assert event["event"] == "scorer_gpu_cache_release.failed"
+    assert event["levelno"] == logging.WARNING

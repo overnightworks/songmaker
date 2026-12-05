@@ -279,7 +279,7 @@ def run_scorer(name: str, call: Callable[[], object], timeout: int) -> ScorerExe
     except ScorerTimeout as exc:
         log.error("scorer.timed_out", extra={"scorer_name": name, "timeout_ms": timeout * 1000})
         return _ended(name, ScorerOutcome.TIMED_OUT, str(exc))
-    except Exception as exc:  # noqa: BLE001 — scorer failures must not block others
+    except Exception as exc:
         log.exception("scorer.failed", extra={"scorer_name": name})
         return _ended(name, ScorerOutcome.FAILED, str(exc))
 

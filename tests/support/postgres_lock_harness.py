@@ -163,7 +163,7 @@ def in_thread(
     def run() -> None:
         try:
             answers[name] = call()
-        except BaseException as failure:  # noqa: BLE001 - reported by the asserting thread
+        except BaseException as failure:
             answers[name] = failure
 
     return threading.Thread(target=run, name=name, daemon=True)

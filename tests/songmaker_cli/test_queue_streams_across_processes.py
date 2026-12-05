@@ -42,7 +42,7 @@ def _slow_counting_ffmpeg(locked_ffmpeg: Path, builds: Path) -> Path:
 def _write_take(locked_ffmpeg: Path, audio_dir: Path) -> None:
     take = audio_dir / TAKE_PATH
     take.parent.mkdir(parents=True)
-    subprocess.run(  # noqa: S603 - the locked ffmpeg with fixed arguments
+    subprocess.run(
         [str(locked_ffmpeg), "-v", "error", "-f", "lavfi", "-i", "sine=duration=2", str(take)],
         check=True,
     )
