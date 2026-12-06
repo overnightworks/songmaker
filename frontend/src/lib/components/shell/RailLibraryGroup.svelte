@@ -17,7 +17,8 @@
 		songList
 	} from '#lib/stores/libraryData.ts';
 	import { retryLibraryOr } from '#lib/stores/libraryRecovery.ts';
-	import { isSongCurrent, selectedSongId } from '#lib/stores/player.ts';
+	import { isSongShown } from '#lib/stores/playbackPresentation.ts';
+	import { selectedSongId } from '#lib/stores/player.ts';
 	import { matchesRailQuery, normalizedRailTreeQuery } from '#lib/stores/librarySearch.ts';
 	import {
 		ensureLastPlayedRead,
@@ -280,7 +281,7 @@
 													class:row-active={song.id === currentSongId}
 													onclick={() => onTrackClick(song)}
 												>
-													<PlayingMark current={isSongCurrent(song.id)} />
+													<PlayingMark current={$isSongShown(song.id)} />
 													<span class="row-title">{song.title}</span>
 													<span class="row-meta">{trackMeta(song)}</span>
 												</button>

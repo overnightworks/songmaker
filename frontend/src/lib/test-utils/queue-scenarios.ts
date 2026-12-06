@@ -4,6 +4,7 @@ import type {
 	PlaylistEntryItem,
 	SongItem
 } from '#lib/api/types.ts';
+import type { LockScreenTitle } from '#lib/services/mediaSession.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
 import { makeGeneration as makeGen, makeSong } from '#lib/test-utils/factories.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
@@ -33,6 +34,12 @@ type QueueContext = Parameters<typeof queueContext.set>[0];
 export const QUEUE_PLAYLIST: Pick<PlaylistDetailItem, 'id' | 'title'> = {
 	id: 'p1',
 	title: 'Night Drive'
+};
+
+export const STARTING_SONG: LockScreenTitle = {
+	songTitle: 'Opening Move',
+	artist: 'Artist',
+	albumTitle: 'Nachtstrom'
 };
 
 export function playlistQueue(entries: PlaylistEntryItem[], index: number): QueueContext {

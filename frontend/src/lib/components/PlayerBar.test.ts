@@ -9,6 +9,7 @@ import { mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { QueueStreamManifest, QueueStreamTrackItem } from '#lib/api/types.ts';
 import { queryButtonByLabel } from '#lib/test-utils/accessible-name.ts';
+import { playButton } from '#lib/test-utils/transport-face.ts';
 import { words } from '#lib/words/en.ts';
 import { REDUCED_MOTION_MEDIA, MINI_PLAYER_WITHOUT_COVER_MEDIA } from '#lib/constants/media.ts';
 import {
@@ -295,7 +296,7 @@ describe('PlayerBar stream boundaries', () => {
 			expect({
 				title: target.querySelector('.track-title')?.textContent,
 				detail: target.querySelector('.track-detail')?.textContent,
-				main: playButton().getAttribute('aria-label'),
+				main: playButton(target).getAttribute('aria-label'),
 				timeReadouts: target.querySelectorAll('.timeline .time').length
 			}).toEqual({
 				title: WAITING_SONG.songTitle,
@@ -343,7 +344,7 @@ describe('PlayerBar stream boundaries', () => {
 
 		expect({
 			title: target.querySelector('.track-title')?.textContent,
-			main: playButton().getAttribute('aria-label'),
+			main: playButton(target).getAttribute('aria-label'),
 			timeReadouts: target.querySelectorAll('.timeline .time').length
 		}).toEqual({ title: 'Nachtstrom', main: words['transport.play'], timeReadouts: 0 });
 	});
@@ -352,7 +353,7 @@ describe('PlayerBar stream boundaries', () => {
 		async function mountRestoredTake(): Promise<HTMLButtonElement> {
 			audioPlayer.load(barTake(), { autoplay: false, startAt: RESTORED_POSITION });
 			await mountPlayerBar();
-			return playButton();
+			return playButton(target);
 		}
 
 		function buttonFacts(button: HTMLButtonElement) {
@@ -376,7 +377,7 @@ describe('PlayerBar stream boundaries', () => {
 			playStartNotice.set('restoring');
 			const playIdleStart = vi.spyOn(playerStore, 'playIdleStart').mockResolvedValue();
 			await mountPlayerBar();
-			const whileItArrives = buttonFacts(playButton());
+			const whileItArrives = buttonFacts(playButton(target));
 
 			await clickAndSettle();
 
@@ -706,18 +707,12 @@ describe('PlayerBar shuffle', () => {
 	});
 });
 
-function playButton(): HTMLButtonElement {
-	const button = target.querySelector<HTMLButtonElement>('.play-btn');
-	if (!button) throw new Error('Expected a play control in the transport bar');
-	return button;
-}
-
 async function mountPlayerBar(): Promise<void> {
 	component = mount(PlayerBar, { target });
 	await tick();
 }
 
-async function clickAndSettle(button: HTMLButtonElement = playButton()): Promise<void> {
+async function clickAndSettle(button: HTMLButtonElement = playButton(target)): Promise<void> {
 	button.click();
 	await tick();
 	await Promise.resolve();
@@ -728,20 +723,20 @@ describe('PlayerBar transport labels', () => {
 	it('names the transport button after the state its click leaves', async () => {
 		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
 		await mountPlayerBar();
-		expect(playButton().getAttribute('aria-label')).toBe(words['transport.play']);
+		expect(playButton(target).getAttribute('aria-label')).toBe(words['transport.play']);
 
 		audio.readyState = HTMLMediaElement.HAVE_FUTURE_DATA;
 		await clickAndSettle();
 		audio.fire('canplay');
 		await tick();
-		expect(playButton().getAttribute('aria-label')).toBe(words['transport.pause']);
+		expect(playButton(target).getAttribute('aria-label')).toBe(words['transport.pause']);
 
 		await clickAndSettle();
-		expect(playButton().getAttribute('aria-label')).toBe(words['transport.play']);
+		expect(playButton(target).getAttribute('aria-label')).toBe(words['transport.play']);
 
 		vi.spyOn(audio, 'play').mockRejectedValue(new Error('decode failed'));
 		await clickAndSettle();
-		expect(playButton().getAttribute('aria-label')).toBe(words['transport.retry']);
+		expect(playButton(target).getAttribute('aria-label')).toBe(words['transport.retry']);
 	});
 });
 
@@ -1480,8 +1475,8 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 
 	function transportFacts(lockScreen: Pick<MediaSession, 'playbackState'>) {
 		return {
-			main: playButton().getAttribute('aria-label'),
-			spinner: playButton().querySelector('.spinner') !== null,
+			main: playButton(target).getAttribute('aria-label'),
+			spinner: playButton(target).querySelector('.spinner') !== null,
 			lockScreen: lockScreen.playbackState
 		};
 	}
@@ -1510,7 +1505,7 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 
 		expect({
 			title: target.querySelector('.track-title')?.textContent,
-			main: playButton().getAttribute('aria-label')
+			main: playButton(target).getAttribute('aria-label')
 		}).toEqual({ title: 'Opening Move', main: words['transport.play'] });
 	});
 
@@ -1521,7 +1516,7 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 		await stallWhilePlaying();
 		await vi.advanceTimersByTimeAsync(wait);
 		await tick();
-		const whileRecovering = playButton().getAttribute('aria-label');
+		const whileRecovering = playButton(target).getAttribute('aria-label');
 		const load = vi.spyOn(audio, 'load');
 
 		await clickAndSettle();
@@ -1530,7 +1525,7 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 
 		expect({
 			whileRecovering,
-			afterPause: playButton().getAttribute('aria-label'),
+			afterPause: playButton(target).getAttribute('aria-label'),
 			spinner: target.querySelector('.play-btn .spinner') !== null,
 			reloads: load.mock.calls.length
 		}).toEqual({
@@ -1563,7 +1558,7 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 			expect({
 				words: target.querySelector('.waiting-notice [role="status"]')?.textContent?.trim(),
 				redFailure: target.querySelector('.error-text, .phone-failure, .play-btn.errored') !== null,
-				main: playButton().getAttribute('aria-label'),
+				main: playButton(target).getAttribute('aria-label'),
 				retryOffered: target.textContent?.includes(words['transport.retry'])
 			}).toEqual({
 				words: words['transport.waitingForNetwork'],
@@ -1607,7 +1602,7 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 		await tick();
 
 		expect({
-			main: playButton().getAttribute('aria-label'),
+			main: playButton(target).getAttribute('aria-label'),
 			waiting: target.querySelector('.waiting-notice') !== null
 		}).toEqual({ main: words['transport.play'], waiting: false });
 	});
