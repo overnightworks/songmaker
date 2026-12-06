@@ -34,7 +34,7 @@ type ToolRunner = Callable[[Sequence[str], Path], subprocess.CompletedProcess[st
 
 
 def run_tool(command: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True)  # noqa: S603 - the commands are built here from sys.executable and constants
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
 
 
 def mypy_findings(root: Path, run: ToolRunner) -> list[str]:
