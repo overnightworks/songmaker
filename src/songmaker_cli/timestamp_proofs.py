@@ -1,9 +1,9 @@
 """OpenTimestamps proofs of a day's evidence leaves: stamp a Merkle root, upgrade its proof.
 
 The only module that imports the `opentimestamps` library. It takes leaf digests and the proof
-bytes a day stores, and answers bytes and counts. A calendar is reached through a client that a
-factory makes from the calendar's URI; the default factory is the library's own HTTP client, so
-a test brings its calendars as fakes behind the same factory.
+bytes a day stores, and answers bytes, counts and block heights. A calendar is reached through a
+client that a factory makes from the calendar's URI; the default factory is the library's own
+HTTP client, so a test brings its calendars as fakes behind the same factory.
 
 A calendar's answer counts only when every attestation in it is a pending one whose URI the
 library's calendar whitelist names, and a pending attestation outside that whitelist is never
@@ -121,6 +121,27 @@ def has_bitcoin_attestation(proof: bytes) -> bool:
     return _is_complete(_deserialized(proof))
 
 
+def lowest_bitcoin_height(proof: bytes) -> int | None:
+    """The lowest block height a Bitcoin attestation of the proof claims, None without one.
+
+    The height is the calendar's claim: no block header is read to check it.
+    """
+    heights = _bitcoin_heights(_deserialized(proof))
+    return min(heights) if heights else None
+
+
+def record_proof(day_proof: bytes, leaf_sha256s: Sequence[str], leaf_sha256: str) -> bytes:
+    """The detached proof of one leaf: the day's proof, reached through the leaf's Merkle path.
+
+    `leaf_sha256s` are the day's leaves in tree order, as they were stamped; `ots verify` reads
+    the answer against the document whose SHA-256 is `leaf_sha256`.
+    """
+    leaves = [Timestamp(bytes.fromhex(leaf)) for leaf in leaf_sha256s]
+    own = leaves[leaf_sha256s.index(leaf_sha256)]
+    make_merkle_tree(leaves).merge(_deserialized(day_proof))
+    return _serialized(own)
+
+
 def _is_whitelisted_pending(answer: Timestamp) -> bool:
     attestations = _attestations(answer)
     return bool(attestations) and all(
@@ -134,11 +155,16 @@ def _attestations(timestamp: Timestamp) -> set[object]:
     return {attestation for _, attestation in timestamp.all_attestations()}
 
 
-def _is_complete(timestamp: Timestamp) -> bool:
-    return any(
-        isinstance(attestation, BitcoinBlockHeaderAttestation)
+def _bitcoin_heights(timestamp: Timestamp) -> set[int]:
+    return {
+        attestation.height
         for attestation in _attestations(timestamp)
-    )
+        if isinstance(attestation, BitcoinBlockHeaderAttestation)
+    }
+
+
+def _is_complete(timestamp: Timestamp) -> bool:
+    return bool(_bitcoin_heights(timestamp))
 
 
 def _pending_nodes(timestamp: Timestamp) -> list[tuple[Timestamp, PendingAttestation]]:

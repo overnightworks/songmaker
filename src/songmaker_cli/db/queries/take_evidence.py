@@ -64,6 +64,21 @@ def unanchored_evidence(session: Session, *, before: datetime) -> list[TakeEvide
     )
 
 
+def record_anchor(
+    session: Session, evidence_id: str,
+) -> tuple[EvidenceAnchor, EvidenceAnchorProof] | None:
+    """The day holding the record with that day's current proof, None while no day holds it."""
+    row = session.execute(
+        select(EvidenceAnchor, EvidenceAnchorProof)
+        .join(TakeEvidenceAnchor, TakeEvidenceAnchor.day == EvidenceAnchor.day)
+        .join(EvidenceAnchorProof, EvidenceAnchorProof.day == EvidenceAnchor.day)
+        .where(TakeEvidenceAnchor.evidence_id == evidence_id)
+        .order_by(EvidenceAnchorProof.created_at.desc(), EvidenceAnchorProof.id)
+        .limit(1),
+    ).first()
+    return None if row is None else (row[0], row[1])
+
+
 def anchored_days(session: Session) -> set[date]:
     return set(session.scalars(select(EvidenceAnchor.day)))
 

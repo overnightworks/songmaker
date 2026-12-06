@@ -8,17 +8,19 @@ so the digest's preimage stays with the record and no later change to a joined r
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
-from songmaker_cli.api_models import EvidencePart, EvidenceStatus
+from songmaker_cli.api_models import AnchorState, EvidencePart, EvidenceStatus
 from songmaker_cli.audio_files import read_file_chunks
 from songmaker_cli.audio_paths import AudioFileNotFoundError
-from songmaker_cli.db.take_evidence_model import TakeEvidence
+from songmaker_cli.db.take_evidence_model import EvidenceAnchor, EvidenceAnchorProof, TakeEvidence
+from songmaker_cli.timestamp_proofs import lowest_bitcoin_height, record_proof
 
 FILE_PARTS: Final = (EvidencePart.RAW, EvidencePart.MASTER, EvidencePart.MP3)
 _FILE_SUFFIXES: Final = {
@@ -38,9 +40,19 @@ class EvidenceRecord:
 
 
 @dataclass(frozen=True)
+class TakeAnchor:
+    state: AnchorState
+    day: str | None = None
+    record_document: str | None = None
+    proof_base64: str | None = None
+    calendar_claimed_bitcoin_block_height: int | None = None
+
+
+@dataclass(frozen=True)
 class EvidenceVerdict:
     status: EvidenceStatus
     changed_parts: tuple[EvidencePart, ...] = ()
+    anchor: TakeAnchor = field(default_factory=lambda: TakeAnchor(AnchorState.UNANCHORED))
 
 
 def take_file_suffix(part: EvidencePart) -> str:
@@ -77,6 +89,26 @@ def anchored_record_document(record: TakeEvidence) -> tuple[str, str]:
         "mp3_sha256": record.mp3_sha256,
         "recipe_sha256": record.recipe_sha256,
     })
+
+
+def take_anchor(
+    record: TakeEvidence | None, anchored: tuple[EvidenceAnchor, EvidenceAnchorProof] | None,
+) -> TakeAnchor:
+    """The record's anchor, built from the day holding it and that day's current proof;
+    unanchored without a record or a day."""
+    if record is None or anchored is None:
+        return TakeAnchor(AnchorState.UNANCHORED)
+    day, day_proof = anchored
+    document, leaf_sha256 = anchored_record_document(record)
+    height = lowest_bitcoin_height(day_proof.proof)
+    proof = record_proof(day_proof.proof, day.leaf_sha256s, leaf_sha256)
+    return TakeAnchor(
+        state=AnchorState.PENDING if height is None else AnchorState.COMPLETE,
+        day=day.day.isoformat(),
+        record_document=document,
+        proof_base64=base64.b64encode(proof).decode("ascii"),
+        calendar_claimed_bitcoin_block_height=height,
+    )
 
 
 def recipe_digest(document: str) -> str:

@@ -960,9 +960,18 @@ export interface StatusResponse {
 	status: string;
 }
 
+export interface TakeAnchorResponse {
+	state: 'unanchored' | 'pending' | 'complete';
+	day: string | null;
+	record_document: string | null;
+	proof_base64: string | null;
+	calendar_claimed_bitcoin_block_height: number | null;
+}
+
 export interface TakeEvidenceResponse {
 	status: 'intact' | 'changed' | 'unrecorded';
 	changed_parts: ('raw' | 'master' | 'mp3' | 'recipe')[];
+	anchor: TakeAnchorResponse;
 }
 
 export interface ThemeSettings {
