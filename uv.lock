@@ -1465,8 +1465,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-tandem"
-version = "0.17.0"
-source = { git = "https://github.com/overnightworks/tandem?rev=v0.17.0#d260f21a34be98b5a2c9bbba0dd4122f7cc455d6" }
+version = "0.19.0"
+source = { git = "https://github.com/overnightworks/tandem?rev=v0.19.0#d3a49de9223b1c7ca4ce4a7c46a7ebf10d14dd9f" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "redis" },
@@ -2408,8 +2408,8 @@ requires-dist = [
     { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?rev=v0.43.1" },
     { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
-    { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?rev=v0.17.0" },
-    { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?rev=v0.17.0" },
+    { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
+    { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
     { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?rev=v0.52.0" },
     { name = "overnightworks-webauth-testing", marker = "extra == 'dev'", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.52.0" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=24.1" },
