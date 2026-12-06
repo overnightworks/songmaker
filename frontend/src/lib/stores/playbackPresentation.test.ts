@@ -140,7 +140,6 @@ describe('playbackPresentation', () => {
 
 	it.each([
 		{
-			caseName: 'building',
 			notice: 'building',
 			pending: true,
 			expected: {
@@ -151,7 +150,6 @@ describe('playbackPresentation', () => {
 			}
 		},
 		{
-			caseName: 'awaiting-network',
 			notice: 'awaiting-network',
 			pending: true,
 			expected: {
@@ -162,7 +160,6 @@ describe('playbackPresentation', () => {
 			}
 		},
 		{
-			caseName: 'gave-up-on-network',
 			notice: 'gave-up-on-network',
 			pending: true,
 			expected: {
@@ -173,7 +170,6 @@ describe('playbackPresentation', () => {
 			}
 		},
 		{
-			caseName: 'blocked',
 			notice: 'blocked',
 			pending: false,
 			expected: {
@@ -184,7 +180,7 @@ describe('playbackPresentation', () => {
 			}
 		}
 	] as const)(
-		'suppresses the superseded take, cover, timeline, and song mark during $caseName',
+		'suppresses the superseded take, cover, timeline, and song mark during $notice',
 		({ notice, pending, expected }) => {
 			albumList.set([
 				makeAlbum({

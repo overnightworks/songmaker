@@ -35,6 +35,7 @@ interface SurfaceDriver {
 	title: () => string | undefined;
 	coverSrc: () => string | null;
 	expectedCover: string;
+	provesBuilding: boolean;
 }
 
 const SURFACES: SurfaceDriver[] = [
@@ -49,7 +50,8 @@ const SURFACES: SurfaceDriver[] = [
 		},
 		title: () => target.querySelector('#now-playing-title')?.textContent?.trim(),
 		coverSrc: () => target.querySelector('.cover-art img')?.getAttribute('src') ?? null,
-		expectedCover: '/covers/earlier-detail.webp'
+		expectedCover: '/covers/earlier-detail.webp',
+		provesBuilding: true
 	},
 	{
 		name: 'PlayerBar',
@@ -60,7 +62,8 @@ const SURFACES: SurfaceDriver[] = [
 		},
 		title: () => target.querySelector('.track-title')?.textContent?.trim(),
 		coverSrc: () => target.querySelector('.track-cover img')?.getAttribute('src') ?? null,
-		expectedCover: '/covers/earlier-card.webp'
+		expectedCover: '/covers/earlier-card.webp',
+		provesBuilding: false
 	}
 ];
 
@@ -109,7 +112,7 @@ afterEach(async () => {
 describe('NowPlaying and PlayerBar share playback presentation', () => {
 	it.each(
 		SURFACES.flatMap((surface) => [
-			...(surface.name === 'NowPlaying'
+			...(surface.provesBuilding
 				? [
 						{
 							surface,
