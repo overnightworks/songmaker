@@ -1,14 +1,12 @@
 """An HTTPS issuer stand-in a child web process reaches by URL.
 
-``FakeIssuer``'s key set and token answers sit behind a self-signed certificate made here. A
+``FakeIssuer``'s key set and token answers sit behind a certificate a throwaway ``trustme`` authority issues. A
 child trusts it only through ``SSL_CERT_FILE``, which the production HTTPS client honours, so
 the refresh runs the production transport and verification end to end.
 """
 
 from __future__ import annotations
 
-import datetime
-import ipaddress
 import ssl
 import threading
 import urllib.parse
@@ -19,17 +17,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Final
 
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import NameOID
+import trustme
 from pydantic import SecretStr
 from webauth.oidc import TokenRequest
 from webauth_testing import FakeIssuer
 
 LOOPBACK: Final = "127.0.0.1"
 REALM_PATH: Final = "/realms/test"
-_CERTIFICATE_DAYS: Final = 1
 _KEY_SET_PATH: Final = f"{REALM_PATH}/protocol/openid-connect/certs"
 _TOKEN_PATH: Final = f"{REALM_PATH}/protocol/openid-connect/token"
 _NOT_FOUND: Final = 404
@@ -44,35 +38,13 @@ class HttpsIssuer:
     realm: FakeIssuer
 
 
-def _write_self_signed_certificate(directory: Path) -> tuple[Path, Path]:
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, LOOPBACK)])
-    now = datetime.datetime.now(datetime.timezone.utc)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(minutes=1))
-        .not_valid_after(now + datetime.timedelta(days=_CERTIFICATE_DAYS))
-        .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(LOOPBACK))]),
-            critical=False,
-        )
-        .sign(key, hashes.SHA256())
-    )
-    certificate_file = directory / "issuer.pem"
-    key_file = directory / "issuer.key"
-    certificate_file.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
-    key_file.write_bytes(
-        key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        ),
-    )
-    return certificate_file, key_file
+def _write_certificates(directory: Path) -> tuple[Path, Path]:
+    authority = trustme.CA()
+    ca_file = directory / "issuer-ca.pem"
+    server_file = directory / "issuer-server.pem"
+    authority.cert_pem.write_to_path(ca_file)
+    authority.issue_cert(LOOPBACK).private_key_and_cert_chain_pem.write_to_path(server_file)
+    return ca_file, server_file
 
 
 class _RealmServer(ThreadingHTTPServer):
@@ -123,10 +95,10 @@ def _realm_handler() -> type[BaseHTTPRequestHandler]:
 @contextmanager
 def serve_issuer(directory: Path, *, client_id: str) -> Iterator[HttpsIssuer]:
     """Serve a realm over HTTPS on a free loopback port; stop it on exit."""
-    certificate_file, key_file = _write_self_signed_certificate(directory)
+    ca_file, server_file = _write_certificates(directory)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.load_cert_chain(certificate_file, key_file)
+    context.load_cert_chain(server_file)
     server = _RealmServer(_realm_handler())
     server.socket = context.wrap_socket(server.socket, server_side=True)
     url = f"https://{LOOPBACK}:{server.server_address[1]}{REALM_PATH}"
@@ -134,7 +106,7 @@ def serve_issuer(directory: Path, *, client_id: str) -> Iterator[HttpsIssuer]:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield HttpsIssuer(url, certificate_file, server.realm)
+        yield HttpsIssuer(url, ca_file, server.realm)
     finally:
         server.shutdown()
         server.server_close()
