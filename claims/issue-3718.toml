@@ -3,6 +3,6 @@ agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
 role = "builder"
 base = "a6c9094ffd48827d15861e8b50cb0bba81706c10"
 branch = "claude/issue-3718-songmaker-moves-its-webauth-pin-to-0-56"
-scope = ["docs/architecture.md", "docs/security.md", "docs/testing.md", "frontend/e2e", "frontend/src", "pyproject.toml", "quality/baseline.toml", "src/songmaker_cli", "tests", "uv.lock"]
+scope = ["docs/architecture.md", "docs/security.md", "docs/testing.md", "frontend/e2e", "frontend/src", "frontend/vite.config.ts", "pyproject.toml", "quality/baseline.toml", "src/songmaker_cli", "tests", "uv.lock"]
 opened_commit = "eb710a0c2ebd56d94fa12e39b7dfe23abd3fe407"
 whole_reason = "One pin move whose breaking changes and route defaults span server, frontend, docs and their tests; split, the app would serve paths its frontend does not use or fail to start on the new pin."
