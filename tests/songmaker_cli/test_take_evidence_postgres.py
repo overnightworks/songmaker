@@ -467,7 +467,8 @@ def test_a_day_whose_leaves_no_longer_reach_its_stamped_root_answers_a_changed_r
     world.write_take()
     world.add_record_of_another_take()
     world.anchor_the_day(_calendars({}))
-    own_leaf = anchored_record_document(world.records()[0])[1]
+    [own_record] = [r for r in world.records() if r.generation_id == world.take_id()]
+    own_leaf = anchored_record_document(own_record)[1]
     with world.factory() as session:
         day = session.query(EvidenceAnchor).one()
         day.leaf_sha256s = [own_leaf, "0" * 64]
