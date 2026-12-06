@@ -35,7 +35,7 @@ from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.anchor_evidence import run_anchor
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import Generation, Job
-from songmaker_cli.db.queries.take_evidence import add_take_evidence, latest_anchor_proofs
+from songmaker_cli.db.queries.take_evidence import latest_anchor_proofs
 from songmaker_cli.db.take_evidence_model import EvidenceAnchor, TakeEvidence
 from songmaker_cli.jobs.generation import GenerationContext
 from songmaker_cli.object_store import ObjectStore
@@ -138,9 +138,13 @@ class World:
         )
 
     def add_record_of_another_take(self) -> None:
-        """A second record in the same day, so the take's proof has a Merkle path to climb."""
+        """A second record created at the take's own instant, so its proof has a path to climb."""
+        [take_record] = self.records()
         with self.factory.begin() as session:
-            add_take_evidence(session, generation_id="older", **asdict(an_evidence_record()))
+            session.add(TakeEvidence(
+                generation_id="older", created_at=take_record.created_at,
+                **asdict(an_evidence_record()),
+            ))
 
     def anchored_day(self) -> tuple[EvidenceAnchor, bytes]:
         with self.factory() as session:
