@@ -1,8 +1,0 @@
-claim_id = "852aaee1b85542b88d11fe704e8d52e7"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "94f032e253c91eeecdaf83b46205d638cbbdb605"
-branch = "claude/issue-3698-tests-open-sessions-and-sign-in-through"
-scope = ["docs/testing.md", "pyproject.toml", "tests", "uv.lock"]
-opened_commit = "143fbbb7ac363302934a64e9949e1ed4bf7fcedd"
-whole_reason = "One kit replaces copies spread over shared test support and the tests that call it; split per file, every slice would bump the same pin."
