@@ -30,17 +30,6 @@ _whisper_model_key: str | None = None
 _whisper_cache_lock = threading.Lock()
 
 
-def clear_cache() -> None:
-    import gc
-
-    global _whisper_model, _whisper_model_key
-    with _whisper_cache_lock:
-        _whisper_model = None
-        _whisper_model_key = None
-    gc.collect()
-    log.info("whisper_cache.cleared")
-
-
 @register("text_accuracy")
 def score_text_accuracy(
     mp3_path: Path,

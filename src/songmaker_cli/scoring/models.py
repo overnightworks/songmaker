@@ -123,10 +123,7 @@ class AudioBoxScore:
 class SpectralQualityScore:
     """Spectral artifact detection — flags noise, distortion, glitches."""
 
-    mean_flatness: float
-    max_flatness: float
     artifact_count: int
-    artifact_windows: tuple[tuple[float, float], ...]
 
     def to_dict(self) -> dict[str, object]:
         return {"spectral_artifacts": self.artifact_count}
@@ -152,7 +149,6 @@ class BpmAccuracyScore:
 class SilenceScore:
     """Silence gap detection. Used as a pass/fail flag, not a quality score."""
 
-    total_silence_seconds: float
     longest_gap_seconds: float
     gap_count: int
 
@@ -186,8 +182,14 @@ class SongScores:
 
     def to_dict(self) -> dict[str, object]:
         result: dict[str, object] = {}
-        for name in _TO_DICT_ORDER:
-            score = getattr(self, name)
+        for score in (
+            self.emotional_dynamics,
+            self.text_accuracy,
+            self.audiobox,
+            self.bpm_accuracy,
+            self.silence,
+            self.spectral_quality,
+        ):
             if score is not None:
                 result.update(score.to_dict())
         return result
@@ -218,20 +220,6 @@ class SongScores:
         """Every scorer's outcome in one line, for the job log."""
         return ", ".join(str(run) for run in self.runs) if self.runs else "no scorers ran"
 
-
-_TO_DICT_ORDER: tuple[str, ...] = (
-    "emotional_dynamics",
-    "text_accuracy",
-    "audiobox",
-    "bpm_accuracy",
-    "silence",
-    "spectral_quality",
-)
-
-expect(
-    frozenset(_TO_DICT_ORDER) == frozenset(SCORERS.keys()),
-    "_TO_DICT_ORDER must contain exactly the scorer names from SCORERS",
-)
 
 SCORE_TYPES: dict[str, type] = {
     "text_accuracy": TextAccuracyScore,

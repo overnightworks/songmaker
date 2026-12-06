@@ -12,7 +12,7 @@ import fakeredis.aioredis
 import httpx
 import pytest
 from redis.asyncio import Redis
-from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
+from support.wrapper_deps import is_in_use, reserved_gpu_hold, settled_fake_redis
 
 from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks
@@ -117,7 +117,7 @@ class _Worker:
 
     async def assert_everything_released(self, mode: str = "sft") -> None:
         assert not await self.hold_exists()
-        assert self.deps.cache.in_use_count(mode) == 0
+        assert not await is_in_use(self.deps.cache, mode)
         assert self.hold_token not in self.deps.gpu_hold_handover_tokens
         assert mode not in self.deps.cache.loaded_modes()
 
@@ -303,7 +303,7 @@ def test_failing_stop_still_releases_everything_and_is_logged(
 
         assert worker.hold_existed_when_child_stopped == [True]
         await worker.assert_everything_released()
-        assert worker.deps.cache.is_pinned("sft")
+        assert worker.deps.cache.snapshot().pinned == ("sft",)
 
     with caplog.at_level("ERROR"):
         asyncio.run(scenario())
@@ -346,7 +346,7 @@ def test_use_above_one_leaves_the_child_running_and_is_logged(
 
         assert worker.hold_existed_when_child_stopped == []
         assert _alive(worker.children[0])
-        assert worker.deps.cache.in_use_count("sft") == 1
+        assert await is_in_use(worker.deps.cache, "sft")
         assert not await worker.hold_exists()
         await worker.deps.cache.evict_all()
 
@@ -367,7 +367,7 @@ def test_training_leaves_another_loaded_mode_running(make_worker) -> None:
         await worker.train(_training_succeeds)
 
         assert worker.deps.cache.loaded_modes() == ["turbo"]
-        assert worker.deps.cache.in_use_count("turbo") == 1
+        assert await is_in_use(worker.deps.cache, "turbo")
         assert _alive(worker.children[1])
         await worker.deps.cache.evict_all()
 
@@ -384,7 +384,7 @@ def test_pinned_mode_is_pinned_again_when_the_next_take_reloads_it(make_worker) 
         assert worker.deps.cache.loaded_modes() == []
         assert worker.deps.cache.snapshot().pinned == ("sft",)
         await worker.deps.cache.load("sft")
-        assert worker.deps.cache.is_pinned("sft")
+        assert worker.deps.cache.snapshot().pinned == ("sft",)
         await worker.deps.cache.evict_all()
 
     asyncio.run(scenario())

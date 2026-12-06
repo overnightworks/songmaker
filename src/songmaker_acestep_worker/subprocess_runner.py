@@ -264,7 +264,7 @@ def stop_acestep_subprocess(handle: SubprocessHandle) -> None:
             pass
     finally:
         try:
-            cast("IO[bytes]", process.stdout).close()
+            cast(IO[bytes], process.stdout).close()
         except OSError:
             pass
         if handle.log_thread is not None and handle.log_thread.is_alive():

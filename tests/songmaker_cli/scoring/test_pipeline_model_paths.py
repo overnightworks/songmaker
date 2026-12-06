@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -78,12 +78,8 @@ MODEL_SCORERS = pytest.mark.parametrize(
 
 
 @pytest.fixture(autouse=True)
-def _empty_model_caches() -> Iterator[None]:
-    text_accuracy.clear_cache()
-    audiobox_aesthetics.clear_cache()
-    yield
-    text_accuracy.clear_cache()
-    audiobox_aesthetics.clear_cache()
+def _empty_audiobox_predictor_cache(empty_audiobox_predictor_cache: None) -> None:
+    return None
 
 
 @MODEL_SCORERS

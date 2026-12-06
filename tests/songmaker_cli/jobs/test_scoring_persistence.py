@@ -35,7 +35,7 @@ STORED_SCORES: dict[str, object] = {
 
 
 FRESH_SILENCE = SilenceScore(
-    total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0,
+    longest_gap_seconds=0.0, gap_count=0,
 )
 
 

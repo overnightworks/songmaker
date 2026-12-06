@@ -50,7 +50,6 @@ src/songmaker_cli/api_models/cover_suggestions.py :: pydantic-orm :: "CoverSugge
 src/songmaker_cli/api_models/cover_suggestions.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: assignment :: Incompatible types in assignment (expression has type "str", variable has type "Literal['album']")
 src/songmaker_cli/api_models/library.py :: assignment :: Incompatible types in assignment (expression has type "str", variable has type "Literal['song']")
-src/songmaker_cli/api_models/library.py :: assignment :: Incompatible types in assignment (expression has type "tuple[str, str, str]", variable has type "tuple[Literal['newest', 'oldest', 'title'], ...]")
 src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"

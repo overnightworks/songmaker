@@ -22,7 +22,6 @@ from songmaker_cli.api_models.cover_suggestions import (
 from songmaker_cli.api_models.health import HealthResponse, HealthStatusResponse
 from songmaker_cli.api_models.jobs import GenerationUnavailableResponse, JobResponse
 from songmaker_cli.api_models.library import (
-    LIBRARY_SORT_VALUES,
     LibraryAlbumHit,
     LibraryListenItem,
     LibraryListenResponse,
@@ -277,7 +276,6 @@ __all__ = [
     "HealthStatusResponse",
     "JobResponse",
     "GenerationUnavailableResponse",
-    "LIBRARY_SORT_VALUES",
     "LastFailedGenerationResponse",
     "LibraryAlbumHit",
     "LibraryListenItem",

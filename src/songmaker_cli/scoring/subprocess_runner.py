@@ -58,27 +58,8 @@ class ShutdownRequest:
     pass
 
 
-@dataclass(frozen=True)
-class EnvProbeRequest:
-    """Ask the child which of ``keys`` are still set in its own os.environ.
-
-    A spawned process's environment cannot be observed from outside it (and
-    must not be — that is the whole point of the scrub). This round-trip is
-    the only way a test can drive the real ``child_main`` and verify
-    ``_scrub_secret_env_vars()`` actually ran, rather than re-implementing
-    the scrub in a test-only stand-in.
-    """
-
-    keys: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class EnvProbeResponse:
-    present: frozenset[str]
-
-
-type ChildRequest = ScoreRequest | ShutdownRequest | EnvProbeRequest
-type ChildReply = ScoreProgressUpdate | ScoreResponse | EnvProbeResponse
+type ChildRequest = ScoreRequest | ShutdownRequest
+type ChildReply = ScoreProgressUpdate | ScoreResponse
 
 
 class ScorerConnection[Sent, Received](Protocol):
@@ -152,12 +133,6 @@ def child_main(conn: ChildEnd) -> None:
         if isinstance(request, ShutdownRequest):
             conn.close()
             break
-
-        if isinstance(request, EnvProbeRequest):
-            conn.send(EnvProbeResponse(
-                present=frozenset(key for key in request.keys if key in os.environ),
-            ))
-            continue
 
         if request.job_id:
             import structlog

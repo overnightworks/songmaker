@@ -4,6 +4,7 @@ import asyncio
 from typing import Any
 
 import pytest
+from support.wrapper_deps import is_in_use
 
 from songmaker_acestep_worker.model_cache import (
     CapacityError,
@@ -293,11 +294,10 @@ def test_pin_unknown_mode_raises() -> None:
         _run(pin_operation)
 
 
-def test_pin_then_is_pinned() -> None:
+def test_pin_is_reported_in_the_snapshot() -> None:
     cache, _, _ = _make_cache()
     _run(cache.load("sft"))
     _run(cache.pin("sft"))
-    assert cache.is_pinned("sft") is True
     snap = cache.snapshot()
     assert snap.pinned == ("sft",)
 
@@ -308,7 +308,7 @@ def test_unpin_idempotent() -> None:
     _run(cache.unpin("sft"))
     _run(cache.pin("sft"))
     _run(cache.unpin("sft"))
-    assert cache.is_pinned("sft") is False
+    assert cache.snapshot().pinned == ()
 
 
 def test_evict_to_fit_skips_pinned_then_capacity_error() -> None:
@@ -345,7 +345,7 @@ def test_evict_implicitly_unpins() -> None:
     _run(cache.load("sft"))
     _run(cache.pin("sft"))
     _run(cache.evict("sft"))
-    assert cache.is_pinned("sft") is False
+    assert cache.snapshot().pinned == ()
     assert cache.loaded_modes() == []
 
 
@@ -365,7 +365,7 @@ def test_acquire_for_use_increments_refcount_and_moves_to_end() -> None:
     handle = _run(cache.acquire_for_use("sft"))
     assert handle is not None
     assert handle.mode == "sft"
-    assert cache.in_use_count("sft") == 1
+    assert _run(is_in_use(cache, "sft")) is True
     assert list(cache._loaded.keys())[-1] == "sft"
 
 
@@ -374,17 +374,16 @@ def test_release_decrements_refcount() -> None:
     _run(cache.load("sft"))
     _run(cache.acquire_for_use("sft"))
     _run(cache.acquire_for_use("sft"))
-    assert cache.in_use_count("sft") == 2
     _run(cache.release("sft"))
-    assert cache.in_use_count("sft") == 1
+    assert _run(is_in_use(cache, "sft")) is True
     _run(cache.release("sft"))
-    assert cache.in_use_count("sft") == 0
+    assert _run(is_in_use(cache, "sft")) is False
 
 
 def test_release_unknown_mode_no_op() -> None:
     cache, _, _ = _make_cache()
     _run(cache.release("sft"))
-    assert cache.in_use_count("sft") == 0
+    assert cache.loaded_modes() == []
 
 
 def test_acquire_for_use_returns_each_modes_own_port() -> None:
@@ -757,7 +756,7 @@ def test_release_and_stop_stops_only_with_the_last_use(caplog: pytest.LogCapture
     loaded = _run(cache.acquire_for_use("sft"))
     with caplog.at_level("WARNING"):
         _run(cache.release_and_stop("sft"))
-    assert (unloaded, cache.in_use_count("sft")) == ([], 1)
+    assert (unloaded, cache.loaded_modes()) == ([], ["sft"])
     records = [r for r in caplog.records if r.name == "songmaker_acestep_worker.model_cache"]
     assert [r.levelname for r in records] == ["WARNING"]
     _run(cache.release_and_stop("sft"))
@@ -786,5 +785,5 @@ def test_release_and_stop_drops_the_mode_keeps_the_pin_and_raises_when_the_unloa
     stop = cache.release_and_stop("sft")
     with pytest.raises(RuntimeError, match="child would not stop"):
         _run(stop)
-    assert (cache.loaded_modes(), cache.in_use_count("sft")) == ([], 0)
-    assert (cache.is_pinned("sft"), "child would not stop" in caplog.text) == (True, True)
+    assert cache.loaded_modes() == []
+    assert (cache.snapshot().pinned, "child would not stop" in caplog.text) == (("sft",), True)

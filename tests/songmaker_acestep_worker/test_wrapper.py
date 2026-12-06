@@ -21,6 +21,7 @@ from support.wrapper_deps import (
     INTERNAL_TOKEN,
     INTERNAL_TOKEN_HEADER,
     gpu_hold_generation,
+    is_in_use,
     make_deps,
     reserved_gpu_hold,
     run,
@@ -410,7 +411,7 @@ def last_error_worker(tmp_path: Path):
         await asyncio.wait_for(completed.wait(), timeout=5)
         task = await deps.task_store.get(response.json()["task_id"])
         assert task.state == ("done" if failure is None else "error")
-        assert deps.cache.in_use_count("sft") == 0
+        assert not await is_in_use(deps.cache, "sft")
         pair = await publish_pair()
         if failure is not None:
             assert pair == (task.error, task.updated_at.isoformat())
@@ -1151,7 +1152,7 @@ def test_pin_model_success(tmp_path: Path) -> None:
         body = resp.json()
         assert body["mode"] == "sft"
         assert body["pinned"] == ["sft"]
-        assert deps.cache.is_pinned("sft")
+        assert deps.cache.snapshot().pinned == ("sft",)
 
 
 def test_pin_model_not_loaded_returns_409(tmp_path: Path) -> None:
@@ -1172,7 +1173,7 @@ def test_unpin_model_success(tmp_path: Path) -> None:
         resp = client.post("/unpin_model", json={"mode": "sft"})
         assert resp.status_code == 200
         assert resp.json()["pinned"] == []
-        assert deps.cache.is_pinned("sft") is False
+        assert deps.cache.snapshot().pinned == ()
 
 
 def test_unpin_unknown_mode_returns_200(tmp_path: Path) -> None:
@@ -1223,7 +1224,8 @@ def test_generate_acquires_and_releases_refcount(tmp_path: Path) -> None:
     deps, _ = make_deps(tmp_path)
 
     release_event = asyncio.Event()
-    saw_in_use_one = False
+    running = asyncio.Event()
+    saw_in_use = False
 
     async def slow_runner(
         store: TaskStore,
@@ -1234,10 +1236,10 @@ def test_generate_acquires_and_releases_refcount(tmp_path: Path) -> None:
         port: int,
         audio_output_dir: Path,
     ) -> None:
-        nonlocal saw_in_use_one
+        nonlocal saw_in_use
         await store.mark_running(task_id)
-        if deps.cache.in_use_count(mode) == 1:
-            saw_in_use_one = True
+        saw_in_use = await is_in_use(deps.cache, mode)
+        running.set()
         await release_event.wait()
         await store.complete(
             task_id,
@@ -1262,18 +1264,14 @@ def test_generate_acquires_and_releases_refcount(tmp_path: Path) -> None:
                     json={"mode": "sft", "config": {"prompt": "x", "lyrics": ""}},
                 )
                 assert resp.status_code == 200
-                for _ in range(50):
-                    if deps.cache.in_use_count("sft") > 0:
-                        break
-                    await asyncio.sleep(0.01)
-                assert deps.cache.in_use_count("sft") == 1
+                await asyncio.wait_for(running.wait(), timeout=5)
                 release_event.set()
                 for _ in range(50):
-                    if deps.cache.in_use_count("sft") == 0:
+                    if not await is_in_use(deps.cache, "sft"):
                         break
                     await asyncio.sleep(0.01)
-                assert deps.cache.in_use_count("sft") == 0
-        assert saw_in_use_one
+                assert not await is_in_use(deps.cache, "sft")
+        assert saw_in_use
 
     run(go())
 
@@ -1314,10 +1312,10 @@ def test_generate_releases_refcount_on_runner_exception(tmp_path: Path) -> None:
                 )
                 assert resp.status_code == 200
                 for _ in range(50):
-                    if deps.cache.in_use_count("sft") == 0:
+                    if not await is_in_use(deps.cache, "sft"):
                         break
                     await asyncio.sleep(0.01)
-                assert deps.cache.in_use_count("sft") == 0
+                assert not await is_in_use(deps.cache, "sft")
 
     run(go())
 
@@ -1395,7 +1393,7 @@ class _TrainingOwner:
     async def still_holds_everything(self) -> None:
         assert not self.task.done()
         assert await gpu_hold_generation(self.deps.redis, self.deps.worker_id) == self.hold_token
-        assert self.deps.cache.in_use_count("sft") == 1
+        assert await is_in_use(self.deps.cache, "sft")
         assert self.hold_token in self.deps.gpu_hold_handover_tokens
         assert not self.renew_task.done()
 
@@ -1404,7 +1402,7 @@ class _TrainingOwner:
             await self.task
         assert self.task.cancelled()
         assert await gpu_hold_generation(self.deps.redis, self.deps.worker_id) is None
-        assert self.deps.cache.in_use_count("sft") == 0
+        assert not await is_in_use(self.deps.cache, "sft")
         assert self.hold_token not in self.deps.gpu_hold_handover_tokens
         assert self.renew_task.done()
 

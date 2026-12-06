@@ -37,23 +37,6 @@ _predictor_lock = threading.Lock()
 _CUDA_VISIBLE_DEVICES: Final = "CUDA_VISIBLE_DEVICES"
 
 
-def clear_cache() -> None:
-    import gc
-
-    global _predictor, _predictor_device
-    with _predictor_lock:
-        if _predictor is not None:
-            if hasattr(_predictor, "model") and hasattr(_predictor.model, "cpu"):
-                try:
-                    _predictor.model.cpu()
-                except Exception:
-                    log.warning("audiobox_model_move.failed", exc_info=True)
-        _predictor = None
-        _predictor_device = None
-    gc.collect()
-    log.info("audiobox_cache.cleared")
-
-
 def force_cpu_env() -> AbstractContextManager[None]:
     """Temporarily hide CUDA devices to force CPU model loading.
 

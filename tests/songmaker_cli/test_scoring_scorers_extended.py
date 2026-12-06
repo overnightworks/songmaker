@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -45,7 +44,6 @@ def test_spectral_quality_clean_audio(tmp_path: Path) -> None:
 
     result = score_spectral_quality(wav, audio_data=audio_data)
     assert isinstance(result, SpectralQualityScore)
-    assert result.mean_flatness >= 0
     assert result.artifact_count >= 0
 
 
@@ -56,7 +54,6 @@ def test_spectral_quality_short_audio(tmp_path: Path) -> None:
     audio_data = AudioData(audio=audio, sr=SR)
 
     result = score_spectral_quality(tmp_path / "x.wav", audio_data=audio_data)
-    assert result.mean_flatness == 0.0
     assert result.artifact_count == 0
 
 
@@ -68,8 +65,7 @@ def test_spectral_quality_noisy_audio(tmp_path: Path) -> None:
     audio_data = AudioData(audio=noise, sr=SR)
 
     result = score_spectral_quality(tmp_path / "noise.wav", audio_data=audio_data)
-    assert result.mean_flatness > 0
-    assert result.max_flatness > 0
+    assert result.artifact_count == 0
 
 
 # ── audiobox_aesthetics ─────────────────────────────────────────────
@@ -97,13 +93,10 @@ def test_force_cpu_env_restores_existing(monkeypatch) -> None:
 
 
 @pytest.fixture
-def aes_predictor_class(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
-    from songmaker_cli.scoring import audiobox_aesthetics as ab
-
-    predictor_class = install_fake_library(monkeypatch, "audiobox_aesthetics.infer", "AesPredictor")
-    ab.clear_cache()
-    yield predictor_class
-    ab.clear_cache()
+def aes_predictor_class(
+    monkeypatch: pytest.MonkeyPatch, empty_audiobox_predictor_cache: None,
+) -> MagicMock:
+    return install_fake_library(monkeypatch, "audiobox_aesthetics.infer", "AesPredictor")
 
 
 def test_get_predictor_caches(tmp_path: Path, aes_predictor_class: MagicMock) -> None:
@@ -249,13 +242,8 @@ def _whisper_model_dir(parent: Path) -> Path:
 
 
 @pytest.fixture
-def whisper_model_class(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
-    from songmaker_cli.scoring import text_accuracy as ta
-
-    model_class = install_fake_library(monkeypatch, "faster_whisper", "WhisperModel")
-    ta.clear_cache()
-    yield model_class
-    ta.clear_cache()
+def whisper_model_class(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    return install_fake_library(monkeypatch, "faster_whisper", "WhisperModel")
 
 
 def test_get_whisper_model_caches(tmp_path: Path, whisper_model_class: MagicMock) -> None:
@@ -637,7 +625,7 @@ def test_spectral_quality_loads_audio_fallback(tmp_path: Path) -> None:
 
     wav = _sine_wav(tmp_path, duration=3.0, name="fallback.wav")
     result = score_spectral_quality(wav, audio_data=None)
-    assert result.mean_flatness >= 0
+    assert result.artifact_count >= 0
 
 
 def test_silence_detection_very_short_audio() -> None:
@@ -725,9 +713,9 @@ def test_song_scores_to_dict_no_detected_language() -> None:
 
 
 def test_available_scorers() -> None:
-    from songmaker_cli.scoring.pipeline import available_scorers
+    from songmaker_cli.scoring.pipeline import default_registry
 
-    result = available_scorers()
+    result = default_registry.available()
     assert "text_accuracy" in result
     assert "spectral_quality" in result
 

@@ -228,11 +228,6 @@ default_registry = ScorerRegistry(autoload=True)
 register = default_registry.register
 
 
-def available_scorers() -> list[str]:
-    """Return names of all registered scorers."""
-    return default_registry.available()
-
-
 def load_audio(mp3_path: Path) -> AudioData:
     """Load and resample audio once for all scorers."""
     import librosa

@@ -12,7 +12,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from webauth.ports import AccountEventKind, SessionSummary, SignInStores
+from webauth.ports import (
+    AccountEventKind,
+    AuditSink,
+    SessionRecordStore,
+    SessionSummary,
+    SignInStores,
+    SubjectUserStore,
+)
 from webauth.postgres import database_errors_as_store_errors
 
 from songmaker_cli.api_helpers import end_read_transaction_before_lock
@@ -46,7 +53,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class DatabaseSubjectUserStore:
+class DatabaseSubjectUserStore(SubjectUserStore):
     """Accounts keyed by the issuer's subject; the account id is that subject."""
 
     session: Session
@@ -97,7 +104,7 @@ class DatabaseWriteLock:
 
 
 @dataclass(frozen=True)
-class DatabaseSessionRecordStore:
+class DatabaseSessionRecordStore(SessionRecordStore):
     session: Session
 
     def create(
@@ -175,7 +182,7 @@ class DatabaseSessionTransaction:
 
 
 @dataclass(frozen=True)
-class DatabaseAuditSink:
+class DatabaseAuditSink(AuditSink):
     session: Session
 
     def account_event(self, event: AccountEvent) -> None:

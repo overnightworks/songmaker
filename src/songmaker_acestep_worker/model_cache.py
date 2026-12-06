@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -18,7 +18,6 @@ class LoadedModel:
     mode: str
     handle: Any
     port: int
-    loaded_at: datetime = field(default_factory=utcnow)
 
 
 @dataclass
@@ -112,12 +111,6 @@ class ModelCache:
 
     def loaded_modes(self) -> list[str]:
         return list(self._loaded)
-
-    def is_pinned(self, mode: str) -> bool:
-        return mode in self._pinned
-
-    def in_use_count(self, mode: str) -> int:
-        return self._in_use.get(mode, 0)
 
     def _current_usage(self) -> tuple[float, float, bool]:
         measured = self._vram_reader() if self._vram_reader is not None else None
