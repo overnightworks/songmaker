@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from songmaker_cli.take_evidence import EvidenceVerdict, TakeAnchor
 
 
 class EvidencePart(StrEnum):
@@ -58,6 +62,16 @@ class TakeAnchorResponse(BaseModel):
         ),
     )
 
+    @classmethod
+    def from_orm(cls, anchor: TakeAnchor) -> TakeAnchorResponse:
+        return cls(
+            state=anchor.state,
+            day=anchor.day,
+            record_document=anchor.record_document,
+            proof_base64=anchor.proof_base64,
+            calendar_claimed_bitcoin_block_height=anchor.calendar_claimed_bitcoin_block_height,
+        )
+
 
 class TakeEvidenceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -67,6 +81,9 @@ class TakeEvidenceResponse(BaseModel):
     anchor: TakeAnchorResponse
 
     @classmethod
-    def from_orm(cls, verdict: object) -> TakeEvidenceResponse:
-        """`verdict` carries a `status`, its `changed_parts` and its `anchor`."""
-        return cls.model_validate(verdict)
+    def from_orm(cls, verdict: EvidenceVerdict) -> TakeEvidenceResponse:
+        return cls(
+            status=verdict.status,
+            changed_parts=list(verdict.changed_parts),
+            anchor=TakeAnchorResponse.from_orm(verdict.anchor),
+        )
