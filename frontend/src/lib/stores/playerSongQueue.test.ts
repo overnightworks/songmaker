@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import { get } from 'svelte/store';
 import type { SongItem } from '#lib/api/types.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
@@ -158,7 +159,7 @@ describe('a tap on a take row', () => {
 		const song = versionedSong();
 		songList.set([{ ...song, generations: [song.generations[4]] }]);
 		playTake(song.generations[4], song);
-		vi.spyOn(Math, 'random').mockReturnValue(0);
+		pinRawDraw(0);
 
 		await toggleShuffle();
 		const shuffledIds = queuedGenerationIds();

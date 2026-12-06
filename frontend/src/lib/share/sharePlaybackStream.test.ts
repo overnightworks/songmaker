@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import type { QueueStreamManifest } from '#lib/api/types.ts';
 import { resetConnectivityForTests } from '#lib/stores/connectivity.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
@@ -65,7 +66,7 @@ function streamOfOtherTakes() {
 
 describe('shuffle before the first Play', () => {
 	it('reorders the queue and starts nothing', () => {
-		vi.spyOn(Math, 'random').mockReturnValue(0);
+		pinRawDraw(0);
 		const playback = new SharePlayback();
 		playback.start(albumView(), null);
 

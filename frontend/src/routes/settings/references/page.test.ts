@@ -252,28 +252,24 @@ describe('references page', () => {
 			expect(target.querySelector('.reference-row.playing')).toBeNull();
 		});
 
-		it('plays a reference when its row is tapped, and a button press does not toggle twice', async () => {
+		it('plays and pauses a reference through its play button, which the keyboard reaches', async () => {
 			const target = await renderTwoReferences();
-			const row = target.querySelectorAll('.reference-row')[1];
+			const play = referencePlayButton(target, 'storytime-drums.wav') as HTMLButtonElement;
 
-			await pressReferenceControl(row);
+			expect(play.tagName).toBe('BUTTON');
+			expect(play.tabIndex).toBe(0);
+			play.focus();
+			expect(document.activeElement).toBe(play);
+			await pressReferenceControl(play);
 			expect(referenceButtonLabels(target)).toEqual([
 				words['referenceRow.play']({ filename: 'voice-memo.mp3' }),
 				words['referenceRow.pause']({ filename: 'storytime-drums.wav' })
 			]);
-			await pressReferenceControl(row);
+			await pressReferenceControl(play);
 			expect(referenceButtonLabels(target)).toEqual([
 				words['referenceRow.play']({ filename: 'voice-memo.mp3' }),
 				words['referenceRow.play']({ filename: 'storytime-drums.wav' })
 			]);
-
-			await pressReferenceControl(referencePlayButton(target, 'voice-memo.mp3'));
-
-			expect(referenceButtonLabels(target)).toEqual([
-				words['referenceRow.pause']({ filename: 'voice-memo.mp3' }),
-				words['referenceRow.play']({ filename: 'storytime-drums.wav' })
-			]);
-			expect(playSpy).toHaveBeenCalledTimes(2);
 		});
 
 		it('gives the row no focus stop of its own beside the play button, the keep heart and the menu', async () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	const ICONS: Record<string, string> = {
+	const ICON_MARKUP: Record<string, string> = {
 		home: '<path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 9.5V19h11V9.5"/>',
 		library:
 			'<rect x="4.5" y="4.5" width="6" height="6" rx="1"/><rect x="13.5" y="4.5" width="6" height="6" rx="1"/><rect x="4.5" y="13.5" width="6" height="6" rx="1"/><rect x="13.5" y="13.5" width="6" height="6" rx="1"/>',
@@ -74,13 +74,31 @@
 		'external-link': '<path d="M14 4h6v6M20 4l-9 9M18 14v5.5H4.5V6H10"/>'
 	};
 
+	interface Shape {
+		tag: string;
+		attributes: Record<string, string>;
+	}
+
+	const ELEMENT = /<(\w+)((?:\s+[\w-]+="[^"]*")*)\s*\/>/g;
+	const ATTRIBUTE = /([\w-]+)="([^"]*)"/g;
+	const shapesOf = (markup: string): Shape[] =>
+		[...markup.matchAll(ELEMENT)].map(([, tag, attributeText]) => ({
+			tag,
+			attributes: Object.fromEntries(
+				[...attributeText.matchAll(ATTRIBUTE)].map(([, key, value]) => [key, value])
+			)
+		}));
+	const ICONS: Record<string, Shape[]> = Object.fromEntries(
+		Object.entries(ICON_MARKUP).map(([iconName, markup]) => [iconName, shapesOf(markup)])
+	);
+
 	let {
 		name,
 		size = 16,
 		class: className = ''
 	}: { name: string; size?: number; class?: string } = $props();
 
-	const pathData = $derived(ICONS[name] ?? '');
+	const shapes = $derived(ICONS[name] ?? []);
 </script>
 
 <svg
@@ -96,6 +114,7 @@
 	class={className}
 	data-icon={name}
 >
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-	{@html pathData}
+	{#each shapes as shape, index (index)}
+		<svelte:element this={shape.tag} {...shape.attributes} />
+	{/each}
 </svg>

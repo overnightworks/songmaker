@@ -1,6 +1,6 @@
-type RandomSource = () => number;
+import { nonSecretUnitRandom } from './nonSecretRandom.ts';
 
-const playbackRandom: RandomSource = () => Math.random(); // NOSONAR(S2245) Playback ordering does not generate secrets or security tokens.
+type RandomSource = () => number;
 
 interface ShuffleOptions {
 	keepFirst?: boolean;
@@ -9,7 +9,7 @@ interface ShuffleOptions {
 
 export function shuffled<T>(
 	items: readonly T[],
-	{ keepFirst = false, random = playbackRandom }: ShuffleOptions = {}
+	{ keepFirst = false, random = nonSecretUnitRandom }: ShuffleOptions = {}
 ): T[] {
 	const result = [...items];
 	const firstShuffledIndex = keepFirst ? 1 : 0;

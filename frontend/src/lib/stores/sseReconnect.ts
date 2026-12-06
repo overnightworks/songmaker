@@ -5,6 +5,7 @@ import {
 	SSE_RECONNECT_JITTER_RATIO,
 	SSE_RECONNECT_MAX_DELAY_MS
 } from '#lib/constants/sse-reconnect.ts';
+import { nonSecretUnitRandom } from '#lib/utils/nonSecretRandom.ts';
 
 /**
  * How long to wait before the `attempt`th reconnect of a dropped SSE
@@ -18,7 +19,7 @@ import {
 export function nextReconnectDelayMs(attempt: number): number {
 	const exponential = SSE_RECONNECT_BASE_DELAY_MS * SSE_RECONNECT_BACKOFF_FACTOR ** (attempt - 1);
 	const capped = Math.min(exponential, SSE_RECONNECT_MAX_DELAY_MS);
-	const jitter = capped * SSE_RECONNECT_JITTER_RATIO * Math.random(); // NOSONAR(S2245) reconnect pacing has no security context.
+	const jitter = capped * SSE_RECONNECT_JITTER_RATIO * nonSecretUnitRandom();
 	return Math.round(capped + jitter);
 }
 

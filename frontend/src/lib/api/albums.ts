@@ -94,7 +94,6 @@ export async function selectAlbumCoverSuggestion(
 }
 
 /** What a discard deletes: the suggestions it names and those the named runs made. */
-// eslint-disable-next-line no-restricted-syntax -- camelCase call arguments, not a wire body
 export interface CoverSuggestionDiscard {
 	suggestionIds: readonly string[];
 	jobIds: readonly string[];

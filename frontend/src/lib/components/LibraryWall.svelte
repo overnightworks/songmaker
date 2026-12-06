@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { get } from 'svelte/store';
 	import type { AlbumItem, PlaylistItem, SongItem } from '#lib/api/types.ts';
 	import {
@@ -138,8 +139,7 @@
 		return () => media.removeEventListener('change', sync);
 	});
 	const songsByAlbum = $derived.by(() => {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- This local map is rebuilt by $derived whenever songList changes.
-		const grouped = new Map<string, SongItem[]>();
+		const grouped = new SvelteMap<string, SongItem[]>();
 		for (const song of $songList) {
 			const songs = grouped.get(song.album_id);
 			if (songs) songs.push(song);
