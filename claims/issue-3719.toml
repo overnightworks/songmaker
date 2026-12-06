@@ -3,6 +3,6 @@ agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
 role = "builder"
 base = "c8d5cfda75c9aed5406db24e0ad841da410da33e"
 branch = "claude/issue-3719-process-owners-declared"
-scope = ["quality/baseline.toml", "quality/config.toml", "scripts/check_refusal_keys.py", "scripts/check_type_findings.py", "scripts/release_layer_delta.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_audio_engine/audio_io.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/queue_streams.py"]
+scope = ["quality/baseline.toml", "quality/config.toml", "scripts/check_refusal_keys.py", "scripts/check_type_findings.py", "scripts/release_layer_delta.py", "src/songmaker_acestep_engine/processes.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_audio_engine/audio_io.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/queue_streams.py"]
 opened_commit = "47f841e1cfd42cd63c0105bcaaee5d82ece4d710"
 whole_reason = "One quality setting declares the process owners whose markers stand across src and scripts."
