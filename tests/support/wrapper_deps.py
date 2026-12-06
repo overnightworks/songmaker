@@ -15,7 +15,7 @@ from tandem.testing import aged_epoch
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks, reserve_gpu_hold
 from songmaker_acestep_worker.lora_training import TrainingUploads
-from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache, VramReader
+from songmaker_acestep_worker.model_cache import CapacityError, LoadedModel, ModelCache, VramReader
 from songmaker_acestep_worker.models import GenerationTaskResult
 from songmaker_acestep_worker.task_inputs import InputPool, InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskStore
@@ -137,6 +137,20 @@ def training_runner_environment(tmp_path: Path) -> dict[str, Any]:
 
 def input_ref(content: bytes, suffix: InputSuffix = InputSuffix.WAV) -> InputRef:
     return InputRef(sha256=hashlib.sha256(content).hexdigest(), suffix=suffix)
+
+
+async def is_in_use(cache: ModelCache, mode: str) -> bool:
+    """Whether a take holds ``mode``, observed by trying to evict it; an unused mode is put back."""
+    was_pinned = mode in cache.snapshot().pinned
+    try:
+        evicted = await cache.evict(mode)
+    except CapacityError:
+        return True
+    if evicted:
+        await cache.load(mode)
+        if was_pinned:
+            await cache.pin(mode)
+    return False
 
 
 def pool_files(pool: InputPool) -> list[str]:

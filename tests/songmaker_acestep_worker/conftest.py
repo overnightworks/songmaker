@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 import httpx
 import pytest
 from support.acestep_http import acestep_http
-from support.wrapper_deps import INTERNAL_HEADERS, make_deps, settled_fake_redis
+from support.wrapper_deps import INTERNAL_HEADERS, is_in_use, make_deps, settled_fake_redis
 
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
 from songmaker_acestep_worker.lora_training import TrainingUploads
@@ -51,7 +51,7 @@ def real_generate_worker(tmp_path: Path):
             )
             assert response.status_code == 200
             await asyncio.wait_for(completed.wait(), timeout=10)
-            assert deps.cache.in_use_count("sft") == 0
+            assert not await is_in_use(deps.cache, "sft")
             assert not deps.gpu_hold_generation_tasks
             snapshot = await client.get(f"/tasks/{response.json()['task_id']}")
             assert snapshot.status_code == 200
