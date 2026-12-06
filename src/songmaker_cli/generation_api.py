@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import ObjectDeletedError
 from webauth.ports import AuthenticatedUser
 
+from songmaker_acestep_engine.processes import run_process
 from songmaker_cli.acestep_state import read_worker_state, worker_is_online
 from songmaker_cli.agent.mcp import Exclusion, ToolEffect, agent_tool, exclude_route
 from songmaker_cli.api_helpers import (
@@ -164,10 +165,7 @@ def _resolve_source_wav(audio_dir: Path, gen: Generation) -> tuple[Path, str]:
         if ffmpeg is None:
             raise Refusal(503, "generationRefusal.ffmpegMissing")
         try:
-            subprocess.run(  # noqa: S603 - ffmpeg argv without a shell and both paths lie under audio_dir so none starts with a dash
-                [ffmpeg, "-y", "-i", str(mp3), str(wav)],
-                check=True, capture_output=True,
-            )
+            run_process([ffmpeg, "-y", "-i", str(mp3), str(wav)])
         except FileNotFoundError as exc:
             raise Refusal(503, "generationRefusal.ffmpegMissing") from exc
         except subprocess.CalledProcessError as exc:

@@ -16,6 +16,7 @@ from typing import IO, Final, cast
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
 from songmaker_acestep_engine.http_transport import HttpRequest, open_http
+from songmaker_acestep_engine.processes import run_process, start_process_with_merged_output
 from songmaker_acestep_worker.constants import SECRET_ENV_KEYS
 from songmaker_acestep_worker.model_cache import LoadedModel, Loader, Unloader
 from songmaker_acestep_worker.settings import get_worker_settings
@@ -63,7 +64,7 @@ def find_uv() -> list[str] | None:
     ]
     for candidate in candidates:
         try:
-            subprocess.run([candidate, "--version"], capture_output=True, timeout=5, check=False)  # noqa: S603 - fixed uv argv without a shell
+            run_process([candidate, "--version"], timeout_seconds=5, check=False)
         except (FileNotFoundError, subprocess.TimeoutExpired):
             result = None
         else:
@@ -216,12 +217,8 @@ def start_acestep_subprocess(
         raise SubprocessStartError("uv not found — cannot start ACE-Step subprocess")
     env = build_env(mode, port, vram_budget_gb, gpu_id)
     cmd = [*uv, "run", "acestep-api", "--port", str(port)]
-    process = subprocess.Popen(  # noqa: S603 - uv argv with an integer port and no shell
-        cmd,
-        env=env,
-        cwd=checkpoint_dir,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+    process = start_process_with_merged_output(
+        cmd, environment=env, working_directory=checkpoint_dir,
     )
     handle = SubprocessHandle(process=process, port=port)
     log_thread = threading.Thread(

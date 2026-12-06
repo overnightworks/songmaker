@@ -343,3 +343,8 @@ path = "tests/test_shard_selection.py"
 rule = "test-layout"
 ends = "#3572"
 reason = "proves the shard selection of tests/conftest.py, which lies outside every package"
+
+[[program.owner]]
+program = "songmaker"
+process = "src/songmaker_acestep_engine/processes.py"
+reason = "every process the program starts goes through this module"

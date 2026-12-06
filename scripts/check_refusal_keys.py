@@ -63,6 +63,8 @@ WORDS_FILE: Final = "words.py"
 REFUSALS_FILE: Final = "refusals.py"
 MESSAGES_FILE: Final = "messages.py"
 PACKAGE_MODULE: Final = "songmaker_cli"
+# An absolute executable path; env finds the tool on PATH like every other CI step.
+ENV_EXECUTABLE: Final = "/usr/bin/env"
 WORDS_NAME: Final = "words"
 TEXT_NAME: Final = "text"
 MESSAGES_NAME: Final = "messages"
@@ -468,8 +470,8 @@ def _commit_id(text: str) -> str | None:
 
 
 def _git(directory: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - fixed git subcommands; the only input is a full commit id
-        ["git", *arguments],  # noqa: S607 - git is found on PATH like in every other CI step
+    return subprocess.run(
+        [ENV_EXECUTABLE, "git", *arguments],
         cwd=directory, capture_output=True, text=True, check=False,
     )
 

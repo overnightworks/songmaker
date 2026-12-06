@@ -30,6 +30,7 @@ from webauth.ports import AuthenticatedUser
 from webauth.rate_limit import RedisRateLimitBackend
 
 import songmaker_cli.constants as _consts
+from songmaker_acestep_engine.processes import run_process
 from songmaker_cli import audio_files
 from songmaker_cli.api_helpers import (
     RateLimiterUnavailable,
@@ -464,13 +465,7 @@ def run_ffmpeg_concat(concat_path: Path, output_path: Path) -> None:
         str(output_path),
     ]
     try:
-        subprocess.run(  # noqa: S603 - ffmpeg argv without a shell and both paths lie in the build's temporary directory
-            cmd,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=FFMPEG_TIMEOUT_SECONDS,
-        )
+        run_process(cmd, timeout_seconds=FFMPEG_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as exc:
         output_path.unlink(missing_ok=True)
         raise HTTPException(504, "Queue stream build timed out") from exc  # unread: share

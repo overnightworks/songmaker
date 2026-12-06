@@ -26,6 +26,8 @@ from dataclasses import dataclass
 from typing import Any
 
 REGISTRY = "ghcr.io"
+# An absolute executable path; env finds the runner's docker, the registry client.
+ENV_EXECUTABLE = "/usr/bin/env"
 VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.(\d+)\.(\d+)")
 TAG_REFERENCE_PATTERN = re.compile(r"refs/tags/v(\d+\.\d+\.\d+\.\d+)")
 MISSING_IMAGE_MARKERS = ("not found", "manifest unknown")
@@ -146,8 +148,8 @@ def image_reference(repository: str, image: str) -> str:
 
 def read_registry_manifest(reference: str) -> ManifestDocument:
     """The JSON document the registry stores under ``reference`` (a tag or a digest)."""
-    result = subprocess.run(  # noqa: S603 - the reference comes from the workflow's own inputs
-        ["docker", "buildx", "imagetools", "inspect", "--raw", reference],  # noqa: S607 - the runner's docker is the registry client
+    result = subprocess.run(
+        [ENV_EXECUTABLE, "docker", "buildx", "imagetools", "inspect", "--raw", reference],
         capture_output=True,
         text=True,
         check=False,

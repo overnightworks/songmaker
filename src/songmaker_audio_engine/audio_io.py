@@ -14,6 +14,7 @@ from logline import StepTimer
 from numpy.typing import NDArray
 from scipy.io import wavfile as scipy_wavfile
 
+from songmaker_acestep_engine.processes import run_process
 from songmaker_audio_engine.constants import (
     AI_MARK_ID3_DESCRIPTION,
     DEFAULT_STEREO_WIDTH,
@@ -76,7 +77,7 @@ def encode_mp3(
     cmd = build_ffmpeg_cmd("-", tmp_path, bitrate, metadata)
     try:
         with StepTimer("mp3_encoding.ended", log):
-            subprocess.run(cmd, input=wav_bytes, check=True, capture_output=True)  # noqa: S603 - list argv without a shell and user metadata sits only inside the key=value value of -metadata so it never reads as an option
+            run_process(cmd, input_bytes=wav_bytes)
             os.replace(tmp_path, mp3_path)
     except subprocess.CalledProcessError as exc:
         try:
