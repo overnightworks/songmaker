@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.constants import ALBUM_COVER_SUGGESTIONS_DIRNAME
 from songmaker_cli.cover_suggestions import (
@@ -45,7 +45,7 @@ def _post_cover(client: TestClient):
 @pytest.fixture
 def alice_client(tmp_path: Path, pg_factory) -> TestClient:
     client, _ = make_test_app(tmp_path, seed_db=_seed_alice_album, factory=pg_factory)
-    seed_session(client, "alice")
+    sign_in_as(client, "alice")
     return client
 
 

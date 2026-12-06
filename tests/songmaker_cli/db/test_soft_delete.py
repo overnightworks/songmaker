@@ -11,9 +11,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
+from support.web_app import (
+    hold_session_cookies,
+    make_authenticated_user,
+    make_router_app,
+    make_router_ctx,
+    sign_in_session,
+    web_client,
+)
 
-from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.cleanup import run_cleanup_expired
 from songmaker_cli.db.models import (
     Album,
@@ -500,15 +506,13 @@ def test_api_restore_other_users_album_404(tmp_path: Path, pg_factory) -> None:
 
     app = make_router_app(
         make_router_ctx(tmp_path, db=pg_factory),
-        user=make_authenticated_user("u1", username="u_user"),
+        user=make_authenticated_user("u1"),
     )
     c1 = web_client(app)
     c1.delete("/api/albums/rock")
 
-    app.dependency_overrides[get_current_user] = lambda: make_authenticated_user(
-        "u2", username="u_user"
-    )
     c2 = web_client(app)
+    hold_session_cookies(c2, sign_in_session(app, "u2").cookies)
     r = c2.post("/api/albums/rock/restore")
     assert r.status_code == 404
 

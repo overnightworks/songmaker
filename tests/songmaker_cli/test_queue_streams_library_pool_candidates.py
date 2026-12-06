@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 from support.queue_stream_audio import stub_audio_build
-from support.web_app import make_test_app, seed_session
+from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 from songmaker_cli.queue_streams import library_skip
@@ -76,7 +76,7 @@ def test_library_pool_queue_orders_ties_by_album_title_then_stable_identifiers(
         "take-only-c",
     ):
         (audio_path / f"{take_id}.mp3").write_bytes(b"source")
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": "all"})
 
@@ -133,7 +133,7 @@ def test_library_pool_queue_never_replaces_an_unavailable_pick_with_another_take
     audio_path.mkdir(parents=True)
     for take_id in ("g-pick-ok", "g-spare"):
         (audio_path / f"{take_id}.mp3").write_bytes(b"source")
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": "picks"})
 

@@ -14,16 +14,19 @@ import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
-from support.fake_oidc_issuer import IssuerSlot
+from support.issuer_slot import IssuerSlot
 from support.job_owner import an_owner
 from support.object_store import an_object_store
-from support.session_ids import a_session_id
 from tandem.testing import aged_epoch, settle_epoch
+from webauth.config import installed_web_auth_config
 from webauth.ports import AuthenticatedUser
+from webauth_testing import SignedInSession, signed_in_session
 
 from songmaker_cli.acestep_state import admitted_key, lm_failure_key, worker_state_key
 from songmaker_cli.app_context import AppContext
+from songmaker_cli.auth_stores import DatabaseSignInTransaction
 from songmaker_cli.constants import REDIS_KEY_PREFIX
+from songmaker_cli.db.models import User
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER
 from songmaker_cli.words import SOURCE_LANGUAGE, Key, text
@@ -31,7 +34,7 @@ from songmaker_cli.worker_liveness import WORKER_KINDS, worker_kind_leases
 
 if TYPE_CHECKING:
     from redis import Redis
-    from support.fake_oidc_issuer import FakeIssuer
+    from support.issuer_slot import RealmIssuer
 
     from songmaker_cli.object_store import ObjectStore
 
@@ -206,9 +209,12 @@ def web_client(app, **kwargs) -> TestClient:
     """Build a TestClient that reaches a songmaker web app over its real HTTPS origin.
 
     A request naming neither `Origin` nor `Sec-Fetch-Site` carries what a same-origin
-    browser sends; one naming either goes out as written."""
+    browser sends; one naming either goes out as written. Unless the caller passes `cookies`, the
+    client holds the session cookies of the person `make_router_app` signed the app in as."""
     client = _SettledReleasesTestClient(app, base_url=TEST_ORIGIN, **kwargs)
     client.event_hooks = {"request": [_add_same_origin_fetch_metadata]}
+    if "cookies" not in kwargs:
+        hold_session_cookies(client, getattr(app.state, "signed_in_cookies", {}))
     return client
 
 
@@ -222,7 +228,7 @@ def install_app_context(app, ctx) -> None:
     composition call, whose stack answers every request.
 
     Call it after the app's last route. The realm is unreachable until a test calls
-    ``FakeIssuer.serve(app)``. The settings are read uncached, so a test that shapes its
+    ``RealmIssuer.serve(app)``. The settings are read uncached, so a test that shapes its
     environment after building its app still gets its own values back from ``get_settings()``.
     """
     from songmaker_cli.redis_client import RedisHttpMetrics
@@ -290,22 +296,31 @@ def make_router_ctx(
 def make_router_app(ctx: AppContext, *, user: AuthenticatedUser | None = None) -> FastAPI:
     """Mount the API router on an existing context, without middleware or lifecycle.
 
-    Without a user override, requests exercise real authentication.
+    With a ``user``, the app opens a real session for that account, creating the account when the
+    context has none, and the clients ``web_client`` builds on the app send its cookies. Requests
+    pass the real gate either way; without a ``user`` they are signed out.
     """
     from songmaker_cli.api import router
     from songmaker_cli.audio_paths import AudioPathRejectedError
-    from songmaker_cli.auth_dependencies import get_current_user
     from songmaker_cli.refusals import install_refusal_handler
     from songmaker_cli.server import audio_path_rejected_handler
 
     app = FastAPI()
     app.add_exception_handler(AudioPathRejectedError, audio_path_rejected_handler)
     install_refusal_handler(app)
-    if user is not None:
-        app.dependency_overrides[get_current_user] = lambda: user
     app.include_router(router)
     install_app_context(app, ctx)
+    if user is not None:
+        app.state.signed_in_cookies = _sign_in_account(ctx, app, user).cookies
     return app
+
+
+def _sign_in_account(ctx: AppContext, app: FastAPI, user: AuthenticatedUser) -> SignedInSession:
+    with ctx.db() as session:
+        if session.get(User, user.id) is None:
+            seed_user(session, user.username, user.role, user_id=user.id)
+            session.commit()
+    return sign_in_session(app, user.id)
 
 
 def seed_user(
@@ -329,7 +344,7 @@ def make_test_app(
     index_html: str = BUILT_SHELL,
     *,
     factory: sessionmaker[Session],
-    issuer: FakeIssuer | None = None,
+    issuer: RealmIssuer | None = None,
     redis: Redis | None = None,
     object_store: ObjectStore | None = None,
 ) -> tuple:
@@ -393,45 +408,27 @@ def make_authenticated_user(
     )
 
 
-def issued_cookies(session_id: str, config) -> dict[str, str]:
-    """The session cookie the library issues for ``session_id``, by name."""
-    from fastapi import Response
-    from webauth.cookies import issue_session_cookies
-
-    carrier = Response()
-    issue_session_cookies(carrier, session_id, config)
-    return {
-        name: rest.partition(";")[0]
-        for name, _, rest in (h.partition("=") for h in carrier.headers.getlist("set-cookie"))
-    }
+def sign_in_session(app, account_id: str, **opened: object) -> SignedInSession:
+    """Open a session for the existing ``account_id`` through the library's test kit."""
+    return signed_in_session(
+        DatabaseSignInTransaction(app.state.ctx.db), installed_web_auth_config(app), account_id,
+        **opened,
+    )
 
 
-def seed_session(client, username: str) -> None:
-    """Open a session for the seeded ``username``.
-
-    Writes the session row straight to the database and issues the cookies the
-    callback would, because signing in itself needs the issuer.
-    """
-    from datetime import datetime, timedelta, timezone
-
-    from webauth.config import installed_web_auth_config
-
-    from songmaker_cli.auth_stores import DatabaseSessionRecordStore
-    from songmaker_cli.db.models import User
-
-    config = installed_web_auth_config(client.app)
-    now = datetime.now(timezone.utc)
-    with client.app.state.ctx.db() as session:
-        user_id = session.query(User).filter_by(username=username).one().id
-        idle = timedelta(seconds=config.session_lifetime.idle_seconds)
-        record = DatabaseSessionRecordStore(session).create(
-            user_id, session_id=a_session_id(), now=now, expires_at=now + idle,
-            refresh_token=None, id_token=None, account_language=None,
-        )
-        session.commit()
-        session_id = record.id
-    for name, value in issued_cookies(session_id, config).items():
+def hold_session_cookies(client: TestClient, cookies: Mapping[str, str]) -> None:
+    """Make ``client`` send ``cookies``, as a browser holds them after sign-in."""
+    for name, value in cookies.items():
         client.cookies.set(name, value)
+
+
+def sign_in_as(client: TestClient, username: str) -> SignedInSession:
+    """Open a session for the seeded ``username`` and make ``client`` send its cookies."""
+    with client.app.state.ctx.db() as session:
+        account_id = session.query(User).filter_by(username=username).one().id
+    opened = sign_in_session(client.app, account_id)
+    hold_session_cookies(client, opened.cookies)
+    return opened
 
 
 def authed_test_app(
@@ -439,5 +436,5 @@ def authed_test_app(
 ) -> tuple[TestClient, sessionmaker[Session]]:
     """A test app seeded by ``seed_db`` with an open session for ``username``."""
     client, factory = make_test_app(tmp_path, seed_db=seed_db, factory=factory)
-    seed_session(client, username)
+    sign_in_as(client, username)
     return client, factory

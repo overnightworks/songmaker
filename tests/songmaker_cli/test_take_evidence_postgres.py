@@ -29,7 +29,7 @@ from support.library_rows import a_song, a_take, a_version, an_album
 from support.object_store import StoredFilePlace, an_unreachable_object_store
 from support.reference_rows import a_reference
 from support.take_evidence_builder import an_evidence_record
-from support.web_app import make_test_app, seed_session, seed_user, web_client
+from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.anchor_evidence import run_anchor
@@ -168,11 +168,11 @@ def world_of(tmp_path: Path, pg_factory) -> Callable[[ObjectStore], World]:
             tmp_path, seed_db=_seed_owner_other_and_two_takes, factory=pg_factory,
             object_store=store,
         )
-        seed_session(owner, "owner")
+        sign_in_as(owner, "owner")
         other = web_client(owner.app, cookies={})
-        seed_session(other, "other")
+        sign_in_as(other, "other")
         admin = web_client(owner.app, cookies={})
-        seed_session(admin, "admin")
+        sign_in_as(admin, "admin")
         return World(owner, other, admin, tmp_path / "audio", pg_factory)
 
     return build

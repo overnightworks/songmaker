@@ -147,8 +147,8 @@ def test_ip_rate_limit_middleware_uses_redis(
     ctx, audio_dir, data_dir, project_root = _make_redis_ctx(tmp_path, pg_factory, fake_redis)
     app = create_app(audio_dir, data_dir, project_root, ctx=ctx)
     client = web_client(app, cookies={})
-    from support.web_app import seed_session
-    seed_session(client, "admin")
+    from support.web_app import sign_in_as
+    sign_in_as(client, "admin")
     for _ in range(5):
         resp = client.get("/api/songs")
         assert resp.status_code == 200
@@ -199,8 +199,8 @@ def test_ip_rate_limit_middleware_writes_to_redis(
     ctx, audio_dir, data_dir, project_root = _make_redis_ctx(tmp_path, pg_factory, fake_redis)
     app = create_app(audio_dir, data_dir, project_root, ctx=ctx)
     client = web_client(app, cookies={})
-    from support.web_app import seed_session
-    seed_session(client, "admin")
+    from support.web_app import sign_in_as
+    sign_in_as(client, "admin")
     client.get("/api/songs")
     keys = [k for k in fake_redis.keys() if k.startswith(REDIS_RL_IP_PREFIX)]
     assert len(keys) > 0

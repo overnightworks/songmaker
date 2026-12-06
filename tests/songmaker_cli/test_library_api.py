@@ -11,6 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 from slugify import slugify
 from sqlalchemy import event, select
+from support.query_counting import count_queries
+from support.route_budget import queries_without_session_auth
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -77,16 +79,6 @@ def _add_song(
         song_id=song_id, version_number=1, lyrics="lyrics", prompt="prompt",
     ))
     return song
-
-
-def _count_queries(engine) -> tuple[list[str], Callable]:
-    queries: list[str] = []
-
-    def _record(conn, cursor, statement, parameters, context, executemany) -> None:
-        queries.append(statement)
-
-    event.listen(engine, "before_cursor_execute", _record)
-    return queries, _record
 
 
 def _library_env(tmp_path: Path, pg_factory) -> tuple[object, object]:
@@ -1053,9 +1045,7 @@ def _seed_busy_library(session, *, viewer_id: str) -> None:
             session, generation_id=f"{album_id}-own-take", song_id=song_id,
             created_at=_later(index), generation_number=2, created_by=viewer_id,
         )
-        _add_cowriter_message(
-            session, song_id=song_id, author=viewer_id, created_at=_later(index),
-        )
+        _add_cowriter_message(session, song_id=song_id, author=viewer_id, created_at=_later(index))
         _add_playlist_of(
             session, playlist_id=f"list-{index}", owner=viewer_id, song_ids=[song_id],
         )
@@ -1082,7 +1072,7 @@ def test_home_lists_read_in_a_fixed_number_of_statements(
         session.commit()
         engine = session.get_bind()
 
-    queries, handle = _count_queries(engine)
+    queries, handle = count_queries(engine)
     try:
         resp = client.get(path)
     finally:
@@ -1090,7 +1080,7 @@ def test_home_lists_read_in_a_fixed_number_of_statements(
 
     assert resp.status_code == 200
     assert len(resp.json()["items"]) == items
-    assert len(queries) == statements, f"expected {statements} statements, got {queries}"
+    assert len(queries_without_session_auth(queries)) == statements, queries
 
 
 def test_search_requires_query(alice: TestClient) -> None:

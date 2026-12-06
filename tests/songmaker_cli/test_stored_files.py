@@ -24,7 +24,7 @@ from support.object_store import (
     an_unreachable_object_store,
     call_within_the_stalled_bound,
 )
-from support.web_app import make_test_app, seed_session, seed_user, web_client
+from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.cleanup import run_generation_retention
@@ -145,7 +145,7 @@ def world_of(tmp_path: Path, pg_factory):
         owner, _ = make_test_app(
             tmp_path, seed_db=_seed_one_take_of(mp3_path), factory=pg_factory, object_store=store,
         )
-        seed_session(owner, "owner")
+        sign_in_as(owner, "owner")
         return World(owner, web_client(owner.app, cookies={}), tmp_path / "audio", pg_factory)
 
     return build
@@ -291,7 +291,7 @@ def test_a_person_who_may_not_hear_a_take_is_answered_404_before_the_store_is_as
 ) -> None:
     world = world_of(an_unreachable_object_store(monkeypatch))
     other = web_client(world.owner.app, cookies={})
-    seed_session(other, "other")
+    sign_in_as(other, "other")
 
     assert other.get(STORED_PATH_URL).status_code == 404
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.fake_oidc_issuer import a_fake_issuer
+from support.issuer_slot import a_fake_issuer
 from support.mcp_world import worker_ready
 from support.web_app import make_test_app, seed_user, web_client
 from webauth.policies import RateLimitBudget, RateLimitPolicy
@@ -56,8 +56,8 @@ def _login_as(client: TestClient, role: str) -> None:
         if album and not album.created_by:
             album.created_by = user.id
         session.commit()
-    from support.web_app import seed_session
-    seed_session(client, f"test_{role}")
+    from support.web_app import sign_in_as
+    sign_in_as(client, f"test_{role}")
 
 
 def _get_user_id(client: TestClient) -> str:
@@ -660,8 +660,8 @@ def shared_slug_client(tmp_path: Path, monkeypatch, pg_factory) -> tuple[TestCli
         album = session.query(Album).filter_by(id="shared_album").first()
         album.created_by = admin.id
         session.commit()
-    from support.web_app import seed_session
-    seed_session(client, "admin")
+    from support.web_app import sign_in_as
+    sign_in_as(client, "admin")
     slug = client.post("/api/albums/shared_album/share").json()["share_slug"]
     client.cookies.clear()
     yield client, slug

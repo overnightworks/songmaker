@@ -4,16 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from support.session_ids import a_session_id
-from support.web_app import TEST_SECRET, make_test_app, seed_user, web_client
-from webauth.cookies import DEFAULT_SESSION_COOKIE_NAME, sign_session_id
+from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
 from songmaker_cli.db.models import User
-from songmaker_cli.db.queries.auth import create_session
 from songmaker_cli.db.queries.resource_events import create_generation_created_event
 
 
@@ -27,27 +23,13 @@ def _authenticated_clients(tmp_path: Path, pg_factory):
     base_client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_stream_users)
     clients: dict[str, TestClient] = {}
     user_ids: dict[str, str] = {}
-    expires_at = datetime.now(timezone.utc) + timedelta(days=1)
     with factory() as session:
         for username in ("alice", "bob", "admin"):
             user = session.query(User).filter_by(username=username).one()
             user_ids[username] = user.id
-            user_session = create_session(session, user.id, expires_at, session_id=a_session_id())
-            session.flush()
-            client = (
-                base_client
-                if username == "alice"
-                else web_client(
-                    base_client.app,
-                    cookies={},
-                )
-            )
-            client.cookies.set(
-                DEFAULT_SESSION_COOKIE_NAME,
-                sign_session_id(user_session.id, TEST_SECRET),
-            )
+            client = base_client if username == "alice" else web_client(base_client.app, cookies={})
+            sign_in_as(client, username)
             clients[username] = client
-        session.commit()
     return clients, factory, user_ids
 
 

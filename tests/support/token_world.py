@@ -8,7 +8,7 @@ from typing import ClassVar
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
-from support.fake_oidc_issuer import FakeIssuer, a_fake_issuer
+from support.issuer_slot import RealmIssuer, a_fake_issuer
 from support.realm import LOGIN_GROUP
 from support.web_app import TEST_ORIGIN, make_test_app, seed_user
 
@@ -29,7 +29,7 @@ class TokenWorld:
 
     client: TestClient
     factory: sessionmaker[Session]
-    issuer: FakeIssuer
+    issuer: RealmIssuer
     audio_dir: Path
 
     def token(
@@ -54,7 +54,7 @@ class TokenWorld:
         }
         return self.issuer.sign(
             {name: value for name, value in body.items() if value is not None},
-            token_type="at+jwt",
+            header={"typ": "at+jwt"},
         )
 
     def bearer(self, subject: str = ALICE, **options: object) -> dict[str, str]:

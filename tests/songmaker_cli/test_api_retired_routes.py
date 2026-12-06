@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from support.web_app import make_authenticated_user, make_test_app
-
-from songmaker_cli.auth_dependencies import get_current_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 _RETIRED_ROUTES = [
     pytest.param("POST", "/api/songs/s1/chat", id="per-song-chat"),
@@ -28,10 +26,10 @@ _RETIRED_ROUTES = [
 def test_retired_route_answers_like_an_unknown_path(
     tmp_path, pg_factory, method, path, role
 ):
-    client = make_test_app(tmp_path, factory=pg_factory)[0]
-    client.app.dependency_overrides[get_current_user] = lambda: make_authenticated_user(
-        "u", role=role
-    )
+    client = make_test_app(
+        tmp_path, lambda session: seed_user(session, "u", role), factory=pg_factory,
+    )[0]
+    sign_in_as(client, "u")
     with client:
         unknown = client.request(method, "/api/nope", json={})
         retired = client.request(method, path, json={})

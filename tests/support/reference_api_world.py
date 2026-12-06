@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 from support.object_store import StoredFilePlace
 from support.reference_rows import a_reference
-from support.web_app import make_test_app, refusal_body, seed_session, web_client
+from support.web_app import make_test_app, refusal_body, sign_in_as, web_client
 
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import (
@@ -54,7 +54,7 @@ def sign_in_owner(
         tmp_path, factory=factory, seed_db=_seed_owner_other_and_admin_accounts,
         object_store=object_store,
     )
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     return client
 
 
@@ -101,7 +101,7 @@ def seed_reference(
 
 def signed_in_as(signed_in: TestClient, username: str) -> TestClient:
     client = web_client(signed_in.app, raise_server_exceptions=False)
-    seed_session(client, username)
+    sign_in_as(client, username)
     return client
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Song, Version
 
@@ -33,7 +33,7 @@ def _seed_album_with_two_takes(session) -> None:
 @pytest.fixture
 def client(tmp_path: Path, pg_factory) -> TestClient:
     web, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_album_with_two_takes)
-    seed_session(web, OWNER)
+    sign_in_as(web, OWNER)
     return web
 
 

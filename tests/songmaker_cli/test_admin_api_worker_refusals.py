@@ -10,7 +10,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from support.refused_download import hold_a_download
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.db.queries.workers import register_worker
@@ -47,7 +47,7 @@ def admin_client(tmp_path: Path, pg_factory) -> TestClient:
             vram_total_gb=24.0,
         )
         session.commit()
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     return client
 
 

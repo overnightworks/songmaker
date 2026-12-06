@@ -13,7 +13,7 @@ import pytest
 from support.mcp_tool_table import ALICE
 from support.mcp_world import SAME_ORIGIN, McpWorld
 from support.token_world import TokenWorld
-from support.web_app import seed_session
+from support.web_app import sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Playlist, ReferenceRecording, Song, Version
 from songmaker_cli.db.queries.albums import enable_album_sharing
@@ -120,7 +120,7 @@ def test_a_save_that_changes_a_song_with_a_take_makes_a_new_version_as_the_brows
     household: McpWorld,
 ) -> None:
     household.call("update_song", {"song_id": "song-alices", "lyrics": "A new verse"})
-    seed_session(household.world.client, "bob")
+    sign_in_as(household.world.client, "bob")
     browser = household.world.client.put(
         "/api/songs/song-bobs", json={"lyrics": "A new verse"}, headers=SAME_ORIGIN)
 
@@ -145,7 +145,7 @@ def _archive_the_take(world: McpWorld, name: str) -> None:
 
 
 def _browser_answer(world: McpWorld, path: str):
-    seed_session(world.world.client, "alice")
+    sign_in_as(world.world.client, "alice")
     return world.world.client.post(path, headers=SAME_ORIGIN)
 
 

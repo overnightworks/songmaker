@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from support.object_store import an_unreachable_object_store
 from support.queue_stream_audio import stub_audio_build
-from support.web_app import make_test_app, refusal_body, seed_session, web_client
+from support.web_app import make_test_app, refusal_body, sign_in_as, web_client
 
 from songmaker_cli import audio_files, queue_streams
 from songmaker_cli.db.models import (
@@ -56,7 +56,7 @@ def test_shared_album_stream_refuses_a_take_whose_duration_cannot_be_read(
     audio_dir = tmp_path / "audio" / "user-a"
     audio_dir.mkdir(parents=True)
     (audio_dir / "g1.mp3").write_bytes(b"source")
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
     slug = client.post("/api/albums/a1/share").json()["share_slug"]
 
     response = web_client(client.app, cookies={}).post(f"/shared/{slug}/stream")
@@ -72,7 +72,7 @@ def test_library_pool_queue_names_the_scan_window_when_it_held_only_unplayable_t
     client, _ = make_test_app(
         tmp_path, factory=pg_factory, seed_db=lambda session: _seed_takes(session, take_count=2),
     )
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     response = client.get("/api/library/pool-queue")
 
@@ -98,7 +98,7 @@ def test_shared_stream_routes_answer_503_while_the_object_store_cannot_be_reache
     audio_dir = tmp_path / "audio" / "user-a"
     audio_dir.mkdir(parents=True)
     (audio_dir / "g1.mp3").write_bytes(b"source")
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
     album_slug = client.post("/api/albums/a1/share").json()["share_slug"]
     playlist_slug = client.post("/api/playlists/pl1/share").json()["share_slug"]
     anonymous = web_client(client.app, cookies={})

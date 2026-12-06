@@ -32,7 +32,7 @@ from support.mcp_world import (
 )
 from support.realm import LOGIN_GROUP, MCP_GROUP
 from support.token_world import TokenWorld, make_token_world
-from support.web_app import seed_session
+from support.web_app import sign_in_as
 
 from songmaker_cli.agent.mcp import collect_route_tools
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES
@@ -310,7 +310,7 @@ def test_the_agent_token_is_refused_on_every_unmarked_route_and_nothing_changes(
 
 def test_a_public_view_answers_the_agent_token_as_it_answers_a_visitor(mcp: McpWorld) -> None:
     mcp.world.seed_take(TokenWorld.ALICE, "alices")
-    seed_session(mcp.world.client, "alice")
+    sign_in_as(mcp.world.client, "alice")
     shared = mcp.world.client.post("/api/albums/album-alices/share", headers=SAME_ORIGIN)
     mcp.world.client.cookies.clear()
     path = f"/shared/{shared.json()['share_slug']}"
@@ -356,7 +356,7 @@ def test_own_takes_under_the_lora_path_is_read_as_a_lora_id_and_answers_404_for_
     mcp: McpWorld,
 ) -> None:
     mcp.seed_household(TokenWorld.ALICE, "alices")
-    seed_session(mcp.world.client, "alice")
+    sign_in_as(mcp.world.client, "alice")
 
     cookie = mcp.world.client.get("/api/loras/own-takes", headers=SAME_ORIGIN)
     token = mcp.world.client.get("/api/loras/own-takes", headers=mcp.agent())
@@ -453,7 +453,7 @@ def test_without_a_bearer_or_with_only_a_cookie_the_answer_is_the_401_challenge(
     mcp: McpWorld,
 ) -> None:
     bare = mcp.rpc("tools/list", headers={})
-    seed_session(mcp.world.client, "alice")
+    sign_in_as(mcp.world.client, "alice")
     cookie_only = mcp.rpc("tools/list", headers={})
 
     for reply in (bare, cookie_only):
@@ -536,7 +536,7 @@ def test_mcp_on_without_the_agent_group_stops_startup(
 def test_an_unmarked_route_keeps_working_with_the_cookie(mcp: McpWorld) -> None:
     assert ("POST", "/api/albums/{album_id}/share") not in _marked_routes(mcp)
     mcp.world.seed_take(TokenWorld.ALICE, "alices")
-    seed_session(mcp.world.client, "alice")
+    sign_in_as(mcp.world.client, "alice")
 
     reply = mcp.world.client.post("/api/albums/album-alices/share", headers=SAME_ORIGIN)
 
@@ -547,7 +547,7 @@ def test_the_browser_lists_its_own_takes_and_reads_its_lora_with_the_cookie(
     mcp: McpWorld,
 ) -> None:
     mcp.seed_household(TokenWorld.ALICE, "alices")
-    seed_session(mcp.world.client, "alice")
+    sign_in_as(mcp.world.client, "alice")
 
     takes = mcp.world.client.get("/api/own-playable-takes", headers=SAME_ORIGIN)
     lora = mcp.world.client.get("/api/loras/lora-alices", headers=SAME_ORIGIN)
@@ -633,7 +633,7 @@ def test_a_valid_cookie_beside_an_invalid_bearer_is_401_and_creates_nothing(
     mcp: McpWorld,
 ) -> None:
     mcp.world.seed_take(TokenWorld.ALICE, "alices")
-    seed_session(mcp.world.client, "alice")
+    sign_in_as(mcp.world.client, "alice")
 
     reply = mcp.world.client.post(
         "/api/songs", json={"title": "Nope", "album_id": "album-alices"},

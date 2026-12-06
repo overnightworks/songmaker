@@ -7,9 +7,9 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import create_engine
-from support.fake_oidc_issuer import Person
+from support.issuer_slot import Person
 from support.oidc_world import World
-from support.web_app import TEST_ORIGIN, make_test_app, seed_session, seed_user
+from support.web_app import TEST_ORIGIN, make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import UserSession
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER, PageShell, PageShellError
@@ -82,7 +82,7 @@ def test_the_account_language_of_the_session_beats_the_browser(
     tmp_path: Path, pg_factory,
 ) -> None:
     client, factory = _shell_app(tmp_path, pg_factory)
-    seed_session(client, "felix")
+    sign_in_as(client, "felix")
     _store_account_language(factory, "de-AT")
 
     response = client.get(A_PAGE, headers={"Accept-Language": "en"})
@@ -94,7 +94,7 @@ def test_a_failing_session_store_leaves_the_browser_to_decide(
     tmp_path: Path, pg_factory,
 ) -> None:
     client, factory = _shell_app(tmp_path, pg_factory)
-    seed_session(client, "felix")
+    sign_in_as(client, "felix")
     reachable_engine = factory.kw["bind"]
     unreachable_engine = create_engine(reachable_engine.url.set(port=1))
     factory.configure(bind=unreachable_engine)
@@ -135,7 +135,7 @@ def test_a_forged_session_cookie_leaves_the_shell_english_and_free_of_its_markup
     tmp_path: Path, pg_factory, forged: str,
 ) -> None:
     client, factory = _shell_app(tmp_path, pg_factory)
-    seed_session(client, "felix")
+    sign_in_as(client, "felix")
     _store_account_language(factory, "de")
     cookie_name, real_cookie = next(iter(client.cookies.items()))
     client.cookies.clear()

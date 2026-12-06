@@ -19,7 +19,7 @@ from support.postgres_lock_harness import (
 from support.reference_countdown import publish_countdown, stored_file
 from support.reference_rows import a_reference
 from support.reference_take_world import persist_take_linking, seed_owner_song_and_running_job
-from support.web_app import make_test_app, refusal_body, seed_session
+from support.web_app import make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli.cleanup import run_cleanup_expired, run_generation_retention
 from songmaker_cli.db.models import Album, Generation, ReferenceRecording, Song, Version
@@ -59,7 +59,7 @@ class _World:
         self.client, _ = make_test_app(
             tmp_path, factory=pg_factory, seed_db=_seed_stamped_row,
         )
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
         publish_countdown(pg_factory, PUBLISHED)
         self.audio_dir = self.client.app.state.ctx.audio_dir
         self.stored_file = stored_file(self.audio_dir, OWNER, STORED_NAME)

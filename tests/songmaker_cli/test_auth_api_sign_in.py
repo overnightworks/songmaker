@@ -14,12 +14,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from httpx import Response
-from support.fake_oidc_issuer import Person
+from support.issuer_slot import Person
 from support.mcp_world import MCP_ENVIRONMENT
 from support.oidc_client import TEST_CLIENT_SECRET
 from support.oidc_world import World
 from support.realm import REALM_ENVIRONMENT
-from support.web_app import TEST_ORIGIN, make_test_app, seed_session, web_client
+from support.web_app import TEST_ORIGIN, make_test_app, sign_in_as, web_client
 
 from songmaker_cli.db.models import USERNAME_MAX_LENGTH, AuditLog, UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
@@ -130,9 +130,11 @@ def _assert_the_failure_page(oidc_world: World, response: Response) -> None:
 
 
 def test_a_foreign_issuer_gets_the_failure_page_and_writes_nothing(oidc_world: World) -> None:
-    oidc_world.issuer.token_issuer = "https://evil.test/realms/test"
+    person = _member()
 
-    response = oidc_world.sign_in(_member())
+    response = oidc_world.callback(
+        person, oidc_world.start(), claims={**person.claims, "iss": "https://evil.test/realms/test"},
+    )
 
     _assert_the_failure_page(oidc_world, response)
     assert _cleared(response, PENDING_PREFIX)
@@ -190,18 +192,15 @@ def test_a_commit_failure_leaves_no_cookie_account_or_session(
         commits += 1
         return commits == 2
 
-    failing = web_client(oidc_world.client.app, raise_server_exceptions=False, cookies={})
-    started = failing.get(SIGN_IN_PATHS.start, follow_redirects=False)
-    state, code = oidc_world.issuer.remember_authorization(started.headers["location"])
-    oidc_world.issuer.person = _member()
+    failing = oidc_world.in_a_new_browser(raise_server_exceptions=False)
+    started = failing.start()
+    query = failing.authorized(_member(), started)
 
     with session_commit_failure(
         oidc_world.factory, message="commit failed",
         when=fail_the_commit_that_would_persist_the_account,
     ):
-        response = failing.get(
-            "/auth/callback", params={"code": code, "state": state}, follow_redirects=False,
-        )
+        response = failing.client.get("/auth/callback", params=query, follow_redirects=False)
 
     assert (response.status_code, response.headers["content-type"]) == (
         500, "text/plain; charset=utf-8",
@@ -235,16 +234,11 @@ def test_signing_in_past_the_session_limit_keeps_only_the_limit_and_the_newest_w
     limit = get_settings().max_concurrent_sessions_per_user
     last_browser = oidc_world.client
     for _ in range(limit + 1):
-        last_browser = web_client(oidc_world.client.app, cookies={})
-        started = last_browser.get(SIGN_IN_PATHS.start, follow_redirects=False)
-        state, code = oidc_world.issuer.remember_authorization(started.headers["location"])
-        oidc_world.issuer.person = _member()
-        last_browser.get(
-            "/auth/callback", params={"code": code, "state": state}, follow_redirects=False,
-        )
+        last_browser = oidc_world.in_a_new_browser()
+        last_browser.sign_in(_member())
 
     assert oidc_world.session_count() == limit
-    assert last_browser.get("/api/auth/me").status_code == 200
+    assert last_browser.client.get("/api/auth/me").status_code == 200
 
 
 def test_signing_in_again_in_the_same_browser_ends_its_previous_session(oidc_world: World) -> None:
@@ -424,7 +418,7 @@ def test_logging_out_is_post_only(oidc_world: World) -> None:
 def test_a_write_needs_the_browser_to_say_it_is_same_origin_and_no_token(oidc_world: World) -> None:
     """Cell 11 through the whole app: a real session and route, not the middleware probe."""
     oidc_world.seed(SUBJECT, "felix", "admin")
-    seed_session(oidc_world.client, "felix")
+    sign_in_as(oidc_world.client, "felix")
 
     same_origin = oidc_world.client.post("/api/albums", json={"title": "A"})
     cross_site = oidc_world.client.post(
@@ -465,7 +459,7 @@ def test_a_same_origin_admin_write_is_refused_by_the_auth_check_not_the_job_pool
     403, never a server error; the admin check runs before the job pool."""
     if role:
         oidc_world.seed(SUBJECT, "felix", role)
-        seed_session(oidc_world.client, "felix")
+        sign_in_as(oidc_world.client, "felix")
 
     response = oidc_world.client.post(
         "/api/admin/registry/sft/download", headers={"Sec-Fetch-Site": "same-origin"},
@@ -527,16 +521,11 @@ def test_with_the_issuer_down_signed_in_requests_work_and_a_new_sign_in_shows_th
     oidc_world: World,
 ) -> None:
     oidc_world.sign_in(_member())
-    oidc_world.issuer.unreachable = True
+    oidc_world.issuer.become_unreachable()
 
     assert oidc_world.client.get("/api/auth/me").status_code == 200
 
-    other = web_client(oidc_world.client.app, cookies={})
-    started = other.get(SIGN_IN_PATHS.start, follow_redirects=False)
-    state, code = oidc_world.issuer.remember_authorization(started.headers["location"])
-    failed = other.get(
-        "/auth/callback", params={"code": code, "state": state}, follow_redirects=False,
-    )
+    failed = oidc_world.in_a_new_browser().sign_in(_member())
     assert (failed.status_code, failed.text) == (403, SHELL)
     assert SESSION_COOKIE not in _set_cookies(failed)
 
@@ -673,11 +662,11 @@ def test_the_refresh_token_is_stored_with_the_session_and_reaches_no_log_or_resp
     monitoring_headers,
 ) -> None:
     refresh_token = "rt-0123456789-never-shown"
-    person = Person(SUBJECT, "felix", (MEMBER,), refresh_token)
+    oidc_world.issuer.code_answer_members["refresh_token"] = refresh_token
 
     with caplog.at_level("DEBUG"):
         responses = [
-            oidc_world.sign_in(person),
+            oidc_world.sign_in(_member()),
             oidc_world.client.get("/api/auth/me"),
             oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin()),
         ]
@@ -692,15 +681,14 @@ def test_the_refresh_token_is_stored_with_the_session_and_reaches_no_log_or_resp
 
 
 def test_a_sign_in_keeps_the_issued_refresh_token_in_the_session_row(oidc_world: World) -> None:
-    person = Person(SUBJECT, "felix", (MEMBER,), "rt-0123456789-stored")
-
-    oidc_world.sign_in(person)
+    oidc_world.sign_in(_member())
 
     with oidc_world.factory() as session:
         stored = session.query(UserSession).one().refresh_token
+    (issued,) = oidc_world.issuer.refresh_tokens
     assert stored is not None
-    assert stored.get_secret_value() == "rt-0123456789-stored"
-    assert "rt-0123456789-stored" not in repr(stored)
+    assert stored.get_secret_value() == issued
+    assert issued not in repr(stored)
 
 
 def test_a_sign_in_keeps_the_id_token_in_the_session_row_and_sets_only_the_session_cookie(

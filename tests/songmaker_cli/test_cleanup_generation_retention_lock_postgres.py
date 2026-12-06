@@ -11,7 +11,7 @@ import pytest
 from httpx import Response
 from sqlalchemy import event
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
-from support.web_app import make_test_app, refusal_body, seed_session, seed_user
+from support.web_app import make_test_app, refusal_body, seed_user, sign_in_as
 
 from songmaker_cli.constants import AuditAction
 from songmaker_cli.db.models import (
@@ -70,7 +70,7 @@ class _World:
             )
 
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-        seed_session(self.client, "admin")
+        sign_in_as(self.client, "admin")
         for path in self.files.values():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"mp3")

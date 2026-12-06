@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from httpx import Response
 from support.postgres_lock_harness import StatementPause, after_the_playlist_lock, race
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, Version
 
@@ -54,7 +54,7 @@ class _World:
                 )
 
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
         for take in TAKES:
             path = tmp_path / "audio" / "album-1" / f"{take}.mp3"
             path.parent.mkdir(parents=True, exist_ok=True)
