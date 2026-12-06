@@ -62,6 +62,7 @@
 </script>
 
 <li id={`reference-${reference.id}`} class="reference-row" class:playing class:highlighted>
+	<label class="reference-hit" for={playId} aria-hidden="true"></label>
 	<button
 		type="button"
 		id={playId}
@@ -142,9 +143,8 @@
 		cursor: pointer;
 	}
 
-	/* The play button's hit area spans the row, so a pointer anywhere on it toggles the preview. */
-	.reference-play::after {
-		content: '';
+	/* The label spans the row, so a pointer anywhere on it presses the play button. */
+	.reference-hit {
 		position: absolute;
 		inset: 0;
 	}
@@ -179,6 +179,7 @@
 		align-items: center;
 		justify-content: center;
 		flex: none;
+		position: relative;
 		width: 32px;
 		height: 32px;
 		padding: 0;
