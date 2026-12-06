@@ -1,6 +1,7 @@
-"""The one place the program starts operating-system processes.
+"""The one place the web server and the audio engine start operating-system processes (ffmpeg, uv).
 
-Music, the web server and the worker all install this package. Every caller passes an argument
+It lives in this package because every image installs it, the ACE-Step worker image included; the
+three one-file scripts and the test support start their own processes. Every caller passes an argument
 list: no shell reads it, and each caller keeps its own values from starting with a dash.
 """
 

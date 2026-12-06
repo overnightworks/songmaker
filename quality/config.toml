@@ -347,4 +347,4 @@ reason = "proves the shard selection of tests/conftest.py, which lies outside ev
 [[program.owner]]
 program = "songmaker"
 process = "src/songmaker_acestep_engine/processes.py"
-reason = "every process the program starts goes through this module"
+reason = "the web server and the audio engine start their ffmpeg and uv processes through this module; the package is the one every image installs"
