@@ -16,7 +16,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
-from songmaker_cli.api_models import AnchorState, EvidencePart, EvidenceStatus
+from songmaker_cli.api_models import (
+    AnchorState,
+    EvidencePart,
+    EvidenceStatus,
+    EvidenceVerdict,
+    TakeAnchor,
+)
 from songmaker_cli.audio_files import read_file_chunks
 from songmaker_cli.audio_paths import AudioFileNotFoundError
 from songmaker_cli.db.take_evidence_model import EvidenceAnchor, EvidenceAnchorProof, TakeEvidence
@@ -37,22 +43,6 @@ class EvidenceRecord:
     mp3_sha256: str
     recipe_document: str
     recipe_sha256: str
-
-
-@dataclass(frozen=True)
-class TakeAnchor:
-    state: AnchorState
-    day: str | None = None
-    record_document: str | None = None
-    proof_base64: str | None = None
-    calendar_claimed_bitcoin_block_height: int | None = None
-
-
-@dataclass(frozen=True)
-class EvidenceVerdict:
-    status: EvidenceStatus
-    changed_parts: tuple[EvidencePart, ...]
-    anchor: TakeAnchor
 
 
 def take_file_suffix(part: EvidencePart) -> str:

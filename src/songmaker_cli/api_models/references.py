@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from pydantic import BaseModel
 
@@ -16,6 +15,8 @@ if TYPE_CHECKING:
         ReferenceLinkCounts,
         ReferenceUsage,
         ReferenceUses,
+        TakeUse,
+        VersionUse,
     )
     from songmaker_cli.settings import Settings
 
@@ -79,20 +80,35 @@ class ReferenceUsageResponse(BaseModel):
         )
 
 
-class ReferenceVersionUseResponse(BaseModel):
+class _SongUseFields(TypedDict):
     song_id: str
     song_title: str
     song_slug: str
     album_id: str
+
+
+class ReferenceSongUseResponse(BaseModel):
+    song_id: str
+    song_title: str
+    song_slug: str
+    album_id: str
+
+    @staticmethod
+    def song_fields_of(use: VersionUse | TakeUse) -> _SongUseFields:
+        return _SongUseFields(
+            song_id=use.song_id,
+            song_title=use.song_title,
+            song_slug=use.song_slug,
+            album_id=use.album_id,
+        )
+
+
+class ReferenceVersionUseResponse(ReferenceSongUseResponse):
     version_number: int
     is_trashed: bool
 
 
-class ReferenceTakeUseResponse(BaseModel):
-    song_id: str
-    song_title: str
-    song_slug: str
-    album_id: str
+class ReferenceTakeUseResponse(ReferenceSongUseResponse):
     generation_number: int
     version_number: int | None
     is_archived: bool
@@ -107,8 +123,25 @@ class ReferenceUsesResponse(BaseModel):
     @classmethod
     def from_orm(cls, uses: ReferenceUses) -> ReferenceUsesResponse:
         return cls(
-            versions=[ReferenceVersionUseResponse(**asdict(use)) for use in uses.versions],
-            takes=[ReferenceTakeUseResponse(**asdict(use)) for use in uses.takes],
+            versions=[
+                ReferenceVersionUseResponse(
+                    **ReferenceSongUseResponse.song_fields_of(use),
+                    version_number=use.version_number,
+                    is_trashed=use.is_trashed,
+                )
+                for use in uses.versions
+            ],
+            takes=[
+                ReferenceTakeUseResponse(
+                    **ReferenceSongUseResponse.song_fields_of(use),
+                    generation_number=use.generation_number,
+                    version_number=use.version_number,
+                    is_archived=use.is_archived,
+                    is_trashed=use.is_trashed,
+                    audio_duration_sec=use.audio_duration_sec,
+                )
+                for use in uses.takes
+            ],
         )
 
 
