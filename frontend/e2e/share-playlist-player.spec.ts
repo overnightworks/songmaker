@@ -119,6 +119,14 @@ function realCover(playlist: RealPlaylist, position: number): string {
 	return cover.card;
 }
 
+/** The shuffle draws from crypto.getRandomValues; zero draws make its order deterministic. */
+async function pinRandomDrawsToZero(page: Page) {
+	await page.evaluate(() => {
+		crypto.getRandomValues = ((values: Uint32Array) =>
+			values.fill(0)) as typeof crypto.getRandomValues;
+	});
+}
+
 async function currentCover(page: Page, cover: string) {
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error('A viewport is required');
@@ -315,9 +323,7 @@ test('1374_rule_5 P6: shuffle preserves the song across stream classic stream', 
 	);
 	await selected(page, 1);
 	await currentCover(page, realCover(realPlaylist, 1));
-	await page.evaluate(() => {
-		Math.random = () => 0;
-	});
+	await pinRandomDrawsToZero(page);
 	const classic = page.waitForResponse(
 		(response) =>
 			new URL(response.url()).pathname === realPlaylist.payload.entries[0].audio_url &&
@@ -394,9 +400,7 @@ test('1374_rule_7 P7: classic replay starts the first entry with shuffle off and
 	await finishAndReplay(page);
 	await row(page, 2).click();
 	await selected(page, 2);
-	await page.evaluate(() => {
-		Math.random = () => 0;
-	});
+	await pinRandomDrawsToZero(page);
 	await control(page, words['share.shuffle']).click();
 	await expect(control(page, words['share.disableShuffle'])).toHaveAttribute(
 		'aria-pressed',
