@@ -15,7 +15,6 @@ import threading
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -27,10 +26,11 @@ from agents.backend.gateway import GatewayBackend
 from agents.config import AgentConfig, ChatGateway
 from agents.turn import RejectionCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
-from support.fake_oidc_issuer import FakeIssuer, Person, a_fake_issuer
+from pydantic import SecretStr
+from support.issuer_slot import Person, RealmIssuer, a_fake_issuer
 from support.realm import AI_GROUP
-from support.session_ids import a_session_id
-from support.web_app import issued_cookies
+from support.web_app import hold_session_cookies, sign_in_session
+from webauth_testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
 
@@ -191,11 +191,15 @@ class _RecordingBackend:
 @dataclass
 class CowriterStack:
     app: object
-    issuer: FakeIssuer
-    session_id: str
+    issuer: RealmIssuer
+    session: SignedInSession
     config: AgentConfig
     turns: list[RecordedTurn] = field(default_factory=list)
     gateways: list[FakeGateway] = field(default_factory=list)
+
+    @property
+    def session_id(self) -> str:
+        return self.session.session_id
 
     @property
     def last_turn(self) -> RecordedTurn:
@@ -247,49 +251,33 @@ def attach_cowriter_gateway(
     the realm names ``groups`` for that person at every renewal. An app that already serves a realm
     keeps it, so the tokens that realm signed stay valid.
     """
-    from webauth.config import installed_web_auth_config
-
     app = client.app
     issuer = app.state.issuer_slot.issuer or a_fake_issuer()
-    issuer.person = Person(subject=user_id, groups=groups)
+    issuer.admit(Person(subject=user_id, groups=groups))
     issuer.serve(app)
 
-    config = installed_web_auth_config(app)
-    session_id = open_session(app, factory, user_id, refresh_token)
-    for name, value in issued_cookies(session_id, config).items():
-        client.cookies.set(name, value)
-    stack = CowriterStack(app, issuer, session_id, agent_config(directory))
+    session = open_session(app, user_id, refresh_token)
+    hold_session_cookies(client, session.cookies)
+    stack = CowriterStack(app, issuer, session, agent_config(directory))
     stack.replies(completion("ok"))
     return stack
 
 
-def open_session(app, factory, user_id: str, refresh_token: str | None = A_REFRESH_TOKEN) -> str:
-    """Write one more signed-in session row for ``user_id`` and return its id."""
-    from pydantic import SecretStr
-    from webauth.config import installed_web_auth_config
-
-    from songmaker_cli.auth_stores import DatabaseSessionRecordStore
-
-    config = installed_web_auth_config(app)
-    now = datetime.now(timezone.utc)
-    with factory() as session:
-        record = DatabaseSessionRecordStore(session).create(
-            user_id,
-            session_id=a_session_id(),
-            now=now,
-            expires_at=now + timedelta(seconds=config.session_lifetime.idle_seconds),
-            refresh_token=None if refresh_token is None else SecretStr(refresh_token),
-            id_token=None, account_language=None,
-        )
-        session.commit()
-        return record.id
+def open_session(
+    app, user_id: str, refresh_token: str | None = A_REFRESH_TOKEN,
+) -> SignedInSession:
+    """Open one more signed-in session for ``user_id``, holding ``refresh_token``, which the realm
+    the app serves honours."""
+    if refresh_token is not None and app.state.issuer_slot.issuer is not None:
+        app.state.issuer_slot.issuer.refresh_tokens[refresh_token] = user_id
+    return sign_in_session(
+        app, user_id, refresh_token=None if refresh_token is None else SecretStr(refresh_token),
+    )
 
 
-def request_in_session(app, session_id: str):
-    """A request that carries the cookies of ``session_id``, for calling an endpoint directly."""
-    from webauth.config import installed_web_auth_config
-
-    return _request_with_cookies(app, issued_cookies(session_id, installed_web_auth_config(app)))
+def request_in_session(app, session: SignedInSession):
+    """A request that carries the cookies of ``session``, for calling an endpoint directly."""
+    return _request_with_cookies(app, session.cookies)
 
 
 def signed_in_request(client: TestClient):

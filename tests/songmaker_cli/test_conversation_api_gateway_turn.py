@@ -37,6 +37,7 @@ from support.cowriter_gateway import (
 from support.log_fields import logged_field_values
 from support.realm import AI_GROUP
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
+from webauth_testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
 from songmaker_cli.db.models import (
@@ -79,9 +80,9 @@ class World:
             return [m.role for m in session.query(ChatMessage).order_by(ChatMessage.created_at)]
 
 
-def _seed(session) -> None:
+def _seed(session, *, role: str = "user") -> None:
     for owner, song_id in ((USER_ID, "s1"), ("u-other", OTHER_SONG)):
-        session.add(User(id=owner, username=owner, role="user"))
+        session.add(User(id=owner, username=owner, role=role if owner == USER_ID else "user"))
         session.flush()
         session.add(Album(id=f"alb-{owner}", title="Rock", artist="B", created_by=owner))
         session.add(Song(id=song_id, title=f"Thunder {owner}", album_id=f"alb-{owner}",
@@ -94,7 +95,7 @@ def _seed(session) -> None:
 
 def build_world(tmp_path: Path, pg_factory, *, role: str = "user", **attach) -> World:
     with pg_factory() as session:
-        _seed(session)
+        _seed(session, role=role)
     app = make_router_app(
         make_router_ctx(tmp_path, db=pg_factory),
         user=make_authenticated_user(USER_ID, role=role),
@@ -339,9 +340,8 @@ def test_a_session_without_a_usable_refresh_grant_signs_in_again_and_no_request_
         pg_factory,
         refresh_token=None if arrangement == "no-refresh-token" else "stale-token",
     )
-    world.stack.issuer.refuses_refresh_with = (
-        "invalid_grant" if arrangement == "refresh-grant-refused" else None
-    )
+    if arrangement == "refresh-grant-refused":
+        world.stack.issuer.end_sso_session()
 
     problem = _frame(world.turn(), "error")
 
@@ -350,7 +350,7 @@ def test_a_session_without_a_usable_refresh_grant_signs_in_again_and_no_request_
 
 
 def test_the_issuer_being_down_ends_the_turn_unavailable_and_no_request_leaves(world):
-    world.stack.issuer.unreachable = True
+    world.stack.issuer.become_unreachable()
 
     problem = _frame(world.turn(), "error")
 
@@ -414,7 +414,7 @@ def _user_field_of_a_turn(
     get_settings.cache_clear()
     tmp_path.mkdir()
     turn_world = build_world(tmp_path, extra_pg_factory())
-    turn_world.stack.issuer.token_issuer = issuer.rstrip("/")
+    turn_world.stack.issuer.subject_claims[USER_ID]["iss"] = issuer.rstrip("/")
     turn_world.turn()
     request = turn_world.stack.gateway_requests[0]
     return json.loads(request.content)["user"], request.content
@@ -652,7 +652,7 @@ def _cover_jobs(world: World) -> list[Job]:
         return session.query(Job).filter_by(type="cover").all()
 
 
-def _drive_a_turn_in(world: World, session_id: str) -> None:
+def _drive_a_turn_in(world: World, opened: SignedInSession) -> None:
     import asyncio
 
     from songmaker_cli.api_models import ChatTurnV2Request
@@ -662,7 +662,7 @@ def _drive_a_turn_in(world: World, session_id: str) -> None:
         with world.factory() as session:
             response = await api_chat_turn(
                 ChatTurnV2Request(message="cover please"),
-                request_in_session(world.client.app, session_id), _TURN_PERSON, session,
+                request_in_session(world.client.app, opened), _TURN_PERSON, session,
             )
             async for _frame in response.body_iterator:
                 pass
@@ -673,24 +673,24 @@ def _drive_a_turn_in(world: World, session_id: str) -> None:
 def test_the_cover_a_turn_asks_for_belongs_to_the_session_of_that_turn(world):
     world.stack.replies(_ASK_FOR_A_COVER, completion("queued"))
 
-    _drive_a_turn_in(world, world.stack.session_id)
+    _drive_a_turn_in(world, world.stack.session)
 
     [job] = _cover_jobs(world)
     assert job.session_id == world.stack.session_id
 
 
 def test_a_turns_cover_keeps_its_session_when_another_session_of_the_person_ends(world):
-    other_session = open_session(world.client.app, world.factory, USER_ID)
+    other_session = open_session(world.client.app, USER_ID)
     world.stack.replies(_ASK_FOR_A_COVER, completion("queued"))
 
-    _drive_a_turn_in(world, world.stack.session_id)
+    _drive_a_turn_in(world, world.stack.session)
 
     def delete(session_id: str) -> None:
         with world.factory() as session:
             session.query(UserSession).filter_by(id=session_id).delete()
             session.commit()
 
-    delete(other_session)
+    delete(other_session.session_id)
     assert _cover_jobs(world)[0].session_id == world.stack.session_id
     delete(world.stack.session_id)
     assert _cover_jobs(world)[0].session_id is None
@@ -716,8 +716,8 @@ def test_a_cancelled_turn_that_asks_late_creates_no_cover_for_any_session(world)
     from songmaker_cli.jobs_api import api_cancel_job
 
     app = world.client.app
-    first_session = world.stack.session_id
-    second_session = open_session(app, world.factory, USER_ID)
+    first_session = world.stack.session
+    second_session = open_session(app, USER_ID)
 
     async def _exercise() -> None:
         release_a, release_b = asyncio.Event(), asyncio.Event()

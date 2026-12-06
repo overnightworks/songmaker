@@ -155,11 +155,15 @@ def test_a_sample_whose_save_fails_leaves_its_file_in_neither_place(
     make_take(ctx, take_id=TAKE_ID, audio=CLAIM_BYTES)
     sample_paths: list[str] = []
 
+    commit_of_the_gate = Session.commit
+
     def commit_failing_after_the_object_is_stored(session: Session) -> None:
         sample_paths.extend(
             row.audio_path for row in session.identity_map.values()
             if isinstance(row, UserLoraSample)
         )
+        if not sample_paths:
+            return commit_of_the_gate(session)
         for sample_path in sample_paths:
             object_store.put_bytes(
                 stored_file_key(sample_path), BUCKET_BYTES, content_type="audio/wav",

@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from slugify import slugify
 from sqlalchemy import event, select
+from support.query_counting import count_queries
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -77,16 +78,6 @@ def _add_song(
         song_id=song_id, version_number=1, lyrics="lyrics", prompt="prompt",
     ))
     return song
-
-
-def _count_queries(engine) -> tuple[list[str], Callable]:
-    queries: list[str] = []
-
-    def _record(conn, cursor, statement, parameters, context, executemany) -> None:
-        queries.append(statement)
-
-    event.listen(engine, "before_cursor_execute", _record)
-    return queries, _record
 
 
 def _library_env(tmp_path: Path, pg_factory) -> tuple[object, object]:
@@ -1082,7 +1073,7 @@ def test_home_lists_read_in_a_fixed_number_of_statements(
         session.commit()
         engine = session.get_bind()
 
-    queries, handle = _count_queries(engine)
+    queries, handle = count_queries(engine, excluding="user_sessions")
     try:
         resp = client.get(path)
     finally:

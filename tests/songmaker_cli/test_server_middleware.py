@@ -12,8 +12,9 @@ import pytest
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
-from support.web_app import issued_cookies, make_test_app
+from support.web_app import make_test_app
 from webauth.config import installed_web_auth_config
+from webauth_testing import session_cookies
 
 from songmaker_cli.constants import GZIP_COMPRESS_LEVEL, GZIP_MINIMUM_SIZE_BYTES
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware, header_accepts_gzip
@@ -643,7 +644,7 @@ def test_a_bad_session_cookie_is_refused_with_401_and_never_a_500(security_excha
     """defect:#1590 -- malformed input cannot turn a refusal into an exception."""
     app, exchange = security_exchange
     config = installed_web_auth_config(app)
-    cookie = issued_cookies("proof-session", config)[config.session_cookie_name]
+    cookie = session_cookies("proof-session", config)[config.session_cookie_name]
     cookie = "altered-" + cookie if cookie_kind == "tampered" else "é"
     headers = [(b"cookie", f"{config.session_cookie_name}={cookie}".encode("latin-1"))]
     status, _, _ = asyncio.run(exchange("/api/auth/me", method="GET", headers=headers))

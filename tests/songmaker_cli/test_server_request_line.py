@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from logline.testing import configured
 from support.request_lines import request_lines
-from support.web_app import make_test_app, seed_session, seed_user, web_client
+from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
 _PROXY_PEER = "172.18.0.1"
 _STRANGER = "198.51.100.9"
@@ -40,7 +40,7 @@ def test_each_request_leaves_one_line_with_its_person_and_its_forwarded_client(
     """Webauth writes the account and the address the line reports, once."""
     client = _client_behind_the_proxy(tmp_path, pg_factory, monkeypatch)
     if signed_in:
-        seed_session(client, "owner")
+        sign_in_as(client, "owner")
 
     with configured("songmaker-web"):
         response = client.get(path, headers={"x-forwarded-for": _FORWARDED_CLIENT})

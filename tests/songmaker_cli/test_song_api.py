@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import event
 from support.query_counting import count_queries
 from support.route_budget import queries_without_session_auth
-from support.web_app import make_test_app, seed_session
+from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
 from songmaker_cli.db.queries.songs import list_songs
@@ -74,7 +74,7 @@ def _seed_generation_count_scenarios(session) -> None:
 
 def _admin_client(tmp_path: Path, pg_factory, seed_db):
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=seed_db)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     return client, factory
 
 

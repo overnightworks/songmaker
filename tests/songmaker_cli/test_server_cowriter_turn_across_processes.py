@@ -73,7 +73,7 @@ def test_a_turn_held_at_the_gateway_on_one_process_stores_the_reply_the_other_re
         reached_gateway,
         while_held["turn_running"],
         [message["content"] for message in while_held["messages"]],
-        stand_in_cluster.issuer.realm.grants_seen,
+        [request.form["grant_type"] for request in stand_in_cluster.issuer.realm.requests],
         frames[-1]["type"],
         stored,
         [message["content"] for message in after["messages"]],

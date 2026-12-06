@@ -21,8 +21,8 @@ from support.web_app import (
     make_app_context,
     make_fake_redis,
     make_test_app,
-    seed_session,
     seed_user,
+    sign_in_as,
     web_client,
 )
 
@@ -65,7 +65,7 @@ def _make_sharing_app(tmp_path: Path, factory) -> tuple[TestClient, Path]:
 @pytest.fixture
 def sharing_app(tmp_path: Path, pg_factory) -> TestClient:
     client, _ = _make_sharing_app(tmp_path, pg_factory)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     return client
 
 
@@ -112,7 +112,7 @@ def _seed_mixed_playability_album(session) -> None:
 
 def test_share_album_response_lists_songs_without_playable_take(tmp_path: Path, pg_factory) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_mixed_playability_album)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     resp = client.post("/api/albums/test_album/share")
 
@@ -132,7 +132,7 @@ def test_share_warning_agrees_with_what_the_share_page_actually_plays(
     same playability rule -- a song can't vanish from one without showing up
     in the other (#147)."""
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_mixed_playability_album)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     share_resp = client.post("/api/albums/test_album/share")
     slug = share_resp.json()["share_slug"]
@@ -1227,7 +1227,7 @@ def _seed_multi_track_album(session) -> None:
 
 def test_shared_album_view_includes_pick_media(tmp_path: Path, pg_factory) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_multi_track_album)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/albums/test_album/share")
     slug = resp.json()["share_slug"]
 
@@ -1250,7 +1250,7 @@ def test_shared_album_view_includes_pick_media(tmp_path: Path, pg_factory) -> No
 
 def test_shared_album_view_warms_versions_in_one_query(tmp_path: Path, pg_factory) -> None:
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_multi_track_album)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/albums/test_album/share")
     slug = resp.json()["share_slug"]
 
@@ -1285,7 +1285,7 @@ def _seed_song_with_pick(session) -> None:
 
 def test_shared_song_view_includes_pick_media(tmp_path: Path, pg_factory) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_song_with_pick)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/songs/s1/share")
     slug = resp.json()["share_slug"]
 
@@ -1307,7 +1307,7 @@ def test_shared_song_view_without_pick_returns_null_media(tmp_path: Path, pg_fac
         )
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/songs/s1/share")
     slug = resp.json()["share_slug"]
 
@@ -1579,7 +1579,7 @@ def test_shared_playlist_names_each_member_album_without_expanding_cover_access(
     tmp_path: Path, album_state: str, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         album = session.get(Album, "test_album")
         assert album is not None
@@ -1626,7 +1626,7 @@ def test_shared_playlist_song_without_album_has_empty_album_title() -> None:
 
 def test_shared_playlist_view_includes_pick_media(tmp_path: Path, pg_factory) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/playlists/pl1/share")
     slug = resp.json()["share_slug"]
 
@@ -1645,7 +1645,7 @@ def test_shared_playlist_page_manifest_exposes_its_own_cover_and_stream_stays_au
     tmp_path: Path, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         playlist = session.get(Playlist, "pl1")
         assert playlist is not None
@@ -1673,7 +1673,7 @@ def test_shared_playlist_page_manifest_exposes_at_most_four_share_bound_mosaic_c
     tmp_path: Path, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         first_album = session.get(Album, "test_album")
         assert first_album is not None
@@ -1706,7 +1706,7 @@ def test_shared_playlist_cover_routes_hide_unshared_foreign_and_old_keys(
     tmp_path: Path, pg_factory
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         album = session.get(Album, "test_album")
         assert album is not None
@@ -1743,7 +1743,7 @@ def test_shared_playlist_entries_carry_a_serving_album_cover_only_when_the_file_
     tmp_path: Path, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         album = session.get(Album, "test_album")
         assert album is not None
@@ -1768,7 +1768,7 @@ def test_shared_playlist_entries_carry_a_serving_album_cover_only_when_the_file_
 
 def test_shared_playlist_serves_no_cover_of_a_non_member_album(tmp_path, pg_factory):
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         member = session.get(Album, "test_album")
         assert member is not None
@@ -1793,7 +1793,7 @@ def test_shared_playlist_serves_no_cover_of_a_non_member_album(tmp_path, pg_fact
 
 def test_unshared_playlist_answers_404_and_serves_no_entry_cover(tmp_path, pg_factory):
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         album = session.get(Album, "test_album")
         assert album is not None
@@ -1814,7 +1814,7 @@ def test_reshared_playlist_does_not_revive_the_old_slugs_entry_cover(
     tmp_path: Path, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     with client.app.state.ctx.db() as session:
         album = session.get(Album, "test_album")
         assert album is not None
@@ -1842,7 +1842,7 @@ def test_shared_playlist_view_warms_versions_in_one_query(tmp_path: Path, pg_fac
     client, factory = make_test_app(
         tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries
     )
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/playlists/pl1/share")
     slug = resp.json()["share_slug"]
 
@@ -1872,7 +1872,7 @@ def test_shared_rate_limit_fails_open_when_limiter_backend_errors(
     """The public share page is LimiterFailurePolicy.FAIL_OPEN: a broken
     limiter (Redis down) must let real listeners through rather than 503."""
     client, _ = _make_sharing_app(tmp_path, pg_factory)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     resp = client.post("/api/albums/test_album/share")
     slug = resp.json()["share_slug"]
 
@@ -1913,7 +1913,7 @@ def _shared_app_with_small_budget(client: TestClient, tmp_path: Path):
 
 
 def _shared_album_slug(client: TestClient) -> str:
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     return client.post("/api/albums/test_album/share").json()["share_slug"]
 
 
@@ -1989,7 +1989,7 @@ def test_share_album_ownership_enforced(tmp_path: Path, pg_factory) -> None:
     from songmaker_cli.server import create_app
     app = create_app(audio_dir, data_dir, tmp_path, ctx=ctx)
     client = web_client(app, cookies={})
-    seed_session(client, "other_user")
+    sign_in_as(client, "other_user")
 
     resp = client.post("/api/albums/owners_album/share")
     assert resp.status_code == 404
@@ -2152,7 +2152,7 @@ def _seed_song_with_two_takes(session) -> None:
 @pytest.fixture
 def two_take_app(tmp_path: Path, pg_factory) -> TestClient:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_song_with_two_takes)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     return client
 
 

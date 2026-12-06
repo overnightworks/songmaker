@@ -258,8 +258,9 @@ def test_a_take_deleted_right_after_measuring_its_length_still_answers_with_what
 ) -> None:
     deleted = threading.Event()
 
-    def delete_the_take_once(_session: Session) -> None:
-        if deleted.is_set():
+    def delete_the_take_once(session: Session) -> None:
+        reads_the_take = any(isinstance(row, Generation) for row in session.identity_map.values())
+        if deleted.is_set() or not reads_the_take:
             return
         deleted.set()
         with pg_factory() as deleter:

@@ -34,7 +34,7 @@ from support.mcp_world import (
     worker_ready,
 )
 from support.token_world import TokenWorld
-from support.web_app import refusal_body, seed_session
+from support.web_app import refusal_body, sign_in_as
 
 from songmaker_cli.agent.mcp import Exclusion
 from songmaker_cli.constants import SongWorkKind
@@ -385,7 +385,7 @@ def _the_admin_fills_own_containers_with_the_members_content(world: McpWorld) ->
         for name in (ALICE, BOB):
             session.get(Album, f"album-{name}").cover_key = f"cover-{name}"
         session.commit()
-    seed_session(world.world.client, "alice")
+    sign_in_as(world.world.client, "alice")
     for take in (f"take-{ALICE}", f"take-{BOB}"):
         added = world.world.client.post(
             f"/api/playlists/playlist-{ALICE}/entries/generation",
@@ -413,7 +413,7 @@ def test_an_admins_agent_reads_none_of_a_members_content_in_the_admins_own_conta
     _the_admin_fills_own_containers_with_the_members_content(admins_world)
 
     reply = admins_world.call(tool, arguments, groups=ADMIN_GROUPS)
-    seed_session(admins_world.world.client, "alice")
+    sign_in_as(admins_world.world.client, "alice")
     browser = admins_world.world.client.get(browser_path)
 
     assert reply.is_error is False
@@ -436,7 +436,7 @@ def test_an_admins_agent_reads_none_of_a_members_covers_in_a_played_playlist_of_
         session.commit()
 
     reply = admins_world.call("get_library_listen", groups=ADMIN_GROUPS)
-    seed_session(admins_world.world.client, "alice")
+    sign_in_as(admins_world.world.client, "alice")
     browser = admins_world.world.client.get("/api/library/listen")
 
     assert reply.is_error is False
@@ -465,7 +465,7 @@ def test_an_admins_agent_is_refused_the_admins_own_model_jobs_on_a_worker(
     missing_cancel = admins_world.call(
         "cancel_job", {"job_id": "no-such-job"}, groups=ADMIN_GROUPS,
     )
-    seed_session(admins_world.world.client, "alice")
+    sign_in_as(admins_world.world.client, "alice")
     browser = admins_world.world.client.get("/api/jobs/model-job")
 
     assert (job.is_error, cancel.is_error) == (True, True)
@@ -522,7 +522,7 @@ def test_the_reference_counts_of_an_admins_agent_leave_out_uses_in_another_perso
     _the_admin_fills_own_containers_with_the_members_content(admins_world)
 
     reply = admins_world.call("list_references", groups=ADMIN_GROUPS)
-    seed_session(admins_world.world.client, "alice")
+    sign_in_as(admins_world.world.client, "alice")
     browser = admins_world.world.client.get("/api/references")
 
     own = next(r for r in reply.json()["references"] if r["id"] == f"reference-{ALICE}")
@@ -537,7 +537,7 @@ def test_the_reference_counts_of_an_admins_agent_leave_out_uses_in_another_perso
 def test_a_cookie_session_with_csrf_succeeds_on_each_tool_route(
     household: McpWorld, tool: Tool,
 ) -> None:
-    seed_session(household.world.client, "alice")
+    sign_in_as(household.world.client, "alice")
 
     with worker_ready(household.world.client):
         reply = _browser(household, tool, ALICE, SAME_ORIGIN)
@@ -550,7 +550,7 @@ def test_a_cookie_session_with_csrf_succeeds_on_each_tool_route(
 def test_a_cookie_write_without_csrf_is_refused_on_each_tool_route_and_writes_nothing(
     household: McpWorld, tool: Tool,
 ) -> None:
-    seed_session(household.world.client, "alice")
+    sign_in_as(household.world.client, "alice")
     before = household.snapshot()
 
     with worker_ready(household.world.client):
@@ -564,7 +564,7 @@ def test_a_cookie_write_without_csrf_is_refused_on_each_tool_route_and_writes_no
 
 
 def _share(world: McpWorld, path: str) -> str:
-    seed_session(world.world.client, "alice")
+    sign_in_as(world.world.client, "alice")
     reply = world.world.client.post(path, headers=SAME_ORIGIN)
     assert reply.status_code == 200
     return reply.json()["share_slug"]

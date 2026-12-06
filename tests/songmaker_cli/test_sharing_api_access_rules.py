@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.web_app import make_test_app, seed_session, web_client
+from support.web_app import make_test_app, sign_in_as, web_client
 
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, User, Version
 
@@ -61,13 +61,13 @@ def _seed_library_of_one_owner(session) -> None:
 @pytest.fixture
 def library_app(tmp_path: Path, pg_factory) -> TestClient:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_of_one_owner)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     return client
 
 
 def _stranger_of(client: TestClient) -> TestClient:
     stranger = web_client(client.app, cookies={})
-    seed_session(stranger, "stranger")
+    sign_in_as(stranger, "stranger")
     return stranger
 
 

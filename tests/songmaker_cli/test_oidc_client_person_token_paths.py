@@ -21,7 +21,7 @@ from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp
 from support.realm import ADMIN_GROUP, LOGIN_GROUP
 from support.token_world import TokenWorld, make_token_world
-from support.web_app import TEST_ORIGIN, make_test_app, refusal_body, seed_session, seed_user
+from support.web_app import TEST_ORIGIN, make_test_app, refusal_body, seed_user, sign_in_as
 
 from songmaker_cli.auth_stores import DatabaseAuditSink
 from songmaker_cli.constants import OIDC_LEEWAY_SECONDS
@@ -184,7 +184,7 @@ def _a_session_of_bob(token_world: TokenWorld) -> tuple:
     with token_world.factory() as session:
         seed_user(session, "bob", user_id=TokenWorld.BOB)
         session.commit()
-    seed_session(token_world.client, "bob")
+    sign_in_as(token_world.client, "bob")
     return token_world.rows(UserSession, "id", "user_id", "expires_at")
 
 

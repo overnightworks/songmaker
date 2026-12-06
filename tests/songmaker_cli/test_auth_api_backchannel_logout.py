@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import jwt
 import pytest
 from httpx import Response
 from sqlalchemy.orm import Session
-from support.fake_oidc_issuer import Person, a_fake_issuer
+from support.issuer_slot import Person, a_fake_issuer
 from support.oidc_world import World
 from support.web_app import make_test_app, web_client
+from webauth_testing import ABSENT
 
 from songmaker_cli.app_context import allowed_hosts
 from songmaker_cli.auth_stores import DatabaseAuditSink
@@ -60,12 +62,7 @@ def _backchannel(oidc_world: World, token: str | None, **headers: str) -> Respon
 def _sign_in_twice(oidc_world: World, subject: str = SUBJECT) -> None:
     """Two browsers, so the subject holds two sessions."""
     oidc_world.sign_in(_member(subject))
-    other_browser = World(
-        web_client(oidc_world.client.app, cookies={}),
-        oidc_world.factory,
-        oidc_world.issuer,
-    )
-    other_browser.sign_in(_member(subject))
+    oidc_world.in_a_new_browser().sign_in(_member(subject))
 
 
 @pytest.mark.parametrize("host", POSTED_HOSTS)
@@ -146,40 +143,41 @@ def test_a_logout_for_a_subject_without_an_account_is_accepted_and_ends_nothing(
     assert oidc_world.session_count() == 2
 
 
-def _forged(oidc_world: World) -> str:
-    from cryptography.hazmat.primitives.asymmetric import rsa
+def _forged(_world: World) -> str:
+    """A Logout Token an issuer with another key signed."""
+    return a_fake_issuer().logout_token(SUBJECT)
 
-    return oidc_world.issuer.sign(
-        {
-            "iss": oidc_world.issuer.issuer, "aud": oidc_world.issuer.client_id, "sub": SUBJECT,
-            "iat": int(oidc_world.issuer.now), "exp": int(oidc_world.issuer.now) + 60,
-            "events": {"http://schemas.openid.net/event/backchannel-logout": {}},
-        },
-        key=rsa.generate_private_key(65537, 2048),
-    )
+
+def _typed_as_a_jwt(world: World) -> str:
+    """The realm's Logout Token for the subject, re-signed with the type of an ID token."""
+    claims = jwt.decode(world.issuer.logout_token(SUBJECT), options={"verify_signature": False})
+    return world.issuer.sign(claims, header={"typ": "JWT"})
 
 
 @pytest.mark.parametrize(
     ("make_token", "headers"),
     [
         pytest.param(_forged, {}, id="forged-signature"),
-        pytest.param(lambda w: w.issuer.logout_token(SUBJECT, aud="other"), {}, id="wrong-aud"),
         pytest.param(
-            lambda w: w.issuer.logout_token(SUBJECT, iss="https://evil"), {}, id="wrong-iss",
+            lambda w: w.issuer.logout_token(SUBJECT, claims={"aud": "other"}), {}, id="wrong-aud",
         ),
         pytest.param(
-            lambda w: w.issuer.sign(
-                {"iss": w.issuer.issuer, "aud": w.issuer.client_id, "sub": SUBJECT,
-                 "iat": int(w.issuer.now), "exp": int(w.issuer.now) + 60,
-                 "events": {"http://schemas.openid.net/event/backchannel-logout": {}}},
-                token_type="JWT",
-            ),
+            lambda w: w.issuer.logout_token(SUBJECT, claims={"iss": "https://evil"}),
             {},
-            id="wrong-typ",
+            id="wrong-iss",
         ),
-        pytest.param(lambda w: w.issuer.logout_token(None, sid="a-session"), {}, id="sid-only"),
-        pytest.param(lambda w: w.issuer.logout_token(SUBJECT, nonce="n"), {}, id="nonce"),
-        pytest.param(lambda w: w.issuer.logout_token(SUBJECT, events={}), {}, id="no-event"),
+        pytest.param(_typed_as_a_jwt, {}, id="wrong-typ"),
+        pytest.param(
+            lambda w: w.issuer.logout_token("", claims={"sub": ABSENT, "sid": "a-session"}),
+            {},
+            id="sid-only",
+        ),
+        pytest.param(
+            lambda w: w.issuer.logout_token(SUBJECT, claims={"nonce": "n"}), {}, id="nonce",
+        ),
+        pytest.param(
+            lambda w: w.issuer.logout_token(SUBJECT, claims={"events": {}}), {}, id="no-event",
+        ),
         pytest.param(lambda _world: "not-a-jwt", {}, id="malformed"),
         pytest.param(
             lambda _world: "not-a-jwt", {"host": POSTED_HOSTS[0]}, id="malformed-listed-host",

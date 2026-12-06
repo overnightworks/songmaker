@@ -29,21 +29,21 @@ def client(tmp_path: Path, pg_factory) -> TestClient:
 
 
 def _login_as_admin(client: TestClient) -> None:
-    from support.web_app import seed_session
+    from support.web_app import sign_in_as
     factory = client.app.state.ctx.db
     with factory() as session:
         seed_user(session, "admin", "admin")
         session.commit()
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
 
 def _login_as_user(client: TestClient) -> None:
-    from support.web_app import seed_session
+    from support.web_app import sign_in_as
     factory = client.app.state.ctx.db
     with factory() as session:
         seed_user(session, "regular", "user")
         session.commit()
-    seed_session(client, "regular")
+    sign_in_as(client, "regular")
 
 
 # -- Access control -----------------------------------------------------------

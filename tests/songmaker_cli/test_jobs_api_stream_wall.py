@@ -12,13 +12,13 @@ from support.web_app import (
     make_router_app,
     make_router_ctx,
     make_test_app,
-    seed_session,
     seed_user,
+    sign_in_as,
     web_client,
 )
 
 import songmaker_cli.jobs_api as jobs_api
-from songmaker_cli.db.models import Job
+from songmaker_cli.db.models import Job, User
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
 from songmaker_cli.job_types import JobStatus, JobType
 
@@ -40,7 +40,8 @@ class _TickingClock:
 
 def _queued_job_id(client: TestClient) -> str:
     with client.app.state.ctx.db() as session:
-        seed_user(session, "owner", user_id=OWNER_ID)
+        if session.get(User, OWNER_ID) is None:
+            seed_user(session, "owner", user_id=OWNER_ID)
         job = create_job(session, JobType.GENERATE, user_id=OWNER_ID)
         session.commit()
         return job.id
@@ -70,7 +71,7 @@ def test_a_stream_of_a_waiting_job_ends_at_its_wall(
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory)
     job_id = _queued_job_id(client)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     clock = _TickingClock(jobs_api.JOB_STREAM_CONNECTION_SECONDS * wall_fraction_per_read)
     monkeypatch.setattr(jobs_api, "monotonic", clock)
 

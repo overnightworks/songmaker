@@ -18,8 +18,8 @@ from support.web_app import (
     make_router_ctx,
     make_test_app,
     refusal_body,
-    seed_session,
     seed_user,
+    sign_in_as,
     web_client,
 )
 from support.xmp_packet import read_digital_source_type
@@ -659,7 +659,7 @@ def test_discarding_suggestions_with_a_path_outside_the_audio_root_leaves_that_f
 def test_admin_can_list_and_read_another_users_suggestion(tmp_path: Path, pg_factory) -> None:
     client, factory = make_test_app(tmp_path, seed_db=seed_cover_albums, factory=pg_factory)
     suggestion_id = _add_suggestion(factory, tmp_path / "audio")
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     listed = client.get("/api/albums/alice-album/cover-suggestions")
     fetched = client.get(

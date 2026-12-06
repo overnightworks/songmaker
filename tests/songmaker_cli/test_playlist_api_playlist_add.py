@@ -14,7 +14,7 @@ from support.postgres_lock_harness import (
     holding_a_generation_write,
     race,
 )
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import (
     Album,
@@ -92,7 +92,7 @@ class _World:
                 )
 
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
         for take in ("take-a", "take-b", "take-archived", "take-foreign"):
             folder = "album-other" if take == "take-foreign" else "album-1"
             path = tmp_path / "audio" / folder / f"{take}.mp3"
@@ -211,7 +211,7 @@ def test_a_playlist_add_lets_an_administrator_copy_from_and_into_another_persons
     pg_factory, tmp_path,
 ) -> None:
     world = _World(pg_factory, tmp_path)
-    seed_session(world.client, "admin")
+    sign_in_as(world.client, "admin")
 
     response = world.copy(source=SOURCE, target=FOREIGN)()
 

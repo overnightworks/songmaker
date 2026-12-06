@@ -11,7 +11,7 @@ from support.reference_api_world import (
     seed_reference,
     signed_in_as,
 )
-from support.web_app import make_test_app, refusal_body, seed_session
+from support.web_app import make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli.constants import REFERENCE_AUDIO_EXTENSIONS
 from songmaker_cli.db.models import REFERENCE_FILENAME_MAX_LENGTH, User
@@ -106,7 +106,7 @@ def member_client(tmp_path, pg_factory) -> tuple[TestClient, dict[str, str]]:
         )
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-    seed_session(client, "member")
+    sign_in_as(client, "member")
     return client, jobs
 
 

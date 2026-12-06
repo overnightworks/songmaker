@@ -252,11 +252,15 @@ request budget per shell.
   stack's `OIDC_ISSUER` names an issuer that never answers and its client secret
   is a throwaway file (`KEYCLOAK_CLIENT_SECRET_FILE`), as is the gateway key
   (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The spec's numbers live in `frontend/e2e/README.md`.
-- **Sign-in routes run against a fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
+- **Sign-in routes run against webauth's fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
   drives `/auth/start`, `/auth/callback` and `/logout` (webauth's routes) through the real
-  relying party; only the token request and the key set come from
-  `tests/support/fake_oidc_issuer.py`, which signs ID tokens with a test RSA key, so
-  every token is verified as in production.
+  relying party; only the token request and the key set come from `webauth_testing.FakeIssuer`,
+  which signs ID tokens with its own RSA key, so every token is verified as in production.
+  `tests/support/issuer_slot.py` adds only what the fake lacks: the realm's people, a clock a test
+  advances and the slot one test app's relying party talks to.
+- **A signed-in request passes the real gate.** A test opens its session through
+  `webauth_testing.signed_in_session` (`sign_in_session` and `sign_in_as` of `tests/support/web_app.py`
+  wrap it) and sends the cookies it returns; no test overrides `get_current_user`.
 - **The stores keep webauth's store contract.** `tests/songmaker_cli/test_auth_stores_contract_postgres.py` runs every check of `webauth_testing.store_contract.STORE_CHECKS` against the account and session stores on PostgreSQL, the cross-process sign-in check included (it spawns a second process on the same database). Run it with `scripts/test_postgresql.sh`.
 - **Selectors are roles and accessible names** from the domain modules under `frontend/src/lib/constants/`.
   No `data-testid`. A row that cannot be found by its accessible name is an
@@ -369,7 +373,7 @@ and proves the auth surface it builds on it through `test_auth_api_sign_in.py`,
 
 `tests/support/app_processes.py` starts real `songmaker server` processes for a test that needs more than one. Each gets a free port, its own worker id and data directory, one shared audio directory, throwaway secrets, and the case's database and Redis; the test waits for `/health` with a deadline. Every process is ended when the case ends, and the children die with the test process even if it is killed. `tests/songmaker_cli/test_server_two_web_processes.py` (shared sessions and rate window) and `tests/songmaker_cli/test_server_owner_recovery.py` (a process fails only the jobs of an owner that is gone) are the callers; `tests/support/web_cluster_world.py` holds their fixtures. Run one locally with `scripts/test_postgresql.sh tests/songmaker_cli/test_server_owner_recovery.py`. `tests/support/redis_proxy.py` puts a TCP hop between the processes and the case's Redis so a case can cut the line or pose as a Redis that restarted empty (its reported uptime restarts from zero); the case waits with `poll_until` and never sleeps.
 
-A case that needs a co-writer turn passes `StandIns` to `web_processes`, and the children reach two stand-ins by origin. `tests/support/gateway_server.py` serves a `FakeGateway` (or `HeldGateway`) over HTTP, so a test scripts held, released, raising and stopped turns as it does in-process. `tests/support/https_issuer.py` serves `FakeIssuer`'s key set and token answers over HTTPS behind a self-signed certificate made with `cryptography`; the children trust it only through `SSL_CERT_FILE`, so the token refresh runs the production client. The `stand_in_cluster` fixture of `tests/support/web_cluster_world.py` starts both; `tests/songmaker_cli/test_server_cowriter_turn_across_processes.py` holds a turn in A and reads its reply in B.
+A case that needs a co-writer turn passes `StandIns` to `web_processes`, and the children reach two stand-ins by origin. `tests/support/gateway_server.py` serves a `FakeGateway` (or `HeldGateway`) over HTTP, so a test scripts held, released, raising and stopped turns as it does in-process. `tests/support/https_issuer.py` serves `webauth_testing.FakeIssuer`'s key set and token answers over HTTPS behind a self-signed certificate made with `cryptography`; the children trust it only through `SSL_CERT_FILE`, so the token refresh runs the production client. The `stand_in_cluster` fixture of `tests/support/web_cluster_world.py` starts both; `tests/songmaker_cli/test_server_cowriter_turn_across_processes.py` holds a turn in A and reads its reply in B.
 
 `patch = subprocess` in `.github/workflows/coveragerc-ci.ini` makes the children and the xdist workers measure into the shard's combine.
 
@@ -413,8 +417,9 @@ current count. After consolidation, run `scripts/test_helper_ratchet.sh --update
 to commit the smaller baseline; it never raises or adds an entry, and normal
 checks never rewrite it. Router-only API tests use `make_router_ctx` from
 `tests/support/web_app.py` to prepare a context with an optional database and seed callback,
-then `make_router_app(ctx, user=...)` to mount the router. `make_authenticated_user` (`tests/support/web_app.py`)
-builds active users with an explicit ID and optional role and username. Full
+then `make_router_app(ctx, user=...)` to mount the router; with a `user` it opens a real session for the
+account and the clients `web_client` builds on the app send its cookies. `make_authenticated_user`
+(`tests/support/web_app.py`) builds active users with an explicit ID and optional role and username. Full
 middleware and lifecycle tests continue to use `make_test_app`.
 
 ### Python

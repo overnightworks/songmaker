@@ -8,7 +8,7 @@ import pytest
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
 from support.reference_rows import a_reference
 from support.reference_take_world import persist_take_linking, seed_owner_song_and_running_job
-from support.web_app import make_test_app, refusal_body, seed_session
+from support.web_app import make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli import reference_api
 from songmaker_cli.constants import REFERENCE_AUDIO_DIR
@@ -36,7 +36,7 @@ class _World:
         self.client, _ = make_test_app(
             tmp_path, factory=pg_factory, seed_db=_seed_take_and_reference,
         )
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
         self.audio_dir = self.client.app.state.ctx.audio_dir
         self.stored_file = self.audio_dir / OWNER / REFERENCE_AUDIO_DIR / STORED_NAME
         self.stored_file.parent.mkdir(parents=True)

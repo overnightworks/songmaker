@@ -16,7 +16,7 @@ from support.object_store import (
     isolate_stored_file_keys,
 )
 from support.queue_stream_audio import shared_playlist_stream, stub_audio_build
-from support.web_app import make_test_app, refusal_body, seed_session
+from support.web_app import make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli import queue_streams
 from songmaker_cli.audio_paths import stored_file_key
@@ -79,7 +79,7 @@ def library(
         )
         for held in takes:
             _hold(tmp_path, held)
-        seed_session(client, "usera")
+        sign_in_as(client, "usera")
         return client
 
     return open_library

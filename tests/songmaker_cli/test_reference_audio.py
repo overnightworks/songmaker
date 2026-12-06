@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from support.reference_rows import a_reference
-from support.web_app import make_test_app, refusal_body, seed_session
+from support.web_app import make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli.constants import REFERENCE_AUDIO_DIR
 from songmaker_cli.db.models import Album, ReferenceRecording, Song, User, Version
@@ -227,7 +227,7 @@ def _record_reference(factory, user_id: str, name: str = "mine.wav") -> str:
 @pytest.fixture
 def world(tmp_path: Path, pg_factory):
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_users)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     return client, factory
 
 

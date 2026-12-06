@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
-from support.fake_oidc_issuer import Person
+from support.issuer_slot import Person
 from support.oidc_world import World
-from support.web_app import TEST_ORIGIN, web_client
+from support.web_app import TEST_ORIGIN
 
 from songmaker_cli.db.models import UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
@@ -18,12 +18,9 @@ SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"
 
 
 def _sign_in_in_a_new_browser(oidc_world: World) -> TestClient:
-    browser = web_client(oidc_world.client.app, cookies={})
-    started = browser.get(SIGN_IN_PATHS.start, follow_redirects=False)
-    state, code = oidc_world.issuer.remember_authorization(started.headers["location"])
-    oidc_world.issuer.person = Person(SUBJECT, "felix", (MEMBER,))
-    browser.get("/auth/callback", params={"code": code, "state": state}, follow_redirects=False)
-    return browser
+    browser = oidc_world.in_a_new_browser()
+    browser.sign_in(Person(SUBJECT, "felix", (MEMBER,)))
+    return browser.client
 
 
 def _sign_in_each_a_minute_after_the_last(oidc_world: World, count: int) -> list[TestClient]:

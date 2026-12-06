@@ -28,8 +28,8 @@ from support.web_app import (
     make_fake_redis,
     make_test_app,
     publish_worker_heartbeat,
-    seed_session,
     seed_user,
+    sign_in_as,
     web_client,
 )
 from webauth.cookies import sign_session_id
@@ -73,7 +73,7 @@ def server_app(tmp_path: Path, pg_factory) -> TestClient:
     user_dir = audio_dir / _ADMIN_ID
     user_dir.mkdir(parents=True, exist_ok=True)
     (user_dir / "g1.mp3").write_bytes(b"\xff\xfb\x90\x00" * 100)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     return client
 
 
@@ -225,8 +225,8 @@ def test_get_audio_path_traversal_via_symlink(tmp_path: Path, pg_factory) -> Non
     ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
     app = create_app(audio_dir, data_dir, project_root, ctx=ctx)
     client = web_client(app, cookies={})
-    from support.web_app import seed_session
-    seed_session(client, "admin6")
+    from support.web_app import sign_in_as
+    sign_in_as(client, "admin6")
     resp = client.get(f"/audio/{admin_id}/data.mp3")
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Not Found"
@@ -503,8 +503,8 @@ def test_csrf_allows_configured_allowed_host(tmp_path: Path, fresh_settings, pg_
         ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
         app = create_app(audio_dir, data_dir, project_root, ctx=ctx)
         client = web_client(app, cookies={})
-        from support.web_app import seed_session
-        seed_session(client, "admin2")
+        from support.web_app import sign_in_as
+        sign_in_as(client, "admin2")
 
         resp = client.post(
             "/api/songs",
@@ -965,8 +965,8 @@ def test_get_audio_other_user_id_denied(tmp_path: Path, pg_factory) -> None:
     ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
     app = create_app(audio_dir, data_dir, project_root, ctx=ctx)
     client = web_client(app, cookies={})
-    from support.web_app import seed_session
-    seed_session(client, "admin5")
+    from support.web_app import sign_in_as
+    sign_in_as(client, "admin5")
     resp = client.get("/audio/other-user-id/song.mp3")
     assert resp.status_code == 404
 
