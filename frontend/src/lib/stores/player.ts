@@ -89,6 +89,7 @@ import {
 	pendingStart,
 	playStartNotice,
 	setPendingStart,
+	shownTakeOf,
 	startAwaitsNetwork,
 	transportOfTheStart,
 	waitingStartOf,
@@ -640,7 +641,7 @@ export const collectionTransport = derived(
 	[playbackSource, playStartNotice, pendingStart],
 	([$source, $notice, $pending]) =>
 		(kind: PlaybackSource['kind'], id: string): CollectionTransport => {
-			const current = audioPlayer.current !== null && $source?.kind === kind && $source.id === id;
+			const current = shownTakeNow() !== null && $source?.kind === kind && $source.id === id;
 			const waiting = kind === 'album' && waitingStartOf($notice, $pending)?.albumId === id;
 			if (waiting) {
 				return {
@@ -978,7 +979,7 @@ export function escapeNowPlaying(): void {
 // entry. The listener stays where they are; the bar and the playing row show
 // the result.
 export function playTake(gen: GenerationItem, song: SongItem): void {
-	if (isTakeCurrent(gen)) {
+	if (shownTakeNow()?.generation.id === gen.id) {
 		audioPlayer.toggle();
 		return;
 	}
@@ -1008,10 +1009,9 @@ async function playRow(row: TakeRow): Promise<void> {
 	else await row.start();
 }
 
-// Whether a take is the one the transport holds. The generation's id settles
-// it.
-function isTakeCurrent(gen: GenerationItem): boolean {
-	return audioPlayer.current?.generation.id === gen.id;
+// The take the transport holds and no pending or blocked start supersedes.
+function shownTakeNow(): PlaybackInfo | null {
+	return shownTakeOf(audioPlayer.current, get(playStartNotice), get(pendingStart));
 }
 
 function playlistEntryRow(playlist: PlaylistDetailItem, index: number): TakeRow {
@@ -1046,7 +1046,7 @@ export async function playPlaylistEntry(
 // the song with the rest of the album queued around it.
 export async function playAlbumSong(albumId: string, songId: string): Promise<void> {
 	await playRow({
-		alreadyLoaded: isSongCurrent(songId),
+		alreadyLoaded: shownTakeNow()?.songId === songId,
 		start: () => playAlbum(albumId, { songId })
 	});
 }
@@ -1321,7 +1321,7 @@ export function isPlaylistEntryCurrent(entry: PlaylistEntryItem, ctx: QueueConte
 }
 
 function playingPlaylistEntry(ctx: QueueContext): PlaylistEntryItem | undefined {
-	const current = audioPlayer.current;
+	const current = shownTakeNow();
 	if (ctx.type !== 'playlist' || !current) return undefined;
 	const playing = ctx.entries[currentPlaylistIndex(ctx, current)];
 	return playing && holdsEntryTake(current, playing) ? playing : undefined;
@@ -1330,12 +1330,6 @@ function playingPlaylistEntry(ctx: QueueContext): PlaylistEntryItem | undefined 
 function listenSourcePlaylistId(ctx: QueueContext): string | null {
 	if (ctx.type !== 'playlist' || !playingPlaylistEntry(ctx)) return null;
 	return ctx.playlist.id;
-}
-
-// Whether a song is the one the transport is holding right now, whichever of
-// its takes that is: an album row and its rail track mark the song, not a take.
-export function isSongCurrent(songId: string): boolean {
-	return audioPlayer.current?.songId === songId;
 }
 
 // A playlist entry's `position` is the playlist's order of record, so a

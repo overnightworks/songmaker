@@ -52,6 +52,16 @@ export function waitingStartOf(
 	return startAwaitsNetwork(notice) || notice === 'building' ? pending : null;
 }
 
+// While a start waits or was blocked by the network, it supersedes any earlier
+// take still loaded in the player, so no surface treats that take as current.
+export function shownTakeOf(
+	current: PlaybackInfo | null,
+	notice: PlayStartNotice,
+	pending: PendingStart | null
+): PlaybackInfo | null {
+	return waitingStartOf(notice, pending) !== null || notice === 'blocked' ? null : current;
+}
+
 // The song whose Play was tapped and is not playing yet, for its row.
 export const startingSongId = derived(
 	[playStartNotice, pendingStart],
@@ -61,13 +71,15 @@ export const startingSongId = derived(
 // A start that waits for the network shows the transport a take waiting for
 // it shows: recovering at first, then given up after the same deadline. A
 // named start whose takes load, and a Play pressed before a restored take
-// arrived, show it loading, as a press on the take itself would.
+// arrived, show it loading, as a press on the take itself would. A blocked
+// start clears the superseded take's transport so Play retries it.
 export function transportOfTheStart(
 	current: PlaybackInfo | null,
 	notice: PlayStartNotice,
 	transport: TransportState,
 	pending: PendingStart | null = null
 ): TransportState {
+	if (notice === 'blocked') return 'idle';
 	if (!current && notice === 'restoring') return 'loading';
 	if (waitingStartOf(notice, pending) && !startAwaitsNetwork(notice)) return 'loading';
 	if (!startAwaitsNetwork(notice)) return transport;

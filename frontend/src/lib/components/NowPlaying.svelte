@@ -3,7 +3,6 @@
 	import { get } from 'svelte/store';
 	import type { GenerationItem, SongItem } from '#lib/api/types.ts';
 	import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
-	import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 	import {
 		type NowPlayingSource,
 		type PlaybackSource,
@@ -13,7 +12,6 @@
 		takeVersion
 	} from '#lib/constants/now-playing.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
-	import { albumList, songList } from '#lib/stores/libraryData.ts';
 	import {
 		openAlbum,
 		openPlaylist,
@@ -21,8 +19,6 @@
 		revealPlayingSong
 	} from '#lib/stores/navigation.ts';
 	import {
-		canPlayNextSong,
-		canPlayPrevSong,
 		chooseLibraryTakePool,
 		closeNowPlaying,
 		dockNowPlaying,
@@ -34,7 +30,6 @@
 		nowPlayingDockable,
 		nowPlayingPanel,
 		nowPlayingSurface,
-		playIdleStart,
 		playNextSong,
 		playPrevSong,
 		shuffleEnabled,
@@ -42,18 +37,8 @@
 		toggleShuffle,
 		windowEnded
 	} from '#lib/stores/player.ts';
-	import {
-		pendingStart,
-		playStartNotice,
-		transportOfTheStart,
-		waitingStartOf
-	} from '#lib/stores/playStartState.ts';
-	import {
-		buildQueueViewModel,
-		libraryQueueSkippedComplete,
-		playbackSource,
-		queueContext
-	} from '#lib/stores/queue.ts';
+	import { playbackPresentation } from '#lib/stores/playbackPresentation.ts';
+	import { libraryQueueSkippedComplete, playbackSource, queueContext } from '#lib/stores/queue.ts';
 	import { libraryTakePool, type LibraryTakePool } from '#lib/stores/playbackSettings.ts';
 	import { pendingTakeUse, type TakeUse } from '#lib/stores/recipe.ts';
 	import {
@@ -102,10 +87,9 @@
 	// 'closed' never reaches here: the layout only mounts this surface while
 	// Now Playing is open.
 	const surface = $derived($nowPlayingSurface === 'docked' ? 'docked' : 'full');
+	const presentation = $derived($playbackPresentation());
+	const shownTake = $derived(presentation.shownTake);
 	const ctx = $derived($queueContext);
-	const songs = $derived($songList);
-	const canPrev = $derived(canPlayPrevSong(audioPlayer.current, songs, ctx));
-	const canNext = $derived(canPlayNextSong(audioPlayer.current, songs, ctx));
 	const shuffle = $derived($shuffleEnabled);
 	const isLibraryQueue = $derived(ctx.type === 'library');
 	// Only the library queue is built from a take pool, so only it hands the
@@ -115,56 +99,35 @@
 	);
 	const skipped = $derived(isLibraryQueue ? $libraryQueueSkipped : []);
 	const skippedComplete = $derived(isLibraryQueue ? $libraryQueueSkippedComplete : true);
-	// The again line follows which takes of a song queue can still play, which
-	// songs decides.
-	const queueVm = $derived(buildQueueViewModel(ctx, audioPlayer.current, songs));
+	const queueVm = $derived(presentation.queue());
 	const source: NowPlayingSource | null = $derived.by(() => {
 		const playing = $playbackSource;
 		return playing ? { ...playing, open: () => leaveFor(() => openSource(playing)) } : null;
 	});
 
-	// A start still on its way is named in place of the take it silenced, with
-	// Loading where the take's label stands, as the bar names it.
-	const loadingStart = $derived(waitingStartOf($playStartNotice, $pendingStart)?.song ?? null);
 	const shownInfo = $derived(
-		loadingStart
-			? {
-					...info,
-					songTitle: loadingStart.songTitle,
-					albumTitle: loadingStart.albumTitle,
-					artist: loadingStart.artist,
-					lyrics: ''
-				}
-			: info
-	);
-	const startTransport = $derived(
-		loadingStart
-			? transportOfTheStart(info, $playStartNotice, audioPlayer.transport, $pendingStart)
-			: null
+		presentation.startWords ? { ...info, ...presentation.startWords, lyrics: '' } : info
 	);
 	const albumLine = $derived(
 		[shownInfo.albumTitle, shownInfo.artist].filter((part) => part.length > 0).join(' · ')
 	);
 	const takeLabel = $derived(
-		loadingStart
-			? pageText('player.loading')
-			: nowPlayingTakeLabel(info.generation.version_number, info.generation.generation_number)
+		shownTake
+			? nowPlayingTakeLabel(
+					shownTake.generation.version_number,
+					shownTake.generation.generation_number
+				)
+			: (presentation.loadingLabel ?? '')
 	);
-	const coverUrl = $derived.by(() => {
-		const song = songs.find((item) => item.id === info.songId);
-		const album = song ? $albumList.find((item) => item.id === song.album_id) : undefined;
-		return album?.cover?.detail ?? album?.cover?.card ?? null;
-	});
 
-	// Own-take resolution for the judging panel: resolved against songList, not
-	// fetched directly, so a thin library-pool item (no scores/whisper data)
-	// upgrades once its song loads. Lives in the component rather than a
-	// store-level derived so the async load stays a visible effect, and a
-	// rejected fetch reports through the same toast pattern other song loads
-	// use — the panel itself just stays absent until the take resolves.
-	const song = $derived(loadingStart ? null : (songs.find((s) => s.id === info.songId) ?? null));
+	// Own-take resolution for the judging panel: resolved against songList via
+	// the presentation owner, so a thin library-pool item upgrades once its song
+	// loads and a waiting or blocked start hides the superseded take's controls.
+	const song = $derived(presentation.playingSong);
 	const playingGeneration = $derived(
-		song?.generations.find((g) => g.id === info.generation.id) ?? null
+		shownTake && song
+			? (song.generations.find((g) => g.id === shownTake.generation.id) ?? null)
+			: null
 	);
 	// Only the resolved take knows it has no version: a library-pool stub
 	// carries no version number either.
@@ -324,7 +287,7 @@
 			<NowPlayingQueue
 				queue={queueVm}
 				contextLabel={source?.title ?? null}
-				currentSongTitle={info.songTitle}
+				currentSongTitle={shownInfo.songTitle}
 				{takePool}
 				onJump={jumpToQueueIndex}
 				{skipped}
@@ -370,8 +333,10 @@
 				>
 					{nowPlayingFromLabel(source.title)} <span aria-hidden="true">›</span>
 				</button>
-				<span aria-hidden="true">·</span>
-				<span class="take-label">{takeLabel}</span>
+				{#if takeLabel}
+					<span aria-hidden="true">·</span>
+					<span class="take-label">{takeLabel}</span>
+				{/if}
 			</span>
 		{:else}
 			<span class="subtitle-text">{[albumLine, takeLabel].filter(Boolean).join(' · ')}</span>
@@ -399,16 +364,21 @@
 
 <NowPlayingFrame
 	info={shownInfo}
-	transportOverride={startTransport}
-	onTogglePlay={loadingStart ? () => void playIdleStart() : undefined}
-	{coverUrl}
+	transportOverride={presentation.transport}
+	timeline={{
+		currentTime: presentation.currentTime,
+		duration: presentation.duration,
+		takeIsCurrent: shownTake !== null
+	}}
+	onTogglePlay={presentation.togglePlay}
+	coverUrl={presentation.detailCoverUrl}
 	{surface}
 	bind:stacked={stackedLayout}
 	onclose={closeNowPlaying}
 	onExpand={expandNowPlaying}
 	onCollapse={$nowPlayingDockable ? dockNowPlaying : undefined}
-	{canPrev}
-	{canNext}
+	canPrev={presentation.canPrev}
+	canNext={presentation.canNext}
 	onprev={playPrevSong}
 	onnext={playNextSong}
 	{shuffle}
