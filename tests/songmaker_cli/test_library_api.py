@@ -1045,9 +1045,7 @@ def _seed_busy_library(session, *, viewer_id: str) -> None:
             session, generation_id=f"{album_id}-own-take", song_id=song_id,
             created_at=_later(index), generation_number=2, created_by=viewer_id,
         )
-        _add_cowriter_message(
-            session, song_id=song_id, author=viewer_id, created_at=_later(index),
-        )
+        _add_cowriter_message(session, song_id=song_id, author=viewer_id, created_at=_later(index))
         _add_playlist_of(
             session, playlist_id=f"list-{index}", owner=viewer_id, song_ids=[song_id],
         )
