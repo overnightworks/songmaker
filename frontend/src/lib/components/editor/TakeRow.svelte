@@ -3,6 +3,7 @@
 	import type { SongItem, GenerationItem, UserLoraItem } from '#lib/api/types.ts';
 	import type { SourceMode } from '#lib/stores/recipe.ts';
 	import { EXPIRY_WARN_DAYS } from '#lib/constants/expiry.ts';
+	import { isGenerationShown } from '#lib/stores/playbackPresentation.ts';
 	import { playTake } from '#lib/stores/player.ts';
 	import { rescore, rescoringTakeIds, restoreTake } from '#lib/stores/takeActions.ts';
 	import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
@@ -42,7 +43,6 @@
 
 	const actions: GenerationActions = getGenerationActions();
 
-	const playingGenId = $derived(audioPlayer.current?.generation.id ?? null);
 	const buffering = $derived(
 		audioPlayer.status === 'loading' || audioPlayer.status === 'buffering'
 	);
@@ -100,7 +100,7 @@
 	}
 
 	function isGenPlaying(gen: GenerationItem): boolean {
-		return playingGenId === gen.id;
+		return $isGenerationShown(gen);
 	}
 
 	function isGenLoading(gen: GenerationItem): boolean {

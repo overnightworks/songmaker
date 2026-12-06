@@ -18,12 +18,8 @@
 		selectedPlaylistDetail,
 		selectedPlaylistId
 	} from '#lib/stores/playlists.ts';
-	import {
-		isPlaylistEntryCurrent,
-		playPlaylistEntryAndShowNowPlaying,
-		selectedSongId
-	} from '#lib/stores/player.ts';
-	import { queueContext } from '#lib/stores/queue.ts';
+	import { isPlaylistEntryShown } from '#lib/stores/playbackPresentation.ts';
+	import { playPlaylistEntryAndShowNowPlaying, selectedSongId } from '#lib/stores/player.ts';
 	import { whenBackOnline } from '#lib/stores/connectivity.ts';
 	import { matchesRailQuery, normalizedRailTreeQuery } from '#lib/stores/librarySearch.ts';
 	import {
@@ -145,7 +141,7 @@
 							<div class="playlist-songs-content">
 								<ul>
 									{#each entries as entry, index (entry.id)}
-										{@const current = isPlaylistEntryCurrent(entry, $queueContext)}
+										{@const current = $isPlaylistEntryShown(entry)}
 										<li>
 											<button
 												type="button"

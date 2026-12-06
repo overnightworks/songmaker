@@ -19,3 +19,9 @@ export function shownTransportFace(button: Element | null): TransportButtonFace 
 	const shown = button?.querySelector('svg')?.innerHTML;
 	return ICON_FACES.find((face) => iconMarkup(face) === shown) ?? null;
 }
+
+export function playButton(root: ParentNode): HTMLButtonElement {
+	const button = root.querySelector<HTMLButtonElement>('.play-btn');
+	if (!button) throw new Error('Expected a play control');
+	return button;
+}
