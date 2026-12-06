@@ -1,0 +1,8 @@
+claim_id = "5585f4ef77f14bb5882ad1e6a73a107d"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "18d16ea5e839449ed4859571c5e30146692fdf4e"
+branch = "claude/issue-3713-imports-stand-at-the-top-of-every-module"
+scope = ["pyproject.toml", "quality/baseline.toml", "scripts", "src/songmaker_cli/jobs/__init__.py", "src/songmaker_cli/scoring", "tests"]
+opened_commit = "2855846a3f4b9ce2829bb2cdb52c750e38241b4c"
+whole_reason = "One rule's markers across scripts, src and tests, whose import paths move together through pytest's configuration and tests/__init__.py."
