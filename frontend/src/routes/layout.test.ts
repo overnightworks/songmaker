@@ -33,7 +33,11 @@ import { HITBOX_FREQUENT_PX } from '#lib/constants/hitbox.ts';
 import { words } from '#lib/words/en.ts';
 import { kitWords } from '#lib/utils/kit-words.ts';
 import { apiFetch } from '#lib/api/fetch.ts';
-import { AUTH_CHECK_RETURN_PROBE_INTERVAL_MS, SIGN_IN_START_PATH } from '#lib/constants/auth.ts';
+import {
+	AUTH_CHECK_RETURN_PROBE_INTERVAL_MS,
+	LOGOUT_ADDRESS,
+	SIGN_IN_START_PATH
+} from '#lib/constants/auth.ts';
 import {
 	checkAuth,
 	currentUser,
@@ -1035,7 +1039,7 @@ describe('signing out on the phone', () => {
 
 		getByRoleButton(target, kitWords()['account.logOut']).click();
 
-		await vi.waitFor(() => expect(documentLoads.submitPost).toHaveBeenCalledOnce());
+		await vi.waitFor(() => expect(documentLoads.submitPost).toHaveBeenCalledWith(LOGOUT_ADDRESS));
 		expect(standingHistoryEntry()?.layer).toBe('account-menu');
 		expect(documentLoads.replace).not.toHaveBeenCalled();
 		expect(documentLoads.assign).not.toHaveBeenCalled();
