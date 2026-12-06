@@ -184,11 +184,11 @@ def test_submit_task_matches_fork_multipart_audio_contract(tmp_path) -> None:
     )
     response_data = b'{"data":{"task_id":"multipart-1"},"code":200}'
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         assert AceStepClient(host="localhost", port=8001)._submit_task(config) == "multipart-1"
 
-    request = mock_urlopen.call_args.args[0]
+    request = mock_open_http.call_args.args[0]
     multipart_parts = _multipart_form_parts(
         request.data,
         request.headers["Content-type"],

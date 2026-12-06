@@ -21,13 +21,13 @@ import time
 from http.client import HTTPResponse
 from typing import Final
 from urllib.parse import urljoin
-from urllib.request import Request, urlopen
 
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
 from songmaker_acestep_engine.errors import AceStepError
+from songmaker_acestep_engine.http_transport import HttpRequest, open_http
 from songmaker_acestep_engine.models import LoraTrainingConfig
 
 log = logging.getLogger(__name__)
@@ -153,7 +153,7 @@ def _unwrap_data(raw: dict) -> dict:
 def _open(
     url: str, *, body: bytes | None, headers: dict[str, str], method: str, timeout: float,
 ) -> HTTPResponse:
-    return urlopen(Request(url, data=body, headers=headers, method=method), timeout=timeout)  # noqa: S310 - every URL starts with this module's literal http scheme
+    return open_http(HttpRequest(url, data=body, headers=headers, method=method), timeout=timeout)
 
 
 class AceStepTrainingClient:

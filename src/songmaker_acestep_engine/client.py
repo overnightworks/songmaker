@@ -16,7 +16,6 @@ from http.client import HTTPResponse
 from pathlib import Path
 from typing import Final
 from urllib.parse import quote
-from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from pydantic import ValidationError as PydanticValidationError
@@ -28,6 +27,7 @@ from songmaker_acestep_engine.errors import (
     GpuOutOfMemoryError,
     TaskSubmissionError,
 )
+from songmaker_acestep_engine.http_transport import HttpRequest, open_http
 from songmaker_acestep_engine.models import (
     AceStepConfig,
     AceStepResult,
@@ -143,7 +143,7 @@ def _open(
     method: str = "GET",
 ) -> HTTPResponse:
     headers = {"Content-Type": content_type} if content_type else {}
-    return urlopen(Request(url, data=data, headers=headers, method=method), timeout=timeout)  # noqa: S310 - every URL starts with this module's literal http scheme
+    return open_http(HttpRequest(url, data=data, headers=headers, method=method), timeout=timeout)
 
 
 ALLOWED_AUDIO_PATH_RE = re.compile(

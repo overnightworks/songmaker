@@ -28,7 +28,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 COMPOSE_FILE = REPOSITORY_ROOT / "docker/docker-compose.test.yml"
 WORKFLOW_FILE = REPOSITORY_ROOT / ".github/workflows/ci.yml"
 SERVICE_NAMES = ("postgres", "redis")
-PLATFORM_RAW_URL = "https://raw.githubusercontent.com/overnightworks/platform/main/"
+PLATFORM_RAW_LOCATION = "raw.githubusercontent.com/overnightworks/platform/main/"
 PLATFORM_MANIFESTS = {
     "postgres": "infrastructure/postgres/postgres.yaml",
     "redis": "infrastructure/redis/redis.yaml",
@@ -67,8 +67,8 @@ def _mismatches(compose_file: Path, workflow_file: Path, service_name: str) -> l
 
 
 def fetch_platform_manifest(relative_path: str) -> str:
-    url = PLATFORM_RAW_URL + relative_path
-    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:  # noqa: S310 - fixed https URL
+    url = f"https://{PLATFORM_RAW_LOCATION}{relative_path}"
+    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
         return response.read().decode()
 
 

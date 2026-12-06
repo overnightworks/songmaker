@@ -133,13 +133,13 @@ def test_is_acestep_healthy_true() -> None:
     mock_response.status = 200
     mock_response.__enter__ = MagicMock(return_value=mock_response)
     mock_response.__exit__ = MagicMock(return_value=False)
-    with patch("songmaker_acestep_worker.subprocess_runner.urlopen", return_value=mock_response):
+    with patch("songmaker_acestep_worker.subprocess_runner.open_http", return_value=mock_response):
         assert is_acestep_healthy(8101) is True
 
 
 def test_is_acestep_healthy_false() -> None:
     with patch(
-        "songmaker_acestep_worker.subprocess_runner.urlopen", side_effect=OSError("refused")
+        "songmaker_acestep_worker.subprocess_runner.open_http", side_effect=OSError("refused")
     ):
         assert is_acestep_healthy(8101) is False
 
