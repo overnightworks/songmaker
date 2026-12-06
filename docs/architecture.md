@@ -2111,7 +2111,7 @@ heartbeat, while its container still reads as starting. An empty ACE-Step regist
 
 ### Daily evidence anchor
 
-`python -m songmaker_cli.anchor_evidence` runs once a day as a platform CronJob with the music-worker image (the `anchor` extra installs `opentimestamps` there only). It is no worker: no lease, no queue, one process that ends. One run:
+`python -m songmaker_cli.anchor_evidence` runs once a day as a platform CronJob with the music-worker image. It is no worker: no lease, no queue, one process that ends. One run:
 
 1. Upgrades every pending day: a day is pending while its newest proof holds no Bitcoin attestation. Each whitelisted pending calendar is asked for the commitment; a 404 means not yet, an unreachable or unreadable calendar is skipped for that day, and a proof row is appended only when attestations were gained.
 2. Stamps, oldest first, every past UTC day without an anchor whose leaves are not empty. A day's leaves are the evidence records created before its end that no stamped day holds yet, ordered by `(created_at, id)`, so a record committed after its day was stamped is a leaf of the next stamped day and each record is anchored exactly once. `timestamp_proofs.py`, the only module that imports `opentimestamps`, builds the Merkle root with the library, submits it to the library's public aggregators and accepts the day when at least `MINIMUM_CALENDARS` calendars answer with a pending attestation whose URI is on the library's calendar whitelist. Every request carries `CALENDAR_TIMEOUT_SECONDS`, and a timeout counts as unreachable. Calendar calls run with no transaction open; each day's anchor, links and first proof are one transaction.
