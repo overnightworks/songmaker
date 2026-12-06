@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.web_app import TEST_ORIGIN, make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_session, seed_user
 from webauth.config import installed_web_auth_config
 
 from songmaker_cli.db.models import UserSession
