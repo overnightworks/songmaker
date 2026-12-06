@@ -1,8 +1,0 @@
-claim_id = "6aa15967828c477fb7795a60cfcd77d7"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "7837a6d4ee84e115900aac652be27bd501899fd0"
-branch = "claude/issue-3602-no-surface-marks-a-stopped-song-as-playi"
-scope = ["frontend/e2e/play-answers.spec.ts", "frontend/src/lib/components", "frontend/src/lib/stores", "frontend/src/lib/test-utils", "quality/baseline.toml"]
-opened_commit = "e8f8e76cda92ab69c66831530ff8d9b90657c637"
-whole_reason = "One derived owner and every surface that reads it; split, two deciders of the start state remain."
