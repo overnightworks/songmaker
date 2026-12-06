@@ -1,0 +1,8 @@
+claim_id = "bfcbc1f8e2be45d3a0684249fcc4e2c3"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "5592c051ac6b91bdfb6576226253f6f3b7e69f44"
+branch = "claude/issue-3700-songmaker-takes-tandem-0-19-0-and-conver"
+scope = ["pyproject.toml", "src/songmaker_cli/acestep_state.py", "tests/songmaker_cli/test_acestep_state.py", "tests/songmaker_cli/test_acestep_state_redis.py", "uv.lock"]
+opened_commit = "a7adb6d2cb4312157afa3127f4113250f2c956c4"
+whole_reason = "One pin bump with its two call sites and the test that proves the download hold ends as a lost lock after a run-out."
