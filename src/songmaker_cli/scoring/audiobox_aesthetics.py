@@ -31,7 +31,7 @@ class AestheticsPredictor(Protocol):
 
 
 _predictor: AestheticsPredictor | None = None
-_predictor_key: tuple[Path, str] | None = None
+_predictor_device: str | None = None
 _predictor_lock = threading.Lock()
 
 _CUDA_VISIBLE_DEVICES: Final = "CUDA_VISIBLE_DEVICES"
@@ -88,9 +88,9 @@ def get_predictor(
     """
     from audiobox_aesthetics.infer import AesPredictor
 
-    global _predictor, _predictor_key
+    global _predictor, _predictor_device
     with _predictor_lock:
-        if _predictor_key != (checkpoint, device):
+        if _predictor_device != device:
             if device == "cpu":
                 log.info("audiobox_model.started", extra={"device": "cpu"})
                 with force_cpu_env():
@@ -98,5 +98,5 @@ def get_predictor(
             else:
                 log.info("audiobox_model.started", extra={"device": device})
                 _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
-            _predictor_key = (checkpoint, device)
+            _predictor_device = device
     return expect_present(_predictor, "A predictor is loaded for the requested device")

@@ -34,6 +34,7 @@ LibrarySort = Literal[
     "title",
 ]
 
+
 class LibraryAlbumHit(BaseModel):
     type: Literal["album"] = LIBRARY_ITEM_ALBUM
     album: AlbumResponse

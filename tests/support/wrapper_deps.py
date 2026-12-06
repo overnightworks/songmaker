@@ -140,7 +140,12 @@ def input_ref(content: bytes, suffix: InputSuffix = InputSuffix.WAV) -> InputRef
 
 
 async def is_in_use(cache: ModelCache, mode: str) -> bool:
-    """Whether a take holds ``mode``, observed by trying to evict it; an unused mode is put back."""
+    """Whether a take holds ``mode``, observed by trying to evict it.
+
+    An unused mode is evicted and then reloaded (and re-pinned if it was pinned), which runs the
+    unloader and the loader and moves the mode to the end of the LRU order; assert on loader or
+    unloader counts and on eviction order before calling this, never after.
+    """
     was_pinned = mode in cache.snapshot().pinned
     try:
         evicted = await cache.evict(mode)

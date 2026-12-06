@@ -35,6 +35,7 @@ pytest_plugins = [
     "support.oidc_world",
     "support.fake_acestep_child",
     "support.admin_client_fixture",
+    "support.audiobox_predictor_cache",
     "support.conversation_world",
     "support.cover_album_world",
     "support.generation_job_world",

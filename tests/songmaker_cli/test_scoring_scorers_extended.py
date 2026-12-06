@@ -93,7 +93,9 @@ def test_force_cpu_env_restores_existing(monkeypatch) -> None:
 
 
 @pytest.fixture
-def aes_predictor_class(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+def aes_predictor_class(
+    monkeypatch: pytest.MonkeyPatch, empty_audiobox_predictor_cache: None,
+) -> MagicMock:
     return install_fake_library(monkeypatch, "audiobox_aesthetics.infer", "AesPredictor")
 
 

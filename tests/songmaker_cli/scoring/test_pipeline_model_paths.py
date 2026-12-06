@@ -77,6 +77,11 @@ MODEL_SCORERS = pytest.mark.parametrize(
 )
 
 
+@pytest.fixture(autouse=True)
+def _empty_audiobox_predictor_cache(empty_audiobox_predictor_cache: None) -> None:
+    return None
+
+
 @MODEL_SCORERS
 def test_scorer_loads_the_model_from_the_configured_path(
     scorer: ModelScorer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
