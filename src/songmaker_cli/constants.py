@@ -40,7 +40,9 @@ ROOT_STATIC_FILES: Final[tuple[RootStaticFile, ...]] = (
         "/service-worker.js", "application/javascript", {"Service-Worker-Allowed": "/"}
     ),
 )
-ROOT_STATIC_PATHS: Final[frozenset[str]] = frozenset(root_file.path for root_file in ROOT_STATIC_FILES)
+ROOT_STATIC_PATHS: Final[frozenset[str]] = frozenset(
+    root_file.path for root_file in ROOT_STATIC_FILES
+)
 
 MODEL_AVAILABLE_MODES: Final[frozenset[str]] = frozenset({
     "turbo",
