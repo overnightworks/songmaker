@@ -48,7 +48,7 @@ jobs:
         run: uv lock --check
 
       - name: Install dependencies
-        run: uv sync --frozen --extra server --extra dev --extra agent --extra image --extra signal # why: songmaker is a first-party source project, so --no-build cannot install its editable distribution.
+        run: uv sync --frozen --extra server --extra dev --extra agent --extra image --extra signal --extra anchor # why: songmaker is a first-party source project, so --no-build cannot install its editable distribution.
 
       - name: Ruff lint
         run: uv run --no-sync --frozen --no-build ruff check src/ tests/
@@ -137,7 +137,7 @@ jobs:
           save-cache: false
 
       - name: Install dependencies
-        run: uv sync --frozen --extra server --extra dev --extra agent --extra image --extra signal # why: songmaker is a first-party source project, so --no-build cannot install its editable distribution.
+        run: uv sync --frozen --extra server --extra dev --extra agent --extra image --extra signal --extra anchor # why: songmaker is a first-party source project, so --no-build cannot install its editable distribution.
 
       - name: Show installed FastAPI version
         run: uv run --no-sync --frozen --no-build python -c "import fastapi; print(f'FastAPI {fastapi.__version__}')"
@@ -237,7 +237,7 @@ jobs:
       # The collection imports every test module, so it needs the shards' extras.
       - name: Install dependencies
         if: ${{ !cancelled() }}
-        run: uv sync --frozen --extra server --extra dev --extra agent --extra image --extra signal # why: songmaker is a first-party source project, so --no-build cannot install its editable distribution.
+        run: uv sync --frozen --extra server --extra dev --extra agent --extra image --extra signal --extra anchor # why: songmaker is a first-party source project, so --no-build cannot install its editable distribution.
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.x
         if: ${{ !cancelled() }}

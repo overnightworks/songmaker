@@ -28,10 +28,10 @@ RUN uv sync --frozen --no-build --no-dev --no-install-project \
     --no-install-package overnightworks-agents \
     --no-install-package overnightworks-tandem \
     --no-install-package overnightworks-logline \
-    --extra server --extra image # why: All resolved versions come from the committed uv.lock; --no-build makes any third-party source distribution fail here, so the four git-sourced libraries wait for the next step.
+    --extra server --extra image --extra anchor # why: All resolved versions come from the committed uv.lock; --no-build makes any third-party source distribution fail here, so the four git-sourced libraries wait for the next step.
 # Building the git-sourced libraries leaves lock files in /tmp whose names are random per build.
 RUN uv sync --frozen --no-dev --no-install-project \
-    --extra server --extra image \
+    --extra server --extra image --extra anchor \
     && rm -f /tmp/uv-*.lock # why: Builds only what the first step left out, the four first-party libraries from their locked git commits.
 
 COPY --chown=root:root src/ src/
