@@ -6,7 +6,7 @@ import {
 	makeSong,
 	makeAuthUser
 } from '#lib/test-utils/factories.ts';
-import { pinNonSecretRandom } from '#lib/test-utils/non-secret-random.ts';
+import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { get } from 'svelte/store';
@@ -841,7 +841,7 @@ describe('playback dispatch', () => {
 	});
 
 	it('restores the playlist order when shuffle is turned off', async () => {
-		pinNonSecretRandom(0);
+		pinRawDraw(0);
 		const entries = [
 			makePlaylistEntry({ ...playlistEntryDefaults, song_title: 'First' }),
 			makePlaylistEntry({
@@ -1370,7 +1370,7 @@ describe('a playlist queue keeps its own identity', () => {
 
 	it('still names the playlist it plays after a shuffle toggle reorders the queue', async () => {
 		const queued = entries();
-		pinNonSecretRandom(0);
+		pinRawDraw(0);
 		await playPlaylistEntryAndShowNowPlaying(
 			makeDetail({ ...playlistDefaults, entry_count: queued.length, entries: queued }),
 			0
@@ -2926,7 +2926,7 @@ describe('shuffle rebuilds the playing queue', () => {
 	});
 
 	it('album shuffle keeps the current take first and mixes the rest', async () => {
-		pinNonSecretRandom(0);
+		pinRawDraw(0);
 		setShuffle(true);
 		const song1 = makeSong({
 			...queuedSongDefaults(),
@@ -2974,7 +2974,7 @@ describe('shuffle rebuilds the playing queue', () => {
 	});
 
 	it('starting a playlist at a chosen entry clears shuffle and keeps playlist order', async () => {
-		pinNonSecretRandom(0);
+		pinRawDraw(0);
 		setShuffle(true);
 		const entries = [
 			makePlaylistEntry(playlistEntryDefaults),
@@ -3199,7 +3199,7 @@ describe('playIdleStart', () => {
 	});
 
 	it('keeps shuffle on when Play starts the open playlist, unlike picking an entry', async () => {
-		pinNonSecretRandom(0);
+		pinRawDraw(0);
 		setShuffle(true);
 		openCollection.set({ kind: 'playlist', id: 'p1' });
 		selectedPlaylistDetail.set(
@@ -3387,7 +3387,7 @@ describe('playAlbum', () => {
 	])(
 		'plays a tapped song, not track 1, and Next continues in $order with the whole album queued',
 		async ({ shuffle, queue }) => {
-			pinNonSecretRandom(0);
+			pinRawDraw(0);
 			setShuffle(shuffle);
 			seedThreePickedSongs();
 

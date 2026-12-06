@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pinNonSecretRandom } from '#lib/test-utils/non-secret-random.ts';
+import { LARGEST_RAW_DRAW, pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import { nonSecretUnitRandom } from '#lib/utils/nonSecretRandom.ts';
 
 describe('nonSecretUnitRandom', () => {
@@ -8,13 +8,13 @@ describe('nonSecretUnitRandom', () => {
 	});
 
 	it('answers 0 for the smallest draw', () => {
-		pinNonSecretRandom(0);
+		pinRawDraw(0);
 
 		expect(nonSecretUnitRandom()).toBe(0);
 	});
 
 	it('answers below 1 for the largest draw', () => {
-		pinNonSecretRandom(0.9999999);
+		pinRawDraw(LARGEST_RAW_DRAW);
 
 		const unit = nonSecretUnitRandom();
 

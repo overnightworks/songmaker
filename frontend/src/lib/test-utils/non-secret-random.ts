@@ -1,11 +1,11 @@
 import { vi } from 'vitest';
 
-const UINT32_RANGE = 2 ** 32;
+export const LARGEST_RAW_DRAW = 2 ** 32 - 1;
 
-/** Makes nonSecretUnitRandom answer `unit` until the spies are restored. */
-export function pinNonSecretRandom(unit: number): void {
+/** Makes the next `crypto.getRandomValues` fill answer `raw` until the spies are restored. */
+export function pinRawDraw(raw: number): void {
 	vi.spyOn(crypto, 'getRandomValues').mockImplementation(((values: Uint32Array) => {
-		values.fill(unit * UINT32_RANGE);
+		values.fill(raw);
 		return values;
 	}) as typeof crypto.getRandomValues);
 }
