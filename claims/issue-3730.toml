@@ -1,0 +1,7 @@
+claim_id = "baa3251162794164a199d69315cf9420"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "94f032e253c91eeecdaf83b46205d638cbbdb605"
+branch = "claude/issue-3730-responses-read-records-by-name"
+scope = ["src/songmaker_cli/api_models/references.py", "src/songmaker_cli/api_models/take_evidence.py"]
+opened_commit = "022299bd519578ec4d5a514e453f88cb4064cd4c"
