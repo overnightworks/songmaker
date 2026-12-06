@@ -46,6 +46,7 @@ def _scan(
     stored: tuple[str, ...] = STORED_KEYS,
     migrations: dict[str, str] | None = None,
     retired: dict[str, str] | None = None,
+    retired_text: str | None = None,
     extra_arguments: tuple[str, ...] = (),
 ) -> tuple[int, str]:
     package = tmp_path / "songmaker_cli"
@@ -59,12 +60,15 @@ def _scan(
     stored_file = tmp_path / "stored.txt"
     stored_file.write_text("".join(f"{key}\n" for key in stored), encoding="utf-8")
     retired_file = tmp_path / "retired.txt"
-    retired_file.write_text(_retired_lines(retired or {}), encoding="utf-8")
+    retired_file.write_text(
+        _retired_lines(retired or {}) if retired_text is None else retired_text, encoding="utf-8"
+    )
     code = checker.main(
         [str(package), "--stored-keys", str(stored_file), "--retired-keys", str(retired_file),
          *extra_arguments]
     )
-    return code, capsys.readouterr().out
+    captured = capsys.readouterr()
+    return code, captured.out + captured.err
 
 
 @pytest.mark.parametrize(
@@ -539,20 +543,10 @@ def test_a_base_that_is_no_full_commit_id_is_red(
 def test_a_malformed_line_of_the_retired_keys_file_stops_the_check(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], retired_text: str, problem: str
 ) -> None:
-    (tmp_path / "songmaker_cli").mkdir()
-    (tmp_path / "songmaker_cli" / "words.py").write_text(WORDS_MODULE, encoding="utf-8")
-    stored_file = tmp_path / "stored.txt"
-    stored_file.write_text("", encoding="utf-8")
-    retired_file = tmp_path / "retired.txt"
-    retired_file.write_text(retired_text, encoding="utf-8")
-
-    code = checker.main(
-        [str(tmp_path / "songmaker_cli"), "--stored-keys", str(stored_file),
-         "--retired-keys", str(retired_file)]
-    )
+    code, output = _scan(tmp_path, capsys, "", stored=(), retired_text=retired_text)
 
     assert code == 2
-    assert problem in capsys.readouterr().err
+    assert problem in output
 
 
 def test_a_retired_key_naming_a_revision_no_migration_has_is_reported(
