@@ -198,6 +198,50 @@ test('Settings › References plays a recording from its button and pauses it ag
 	}
 });
 
+test('Settings › References toggles the preview from a click anywhere on the row but its own controls', async ({
+	context,
+	page
+}, testInfo) => {
+	const guard = new FlowGuard(page);
+	const account = await signInFreshAccount(context, 'references-row-click', testInfo.project.name);
+	const api = await signedInApi(account);
+	await trackCreatedAudio(page);
+	try {
+		await postReferenceAudio(api, 'storytime-drums.mp3');
+		await page.goto('/settings/references');
+		const row = workspace(page).getByRole('listitem').filter({ hasText: 'storytime-drums.mp3' });
+		const pause = row.getByRole('button', {
+			name: words['referenceRow.pause']({ filename: 'storytime-drums.mp3' })
+		});
+		const play = row.getByRole('button', {
+			name: words['referenceRow.play']({ filename: 'storytime-drums.mp3' })
+		});
+
+		await row.getByText('storytime-drums.mp3', { exact: true }).click();
+		await expect(pause).toBeVisible();
+		await row.getByText('storytime-drums.mp3', { exact: true }).click();
+		await expect(play).toBeVisible();
+
+		const box = await row.boundingBox();
+		await row.click({ position: { x: (box?.width ?? 0) / 2, y: 3 } });
+		await expect(pause).toBeVisible();
+		await row.click({ position: { x: (box?.width ?? 0) / 2, y: 3 } });
+		await expect(play).toBeVisible();
+
+		await row
+			.getByRole('button', {
+				name: words['referenceRow.keep']({ filename: 'storytime-drums.mp3' })
+			})
+			.click();
+		await expect(play).toBeVisible();
+		await row.getByRole('button', { name: words['referenceMenu.label'] }).click();
+		await expect(play).toBeVisible();
+		guard.assertClean();
+	} finally {
+		await api.dispose();
+	}
+});
+
 test('Settings › References plays a recording again after its first audio answer failed', async ({
 	context,
 	page

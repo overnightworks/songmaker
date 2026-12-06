@@ -1,4 +1,4 @@
-const UINT32_RANGE = 2 ** 32;
+export const UINT32_RANGE = 2 ** 32;
 const draw = new Uint32Array(1);
 
 /**

@@ -37,6 +37,8 @@
 		ondelete: () => void;
 	} = $props();
 
+	const playId = $derived(`reference-play-${reference.id}`);
+
 	function lengthLabel(durationSec: number | null): string {
 		return durationSec === null ? NO_LENGTH : formatTime(durationSec);
 	}
@@ -62,6 +64,7 @@
 <li id={`reference-${reference.id}`} class="reference-row" class:playing class:highlighted>
 	<button
 		type="button"
+		id={playId}
 		class="reference-play"
 		aria-label={pageText(playing ? 'referenceRow.pause' : 'referenceRow.play', {
 			filename: reference.filename
@@ -71,12 +74,16 @@
 		<Icon name={playing ? 'pause' : 'play'} size={16} />
 	</button>
 	<span class="reference-text">
-		<span class="reference-name" title={reference.filename}>{reference.filename}</span>
+		<label class="reference-name" for={playId} title={reference.filename}>
+			{reference.filename}
+		</label>
 		<span class="reference-meta">
-			{metaLabel()}{#if reference.deletes_at !== null}{WORD_GAP}<ReferenceExpiry
-					deletesAt={reference.deletes_at}
-					{now}
-				/>{/if}{#if reference.in_use}{META_SEPARATOR}<button
+			{metaLabel()}{#if reference.deletes_at !== null}{WORD_GAP}<label
+					class="reference-expiry"
+					for={playId}
+				>
+					<ReferenceExpiry deletesAt={reference.deletes_at} {now} />
+				</label>{/if}{#if reference.in_use}{META_SEPARATOR}<button
 					type="button"
 					class="reference-used"
 					aria-expanded={usesOpen}
@@ -215,6 +222,13 @@
 		position: relative;
 		display: flex;
 		flex: none;
+	}
+
+	/* The labels sit above the overlay so their tooltips and text selection work; a click on them presses the play button. */
+	.reference-name,
+	.reference-expiry {
+		position: relative;
+		cursor: pointer;
 	}
 
 	.reference-name {
