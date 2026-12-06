@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
-
-if TYPE_CHECKING:
-    from songmaker_cli.take_evidence import EvidenceVerdict, TakeAnchor
 
 
 class EvidencePart(StrEnum):
@@ -31,6 +28,22 @@ class AnchorState(StrEnum):
     COMPLETE = "complete"
 
 
+@dataclass(frozen=True)
+class TakeAnchor:
+    state: AnchorState
+    day: str | None = None
+    record_document: str | None = None
+    proof_base64: str | None = None
+    calendar_claimed_bitcoin_block_height: int | None = None
+
+
+@dataclass(frozen=True)
+class EvidenceVerdict:
+    status: EvidenceStatus
+    changed_parts: tuple[EvidencePart, ...]
+    anchor: TakeAnchor
+
+
 class TakeAnchorResponse(BaseModel):
     """Where the take's record stands in the day's public timestamp.
 
@@ -40,6 +53,7 @@ class TakeAnchorResponse(BaseModel):
     the day, and answers no document or proof.
     """
 
+    # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
     model_config = ConfigDict(from_attributes=True)
 
     state: AnchorState
@@ -74,6 +88,7 @@ class TakeAnchorResponse(BaseModel):
 
 
 class TakeEvidenceResponse(BaseModel):
+    # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
     model_config = ConfigDict(from_attributes=True)
 
     status: EvidenceStatus
