@@ -1,7 +1,0 @@
-claim_id = "c6b1cbf8d0a44a75a3b94560d3ac95f6"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "94f032e253c91eeecdaf83b46205d638cbbdb605"
-branch = "claude/issue-3728-pending-start-proven-once"
-scope = ["frontend/src/lib/components/NowPlayingStartPending.test.ts", "frontend/src/lib/components/PlayerBarStartPending.test.ts", "frontend/src/lib/stores/playbackPresentation.test.ts"]
-opened_commit = "f9ebbbeb7727ef5eb6b42f7b24ff44a96a3aa4a5"
