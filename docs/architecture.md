@@ -1077,10 +1077,12 @@ caller owns them, an admin included; another person's content answers 404 and
 starts no job. The turn then runs as a task of its own through
 `agent/backend.py`:
 
-1. It takes the `GatewayBackend` that `run_server` composed from `Settings.agent` and
-   holds on `app.state.agent_backend`; an unset `agent` ends the turn
+1. It takes the backend that `run_server` composed from `Settings.agent` (a
+   `GatewayBackend`, held as the library's `HeldAgentBackend` on
+   `app.state.agent_backend`); an unset `agent` ends the turn
    unavailable before any request leaves, and so does an agent file the client
-   refuses.
+   refuses. The lifespan closes the held backend once at shutdown, after the
+   running turns and the background loops have ended.
 2. It builds the turn's person: the principal is the normalised issuer and the
    user's id, the role is the account's role, and the groups come from a fresh
    refresh grant (`current_groups` through `DatabaseSessionTransaction`). The
@@ -1376,7 +1378,7 @@ rest: such a turn is stored as failed with `chatFailure.serverRestarted`, not
 
 After stopping its background loops, `server.lifespan` awaits
 `ctx.slot_releases.drain()` so pending stream-slot releases finish before
-the event loop closes.
+the event loop closes, then closes the Redis clients and the held agent backend.
 
 `GET /api/resource-events/stream` is the authenticated read side. Its auth check and
 handshake use one function-local DB session that closes before the response begins;
