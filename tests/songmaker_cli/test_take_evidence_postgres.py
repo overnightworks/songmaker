@@ -2,27 +2,46 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from opentimestamps.core.serialize import BytesDeserializationContext
+from opentimestamps.core.timestamp import DetachedTimestampFile
 from sqlalchemy.orm import Session, sessionmaker
+from support.fake_calendars import (
+    ALICE,
+    BLOCK_HEIGHT,
+    BOB,
+    CAROL,
+    FakeCalendar,
+    FakeCalendars,
+    attestations_in,
+)
 from support.generation_job_world import post_process_with_stubbed_audio
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.object_store import StoredFilePlace, an_unreachable_object_store
 from support.reference_rows import a_reference
+from support.take_evidence_builder import an_evidence_record
 from support.web_app import make_test_app, seed_session, seed_user, web_client
 
 from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_cli.anchor_evidence import run_anchor
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import Generation, Job
-from songmaker_cli.db.take_evidence_model import TakeEvidence
+from songmaker_cli.db.queries.take_evidence import latest_anchor_proofs
+from songmaker_cli.db.take_evidence_model import EvidenceAnchor, TakeEvidence
 from songmaker_cli.jobs.generation import GenerationContext
 from songmaker_cli.object_store import ObjectStore
 from songmaker_cli.parser import AlbumMeta, SongMeta
+from songmaker_cli.take_evidence import anchored_record_document
+from songmaker_cli.timestamps import utcnow
 
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"
@@ -111,6 +130,28 @@ class World:
     def evidence(self, take_id: str = "", client: TestClient | None = None):
         return (client or self.owner).get(f"/api/generations/{take_id or self.take_id()}/evidence")
 
+    def anchor_the_day(self, calendars: FakeCalendars) -> None:
+        """Run the daily anchor on a day after the records were written."""
+        run_anchor(
+            self.factory, now=utcnow() + timedelta(days=2), calendars=calendars.aggregators,
+            client_for=calendars,
+        )
+
+    def add_record_of_another_take(self) -> None:
+        """A second record created at the take's own instant, so the day holds two leaves."""
+        [take_record] = self.records()
+        with self.factory.begin() as session:
+            session.add(TakeEvidence(
+                generation_id="older", created_at=take_record.created_at,
+                **asdict(an_evidence_record()),
+            ))
+
+    def anchored_day(self) -> tuple[EvidenceAnchor, bytes]:
+        with self.factory() as session:
+            anchor = session.query(EvidenceAnchor).one()
+            [proof] = [row.proof for row in latest_anchor_proofs(session) if row.day == anchor.day]
+            return anchor, proof
+
     def stored_generation_params(self) -> dict:
         with self.factory() as session:
             return session.get(Generation, self.take_id()).generation_params
@@ -135,6 +176,11 @@ def world_of(tmp_path: Path, pg_factory) -> Callable[[ObjectStore], World]:
         return World(owner, other, admin, tmp_path / "audio", pg_factory)
 
     return build
+
+
+def _verdict(response) -> dict:
+    """The status and changed parts of an answer; the anchor is judged on its own."""
+    return {key: response.json()[key] for key in ("status", "changed_parts")}
 
 
 def _flip_first_byte(content: bytes) -> bytes:
@@ -230,7 +276,7 @@ def test_a_take_whose_files_are_unchanged_is_intact_in_either_place(
 
     response = world.evidence()
 
-    assert response.json() == {"status": "intact", "changed_parts": []}
+    assert _verdict(response) == {"status": "intact", "changed_parts": []}
 
 
 @pytest.mark.parametrize("place", PLACES)
@@ -249,7 +295,7 @@ def test_a_flipped_byte_in_a_file_is_a_change_of_that_part(
 
     response = world.evidence()
 
-    assert response.json() == {"status": "changed", "changed_parts": [part]}
+    assert _verdict(response) == {"status": "changed", "changed_parts": [part]}
 
 
 def test_a_file_gone_from_both_places_is_a_change_of_that_part(
@@ -259,7 +305,7 @@ def test_a_file_gone_from_both_places_is_a_change_of_that_part(
     world.write_take()
     world.claim_file("master").unlink()
 
-    assert world.evidence().json() == {"status": "changed", "changed_parts": ["master"]}
+    assert _verdict(world.evidence()) == {"status": "changed", "changed_parts": ["master"]}
 
 
 def test_a_recipe_document_that_no_longer_matches_its_digest_is_a_change_of_the_recipe(
@@ -272,7 +318,7 @@ def test_a_recipe_document_that_no_longer_matches_its_digest_is_a_change_of_the_
         record.recipe_document = record.recipe_document.replace(SENT_LYRICS, "other words")
         session.commit()
 
-    assert world.evidence().json() == {"status": "changed", "changed_parts": ["recipe"]}
+    assert _verdict(world.evidence()) == {"status": "changed", "changed_parts": ["recipe"]}
 
 
 def test_a_take_made_before_records_existed_is_unrecorded(
@@ -280,7 +326,7 @@ def test_a_take_made_before_records_existed_is_unrecorded(
 ) -> None:
     world = world_of(object_store)
 
-    assert world.evidence("older").json() == {"status": "unrecorded", "changed_parts": []}
+    assert _verdict(world.evidence("older")) == {"status": "unrecorded", "changed_parts": []}
 
 
 def test_a_store_that_cannot_be_reached_is_answered_503_not_from_the_claim(
@@ -305,3 +351,129 @@ def test_another_persons_take_is_answered_like_a_missing_one(
 
     assert foreign.status_code == missing.status_code == 404
     assert foreign.json() == missing.json()
+
+
+LOWEST_CLAIMED_HEIGHT = BLOCK_HEIGHT
+ANCHOR_CASES = {
+    "unanchored": (0, {}, None),
+    "pending": (1, {}, None),
+    "complete": (2, {ALICE: BLOCK_HEIGHT + 5, BOB: LOWEST_CLAIMED_HEIGHT}, LOWEST_CLAIMED_HEIGHT),
+}
+
+
+def _calendars(confirmed: dict[str, int]) -> FakeCalendars:
+    return FakeCalendars(*(
+        FakeCalendar(uri, confirmed_in_block=confirmed.get(uri)) for uri in (ALICE, BOB, CAROL)
+    ))
+
+
+@pytest.mark.parametrize("state", ANCHOR_CASES)
+def test_the_answer_carries_the_anchor_state_of_the_take(
+    state: str, world_of, object_store: ObjectStore,
+) -> None:
+    runs, confirmed, claimed_height = ANCHOR_CASES[state]
+    world = world_of(object_store)
+    world.write_take()
+    calendars = _calendars(confirmed)
+    for _ in range(runs):
+        world.anchor_the_day(calendars)
+
+    anchor = world.evidence().json()["anchor"]
+
+    assert anchor["state"] == state
+    assert anchor["calendar_claimed_bitcoin_block_height"] == claimed_height
+    unanchored = state == "unanchored"
+    assert (anchor["day"] is None) == unanchored
+    assert (anchor["record_document"] is None) == unanchored
+    assert (anchor["proof_base64"] is None) == unanchored
+
+
+def test_an_unrecorded_take_is_unanchored(world_of, object_store: ObjectStore) -> None:
+    world = world_of(object_store)
+
+    assert world.evidence("older").json()["anchor"]["state"] == "unanchored"
+
+
+def test_the_answered_proof_verifies_the_record_document_up_to_the_days_attested_root(
+    world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.write_take()
+    world.add_record_of_another_take()
+    calendars = _calendars(ANCHOR_CASES["complete"][1])
+    world.anchor_the_day(calendars)
+    world.anchor_the_day(calendars)
+    day, day_proof = world.anchored_day()
+
+    anchor = world.evidence().json()["anchor"]
+
+    proof = DetachedTimestampFile.deserialize(
+        BytesDeserializationContext(base64.b64decode(anchor["proof_base64"])),
+    )
+    assert anchor["day"] == day.day.isoformat()
+    assert proof.file_digest == hashlib.sha256(anchor["record_document"].encode()).digest()
+    reached_root = {
+        attestation for message, attestation in proof.timestamp.all_attestations()
+        if message == bytes.fromhex(day.root_sha256)
+    }
+    assert reached_root == attestations_in(day_proof)
+
+
+def test_a_take_changed_after_its_anchor_answers_the_changed_part_and_its_anchor(
+    world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.write_take()
+    world.anchor_the_day(_calendars({}))
+    world.claim_file("mp3").write_bytes(b"replaced")
+
+    response = world.evidence()
+
+    assert _verdict(response) == {"status": "changed", "changed_parts": ["mp3"]}
+    assert response.json()["anchor"]["state"] == "pending"
+    assert response.json()["anchor"]["proof_base64"] is not None
+
+
+@pytest.mark.parametrize(
+    "changed_column", ["raw_sha256", "master_sha256", "mp3_sha256", "recipe_sha256"],
+)
+def test_a_record_changed_after_its_anchor_answers_the_changed_record_and_no_proof(
+    changed_column: str, world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.write_take()
+    world.add_record_of_another_take()
+    world.anchor_the_day(_calendars({}))
+    with world.factory() as session:
+        record = session.query(TakeEvidence).filter_by(generation_id=world.take_id()).one()
+        setattr(record, changed_column, "0" * 64)
+        session.commit()
+
+    response = world.evidence()
+
+    assert response.status_code == 200
+    assert "record" in response.json()["changed_parts"]
+    anchor = response.json()["anchor"]
+    assert anchor["state"] == "pending"
+    assert anchor["day"] is not None
+    assert anchor["record_document"] is None
+    assert anchor["proof_base64"] is None
+
+
+def test_a_day_whose_leaves_no_longer_reach_its_stamped_root_answers_a_changed_record(
+    world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.write_take()
+    world.anchor_the_day(_calendars({}))
+    [own_record] = [r for r in world.records() if r.generation_id == world.take_id()]
+    own_leaf = anchored_record_document(own_record)[1]
+    with world.factory() as session:
+        day = session.query(EvidenceAnchor).one()
+        day.leaf_sha256s = [own_leaf, "0" * 64]
+        session.commit()
+
+    response = world.evidence()
+
+    assert _verdict(response) == {"status": "changed", "changed_parts": ["record"]}
+    assert response.json()["anchor"]["proof_base64"] is None
