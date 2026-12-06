@@ -1,0 +1,8 @@
+claim_id = "2de7dd8b4d0e41b0b515b7554e1378a1"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "47043475d88b9e1540a5f7ddb75a7b786373cf0f"
+branch = "claude/issue-3689-python-scanner-markers-a-local-code-chan"
+scope = ["quality/baseline.toml", "scripts/check_pinned_images_match.py", "scripts/seed_e2e_job_states.py", "src/songmaker_acestep_engine", "src/songmaker_acestep_worker", "src/songmaker_audio_engine/constants.py", "src/songmaker_cli/db/queries/albums.py", "tests"]
+opened_commit = "7b53014f7877efddb07e6a97bd3207189899b3e1"
+whole_reason = "One kind of change per marker across the worker, engine, scripts and test support; split by file, the shared test support files would be claimed twice."
