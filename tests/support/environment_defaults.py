@@ -1,4 +1,4 @@
-"""Environment defaults the tests run under, set before any test module imports songmaker code."""
+"""Environment defaults the tests run under, set before any test imports songmaker code."""
 
 from __future__ import annotations
 
