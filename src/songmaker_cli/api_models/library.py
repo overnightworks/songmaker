@@ -21,9 +21,6 @@ from songmaker_cli.api_models.songs import (
 from songmaker_cli.constants import (
     LIBRARY_ITEM_ALBUM,
     LIBRARY_ITEM_SONG,
-    LIBRARY_SORT_NEWEST,
-    LIBRARY_SORT_OLDEST,
-    LIBRARY_SORT_TITLE,
     SongWorkKind,
 )
 
@@ -36,13 +33,6 @@ LibrarySort = Literal[
     "oldest",
     "title",
 ]
-
-LIBRARY_SORT_VALUES: tuple[LibrarySort, ...] = (
-    LIBRARY_SORT_NEWEST,
-    LIBRARY_SORT_OLDEST,
-    LIBRARY_SORT_TITLE,
-)
-
 
 class LibraryAlbumHit(BaseModel):
     type: Literal["album"] = LIBRARY_ITEM_ALBUM

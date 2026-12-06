@@ -32,18 +32,16 @@ def score_silence(
     interior = audio[trim_samples: len(audio) - trim_samples]
 
     if len(interior) == 0:
-        return SilenceScore(total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0)
+        return SilenceScore(longest_gap_seconds=0.0, gap_count=0)
 
     non_silent = librosa.effects.split(interior, top_db=SILENCE_TOP_DB)
 
     gaps = find_gaps(non_silent, len(interior), sr)
     problematic = [(start, dur) for start, dur in gaps if dur >= SILENCE_MIN_GAP_SECONDS]
 
-    total = sum(dur for _, dur in problematic)
     longest = max((dur for _, dur in problematic), default=0.0)
 
     return SilenceScore(
-        total_silence_seconds=round(total, 2),
         longest_gap_seconds=round(longest, 2),
         gap_count=len(problematic),
     )

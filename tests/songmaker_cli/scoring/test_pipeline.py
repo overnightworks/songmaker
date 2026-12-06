@@ -94,7 +94,7 @@ def test_song_scores_to_dict_all_scorers() -> None:
             deviation_percent=1.7, octave_corrected=False,
         ),
         silence=SilenceScore(
-            total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0,
+            longest_gap_seconds=0.0, gap_count=0,
         ),
     )
     d = scores.to_dict()
@@ -145,12 +145,21 @@ def test_to_dict_keys_match_scorer_output_keys_exactly() -> None:
             deviation_percent=0.0, octave_corrected=False,
         ),
         silence=SilenceScore(
-            total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0,
+            longest_gap_seconds=0.0, gap_count=0,
         ),
         spectral_quality=SpectralQualityScore(
-            mean_flatness=0.1, max_flatness=0.2, artifact_count=0, artifact_windows=(),
+            artifact_count=0,
         ),
     )
+
+    assert list(fully_populated.to_dict()) == [
+        "dynamics", "dynamics_pitch_cv", "dynamics_rms_contrast", "dynamics_onset_cv",
+        "text_accuracy", "detected_language",
+        "audiobox_enjoyment", "audiobox_understanding", "audiobox_complexity", "audiobox_quality",
+        "bpm_detected", "bpm_deviation",
+        "silence_gaps", "silence_longest",
+        "spectral_artifacts",
+    ]
 
     all_declared_keys: set[str] = set()
     for spec in SCORERS.values():
@@ -176,7 +185,7 @@ def test_register_valid_name(clean_registry: ScorerRegistry) -> None:
         mp3_path: Path, meta: object = None,
         audio_data: object = None, config: object = None,
     ) -> SilenceScore:
-        return SilenceScore(total_silence_seconds=0, longest_gap_seconds=0, gap_count=0)
+        return SilenceScore(longest_gap_seconds=0, gap_count=0)
 
     assert clean_registry.get("silence") is not None
 
@@ -202,7 +211,7 @@ def test_run_pipeline(mock_load: object, clean_registry: ScorerRegistry, fake_mp
         config: object = None,
     ) -> SilenceScore:
         return SilenceScore(
-            total_silence_seconds=0.5, longest_gap_seconds=0.3, gap_count=1,
+            longest_gap_seconds=0.3, gap_count=1,
         )
 
     scores = _run_pipeline(fake_mp3, registry=clean_registry)
@@ -228,7 +237,7 @@ def test_pipeline_handles_scorer_failure(
         config: object = None,
     ) -> SilenceScore:
         return SilenceScore(
-            total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0,
+            longest_gap_seconds=0.0, gap_count=0,
         )
 
     scores = _run_pipeline(fake_mp3, registry=clean_registry)
@@ -246,7 +255,7 @@ def test_pipeline_reports_progress_per_finished_scorer(
         config: object = None,
     ) -> SilenceScore:
         return SilenceScore(
-            total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0,
+            longest_gap_seconds=0.0, gap_count=0,
         )
 
     @clean_registry.register("bpm_accuracy")
@@ -279,7 +288,7 @@ def test_pipeline_filters_by_name(
         config: object = None,
     ) -> SilenceScore:
         return SilenceScore(
-            total_silence_seconds=0.0, longest_gap_seconds=0.0, gap_count=0,
+            longest_gap_seconds=0.0, gap_count=0,
         )
 
     @clean_registry.register("bpm_accuracy")
@@ -420,7 +429,7 @@ def test_cpu_scorers_run_concurrently(
         config: object = None,
     ) -> SilenceScore:
         both_started.wait()
-        return SilenceScore(total_silence_seconds=0, longest_gap_seconds=0, gap_count=0)
+        return SilenceScore(longest_gap_seconds=0, gap_count=0)
 
     @clean_registry.register("bpm_accuracy")
     def bpm(
@@ -456,7 +465,7 @@ def test_gpu_scorers_run_sequentially_with_cpu_overlap(
     ) -> SilenceScore:
         cpu_started.set()
         _await_partner(gpu.first_entered, "the GPU scorer")
-        return SilenceScore(total_silence_seconds=0, longest_gap_seconds=0, gap_count=0)
+        return SilenceScore(longest_gap_seconds=0, gap_count=0)
 
     @clean_registry.register("audiobox")
     def audiobox_on_gpu(
@@ -513,7 +522,7 @@ def test_gpu_scorer_failure_does_not_block_cpu(
         mp3_path: Path, meta: object = None, audio_data: object = None,
         config: object = None,
     ) -> SilenceScore:
-        return SilenceScore(total_silence_seconds=0, longest_gap_seconds=0, gap_count=0)
+        return SilenceScore(longest_gap_seconds=0, gap_count=0)
 
     scores = _run_pipeline(fake_mp3, registry=clean_registry)
     assert scores.silence is not None
@@ -531,7 +540,7 @@ def test_pipeline_reports_a_known_but_unregistered_scorer_as_skipped(
         mp3_path: Path, meta: object = None, audio_data: object = None,
         config: object = None,
     ) -> SilenceScore:
-        return SilenceScore(total_silence_seconds=0, longest_gap_seconds=0, gap_count=0)
+        return SilenceScore(longest_gap_seconds=0, gap_count=0)
 
     scores = _run_pipeline(
         fake_mp3, scorers=["silence", "text_accuracy"], registry=clean_registry,
@@ -558,7 +567,7 @@ def _outcomes(scores: SongScores) -> dict[str, ScorerOutcome]:
 
 
 def _silence_scorer(*_args: object, **_kwargs: object) -> SilenceScore:
-    return SilenceScore(total_silence_seconds=0, longest_gap_seconds=0, gap_count=0)
+    return SilenceScore(longest_gap_seconds=0, gap_count=0)
 
 
 @patch("songmaker_cli.scoring.pipeline.load_audio", return_value=_FAKE_AUDIO)

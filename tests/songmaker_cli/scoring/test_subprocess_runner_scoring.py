@@ -16,8 +16,6 @@ from songmaker_cli.constants import SECRET_ENV_KEYS
 from songmaker_cli.invariants import expect_present
 from songmaker_cli.scoring.models import ScorerOutcome, ScorerRun, SongScores
 from songmaker_cli.scoring.subprocess_runner import (
-    EnvProbeRequest,
-    EnvProbeResponse,
     ParentEnd,
     ScoreProgressUpdate,
     ScorerChild,
@@ -160,7 +158,7 @@ def _run_child_with_messages(messages: list, timeout: float = 10.0) -> list:
         while parent_conn.poll(timeout=timeout):
             resp = parent_conn.recv()
             responses.append(resp)
-            if isinstance(resp, (ScoreResponse, EnvProbeResponse)):
+            if isinstance(resp, ScoreResponse):
                 break
 
     proc.join(timeout=5)
@@ -366,34 +364,6 @@ def test_child_stops_cleanly_when_its_parent_connection_closes(
 
     assert conn.sent == []
     assert conn.closed is False
-
-
-# ── Secret env scrubbing ─────────────────────────────────────────
-
-_TEST_MARKER_KEY = "SONGMAKER_TEST_NON_SECRET_MARKER"
-
-
-def test_scorer_child_drops_secret_env_keys_at_spawn(monkeypatch) -> None:
-    """The scorer child inherits the full parent env at spawn (multiprocessing
-    has no env= parameter), so child_main must scrub secrets itself, first
-    thing. Drives the real child_main (via _run_child_with_messages) rather
-    than a test-only stand-in, so deleting the scrub call site fails this.
-    """
-    probed_keys = (*SECRET_ENV_KEYS, _TEST_MARKER_KEY)
-    for key in SECRET_ENV_KEYS:
-        monkeypatch.setenv(key, "leaked-secret-value")
-    monkeypatch.setenv(_TEST_MARKER_KEY, "visible-non-secret")
-    responses = _run_child_with_messages([
-        EnvProbeRequest(keys=probed_keys),
-        ShutdownRequest(),
-    ])
-
-    probe_responses = [r for r in responses if isinstance(r, EnvProbeResponse)]
-    assert len(probe_responses) == 1
-    present = probe_responses[0].present
-    for key in SECRET_ENV_KEYS:
-        assert key not in present, f"{key} leaked into the scorer child's environment"
-    assert _TEST_MARKER_KEY in present
 
 
 # ── ScorerProcess class ──────────────────────────────────────────

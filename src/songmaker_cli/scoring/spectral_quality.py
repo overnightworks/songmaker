@@ -53,9 +53,7 @@ def score_spectral_quality(
         flatness_values.append((start / sr, flat))
 
     if not flatness_values:
-        return SpectralQualityScore(
-            mean_flatness=0.0, max_flatness=0.0, artifact_count=0, artifact_windows=(),
-        )
+        return SpectralQualityScore(artifact_count=0)
 
     flat_values = [f for _, f in flatness_values]
     median_flat = float(np.median(flat_values))
@@ -80,9 +78,4 @@ def score_spectral_quality(
         },
     )
 
-    return SpectralQualityScore(
-        mean_flatness=round(mean_flat, 4),
-        max_flatness=round(max_flat, 4),
-        artifact_count=len(artifacts),
-        artifact_windows=artifacts,
-    )
+    return SpectralQualityScore(artifact_count=len(artifacts))
