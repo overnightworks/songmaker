@@ -1218,7 +1218,7 @@ path is the marker the SPA reads), except a non-member, who is redirected to `/n
 `request_language` narrows webauth's `request_language`, which resolves the account's tag of the
 session the request's cookie names (read only, never renewing) and the browser's `Accept-Language`
 over the `WebAuthSettings.languages` songmaker passes, to one of the catalogs' languages or the
-source language; when the session store cannot be reached the header alone decides and webauth reports the outage. The sign-in start sends it
+source language; when the session store cannot be reached the header alone decides, webauth reports the outage and the page still answers 200; songmaker is built without a session gate and serves no `/auth/session` probe. The sign-in start sends it
 as `ui_locales`, the sign-out page carries it as `<html lang>` with the catalog's `logoutPage.logOut`
 label, and `PageShell` writes it into the built page. `PageShell` reads `frontend/build/index.html`
 once at `create_app`, which refuses to start unless the file holds exactly one `%page-language%`, the value of `app.html`'s `<html lang>`;
