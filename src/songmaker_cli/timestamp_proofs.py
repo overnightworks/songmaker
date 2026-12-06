@@ -118,7 +118,7 @@ def upgrade_proof(
 
 
 def has_bitcoin_attestation(proof: bytes) -> bool:
-    return _is_complete(_deserialized(proof))
+    return lowest_bitcoin_height(proof) is not None
 
 
 def lowest_bitcoin_height(proof: bytes) -> int | None:

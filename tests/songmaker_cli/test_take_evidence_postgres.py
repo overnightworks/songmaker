@@ -382,20 +382,10 @@ def test_the_answer_carries_the_anchor_state_of_the_take(
 
     assert anchor["state"] == state
     assert anchor["calendar_claimed_bitcoin_block_height"] == claimed_height
-    assert (anchor["day"] is None) == (state == "unanchored")
-
-
-def test_an_unanchored_take_answers_no_day_document_or_proof(
-    world_of, object_store: ObjectStore,
-) -> None:
-    world = world_of(object_store)
-    world.write_take()
-
-    anchor = world.evidence().json()["anchor"]
-
-    assert anchor["day"] is None
-    assert anchor["record_document"] is None
-    assert anchor["proof_base64"] is None
+    unanchored = state == "unanchored"
+    assert (anchor["day"] is None) == unanchored
+    assert (anchor["record_document"] is None) == unanchored
+    assert (anchor["proof_base64"] is None) == unanchored
 
 
 def test_an_unrecorded_take_is_unanchored(world_of, object_store: ObjectStore) -> None:
