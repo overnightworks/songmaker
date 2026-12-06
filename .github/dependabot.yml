@@ -43,8 +43,11 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: "0 5 * * *"
     groups:
+      quality:
+        patterns: ["overnightworks/quality*"]
       actions:
         patterns: ["*"]
         update-types: ["minor", "patch"]
