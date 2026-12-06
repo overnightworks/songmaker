@@ -22,12 +22,19 @@ def run_process(
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``argv`` to its end with its output captured."""
     return subprocess.run(
-        argv, input=input_bytes, timeout=timeout_seconds, check=check, capture_output=True,
+        argv,
+        input=input_bytes,
+        timeout=timeout_seconds,
+        check=check,
+        capture_output=True,
     )
 
 
 def start_process_with_merged_output(
-    argv: Sequence[str], *, environment: dict[str, str], working_directory: Path,
+    argv: Sequence[str],
+    *,
+    environment: dict[str, str],
+    working_directory: Path,
 ) -> subprocess.Popen[bytes]:
     """Start ``argv`` with its error stream folded into the stdout pipe the caller reads."""
     return subprocess.Popen(
