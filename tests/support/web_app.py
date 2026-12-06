@@ -209,11 +209,12 @@ def web_client(app, **kwargs) -> TestClient:
     """Build a TestClient that reaches a songmaker web app over its real HTTPS origin.
 
     A request naming neither `Origin` nor `Sec-Fetch-Site` carries what a same-origin
-    browser sends; one naming either goes out as written. The client holds the session cookies
-    of the person `make_router_app` signed the app in as."""
+    browser sends; one naming either goes out as written. Unless the caller passes `cookies`, the
+    client holds the session cookies of the person `make_router_app` signed the app in as."""
     client = _SettledReleasesTestClient(app, base_url=TEST_ORIGIN, **kwargs)
     client.event_hooks = {"request": [_add_same_origin_fetch_metadata]}
-    hold_session_cookies(client, getattr(app.state, "signed_in_cookies", {}))
+    if "cookies" not in kwargs:
+        hold_session_cookies(client, getattr(app.state, "signed_in_cookies", {}))
     return client
 
 
