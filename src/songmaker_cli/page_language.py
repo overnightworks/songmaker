@@ -1,24 +1,19 @@
 """The language of a page the server answers, and the one built page it is written into.
 
-`request_language` is the one place a request's language is decided: the account's tag of the
-session its cookie names, then the browser's `Accept-Language`, then the source language, in the
-order of webauth's resolver. The sign-in start, the sign-out page and the page shell all ask it.
+`request_language` is the one place a request's language is decided: webauth's own, over the
+languages `APP_LANGUAGES` offers, narrowed to songmaker's `Language`. The sign-in start, the
+sign-out page and the page shell all ask it.
 """
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, cast
 
 from fastapi.responses import HTMLResponse
-from sqlalchemy.exc import SQLAlchemyError
-from webauth.config import web_auth_config
-from webauth.dependencies import account_language_of_session
-from webauth.languages import AppLanguages, resolve_language
+from webauth.dependencies import request_language as webauth_request_language
+from webauth.languages import AppLanguages
 
-from songmaker_cli.app_context import get_app_context
-from songmaker_cli.auth_stores import DatabaseSessionRecordStore
 from songmaker_cli.request_policies import SPA_SHELL_HEADERS
 from songmaker_cli.words import LANGUAGES, SOURCE_LANGUAGE
 
@@ -28,8 +23,6 @@ if TYPE_CHECKING:
     from fastapi import Request
 
     from songmaker_cli.words import Language
-
-log = logging.getLogger(__name__)
 
 APP_LANGUAGES: Final = AppLanguages(offered=LANGUAGES, default=SOURCE_LANGUAGE)
 
@@ -43,29 +36,7 @@ class PageShellError(ValueError):
 def request_language(request: Request) -> Language:
     """One of the app's languages for this request."""
     # The resolver answers only a tag `APP_LANGUAGES` offers, and it offers `LANGUAGES`.
-    return cast(
-        "Language",
-        resolve_language(
-            APP_LANGUAGES,
-            account_tag=_account_language(request),
-            accept_language=request.headers.get("accept-language"),
-        ),
-    )
-
-
-def _account_language(request: Request) -> str | None:
-    # A page that cannot read the session still has to open: the header decides, and the
-    # failure is logged so an outage of the store does not hide behind a working page.
-    try:
-        with get_app_context(request).db() as session:
-            return account_language_of_session(
-                request,
-                sessions=DatabaseSessionRecordStore(session),
-                config=web_auth_config(request),
-            )
-    except SQLAlchemyError:
-        log.exception("page_language_session.failed")
-        return None
+    return cast("Language", webauth_request_language(request))
 
 
 @dataclass(frozen=True)

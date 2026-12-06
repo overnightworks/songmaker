@@ -1,5 +1,5 @@
 import type { JobItem, Message } from './types';
-import { SIGN_IN_NEXT_PARAM } from '#lib/constants/auth.ts';
+import { SIGN_IN_NEXT_PARAM, SIGN_IN_START_PATH } from '#lib/constants/auth.ts';
 import { RATE_LIMITED_STATUS, SERVER_ERROR_STATUS_FLOOR } from '#lib/constants/http.ts';
 import { HOME_ROUTE_PATH } from '#lib/routes/addresses.ts';
 import { pageText, messageText } from '#lib/utils/page-words.ts';
@@ -190,8 +190,6 @@ function isSessionLostResponse(status: number, path: string): boolean {
 const SAFE_INTERNAL_PATH_FALLBACK = HOME_ROUTE_PATH;
 // The signed-out page: where a sign-out ends, never a redirect target.
 export const SIGN_IN_PATH = '/login';
-// The server route that starts the sign-in at the identity provider.
-export const SIGN_IN_START_PATH = '/login/oidc';
 // The pages of the sign-in itself; coming back to one would only loop.
 export const NO_ACCESS_PATH = '/no-access';
 export const SIGN_IN_FAILED_PATH = '/auth/callback';
@@ -214,7 +212,13 @@ function isSingleSlashPath(candidate: string): boolean {
 
 // No page to land on: the sign-in pages would only ask again, and an API
 // address would show its raw answer.
-const NON_PAGE_ROOTS = [SIGN_IN_PATH, NO_ACCESS_PATH, SIGN_IN_FAILED_PATH, '/api'];
+const NON_PAGE_ROOTS = [
+	SIGN_IN_PATH,
+	SIGN_IN_START_PATH,
+	NO_ACCESS_PATH,
+	SIGN_IN_FAILED_PATH,
+	'/api'
+];
 
 // Judged decoded and lower-cased, so no spelling slips past: URL parsing keeps
 // %-escapes and case, so /%6Cogin or /LOGIN would otherwise count as a page.

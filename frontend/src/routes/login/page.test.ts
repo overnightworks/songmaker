@@ -3,6 +3,7 @@ import { mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kitWords } from '#lib/utils/kit-words.ts';
 import Page from './+page.svelte';
+import { SIGN_IN_START_PATH } from '#lib/constants/auth.ts';
 
 let component: ReturnType<typeof mount> | undefined;
 
@@ -31,7 +32,7 @@ describe('signed-out page', () => {
 		expect(actions.map((action) => action.textContent?.trim())).toEqual([
 			kitWords()['signIn.logIn']
 		]);
-		expect(actions[0].getAttribute('href')).toBe('/login/oidc');
+		expect(actions[0].getAttribute('href')).toBe(SIGN_IN_START_PATH);
 	});
 
 	it('leaves the router out of the sign-in start, which the server answers with a redirect', async () => {
@@ -39,7 +40,7 @@ describe('signed-out page', () => {
 		await tick();
 
 		expect(
-			target.querySelector('a[href="/login/oidc"]')?.hasAttribute('data-sveltekit-reload')
+			target.querySelector(`a[href="${SIGN_IN_START_PATH}"]`)?.hasAttribute('data-sveltekit-reload')
 		).toBe(true);
 	});
 

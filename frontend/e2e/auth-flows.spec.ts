@@ -11,6 +11,7 @@
 
 import { expect, test, type Locator, type Page } from './coverage-test';
 import { words } from '../src/lib/words/en';
+import { LOGOUT_ADDRESS, SIGN_IN_START_PATH } from '../src/lib/constants/auth';
 
 import {
 	FlowGuard,
@@ -37,7 +38,7 @@ test.beforeEach(async ({ context }) => {
 test('the sign-in start sends the browser to the issuer with a pending login that only a return can finish', async ({
 	request
 }) => {
-	const response = await request.get('/login/oidc?next=%2Flibrary', { maxRedirects: 0 });
+	const response = await request.get(`${SIGN_IN_START_PATH}?next=%2Flibrary`, { maxRedirects: 0 });
 
 	expect(response.status()).toBe(303);
 	const location = new URL(response.headers()['location']);
@@ -62,14 +63,14 @@ test('the signed-out page says so and starts the sign-in only when Log in is pre
 	const guard = new FlowGuard(page);
 	const started: string[] = [];
 	page.on('request', (request) => {
-		if (new URL(request.url()).pathname === '/login/oidc') started.push(request.url());
+		if (new URL(request.url()).pathname === SIGN_IN_START_PATH) started.push(request.url());
 	});
 
 	await page.goto('/login');
 
 	await expect(page.getByRole('heading', { name: kitWords['signIn.loggedOut'] })).toBeVisible();
 	const logIn = page.getByRole('link', { name: kitWords['signIn.logIn'], exact: true });
-	await expect(logIn).toHaveAttribute('href', '/login/oidc');
+	await expect(logIn).toHaveAttribute('href', SIGN_IN_START_PATH);
 	await page.waitForLoadState('networkidle');
 	expect(started, 'the page redirects by itself').toEqual([]);
 	expect(new URL(page.url()).pathname).toBe('/login');
@@ -108,7 +109,7 @@ for (const address of ['/share/song/no-such-share']) {
 	test(`${address} opens without a session and never asks to sign in`, async ({ page }) => {
 		const started: string[] = [];
 		page.on('request', (request) => {
-			if (new URL(request.url()).pathname === '/login/oidc') started.push(request.url());
+			if (new URL(request.url()).pathname === SIGN_IN_START_PATH) started.push(request.url());
 		});
 
 		await page.goto(address);
@@ -141,7 +142,7 @@ test('Log out on no access posts to the server and the answer sends the browser 
 	await page.goto('/no-access');
 
 	const [answer, issuerLogout] = await Promise.all([
-		page.waitForResponse((response) => new URL(response.url()).pathname === '/auth/logout'),
+		page.waitForResponse((response) => new URL(response.url()).pathname === LOGOUT_ADDRESS),
 		page.waitForRequest((request) => {
 			const address = new URL(request.url());
 			return (
@@ -172,10 +173,10 @@ test('Log out on no access posts to the server and the answer sends the browser 
 test('a logout from another origin is refused, a same-origin one answers the logout page', async ({
 	request
 }) => {
-	const foreign = await request.post('/auth/logout', {
+	const foreign = await request.post(LOGOUT_ADDRESS, {
 		headers: { origin: 'https://evil.example' }
 	});
-	const own = await request.post('/auth/logout', { headers: { origin: BASE_URL } });
+	const own = await request.post(LOGOUT_ADDRESS, { headers: { origin: BASE_URL } });
 
 	expect(foreign.status()).toBe(403);
 	expect(own.status()).toBe(200);
@@ -188,7 +189,7 @@ test('with JavaScript off the logout page shows one button named like the accoun
 	request
 }) => {
 	const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
-	const logoutPage = await request.post('/auth/logout', { headers: { origin: BASE_URL } });
+	const logoutPage = await request.post(LOGOUT_ADDRESS, { headers: { origin: BASE_URL } });
 
 	await page.setContent(await logoutPage.text());
 
@@ -276,7 +277,7 @@ test('an open page whose session ended on the server leaves for the sign-in star
 
 	const server = await signedInApi(account);
 	try {
-		expect((await server.post('/auth/logout', { headers: { origin: BASE_URL } })).status()).toBe(
+		expect((await server.post(LOGOUT_ADDRESS, { headers: { origin: BASE_URL } })).status()).toBe(
 			200
 		);
 	} finally {

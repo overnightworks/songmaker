@@ -73,8 +73,9 @@ class AppContext:
         self.following_wake_channel = app_wake_channel(self.wake_redis)
 
 
-# The setting that supplies each webauth field songmaker's start path can have refused; a field
-# absent here (the realm's client id, the signing key) has no songmaker setting of its own.
+# The setting that supplies each webauth field songmaker's start path can have refused, as the
+# field or as the other value of a relation (`peer`); a field absent here (the realm's client id,
+# the signing key) has no songmaker setting of its own.
 SETTING_OF_REFUSED_WEBAUTH_FIELD = {
     "redirect_uri": "PUBLIC_BASE_URL",
     "post_logout_redirect_uri": "PUBLIC_BASE_URL",
@@ -84,6 +85,7 @@ SETTING_OF_REFUSED_WEBAUTH_FIELD = {
     "jwks_url": "OIDC_ISSUER",
     "end_session_endpoint": "OIDC_ISSUER",
     "admin_group": "REALM_ADMIN_GROUP",
+    "login_group": "REALM_LOGIN_GROUP",
     "client_secret": "OIDC_CLIENT_SECRET_FILE",
     "idle_seconds": "SESSION_IDLE_SECONDS",
     "absolute_max_age_seconds": "SESSION_ABSOLUTE_MAX_AGE",
@@ -98,15 +100,19 @@ REFUSED_FIELD_SENTENCE = "webauth refused {field}: {rule}"
 @contextmanager
 def naming_refused_webauth_setting() -> Iterator[None]:
     """Stop with one sentence that names the setting webauth refused and its rule, never the
-    value, in place of webauth's own parameter name."""
+    value, in place of webauth's own parameter names, the other value of a relation included."""
     try:
         yield
     except WebAuthSettingError as refusal:
+        rule = refusal.rule
+        if refusal.peer is not None:
+            peer = SETTING_OF_REFUSED_WEBAUTH_FIELD.get(refusal.peer, refusal.peer)
+            rule = f"{rule} {peer}"
         setting = SETTING_OF_REFUSED_WEBAUTH_FIELD.get(refusal.field)
         if setting is None:
-            sentence = REFUSED_FIELD_SENTENCE.format(field=refusal.field, rule=refusal.rule)
+            sentence = REFUSED_FIELD_SENTENCE.format(field=refusal.field, rule=rule)
         else:
-            sentence = REFUSED_SETTING_SENTENCE.format(setting=setting, rule=refusal.rule)
+            sentence = REFUSED_SETTING_SENTENCE.format(setting=setting, rule=rule)
         raise ValueError(sentence) from None
 
 

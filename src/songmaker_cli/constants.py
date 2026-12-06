@@ -175,11 +175,8 @@ STORE_STARTUP_CONNECT_TIMEOUT_SECONDS: Final[int] = 3
 SESSION_IDLE_SECONDS_DEFAULT: Final = 7 * 24 * 60 * 60
 SESSION_ABSOLUTE_MAX_AGE_SECONDS_DEFAULT: Final = 30 * 24 * 60 * 60
 
-# Sign-in through the Keycloak realm; the paths are the browser-visible routes of the contract.
+# Sign-in through the Keycloak realm; its routes are webauth's `SignInPaths()` defaults.
 OIDC_LEEWAY_SECONDS: Final = 30
-OIDC_START_PATH: Final = "/login/oidc"
-OIDC_CALLBACK_PATH: Final = "/auth/callback"
-LOGOUT_PATH: Final = "/auth/logout"
 SIGNED_OUT_PATH: Final = "/login"
 NO_ACCESS_PATH: Final = "/no-access"
 

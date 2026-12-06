@@ -17,7 +17,6 @@ from support.web_app import make_test_app
 
 from songmaker_cli.request_policies import (
     API_BUDGET_NAME,
-    BACKCHANNEL_LOGOUT_PATH,
     SIGN_IN_PATHS,
     STREAM_BUDGET_NAME,
     build_rate_limit_policy,
@@ -144,7 +143,7 @@ def test_a_log_without_api_requests_has_no_peak(policy) -> None:
         (SIGN_IN_PATHS.start, True),
         (SIGN_IN_PATHS.callback, True),
         (SIGN_IN_PATHS.logout, True),
-        (BACKCHANNEL_LOGOUT_PATH, False),
+        (SIGN_IN_PATHS.backchannel_logout, False),
         ("/api/albums", False),
     ],
 )

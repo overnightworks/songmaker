@@ -11,6 +11,7 @@ import {
 } from '#lib/history/historyController.ts';
 import { holdLayer, resetLayersForTests } from '#lib/stores/layers.ts';
 import { documentLoadsStandIn } from '#lib/test-utils/document-loads.ts';
+import { LOGOUT_ADDRESS } from '#lib/constants/auth.ts';
 
 // Issue #1340, ruling A: a sign-out or a lost session leaves by a fresh
 // document load. Over a layer's entry the load replaces it, so Back finds no
@@ -109,18 +110,18 @@ describe('leaving for a fresh document', () => {
 			over: 'a page entry',
 			standing: '/settings/voices',
 			openLayer: false,
-			go: () => leaveByPostingForm('/auth/logout'),
+			go: () => leaveByPostingForm(LOGOUT_ADDRESS),
 			load: 'submitPost',
-			args: ['/auth/logout']
+			args: [LOGOUT_ADDRESS]
 		},
 		{
 			leave: 'the sign-out form',
 			over: "an open layer's entry",
 			standing: '/settings/voices',
 			openLayer: true,
-			go: () => leaveByPostingForm('/auth/logout'),
+			go: () => leaveByPostingForm(LOGOUT_ADDRESS),
 			load: 'submitPost',
-			args: ['/auth/logout']
+			args: [LOGOUT_ADDRESS]
 		}
 	] as const)(
 		'loads $leave afresh over $over by $load, and steps back nowhere',
@@ -162,7 +163,7 @@ describe('leaving for a fresh document', () => {
 		{
 			first: 'the sign-out form',
 			then: 'the standing address',
-			go: [() => leaveByPostingForm('/auth/logout'), reloadAfresh],
+			go: [() => leaveByPostingForm(LOGOUT_ADDRESS), reloadAfresh],
 			load: 'submitPost'
 		}
 	] as const)('leaves once when $first and $then are asked for together', async ({ go, load }) => {
@@ -198,7 +199,7 @@ describe('leaving for a fresh document', () => {
 			left: true,
 			persisted: true,
 			reloads: 1,
-			leaveWith: () => leaveByPostingForm('/auth/logout')
+			leaveWith: () => leaveByPostingForm(LOGOUT_ADDRESS)
 		}
 	])('a page $shown is loaded afresh $reloads time(s)', async (row) => {
 		const { left, persisted, reloads } = row;

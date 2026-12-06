@@ -1,6 +1,7 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
+import { LOGOUT_ADDRESS, SIGN_IN_START_PATH } from './src/lib/constants/auth.ts';
 
 const API_TARGET = process.env.SONGMAKER_API_TARGET;
 const FONT_FILE_PATTERN = /\.woff2?$/;
@@ -62,11 +63,11 @@ export default defineConfig({
 				target: API_TARGET,
 				changeOrigin: true
 			},
-			'/login/oidc': {
+			[SIGN_IN_START_PATH]: {
 				target: API_TARGET,
 				changeOrigin: true
 			},
-			'/auth/logout': {
+			[LOGOUT_ADDRESS]: {
 				target: API_TARGET,
 				changeOrigin: true
 			}

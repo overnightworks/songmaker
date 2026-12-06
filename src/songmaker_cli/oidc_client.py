@@ -15,12 +15,8 @@ from webauth.middleware.bearer_gate import BearerGate, PersonPaths, ProtectedRes
 from webauth.oidc import OidcClientConfig
 from webauth.policies import AuthorizedParties, PathRules
 
-from songmaker_cli.constants import (
-    OIDC_CALLBACK_PATH,
-    OIDC_LEEWAY_SECONDS,
-    SIGNED_OUT_PATH,
-)
-from songmaker_cli.request_policies import API_PATH_PREFIX, MEDIA_PATH_PREFIX
+from songmaker_cli.constants import OIDC_LEEWAY_SECONDS, SIGNED_OUT_PATH
+from songmaker_cli.request_policies import API_PATH_PREFIX, MEDIA_PATH_PREFIX, SIGN_IN_PATHS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -66,7 +62,7 @@ def build_oidc_client_config(settings: Settings, realm: RealmSettings) -> OidcCl
         end_session_endpoint=f"{endpoints}/logout",
         client_id=realm.client_id,
         client_secret=read_client_secret(settings.oidc_client_secret_file),
-        redirect_uri=f"{settings.public_base_url}{OIDC_CALLBACK_PATH}",
+        redirect_uri=f"{settings.public_base_url}{SIGN_IN_PATHS.callback}",
         post_logout_redirect_uri=f"{settings.public_base_url}{SIGNED_OUT_PATH}",
         leeway_seconds=OIDC_LEEWAY_SECONDS,
     )

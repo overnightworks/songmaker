@@ -158,14 +158,18 @@ class DatabaseSessionTransaction:
     rolls back anything else. A rotated refresh token is therefore durable before the library
     hands out a token. A database that cannot be reached raises webauth's `StoreUnavailableError`
     from the entry, the store calls and the commit; every other database error raises its
-    `SessionStoreError`.
+    `SessionStoreError`. A record the entry loaded stays readable after the exit (no expiry at
+    the commit), because webauth's `request_language` reads the account's language from it there.
     """
 
     factory: sessionmaker[Session]
 
     @contextmanager
     def __call__(self) -> Iterator[DatabaseSessionRecordStore]:
-        with database_errors_as_store_errors(), self.factory() as session:
+        with (
+            database_errors_as_store_errors(),
+            self.factory(expire_on_commit=False) as session,
+        ):
             yield DatabaseSessionRecordStore(session)
             session.commit()
 

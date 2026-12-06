@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { browserDocumentLoads } from './documentLoads';
+import { LOGOUT_ADDRESS } from '#lib/constants/auth.ts';
 
 // K3
 describe('browserDocumentLoads.submitPost', () => {
@@ -18,11 +19,11 @@ describe('browserDocumentLoads.submitPost', () => {
 			submitted.push(this);
 		});
 
-		browserDocumentLoads.submitPost('/auth/logout');
+		browserDocumentLoads.submitPost(LOGOUT_ADDRESS);
 
 		expect(submitted).toHaveLength(1);
 		expect(submitted[0].method).toBe('post');
-		expect(submitted[0].action).toBe(`${window.location.origin}/auth/logout`);
+		expect(submitted[0].action).toBe(`${window.location.origin}${LOGOUT_ADDRESS}`);
 		expect(submitted[0].elements).toHaveLength(0);
 	});
 });

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import TEST_ORIGIN, make_test_app, seed_session, seed_user
 from webauth.config import installed_web_auth_config
 
 from songmaker_cli.db.models import UserSession
@@ -94,3 +94,19 @@ def test_the_password_era_routes_are_gone(client: TestClient, method: str, path:
     response = client.request(method, path, json={})
 
     assert response.status_code in {404, 405}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("GET", "/login/oidc"), ("POST", "/auth/logout")],
+    ids=["the old sign-in start", "the old logout"],
+)
+def test_a_path_the_sign_in_no_longer_serves_starts_and_ends_nothing(
+    client: TestClient, method: str, path: str,
+) -> None:
+    response = client.request(
+        method, path, headers={"origin": TEST_ORIGIN}, follow_redirects=False,
+    )
+
+    assert not response.is_redirect
+    assert "set-cookie" not in response.headers

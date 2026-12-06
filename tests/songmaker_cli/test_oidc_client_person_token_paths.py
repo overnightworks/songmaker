@@ -33,6 +33,7 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries.resource_events import create_generation_created_event
 from songmaker_cli.redis_client import SlotReleases
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 
 
 @pytest.fixture
@@ -278,7 +279,7 @@ def test_t13_the_co_writer_turn_refuses_a_token_before_writing_any_chat_state(
 # -- T14, T26: what the gate leaves alone ---------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["/shared/nobody", "/login/oidc", "/auth/callback"])
+@pytest.mark.parametrize("path", ["/shared/nobody", SIGN_IN_PATHS.start, SIGN_IN_PATHS.callback])
 def test_t14_a_path_outside_the_person_paths_answers_as_without_a_bearer(
     token_world: TokenWorld, path: str,
 ) -> None:

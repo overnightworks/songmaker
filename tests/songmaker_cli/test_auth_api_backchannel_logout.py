@@ -14,6 +14,7 @@ from support.web_app import make_test_app, web_client
 from songmaker_cli.app_context import allowed_hosts
 from songmaker_cli.auth_stores import DatabaseAuditSink
 from songmaker_cli.db.models import AuditLog, UserSession
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.settings import get_settings
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ MEMBER = "/apps/songmaker"
 SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"
 OTHER_SUBJECT = "0a9b8c7d-dddd-4eee-8fff-ba9876543210"
 
-BACKCHANNEL_PATH = "/auth/backchannel-logout"
+BACKCHANNEL_PATH = SIGN_IN_PATHS.backchannel_logout
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 BACKCHANNEL_MAX_BODY_BYTES = 32 * 1024
 
@@ -256,7 +257,9 @@ def test_the_back_channel_is_exempt_from_the_origin_check(
     assert oidc_world.session_count() == 0
 
 
-@pytest.mark.parametrize("path", [BACKCHANNEL_PATH + "x", BACKCHANNEL_PATH + "/", "/auth/logout"])
+@pytest.mark.parametrize(
+    "path", [BACKCHANNEL_PATH + "x", BACKCHANNEL_PATH + "/", SIGN_IN_PATHS.logout],
+)
 def test_the_exemptions_are_exact_to_the_back_channel_path(oidc_world: World, path: str) -> None:
     response = oidc_world.client.post(
         path,

@@ -843,7 +843,7 @@ its component initialises, before the first request, so a request sent any
 earlier means moving the installation earlier too. A 401 outside the public share reads (`/shared/*`, which authenticate
 nobody) goes the same way, to the awaited `sessionLost` reaction, and
 `stores/auth.ts` decides that the session ended (#925). A lost session on a
-non-public page navigates the whole window to `/login/oidc?next=…`; the signed-out
+non-public page navigates the whole window to `/auth/start?next=…`; the signed-out
 page `/login` starts nothing by itself and the public paths never redirect.
 
 Outside its `*.test.ts` files, `lib/api` imports only itself, packages,
@@ -1208,18 +1208,18 @@ holds the gateway only and forbids unknown keys, so a leftover `AGENT__API_GROUP
 startup (`docs/security.md` owns the detail). The realm names are built once in `server.create_app`,
 so the workers, which never create the web app, start without the realm's settings. The call builds
 the relying party itself and keeps the handle on `app.state.web_auth`.
-`GET /login/oidc` starts the login; `GET /auth/callback`
+`GET /auth/start` starts the login; `GET /auth/callback`
 writes the account and the session in one `DatabaseSignInTransaction` entry (a fresh database
 session under `DatabaseWriteLock`, committed on a clean exit, rolled back when the block raises)
-and the library issues the cookies after it; `POST /auth/logout` and the back-channel route
+and the library issues the cookies after it; `POST /logout` and the back-channel route
 enter the same transaction, and the callback logs `sign_in.refused` or `sign_in.completed`. A refusal at the callback is answered with the SPA shell and 403 (the
 path is the marker the SPA reads), except a non-member, who is redirected to `/no-access`.
 
 `songmaker_cli/page_language.py` owns the language of every page the server answers.
-`request_language` gives webauth's resolver the account's tag of the session the request's cookie
-names (`account_language_of_session`, read only, never renewing) and the browser's
-`Accept-Language`, and answers one of the catalogs' languages or the source language; when the
-session store fails it logs the error and the header alone decides. The sign-in start sends it
+`request_language` narrows webauth's `request_language`, which resolves the account's tag of the
+session the request's cookie names (read only, never renewing) and the browser's `Accept-Language`
+over the `WebAuthSettings.languages` songmaker passes, to one of the catalogs' languages or the
+source language; when the session store cannot be reached the header alone decides and webauth reports the outage. The sign-in start sends it
 as `ui_locales`, the sign-out page carries it as `<html lang>` with the catalog's `logoutPage.logOut`
 label, and `PageShell` writes it into the built page. `PageShell` reads `frontend/build/index.html`
 once at `create_app`, which refuses to start unless the file holds exactly one `%page-language%`, the value of `app.html`'s `<html lang>`;
@@ -1559,9 +1559,9 @@ close the stream.
 | GET | `/api/release` | user | The release tag and commit the running image was built for, the `release` object `/health/details` also reports; Settings › About shows it |
 | * | `/api/admin/*` | admin | ACE-Step control |
 | GET | `/api/auth/me` | user | The signed-in account |
-| GET | `/login/oidc` | public | Start the Keycloak sign-in (303); `next` is a path of this app |
+| GET | `/auth/start` | public | Start the Keycloak sign-in (303); `next` is a path of this app |
 | GET | `/auth/callback` | public | Finish the sign-in: 303 to `next` or `/`, to `/no-access` for a non-member, else 403 with the SPA shell |
-| POST | `/auth/logout` | public | End the session and answer the page that ends the Keycloak session |
+| POST | `/logout` | public | End the session and answer the page that ends the Keycloak session |
 | GET | `/health` | public | The readiness status, `ok` or `degraded`, and nothing else; 503 while the process cannot serve (see `/health/details` below) |
 | GET | `/health/details` | monitoring token | Per-worker status, DB, Redis, ACE-Step, queue depths, background loops, running release and commit |
 | GET | `/metrics` | monitoring token | Job stats, HTTP counters, VRAM usage (Prometheus) |

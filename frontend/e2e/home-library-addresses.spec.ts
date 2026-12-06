@@ -1,5 +1,5 @@
 import { scrollWallTo } from './wall-scroll';
-import { SIGN_IN_NEXT_PARAM } from '../src/lib/constants/auth';
+import { SIGN_IN_NEXT_PARAM, SIGN_IN_START_PATH } from '../src/lib/constants/auth';
 // Home at `/` and the Library at `/library` (#1506, #1354 rules 25, 31 and 40),
 // driven the way a person reaches them: a pasted address, the brand, the word
 // Library, a reload, Back and Forward. The rows are those of #1506's scenario
@@ -356,7 +356,7 @@ test(
 		expect(start.status).toBe(303);
 		expect(start.requested.search).toBe('');
 		expect(start.location.origin).not.toBe(start.requested.origin);
-		expect(documentRequests[0]).toBe('/login/oidc');
+		expect(documentRequests[0]).toBe(SIGN_IN_START_PATH);
 		await expect.poll(() => settledHistoryLength(page), "one entry, the issuer's").toBe(length + 1);
 		await expect.poll(() => guard.forgivenIssuerNavigations).toEqual([start.location.href]);
 		guard.assertClean();

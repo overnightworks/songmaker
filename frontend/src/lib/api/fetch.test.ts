@@ -19,6 +19,7 @@ import {
 	isTransientApiFailure,
 	signInAddress
 } from './fetch';
+import { SIGN_IN_START_PATH } from '#lib/constants/auth.ts';
 import { words } from '#lib/words/en.ts';
 import { hangsUntilAborted, sentUpload, uploadAnswers } from '#lib/test-utils/network.ts';
 
@@ -658,7 +659,7 @@ describe('apiFetch abort signal', () => {
 });
 
 describe('sign-in address', () => {
-	const SIGN_IN_START = '/login/oidc?next=';
+	const SIGN_IN_START = `${SIGN_IN_START_PATH}?next=`;
 
 	it.each([
 		[
@@ -678,7 +679,7 @@ describe('sign-in address', () => {
 		['a script URL', 'javascript:alert(1)', '/'],
 		['the signed-out page', '/login', '/'],
 		['the signed-out page spelled encoded', '/%6Cogin', '/'],
-		['the sign-in start', '/login/oidc?next=/x', '/'],
+		['the sign-in start', `${SIGN_IN_START_PATH}?next=/x`, '/'],
 		['the signed-out page in capitals', '/LOGIN/', '/'],
 		['the no-access page', '/no-access', '/'],
 		['the failed sign-in page', '/auth/callback', '/'],

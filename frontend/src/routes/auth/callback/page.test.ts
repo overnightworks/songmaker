@@ -2,6 +2,7 @@ import { mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kitWords } from '#lib/utils/kit-words.ts';
 import Page from './+page.svelte';
+import { SIGN_IN_START_PATH } from '#lib/constants/auth.ts';
 
 let component: ReturnType<typeof mount> | undefined;
 
@@ -25,7 +26,7 @@ describe('failed sign-in page', () => {
 		const retry = Array.from(target.querySelectorAll('a')).find(
 			(link) => link.textContent?.trim() === kitWords()['signIn.tryAgain']
 		);
-		expect(retry?.getAttribute('href')).toBe('/login/oidc');
+		expect(retry?.getAttribute('href')).toBe(SIGN_IN_START_PATH);
 		expect(retry?.hasAttribute('data-sveltekit-reload')).toBe(true);
 	});
 });
