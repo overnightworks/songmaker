@@ -46,7 +46,7 @@
 "frontend/src/lib/stores/player.ts" = 1751
 "frontend/src/lib/stores/resourceSync.test.ts" = 2019
 "frontend/src/lib/stores/resourceSync.ts" = 1054
-"frontend/src/routes/layout.test.ts" = 1393
+"frontend/src/routes/layout.test.ts" = 1391
 "frontend/src/routes/settings/users/+page.svelte" = 918
 "src/songmaker_acestep_worker/wrapper.py" = 816
 "src/songmaker_cli/jobs/generation.py" = 906

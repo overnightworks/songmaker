@@ -32,12 +32,8 @@ import { COMPACT_LAYOUT_MEDIA } from '#lib/constants/media.ts';
 import { HITBOX_FREQUENT_PX } from '#lib/constants/hitbox.ts';
 import { words } from '#lib/words/en.ts';
 import { kitWords } from '#lib/utils/kit-words.ts';
-import { apiFetch } from '#lib/api/fetch.ts';
-import {
-	AUTH_CHECK_RETURN_PROBE_INTERVAL_MS,
-	LOGOUT_ADDRESS,
-	SIGN_IN_START_PATH
-} from '#lib/constants/auth.ts';
+import { apiFetch, signInAddress } from '#lib/api/fetch.ts';
+import { AUTH_CHECK_RETURN_PROBE_INTERVAL_MS, LOGOUT_ADDRESS } from '#lib/constants/auth.ts';
 import {
 	checkAuth,
 	currentUser,
@@ -906,9 +902,7 @@ describe('auth check failure', () => {
 			mountLayout(path);
 
 			await vi.waitFor(() =>
-				expect(signInRedirects()).toEqual([
-					`${window.location.origin}${SIGN_IN_START_PATH}?next=${encodeURIComponent(path)}`
-				])
+				expect(signInRedirects()).toEqual([`${window.location.origin}${signInAddress(path)}`])
 			);
 			expect(goto).not.toHaveBeenCalled();
 		}
@@ -990,7 +984,7 @@ describe('a reload over the phone Now Playing', () => {
 			mountLayout(address);
 			await vi.waitFor(() =>
 				expect(signInLoads.assign).toHaveBeenCalledWith(
-					`${window.location.origin}${SIGN_IN_START_PATH}?next=${encodeURIComponent(address)}`
+					`${window.location.origin}${signInAddress(address)}`
 				)
 			);
 			expect(signInLoads.replace).not.toHaveBeenCalled();
