@@ -8,7 +8,7 @@ import {
 	COWRITER_RUNNING_TURN_POLL_MS
 } from '#lib/constants/cowriter.ts';
 
-import { ApiError } from '#lib/api/fetch.ts';
+import { ApiError, signInAddress } from '#lib/api/fetch.ts';
 
 const streamCoWriterTurn = vi.hoisted(() => vi.fn());
 const fetchConversations = vi.hoisted(() => vi.fn());
@@ -934,7 +934,7 @@ describe('CoWriterPanel failed turns', () => {
 		const target = await failWith(401, 'sign_in_again');
 
 		const link = target.querySelector<HTMLAnchorElement>('.turn-error a.signin');
-		expect(link?.getAttribute('href')).toMatch(/^\/login\/oidc\?next=/);
+		expect(link?.getAttribute('href')).toBe(signInAddress(window.location.pathname));
 	});
 
 	describe('busy', () => {
