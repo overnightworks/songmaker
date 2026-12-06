@@ -78,7 +78,9 @@
 			{reference.filename}
 		</label>
 		<span class="reference-meta">
-			{metaLabel()}{#if reference.deletes_at !== null}{WORD_GAP}<label
+			<label class="reference-length" for={playId}>
+				{metaLabel()}
+			</label>{#if reference.deletes_at !== null}{WORD_GAP}<label
 					class="reference-expiry"
 					for={playId}
 				>
@@ -95,7 +97,7 @@
 			{/if}
 		</span>
 		{#if fault !== null}
-			<span class="reference-meta reference-fault" role="alert">{fault}</span>
+			<label class="reference-meta reference-fault" for={playId} role="alert">{fault}</label>
 		{/if}
 	</span>
 	<button
@@ -226,7 +228,9 @@
 
 	/* The labels sit above the overlay so their tooltips and text selection work; a click on them presses the play button. */
 	.reference-name,
-	.reference-expiry {
+	.reference-length,
+	.reference-expiry,
+	.reference-fault {
 		position: relative;
 		cursor: pointer;
 	}
@@ -265,6 +269,7 @@
 	}
 
 	.reference-fault {
+		display: block;
 		color: var(--fail);
 	}
 

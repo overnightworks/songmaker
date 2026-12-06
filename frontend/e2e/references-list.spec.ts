@@ -233,9 +233,9 @@ test('Settings › References toggles the preview from a click anywhere on the r
 				name: words['referenceRow.keep']({ filename: 'storytime-drums.mp3' })
 			})
 			.click();
-		await expect(play).toBeVisible();
+		await expect(row).not.toHaveClass(/playing/);
 		await row.getByRole('button', { name: words['referenceMenu.label'] }).click();
-		await expect(play).toBeVisible();
+		await expect(row).not.toHaveClass(/playing/);
 		guard.assertClean();
 	} finally {
 		await api.dispose();
