@@ -1,0 +1,8 @@
+claim_id = "b085f726caa24b428bc4af3b4dabf5b9"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "2022aa9cff29a8653a2a944ef42950403e85a4ed"
+branch = "claude/issue-3726-robots-and-root-static-owner"
+scope = ["docs/architecture.md", "src/songmaker_cli/constants.py", "src/songmaker_cli/request_policies.py", "src/songmaker_cli/server.py", "tests/songmaker_cli/test_request_policies_rate_limit.py", "tests/songmaker_cli/test_server.py"]
+opened_commit = "dabf851c97ec348e8669b4f5da154a50cfb94b2e"
+whole_reason = "One table and its three readers: split, the literals would stay twice for a landing."
