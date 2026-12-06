@@ -85,7 +85,7 @@ containers =
 exhaustive = true
 layers =
     main
-    server | music_worker | scoring_worker
+    server | music_worker | scoring_worker | anchor_evidence
     cron_schedule
     api | worker_base
     (admin_api) | (album_api) | (audio_api) | (auth_api) | (conversation_api) | (generation_api) | (health_api) | (internal_api) | (jobs_api) | (library_api) | (lora_api) | (memory_api) | (playlist_api) | (reference_api) | (resource_event_api) | (settings_api) | (shared_views_api) | (sharing_api) | (song_api) | (take_judging_api)
@@ -107,7 +107,7 @@ layers =
     constants
     (messages)
     (job_payloads)
-    (acestep_capabilities) | (audio_files) | (audio_paths) | (env_override) | (errors) | (generation_params) | (invariants) | (job_types) | (theme_types) | (timestamps) | (whisper_cues) | (words)
+    (acestep_capabilities) | (audio_files) | (audio_paths) | (env_override) | (errors) | (generation_params) | (invariants) | (job_types) | (theme_types) | (timestamp_proofs) | (timestamps) | (whisper_cues) | (words)
 ignore_imports =
     songmaker_cli.settings -> songmaker_cli.agent.settings
 
@@ -169,3 +169,14 @@ forbidden_modules =
     webauth
     agents
     agent_runtime_client
+
+[importlinter:contract:opentimestamps-importers]
+name = Only the timestamp proofs module imports the OpenTimestamps library
+type = forbidden
+source_modules =
+    songmaker_cli
+forbidden_modules =
+    opentimestamps
+allow_indirect_imports = True
+ignore_imports =
+    songmaker_cli.timestamp_proofs -> opentimestamps

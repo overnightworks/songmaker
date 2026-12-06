@@ -58,10 +58,25 @@ def sha256_of(chunks: Iterable[bytes]) -> str:
     return digest.hexdigest()
 
 
-def canonical_recipe(recipe: Mapping[str, object]) -> tuple[str, str]:
-    """The recipe's canonical document and its SHA-256."""
-    document = json.dumps(recipe, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+def canonical_document(fields: Mapping[str, object]) -> tuple[str, str]:
+    """The canonical document of `fields` (sorted keys, UTF-8 JSON) and its SHA-256."""
+    document = json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return document, recipe_digest(document)
+
+
+def anchored_record_document(record: TakeEvidence) -> tuple[str, str]:
+    """The document a day's root commits to for `record`, and its SHA-256, the record's leaf.
+
+    The record's random id is the nonce: a sibling digest in a proof reveals nothing about files.
+    """
+    return canonical_document({
+        "id": record.id,
+        "generation_id": record.generation_id,
+        "raw_sha256": record.raw_sha256,
+        "master_sha256": record.master_sha256,
+        "mp3_sha256": record.mp3_sha256,
+        "recipe_sha256": record.recipe_sha256,
+    })
 
 
 def recipe_digest(document: str) -> str:
@@ -72,7 +87,7 @@ def record_take_evidence(
     files: Mapping[EvidencePart, Path], recipe: Mapping[str, object],
 ) -> EvidenceRecord:
     """The record of the take's files and recipe; a file that cannot be read raises."""
-    document, recipe_sha256 = canonical_recipe(recipe)
+    document, recipe_sha256 = canonical_document(recipe)
     digests = {part: sha256_of(read_file_chunks(files[part])) for part in FILE_PARTS}
     return EvidenceRecord(
         raw_sha256=digests[EvidencePart.RAW],

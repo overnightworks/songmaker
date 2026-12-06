@@ -91,3 +91,10 @@ def insert_bare_job(
             id=BARE_JOB_ID, type=job_type, status=status, progress=0.0,
             **{name: sa.func.current_timestamp() for name in timestamps},
         ))
+
+
+def rows_in(engine: Engine, table: str) -> int:
+    """How many rows `table` holds."""
+    with engine.connect() as connection:
+        count = sa.select(sa.func.count()).select_from(sa.table(table))
+        return connection.execute(count).scalar_one()

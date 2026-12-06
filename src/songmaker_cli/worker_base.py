@@ -55,6 +55,7 @@ from songmaker_cli.worker_liveness import (
 
 log = logging.getLogger(__name__)
 
+CRON_ENDED_EVENT: Final = "cron_job.ended"
 JOB_FAILED_REASON = "job_failed"
 JOB_STATUS_UNREADABLE_REASON = "status_unreadable"
 STOP_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
@@ -100,6 +101,14 @@ def logged_job[Result](
     return run
 
 
+def cron_timer(cron_name: str) -> StepTimer:
+    """The timer of one cron run: its block writes the run's one ``cron_job.ended`` line.
+
+    The cron's own counts go on it with ``add`` before the block ends.
+    """
+    return StepTimer(CRON_ENDED_EVENT, log, job_function=cron_name)
+
+
 def logged_cron[Result](
     cron_name: str, body: Callable[[], Awaitable[Result]],
 ) -> Callable[[], Awaitable[Result]]:
@@ -112,7 +121,7 @@ def logged_cron[Result](
 
     @functools.wraps(body)
     async def run() -> Result:
-        async with StepTimer("cron_job.ended", log, job_function=cron_name):
+        async with cron_timer(cron_name):
             return await body()
 
     return run

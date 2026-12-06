@@ -1,4 +1,4 @@
-"""Databases and the seed-then-upgrade arrangement of the reference-link migration tests."""
+"""Shared database helpers and seeds of the migration tests."""
 
 from __future__ import annotations
 
@@ -72,6 +72,43 @@ def seed_users(engine: Engine) -> None:
             "VALUES (:id, :id, 'user', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             id=user,
         )
+
+
+def seed_a_take(engine: Engine, take_id: str) -> None:
+    """Insert an album, its song and the completed take `take_id`."""
+    execute(
+        engine,
+        "INSERT INTO albums (id, title, artist, subtitle, year, colors, created_at) "
+        "VALUES ('album', 'A', 'B', '', 0, '{}', CURRENT_TIMESTAMP)",
+    )
+    execute(
+        engine,
+        "INSERT INTO songs (id, title, album_id, vocal_language, track_number, created_at, "
+        "updated_at, slug) VALUES ('song', 'S', 'album', '', 1, CURRENT_TIMESTAMP, "
+        "CURRENT_TIMESTAMP, 's')",
+    )
+    execute(
+        engine,
+        "INSERT INTO generations (id, song_id, generation_number, mp3_path, status, "
+        "is_archived, is_picked, is_kept, model_mode, created_at, is_shared) "
+        "VALUES (:id, 'song', 1, :id, 'completed', :off, :off, :off, 'sft', CURRENT_TIMESTAMP, "
+        ":off)",
+        id=take_id,
+        off=False,
+    )
+
+
+def insert_evidence_record(engine: Engine, record_id: str, generation_id: str) -> None:
+    """Insert the evidence record `record_id` of the take `generation_id`, every digest zero."""
+    execute(
+        engine,
+        "INSERT INTO take_evidence (id, generation_id, raw_sha256, master_sha256, mp3_sha256, "
+        "recipe_document, recipe_sha256, created_at) VALUES (:id, :generation_id, :digest, "
+        ":digest, :digest, '{}', :digest, CURRENT_TIMESTAMP)",
+        id=record_id,
+        generation_id=generation_id,
+        digest="0" * 64,
+    )
 
 
 def upgraded_after_seeding(
