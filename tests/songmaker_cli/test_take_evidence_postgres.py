@@ -35,11 +35,12 @@ from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli.anchor_evidence import run_anchor
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import Generation, Job
-from songmaker_cli.db.queries.take_evidence import add_take_evidence
-from songmaker_cli.db.take_evidence_model import EvidenceAnchor, EvidenceAnchorProof, TakeEvidence
+from songmaker_cli.db.queries.take_evidence import add_take_evidence, latest_anchor_proofs
+from songmaker_cli.db.take_evidence_model import EvidenceAnchor, TakeEvidence
 from songmaker_cli.jobs.generation import GenerationContext
 from songmaker_cli.object_store import ObjectStore
 from songmaker_cli.parser import AlbumMeta, SongMeta
+from songmaker_cli.take_evidence import anchored_record_document
 from songmaker_cli.timestamps import utcnow
 
 OWNER_ID = "owner-id"
@@ -144,12 +145,8 @@ class World:
     def anchored_day(self) -> tuple[EvidenceAnchor, bytes]:
         with self.factory() as session:
             anchor = session.query(EvidenceAnchor).one()
-            proof = (
-                session.query(EvidenceAnchorProof)
-                .order_by(EvidenceAnchorProof.created_at.desc(), EvidenceAnchorProof.id)
-                .first()
-            )
-            return anchor, proof.proof
+            [proof] = [row.proof for row in latest_anchor_proofs(session) if row.day == anchor.day]
+            return anchor, proof
 
     def stored_generation_params(self) -> dict:
         with self.factory() as session:
@@ -392,6 +389,7 @@ def test_an_unanchored_take_answers_no_day_document_or_proof(
 
     anchor = world.evidence().json()["anchor"]
 
+    assert anchor["day"] is None
     assert anchor["record_document"] is None
     assert anchor["proof_base64"] is None
 
@@ -440,3 +438,48 @@ def test_a_take_changed_after_its_anchor_answers_the_changed_part_and_its_anchor
     assert _verdict(response) == {"status": "changed", "changed_parts": ["mp3"]}
     assert response.json()["anchor"]["state"] == "pending"
     assert response.json()["anchor"]["proof_base64"] is not None
+
+
+@pytest.mark.parametrize(
+    "changed_column", ["raw_sha256", "master_sha256", "mp3_sha256", "recipe_sha256"],
+)
+def test_a_record_changed_after_its_anchor_answers_the_changed_record_and_no_proof(
+    changed_column: str, world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.write_take()
+    world.add_record_of_another_take()
+    world.anchor_the_day(_calendars({}))
+    with world.factory() as session:
+        record = session.query(TakeEvidence).filter_by(generation_id=world.take_id()).one()
+        setattr(record, changed_column, "0" * 64)
+        session.commit()
+
+    response = world.evidence()
+
+    assert response.status_code == 200
+    assert "record" in response.json()["changed_parts"]
+    anchor = response.json()["anchor"]
+    assert anchor["state"] == "pending"
+    assert anchor["day"] is not None
+    assert anchor["record_document"] is None
+    assert anchor["proof_base64"] is None
+
+
+def test_a_day_whose_leaves_no_longer_reach_its_stamped_root_answers_a_changed_record(
+    world_of, object_store: ObjectStore,
+) -> None:
+    world = world_of(object_store)
+    world.write_take()
+    world.add_record_of_another_take()
+    world.anchor_the_day(_calendars({}))
+    own_leaf = anchored_record_document(world.records()[0])[1]
+    with world.factory() as session:
+        day = session.query(EvidenceAnchor).one()
+        day.leaf_sha256s = [own_leaf, "0" * 64]
+        session.commit()
+
+    response = world.evidence()
+
+    assert _verdict(response) == {"status": "changed", "changed_parts": ["record"]}
+    assert response.json()["anchor"]["proof_base64"] is None

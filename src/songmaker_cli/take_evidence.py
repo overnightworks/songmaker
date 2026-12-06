@@ -12,7 +12,7 @@ import base64
 import hashlib
 import json
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
@@ -51,8 +51,8 @@ class TakeAnchor:
 @dataclass(frozen=True)
 class EvidenceVerdict:
     status: EvidenceStatus
-    changed_parts: tuple[EvidencePart, ...] = ()
-    anchor: TakeAnchor = field(default_factory=lambda: TakeAnchor(AnchorState.UNANCHORED))
+    changed_parts: tuple[EvidencePart, ...]
+    anchor: TakeAnchor
 
 
 def take_file_suffix(part: EvidencePart) -> str:
@@ -91,24 +91,30 @@ def anchored_record_document(record: TakeEvidence) -> tuple[str, str]:
     })
 
 
-def take_anchor(
-    record: TakeEvidence | None, anchored: tuple[EvidenceAnchor, EvidenceAnchorProof] | None,
-) -> TakeAnchor:
-    """The record's anchor, built from the day holding it and that day's current proof;
-    unanchored without a record or a day."""
-    if record is None or anchored is None:
-        return TakeAnchor(AnchorState.UNANCHORED)
+def _take_anchor(
+    record: TakeEvidence, anchored: tuple[EvidenceAnchor, EvidenceAnchorProof] | None,
+) -> tuple[TakeAnchor, bool]:
+    """The record's anchor from the day holding it and that day's current proof, and whether the
+    record still reaches that day's root; unanchored without a day.
+
+    A record that no longer reaches its day's root has no document or proof to answer.
+    """
+    if anchored is None:
+        return TakeAnchor(AnchorState.UNANCHORED), True
     day, day_proof = anchored
     document, leaf_sha256 = anchored_record_document(record)
     height = lowest_bitcoin_height(day_proof.proof)
     proof = record_proof(day_proof.proof, day.leaf_sha256s, leaf_sha256)
-    return TakeAnchor(
+    anchor = TakeAnchor(
         state=AnchorState.PENDING if height is None else AnchorState.COMPLETE,
         day=day.day.isoformat(),
-        record_document=document,
-        proof_base64=base64.b64encode(proof).decode("ascii"),
         calendar_claimed_bitcoin_block_height=height,
     )
+    if proof is None:
+        return anchor, False
+    return replace(
+        anchor, record_document=document, proof_base64=base64.b64encode(proof).decode("ascii"),
+    ), True
 
 
 def recipe_digest(document: str) -> str:
@@ -131,16 +137,19 @@ def record_take_evidence(
 
 
 def check_take(
-    stored: TakeEvidence | None, read_file: Callable[[EvidencePart], Iterable[bytes]],
+    stored: TakeEvidence | None,
+    anchored: tuple[EvidenceAnchor, EvidenceAnchorProof] | None,
+    read_file: Callable[[EvidencePart], Iterable[bytes]],
 ) -> EvidenceVerdict:
     """Compare the take's latest record, None for a take without one, with the files `read_file`
-    yields now.
+    yields now, and with the day `anchored` that holds the record, None while no day does.
 
-    A file that is gone counts as changed; any other read failure propagates, so an unreachable
+    A record that no longer reaches its day's root counts as a changed record. A file that is gone
+    counts as changed; any other read failure propagates, so an unreachable
     store is never answered as a change.
     """
     if stored is None:
-        return EvidenceVerdict(EvidenceStatus.UNRECORDED)
+        return EvidenceVerdict(EvidenceStatus.UNRECORDED, (), TakeAnchor(AnchorState.UNANCHORED))
     recorded = {
         EvidencePart.RAW: stored.raw_sha256,
         EvidencePart.MASTER: stored.master_sha256,
@@ -149,8 +158,11 @@ def check_take(
     changed = [part for part in FILE_PARTS if _file_digest(read_file, part) != recorded[part]]
     if recipe_digest(stored.recipe_document) != stored.recipe_sha256:
         changed.append(EvidencePart.RECIPE)
+    anchor, reaches_its_day = _take_anchor(stored, anchored)
+    if not reaches_its_day:
+        changed.append(EvidencePart.RECORD)
     status = EvidenceStatus.CHANGED if changed else EvidenceStatus.INTACT
-    return EvidenceVerdict(status, tuple(changed))
+    return EvidenceVerdict(status, tuple(changed), anchor)
 
 
 def _file_digest(

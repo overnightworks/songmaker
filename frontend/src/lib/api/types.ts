@@ -970,7 +970,7 @@ export interface TakeAnchorResponse {
 
 export interface TakeEvidenceResponse {
 	status: 'intact' | 'changed' | 'unrecorded';
-	changed_parts: ('raw' | 'master' | 'mp3' | 'recipe')[];
+	changed_parts: ('raw' | 'master' | 'mp3' | 'recipe' | 'record')[];
 	anchor: TakeAnchorResponse;
 }
 

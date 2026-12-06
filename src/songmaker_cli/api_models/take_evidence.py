@@ -12,6 +12,7 @@ class EvidencePart(StrEnum):
     MASTER = "master"
     MP3 = "mp3"
     RECIPE = "recipe"
+    RECORD = "record"
 
 
 class EvidenceStatus(StrEnum):
@@ -31,7 +32,8 @@ class TakeAnchorResponse(BaseModel):
 
     unanchored: no day holds the record yet, and the other fields are empty. pending: the day is
     stamped at calendars, which have not yet put it in a Bitcoin block. complete: the day's proof
-    holds a Bitcoin attestation.
+    holds a Bitcoin attestation. A record changed since its day was stamped keeps the state and
+    the day, and answers no document or proof.
     """
 
     model_config = ConfigDict(from_attributes=True)

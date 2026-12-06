@@ -130,15 +130,22 @@ def lowest_bitcoin_height(proof: bytes) -> int | None:
     return min(heights) if heights else None
 
 
-def record_proof(day_proof: bytes, leaf_sha256s: Sequence[str], leaf_sha256: str) -> bytes:
+def record_proof(day_proof: bytes, leaf_sha256s: Sequence[str], leaf_sha256: str) -> bytes | None:
     """The detached proof of one leaf: the day's proof, reached through the leaf's Merkle path.
 
     `leaf_sha256s` are the day's leaves in tree order, as they were stamped; `ots verify` reads
-    the answer against the document whose SHA-256 is `leaf_sha256`.
+    the answer against the document whose SHA-256 is `leaf_sha256`. None when the leaf is not
+    one of them or the leaves do not reach the root the proof stamps.
     """
+    if leaf_sha256 not in leaf_sha256s:
+        return None
     leaves = [Timestamp(bytes.fromhex(leaf)) for leaf in leaf_sha256s]
     own = leaves[leaf_sha256s.index(leaf_sha256)]
-    make_merkle_tree(leaves).merge(_deserialized(day_proof))
+    root = make_merkle_tree(leaves)
+    day_timestamp = _deserialized(day_proof)
+    if root.msg != day_timestamp.msg:
+        return None
+    root.merge(day_timestamp)
     return _serialized(own)
 
 

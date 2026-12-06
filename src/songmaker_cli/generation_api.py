@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
-from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
@@ -85,7 +84,7 @@ from songmaker_cli.reference_audio import commit_unused_stamps
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.scheduler import NO_ONLINE_ACESTEP_WORKERS_DETAIL, NoCapacityError
 from songmaker_cli.stored_files import delete_take_files, take_file_chunks
-from songmaker_cli.take_evidence import check_take, stored_stem, take_anchor, take_file_suffix
+from songmaker_cli.take_evidence import check_take, stored_stem, take_file_suffix
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 from songmaker_cli.worker_liveness import WorkerLiveness, read_kind_roster, worker_kind_liveness
@@ -219,14 +218,14 @@ def api_get_generation(
 _TAKE_EVIDENCE_DESCRIPTION = (
     "Check one of the person's own takes against the record written when it was made. intact: "
     "its raw, master and MP3 files and its recipe still match. changed: the answer names the "
-    "parts that no longer match. unrecorded: the take was made before records existed. The "
-    "answer's anchor tells where the record stands in the day's public timestamp: unanchored "
-    "(no day holds it yet), pending (the day is stamped at calendars, not yet in a Bitcoin "
-    "block) or complete (the day's proof holds a Bitcoin attestation, whose lowest block "
-    "height is the calendar's claim songmaker has not checked). It carries the day, the "
-    "record document and a detached OpenTimestamps proof of it in base64; save both as files "
-    "and run `ots verify` against the document to check the proof and, with a Bitcoin node, "
-    "the block."
+    "parts that no longer match, record for a record that no longer reaches its day's anchor. "
+    "unrecorded: the take was made before records existed. The answer's anchor tells where the "
+    "record stands in the day's public timestamp: unanchored (no day holds it yet), pending "
+    "(the day is stamped at calendars, not yet in a Bitcoin block) or complete (the day's proof "
+    "holds a Bitcoin attestation, whose lowest block height is the calendar's claim songmaker "
+    "has not checked). It carries the day, the record document and a detached OpenTimestamps "
+    "proof of it in base64; save both as files and run `ots verify` against the document to "
+    "check the proof and, with a Bitcoin node, the block."
 )
 
 
@@ -245,9 +244,11 @@ def api_get_take_evidence(
     gen = check_own_generation_access(session, gen_id, user)
     stem = stored_stem(gen.mp3_path)
     record = latest_take_evidence(session, gen.id)
-    verdict = check_take(record, lambda part: take_file_chunks(ctx, stem + take_file_suffix(part)))
-    anchor = take_anchor(record, None if record is None else record_anchor(session, record.id))
-    return TakeEvidenceResponse.from_orm(replace(verdict, anchor=anchor))
+    anchored = None if record is None else record_anchor(session, record.id)
+    verdict = check_take(
+        record, anchored, lambda part: take_file_chunks(ctx, stem + take_file_suffix(part)),
+    )
+    return TakeEvidenceResponse.from_orm(verdict)
 
 
 @router.delete(
