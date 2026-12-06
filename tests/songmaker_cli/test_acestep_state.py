@@ -98,7 +98,6 @@ def test_heartbeat_payload_keys_match_admin_reader() -> None:
     from songmaker_acestep_worker.model_cache import ModelCache
     from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload
     from songmaker_cli.admin_api import state_from_dict
-    from songmaker_cli.api_models.workers import LoadedModelDetail  # noqa: F401
 
     async def fake_loader(_: str):
         from songmaker_acestep_worker.model_cache import LoadedModel

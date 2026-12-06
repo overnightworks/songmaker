@@ -777,7 +777,6 @@ def test_train_lora_pins_mode_from_eviction(tmp_path: Path, train_scenario, trai
         from songmaker_acestep_worker.wrapper import spawn_background
 
         task_id = await deps.task_store.create("train_lora")
-        from songmaker_acestep_worker.downloads import spawn_background as _sp  # noqa: F401
 
         loaded = await deps.cache.acquire_for_use("sft")
         spawn_background(

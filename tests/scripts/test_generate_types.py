@@ -7,17 +7,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Annotated, Literal
 
+import generate_types
 import pytest
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import generate_types  # noqa: E402
-
-from songmaker_cli.api_models import BulkDeleteResponse  # noqa: E402
-from songmaker_cli.generation_params import BaseGenerationParams  # noqa: E402
-from songmaker_cli.whisper_cues import WhisperCue  # noqa: E402
+from songmaker_cli.api_models import BulkDeleteResponse
+from songmaker_cli.generation_params import BaseGenerationParams
+from songmaker_cli.whisper_cues import WhisperCue
 
 
 class SeededChild(BaseModel):

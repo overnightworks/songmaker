@@ -12,8 +12,6 @@ on this module is observed at call time.
 
 from __future__ import annotations
 
-import asyncio  # noqa: F401
-
 from songmaker_cli.config import load_generation_defaults
 from songmaker_cli.scheduler import (
     admit_generation_worker,

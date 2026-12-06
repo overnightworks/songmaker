@@ -3,17 +3,9 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 
+import lyric_alignment_golden as golden
 import pytest
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SCRIPTS = PROJECT_ROOT / "scripts"
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
-
-import lyric_alignment_golden as golden  # noqa: E402
 
 
 @pytest.mark.parametrize(

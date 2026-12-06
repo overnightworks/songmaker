@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
+import merge_po
 import pytest
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import merge_po  # noqa: E402
 
 HEADER = 'msgid ""\nmsgstr ""\n"Language: en\\n"'
 
