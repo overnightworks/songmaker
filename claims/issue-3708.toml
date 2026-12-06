@@ -1,0 +1,7 @@
+claim_id = "46e1fe99119a461ab9644dd3dc84119d"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "0beae3f75f69953eaec9e5edc82cf9712217fd9e"
+branch = "claude/issue-3708-dependabot-moves-songmaker-s-quality-pin"
+scope = [".github/dependabot.yml"]
+opened_commit = "33d3c3596a0055b0f5d92b9c86077308698a7706"
