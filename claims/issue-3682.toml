@@ -1,7 +1,0 @@
-claim_id = "3ca39ab75ad5454eae005e40319e2b71"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "bd041ab1307530e5d3d9674787d94052a0b59afa"
-branch = "claude/issue-3682-the-served-worker-lm-failure-test-cannot"
-scope = ["tests/songmaker_acestep_worker/test_lm_failure.py"]
-opened_commit = "454ad9326dc89a4eb7626e2935a4a22d2c47c641"
