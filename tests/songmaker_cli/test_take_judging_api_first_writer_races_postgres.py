@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from httpx import Response
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import (
     Album,
@@ -57,7 +57,7 @@ class _World:
             ))
 
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
 
     def post(self, path: str, **body) -> Callable[[], Response]:
         return lambda: self.client.post(path, **body)

@@ -14,8 +14,8 @@ from support.web_app import (
     make_router_ctx,
     make_test_app,
     refusal_body,
-    seed_session,
     seed_user,
+    sign_in_as,
     web_client,
 )
 
@@ -130,7 +130,7 @@ def test_the_live_app_answers_a_refusal_with_its_key_under_the_security_headers(
     tmp_path: Path, pg_factory
 ) -> None:
     live, _ = make_test_app(tmp_path, seed_db=_seed_song_with_archived_take, factory=pg_factory)
-    seed_session(live, OWNER)
+    sign_in_as(live, OWNER)
 
     response = live.post("/api/generations/take/pick")
 
@@ -166,7 +166,7 @@ def test_the_live_app_keeps_the_sentence_of_an_api_404_and_answers_not_found_for
     tmp_path: Path, pg_factory
 ) -> None:
     live, _ = make_test_app(tmp_path, seed_db=_seed_song_with_archived_take, factory=pg_factory)
-    seed_session(live, OWNER)
+    sign_in_as(live, OWNER)
 
     @live.app.get("/api/probe/missing")
     def missing() -> None:

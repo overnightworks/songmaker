@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from support.web_app import make_test_app, refusal_body, seed_session, seed_user
+from support.web_app import make_test_app, refusal_body, seed_user, sign_in_as
 
 from songmaker_cli.db.models import (
     Album,
@@ -72,7 +72,7 @@ def _seed_archive_world(session: Session) -> None:
 @pytest.fixture
 def client(tmp_path: Path, pg_factory) -> TestClient:
     web, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_archive_world)
-    seed_session(web, OWNER)
+    sign_in_as(web, OWNER)
     return web
 
 
@@ -151,7 +151,7 @@ def test_marking_a_foreign_or_missing_take_answers_404(
     tmp_path: Path, route: str, who: str, pg_factory,
 ) -> None:
     web, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_archive_world)
-    seed_session(web, STRANGER)
+    sign_in_as(web, STRANGER)
     gen_id = ARCHIVED_SIBLING if who == "a foreign take" else "g-missing"
 
     if route == "playlist":

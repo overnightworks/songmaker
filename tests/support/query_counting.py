@@ -8,7 +8,9 @@ from sqlalchemy import event
 
 
 def count_queries(engine, *substrings: str) -> tuple[list[str], Callable]:
-    """Register a query-count probe; caller removes it via the returned handle."""
+    """Register a query-count probe; caller removes it via the returned handle.
+
+    It records the statements naming every substring."""
     queries: list[str] = []
 
     def _record(conn, cursor, statement, parameters, context, executemany) -> None:

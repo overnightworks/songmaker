@@ -1,6 +1,5 @@
 backend _add_job 2
 backend _alembic_config 2
-backend _count_queries 2
 backend _files 2
 backend _later 2
 backend _make_client 3

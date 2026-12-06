@@ -9,7 +9,7 @@ import pytest
 from support.generation_job_world import worker_up
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
 from support.reference_rows import a_reference
-from support.web_app import make_authenticated_user, make_test_app, refusal_body, seed_session
+from support.web_app import make_authenticated_user, make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli.constants import REFERENCE_AUDIO_DIR
 from songmaker_cli.db.models import (
@@ -66,7 +66,7 @@ class _World:
     def __init__(self, pg_factory, tmp_path: Path, references: list[str]) -> None:
         self.pg_factory = pg_factory
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seeded(references))
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
         with pg_factory() as session:
             self.song_id = session.query(Song).one().id
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from support.postgres_lock_harness import StatementPause, race
 from support.take_evidence_builder import an_evidence_record
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_cli import cleanup
@@ -100,7 +100,7 @@ class _World:
                 session.add(Job(id=job_id, user_id=OWNER, **columns))
 
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-        seed_session(self.client, "admin")
+        sign_in_as(self.client, "admin")
         self.write_files(OLD_TAKE)
 
     @staticmethod

@@ -14,7 +14,7 @@ MIGRATION = importlib.import_module(
 )
 
 
-def _seed_session(engine) -> None:
+def _insert_session_row(engine) -> None:
     seed_users(engine)
     execute(
         engine,
@@ -32,7 +32,7 @@ def test_upgrade_adds_a_nullable_column_and_a_session_from_before_reads_none(
     reference_link_database,
 ) -> None:
     engine = seeded_then_upgraded(
-        reference_link_database, MIGRATION.down_revision, MIGRATION.revision, _seed_session,
+        reference_link_database, MIGRATION.down_revision, MIGRATION.revision, _insert_session_row,
     )
 
     columns = inspect(engine).get_columns("user_sessions")
@@ -46,7 +46,7 @@ def test_upgrade_adds_a_nullable_column_and_a_session_from_before_reads_none(
 def test_downgrade_drops_the_column_and_keeps_the_sessions(reference_link_database) -> None:
     config, _ = reference_link_database
     engine = seeded_then_upgraded(
-        reference_link_database, MIGRATION.down_revision, MIGRATION.revision, _seed_session,
+        reference_link_database, MIGRATION.down_revision, MIGRATION.revision, _insert_session_row,
     )
 
     command.downgrade(config, MIGRATION.down_revision)

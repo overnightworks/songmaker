@@ -15,7 +15,7 @@ from support.postgres_lock_harness import (
     wrote_to_tables,
 )
 from support.reference_rows import a_reference
-from support.web_app import make_test_app, refusal_body, seed_session
+from support.web_app import make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, ReferenceRecording, Song, User, Version
 from songmaker_cli.db.queries.reference_recordings import (
@@ -46,7 +46,7 @@ class _World:
     def __init__(self, pg_factory, tmp_path: Path) -> None:
         self.pg_factory = pg_factory
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_stamp_race)
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
 
     def attach(self) -> int:
         """V9a's lock-and-clear, then a take that links the row, in one transaction."""

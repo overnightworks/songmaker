@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -18,16 +17,15 @@ from support.app_processes import (
     web_processes,
 )
 from support.cowriter_gateway import MEMBER_GROUPS, HeldGateway
-from support.fake_oidc_issuer import Person
 from support.gateway_server import serve_gateway
 from support.https_issuer import HttpsIssuer, serve_issuer
 from support.realm import CLIENT_ID
 from support.redis_proxy import redis_proxy
-from support.session_ids import a_session_id
-from support.web_app import issued_cookies, make_app_context, seed_user
+from support.web_app import make_app_context, seed_user
+from webauth_testing import signed_in_session
 
 from songmaker_cli.app_context import build_web_auth_config
-from songmaker_cli.auth_stores import DatabaseSessionRecordStore
+from songmaker_cli.auth_stores import DatabaseSignInTransaction
 
 SCRIPTED_REPLY = "The reply the gateway stand-in scripted."
 
@@ -50,28 +48,19 @@ def sign_in_person(
     *, refresh_token: str | None = None,
 ) -> SignedInPerson:
     """Open a session through the production session store and issue its cookie."""
-    now = datetime.now(timezone.utc)
-    settings = cluster.settings()
     with factory() as session:
-        person = seed_user(session, username)
-        record = DatabaseSessionRecordStore(session).create(
-            person.id,
-            session_id=a_session_id(),
-            now=now,
-            expires_at=now + timedelta(seconds=settings.session_idle_seconds),
-            refresh_token=None if refresh_token is None else SecretStr(refresh_token),
-            id_token=None,
-            account_language=None,
-        )
+        person_id = seed_user(session, username).id
         session.commit()
-        session_id, user_id = record.id, person.id
     context = make_app_context(
         db=factory, audio_dir=cluster.audio_dir, data_dir=cluster.root,
         signing_key=cluster.session_secret.encode(), redis=Redis.from_url(redis_url),
         async_redis=AsyncRedis.from_url(redis_url),
     )
-    config = build_web_auth_config(context, settings)
-    return SignedInPerson(user_id, issued_cookies(session_id, config))
+    opened = signed_in_session(
+        DatabaseSignInTransaction(factory), build_web_auth_config(context, cluster.settings()),
+        person_id, refresh_token=None if refresh_token is None else SecretStr(refresh_token),
+    )
+    return SignedInPerson(person_id, dict(opened.cookies))
 
 
 @pytest.fixture
@@ -121,7 +110,9 @@ class StandInCluster:
         person = sign_in_person(
             self.cluster, self.factory, redis_url, username, refresh_token=refresh_token,
         )
-        self.issuer.realm.person = Person(subject=person.user_id, groups=MEMBER_GROUPS)
+        realm = self.issuer.realm
+        realm.subject_claims[person.user_id] = {"groups": list(MEMBER_GROUPS)}
+        realm.refresh_tokens[refresh_token] = person.user_id
         return person
 
 

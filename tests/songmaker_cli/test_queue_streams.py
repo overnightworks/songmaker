@@ -25,7 +25,7 @@ from support.web_app import (
     make_authenticated_user,
     make_test_app,
     refusal_body,
-    seed_session,
+    sign_in_as,
     web_client,
 )
 
@@ -193,7 +193,7 @@ def test_queue_stream_track_uses_generation_version_lyrics(tmp_path, monkeypatch
     audio_root.mkdir(parents=True, exist_ok=True)
     for name in ("g-old.mp3", "g-empty.mp3", "g-none.mp3"):
         (audio_root / name).write_bytes(b"source")
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g-old"])
     assert resp.status_code == 200
@@ -223,7 +223,7 @@ def test_queue_stream_missing_version_lyrics_are_null(
     audio_root.mkdir(parents=True, exist_ok=True)
     for name in ("g-old.mp3", "g-empty.mp3", "g-none.mp3"):
         (audio_root / name).write_bytes(b"source")
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g-empty", "g-none"])
     assert resp.status_code == 200
@@ -246,7 +246,7 @@ def test_queue_stream_audio_reports_missing_snapshot_audio(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     stream = shared_playlist_stream(client, ["g1"])
     snapshot_id = stream.json()["snapshot_id"]
@@ -263,7 +263,7 @@ def test_queue_stream_audio_is_served_whole_or_by_range_and_never_cached(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     public = web_client(client.app, cookies={})
     url = shared_playlist_stream(client, ["g1"]).json()["stream_url"]
 
@@ -319,7 +319,7 @@ def test_queue_stream_build_closes_db_session_before_ffmpeg_runs(
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     share_path = "/api/albums/a1/share" if kind == "album" else "/api/playlists/pl1/share"
     slug = client.post(share_path).json()["share_slug"]
@@ -340,7 +340,7 @@ def test_queue_stream_request_no_longer_sweeps_expired_snapshots(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     stale_id = "0" * 32
     _store_manifest(
@@ -376,7 +376,7 @@ def test_shared_playlist_queue_stream_snapshot_and_audio(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     share = client.post("/api/playlists/pl1/share")
     slug = share.json()["share_slug"]
     public = web_client(client.app, cookies={})
@@ -415,7 +415,7 @@ def test_shared_stream_manifests_only_playable_takes(
     stub_audio_build(monkeypatch)
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     with factory() as session:
         archived = session.get(Generation, "g1")
@@ -452,7 +452,7 @@ def test_shared_stream_manifests_skip_noncanonical_audio_paths(
     stub_audio_build(monkeypatch)
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     with factory() as session:
         generation = session.get(Generation, "g1")
@@ -487,7 +487,7 @@ def test_shared_queue_stream_skips_path_traversal_like_a_missing_take(
     stub_audio_build(monkeypatch)
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     slug = client.post(share_endpoint).json()["share_slug"]
     public = web_client(client.app, cookies={})
 
@@ -538,7 +538,7 @@ def test_shared_queue_stream_revalidates_tracks(
     stub_audio_build(monkeypatch)
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     share = client.post(share_endpoint)
     slug = share.json()["share_slug"]
     public = web_client(client.app, cookies={})
@@ -572,7 +572,7 @@ def test_shared_playlist_queue_stream_revalidates_archived_takes(
     stub_audio_build(monkeypatch)
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     slug = client.post("/api/playlists/pl1/share").json()["share_slug"]
     public = web_client(client.app, cookies={})
 
@@ -600,7 +600,7 @@ def test_queue_stream_cache_quota_keeps_new_snapshot(
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_CACHE_BYTES", 1)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g1"])
 
@@ -617,7 +617,7 @@ def test_queue_stream_windowed_by_track_count(tmp_path: Path, monkeypatch, pg_fa
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_TRACKS", 1)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g1", "g2"])
 
@@ -635,7 +635,7 @@ def test_queue_stream_accepts_duration_at_cap(tmp_path: Path, monkeypatch, pg_fa
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_DURATION_SECONDS", 10)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g1"])
 
@@ -656,7 +656,7 @@ def test_queue_stream_rejects_duration_above_cap_before_ffmpeg(tmp_path, monkeyp
     )
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     response = shared_playlist_stream(client, ["g1", "g2"])
 
@@ -671,7 +671,7 @@ def test_queue_stream_cache_identity_includes_count_windowing(tmp_path, monkeypa
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_TRACKS", 1)
     windowed = shared_playlist_stream(client, ["g1", "g2"])
@@ -689,7 +689,7 @@ def test_queue_stream_not_windowed_when_within_limits(tmp_path, monkeypatch, pg_
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g1", "g2"])
 
@@ -703,7 +703,7 @@ def test_legacy_manifest_without_windowed_field_loads_as_unwindowed(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     first = shared_playlist_stream(client, ["g1"])
     assert first.status_code == 200
@@ -726,7 +726,7 @@ def test_queue_stream_first_track_too_long_raises_422(tmp_path, monkeypatch, pg_
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_DURATION_SECONDS", 5)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g1"])
 
@@ -801,7 +801,7 @@ def test_library_pool_queue_order_and_tracks(tmp_path: Path, monkeypatch, pg_fac
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -819,7 +819,7 @@ def test_library_pool_queue_picks_picked_over_first(tmp_path, monkeypatch, pg_fa
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -833,7 +833,7 @@ def test_library_pool_queue_excludes_archived_generations(tmp_path, monkeypatch,
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -849,7 +849,7 @@ def test_library_pool_queue_skips_songs_without_playable_generations(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -862,7 +862,7 @@ def test_library_pool_queue_rotation_via_start_generation_id(tmp_path, monkeypat
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"start_generation_id": "g2"})
 
@@ -879,7 +879,7 @@ def test_library_pool_queue_start_take_is_the_clicked_generation(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"start_generation_id": "g1"})
 
@@ -911,7 +911,7 @@ def test_library_scan_skips_a_take_escaping_the_audio_root_as_missing(
     )
     _write_library_audio_files(tmp_path)
     (tmp_path / "outside.mp3").write_bytes(b"outside")
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     response = client.get("/api/library/pool-queue")
 
@@ -929,7 +929,7 @@ def test_library_scan_refuses_a_start_take_escaping_the_audio_root(
         tmp_path, factory=pg_factory, seed_db=_seed_library_with_escaping_take
     )
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     response = client.get("/api/library/pool-queue", params={"start_generation_id": "g2"})
 
@@ -944,7 +944,7 @@ def test_library_pool_queue_start_generation_id_not_found_returns_404(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"start_generation_id": "nonexistent-id"})
 
@@ -958,7 +958,7 @@ def test_library_pool_queue_start_generation_id_owned_by_other_user_returns_404(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"start_generation_id": "g5"})
 
@@ -972,7 +972,7 @@ def test_library_pool_queue_archived_start_generation_returns_422(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"start_generation_id": "g3"})
 
@@ -987,7 +987,7 @@ def test_library_pool_queue_returns_one_more_than_track_limit(tmp_path, monkeypa
     monkeypatch.setattr(qs, "QUEUE_STREAM_MAX_TRACKS", 1)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -1034,7 +1034,7 @@ def test_library_pool_queue_query_count_is_constant_not_per_song(
         seed_db=lambda s: _seed_large_library(s, song_count=song_count),
     )
     _write_large_library_audio_files(tmp_path, song_count=song_count)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     with factory() as probe_session:
         engine = probe_session.get_bind()
@@ -1086,7 +1086,7 @@ def test_library_pool_queue_empty_playable_library_is_422(tmp_path, monkeypatch,
 
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed_unplayable)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -1097,7 +1097,7 @@ def test_library_pool_queue_cross_user_isolation(tmp_path: Path, monkeypatch, pg
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp_a = client.get("/api/library/pool-queue", params={})
     assert resp_a.status_code == 200
@@ -1106,7 +1106,7 @@ def test_library_pool_queue_cross_user_isolation(tmp_path: Path, monkeypatch, pg
     assert gen_ids_a == {"g1b", "g2"}
 
     client_b = web_client(client.app, cookies={})
-    seed_session(client_b, "userb")
+    sign_in_as(client_b, "userb")
 
     resp_b = client_b.get("/api/library/pool-queue", params={})
     assert resp_b.status_code == 200
@@ -1120,7 +1120,7 @@ def test_expired_queue_stream_snapshot_is_rejected(tmp_path: Path, monkeypatch, 
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     resp = shared_playlist_stream(client, ["g1"])
     data = resp.json()
     manifest = _stored_manifest(client, data["snapshot_id"])
@@ -1145,7 +1145,7 @@ def test_queue_stream_audio_rejects_unknown_snapshot_ids(
     snapshot_id: str, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     audio = client.get(f"/shared/queue-streams/{snapshot_id}/audio")
 
@@ -1178,7 +1178,7 @@ def test_corrupt_manifest_file_returns_404_not_500(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
 
     resp = shared_playlist_stream(client, ["g1"])
     assert resp.status_code == 200
@@ -1211,7 +1211,7 @@ def _expired_shared_snapshot_with_pin(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     slug = client.post("/api/playlists/pl1/share").json()["share_slug"]
     public = web_client(client.app, cookies={})
     stream = public.post(f"/shared/playlist/{slug}/stream")
@@ -1256,7 +1256,7 @@ def test_the_pin_routes_are_gone(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     _write_audio_files(tmp_path)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     snapshot_id = "opaque-snapshot"
 
     pin = getattr(client, method)(f"/api/queue-streams/{snapshot_id}/pin")
@@ -1329,7 +1329,7 @@ def test_library_pool_queue_without_shuffle_keeps_album_track_order(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"shuffle": False})
 
@@ -1350,7 +1350,7 @@ def test_library_pool_queue_shuffle_uses_injected_rng(tmp_path, monkeypatch, pg_
     monkeypatch.setattr("songmaker_cli.queue_streams.random.shuffle", _reverse_in_place)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get(
         "/api/library/pool-queue", params={"shuffle": True, "start_generation_id": "g2"},
@@ -1383,7 +1383,7 @@ def test_library_pool_queue_scan_is_bounded_and_marks_unscanned_tail(
     monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"shuffle": False})
 
@@ -1403,7 +1403,7 @@ def test_library_pool_queue_default_scan_limit_is_explicitly_partial(
 
     assert queue_streams.LIBRARY_QUEUE_STREAM_SCAN_LIMIT == 1_000
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
     album = loose_album("scan-album", title="Scan", artist="A", created_by="user-a")
     songs: list[Song] = []
     for index in range(1, 1_002):
@@ -1470,7 +1470,7 @@ def test_library_pool_queue_scan_stops_after_one_more_than_track_limit(
     monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"shuffle": False})
 
@@ -1497,7 +1497,7 @@ def test_library_pool_queue_shuffles_before_bounded_scan(tmp_path, monkeypatch, 
     monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"shuffle": True})
 
@@ -1525,7 +1525,7 @@ def test_library_pool_queue_start_is_first_and_scanned_once_with_small_budget(
     monkeypatch.setattr(queue_streams, "library_skip", recording_skip)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get(
         "/api/library/pool-queue", params={"shuffle": False, "start_generation_id": "g4"},
@@ -1556,7 +1556,7 @@ def test_library_pool_queue_unplayable_start_is_scanned_once_with_small_budget(
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_shuffle_data)
     _write_shuffle_audio_files(tmp_path)
     (tmp_path / "audio" / "user-a" / "g4.mp3").unlink()
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get(
         "/api/library/pool-queue", params={"shuffle": False, "start_generation_id": "g4"},
@@ -1574,7 +1574,7 @@ def test_library_pool_queue_unknown_pool_is_422(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": pool})
 
@@ -1695,7 +1695,7 @@ def test_library_pool_queue_pool_sets(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_pool_data)
     _write_pool_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": pool})
 
@@ -1708,7 +1708,7 @@ def test_library_pool_queue_default_pool_is_mix(tmp_path: Path, monkeypatch, pg_
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_pool_data)
     _write_pool_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={})
 
@@ -1740,7 +1740,7 @@ def test_library_pool_queue_reports_every_unplayable_reason(tmp_path, monkeypatc
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed_with_unplayable)
     _write_pool_audio_files(tmp_path)
     (tmp_path / "audio" / "user-a" / "directory.mp3").mkdir()
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": "all"})
 
@@ -1759,7 +1759,7 @@ def test_library_pool_queue_out_of_pool_start_is_temporary(tmp_path, monkeypatch
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_pool_data)
     _write_pool_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get(
         "/api/library/pool-queue", params={"pool": "mix", "start_generation_id": "g-old"},
@@ -1788,7 +1788,7 @@ def test_library_pool_queue_matches_collect_without_ffmpeg(tmp_path, monkeypatch
     )
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": "mix"})
 
@@ -1817,7 +1817,7 @@ def test_library_pool_queue_foreign_start_generation_answers_like_a_missing_one(
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
     start = "/api/library/pool-queue?pool=mix&start_generation_id="
     foreign, missing = (client.get(start + take_id) for take_id in ("g5", "no-such-take"))
 
@@ -1836,7 +1836,7 @@ def test_library_pool_queue_empty_pool_is_422(tmp_path: Path, monkeypatch, pg_fa
 
     stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed_unplayable)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     resp = client.get("/api/library/pool-queue", params={"pool": "mix"})
 
@@ -1851,7 +1851,7 @@ def test_library_pool_queue_rate_limited(tmp_path: Path, monkeypatch, pg_factory
     monkeypatch.setattr(consts, "QUEUE_STREAM_AUTH_RATE_LIMIT", 1)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
     _write_library_audio_files(tmp_path)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
 
     first = client.get("/api/library/pool-queue", params={"pool": "mix"})
     second = client.get("/api/library/pool-queue", params={"pool": "mix"})
@@ -1868,7 +1868,7 @@ def test_library_pool_queue_rate_limiter_failure_is_503(tmp_path, monkeypatch, p
             raise RuntimeError("down")
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_data)
-    seed_session(client, "usera")
+    sign_in_as(client, "usera")
     monkeypatch.setattr(
         "songmaker_cli.queue_streams.get_queue_stream_limiter", lambda _request: BrokenLimiter(),
     )
@@ -1896,7 +1896,7 @@ def test_removed_queue_stream_routes_are_unknown(
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_queue_data)
     if authenticated:
-        seed_session(client, "owner")
+        sign_in_as(client, "owner")
     response = client.request(method, path)
     unknown = client.request(method, "/api/no-such-route")
     assert (response.status_code, response.json()) == (unknown.status_code, unknown.json())

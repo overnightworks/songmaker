@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.constants import SETTING_GENERATION_RATE_LIMIT
 from songmaker_cli.db.models import RateLimitSetting
@@ -22,7 +22,7 @@ def test_two_saves_of_one_global_limit_both_answer_and_the_later_value_stays(
         tmp_path, factory=pg_factory,
         seed_db=lambda session: seed_user(session, "admin", "admin", user_id=ADMIN),
     )
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     def save(value: int):
         return lambda: client.put(

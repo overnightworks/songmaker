@@ -17,13 +17,15 @@ from support.job_owner import an_owner, stored_payload
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.web_app import (
     hold_a_worker_lease,
+    hold_session_cookies,
     make_authenticated_user,
     make_router_app,
     make_router_ctx,
     publish_worker_heartbeat,
+    sign_in_session,
     web_client,
 )
-from webauth.cookies import DEFAULT_SESSION_COOKIE_NAME
+from webauth_testing import SignedInSession
 
 from songmaker_cli import audio_files
 from songmaker_cli.app_context import AppContext
@@ -2530,38 +2532,17 @@ def test_cancel_job_other_user_blocked(tmp_path: Path, pg_factory) -> None:
 
 # ── Job SSE streaming ─────────────────────────────────────────────────
 #
-# api_stream_job calls get_current_user directly rather than through
-# Depends() (#331 Findings 1/2, review round 2, 2026-09-02 -- see the
-# function's own comment block), matching resource_event_api.py's
-# api_stream_resource_events. That means `app.dependency_overrides[
-# get_current_user]`, which every other endpoint's tests in this file rely
-# on, does NOT apply to it: it needs a real, signed session cookie, the
-# same way support/resource_event_world.py's _authenticated_clients builds one.
-# Tests that hit the real route (client.stream/.get on /jobs/{id}/stream)
-# call _authenticate_job_stream_client first; tests that drive
-# job_event_generator directly never go through auth at all and don't
-# need it.
+# A test that hits the real route (client.stream/.get on /jobs/{id}/stream) on a client that is
+# not signed in calls _authenticate_job_stream_client first; tests that drive
+# job_event_generator directly never go through auth.
 
 
-def _sign_job_stream_session(ctx: AppContext, user_id: str) -> str:
-    from datetime import timedelta
-
-    from webauth.cookies import sign_session_id
-
-    from songmaker_cli.db.queries.auth import create_session
-
-    expires_at = datetime.now(timezone.utc) + timedelta(days=1)
-    with ctx.db() as session:
-        user_session = create_session(session, user_id, expires_at, session_id="signed-in")
-        session.commit()
-        session_id = user_session.id
-    return sign_session_id(session_id, ctx.signing_key)
-
-
-def _authenticate_job_stream_client(client: TestClient, user_id: str = _DEFAULT_USER_ID) -> None:
-    client.cookies.set(
-        DEFAULT_SESSION_COOKIE_NAME, _sign_job_stream_session(client.app.state.ctx, user_id),
-    )
+def _authenticate_job_stream_client(
+    client: TestClient, user_id: str = _DEFAULT_USER_ID,
+) -> SignedInSession:
+    opened = sign_in_session(client.app, user_id)
+    hold_session_cookies(client, opened.cookies)
+    return opened
 
 
 def test_stream_job_initial_state(client: TestClient) -> None:
@@ -2832,15 +2813,10 @@ def _make_pool_capacity_limited_client(
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
     app = make_router_app(make_router_ctx(tmp_path, db=factory))
-    # No app.dependency_overrides[get_current_user] here on purpose (#331
-    # Findings 1/2, review round 2): api_stream_job calls get_current_user
-    # directly, not through Depends(), so an override would never reach it
-    # anyway -- and the whole point of this client is to exercise the real
-    # auth path, the same one production traffic goes through.
     return web_client(app), factory
 
 
-def _job_stream_scope(job_id: str, *, cookie: str) -> dict:
+def _job_stream_scope(job_id: str, *, session: SignedInSession) -> dict:
     path = f"/api/jobs/{job_id}/stream"
     return {
         "type": "http",
@@ -2854,7 +2830,7 @@ def _job_stream_scope(job_id: str, *, cookie: str) -> dict:
         "root_path": "",
         "headers": [
             (b"host", b"testserver"),
-            (b"cookie", f"{DEFAULT_SESSION_COOKIE_NAME}={cookie}".encode()),
+            (b"cookie", session.cookie_header.encode()),
         ],
         "client": ("testclient", 50_000),
         "server": ("testserver", 80),
@@ -2890,7 +2866,7 @@ def test_stream_job_does_not_pin_the_only_pool_connection_for_the_stream_lifetim
     )
     app = client.app
     ctx: AppContext = app.state.ctx
-    cookie = _sign_job_stream_session(ctx, _DEFAULT_USER_ID)
+    opened = sign_in_session(client.app, _DEFAULT_USER_ID)
 
     with factory() as session:
         job_a = create_job(session, "generate", user_id=_DEFAULT_USER_ID)
@@ -2918,7 +2894,7 @@ def test_stream_job_does_not_pin_the_only_pool_connection_for_the_stream_lifetim
                     first_frame_sent.set()
 
         stream_task = asyncio.create_task(
-            app(_job_stream_scope(job_a_id, cookie=cookie), _receive, _send),
+            app(_job_stream_scope(job_a_id, session=opened), _receive, _send),
         )
         await asyncio.wait_for(first_frame_sent.wait(), timeout=5)
 
@@ -3089,7 +3065,7 @@ def test_stream_job_slot_is_taken_and_released_around_the_stream(
             return True
 
     client.app.state._job_stream_slots = _Slots()
-    cookie = _sign_job_stream_session(ctx, _DEFAULT_USER_ID)
+    opened = sign_in_session(client.app, _DEFAULT_USER_ID)
     app = client.app
 
     async def _drive() -> int:
@@ -3102,7 +3078,7 @@ def test_stream_job_slot_is_taken_and_released_around_the_stream(
             if message["type"] == "http.response.start":
                 response_status["status"] = message["status"]
 
-        await app(_job_stream_scope(job_id, cookie=cookie), _receive, _send)
+        await app(_job_stream_scope(job_id, session=opened), _receive, _send)
 
         await ctx.slot_releases.drain()
 
@@ -3961,9 +3937,12 @@ def test_s8_running_failure_survives_progress(client, stored_musician_job, trans
         assert job.status == "running"
         assert session.query(Generation).count() == 2
 
+    signed_in = sign_in_session(client.app, _DEFAULT_USER_ID)
+
     async def read():
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=client.app), base_url="https://testserver"
+            transport=httpx.ASGITransport(app=client.app), base_url="https://testserver",
+            cookies=signed_in.cookies,
         ) as fresh:
             response = await fresh.get(f"/api/jobs/{stored_musician_job}")
             assert response.status_code == 200
@@ -4024,7 +4003,7 @@ def test_s8_stream_error_only_changes(client, before, after):
         job_id = job.id
         update_job_status(session, job_id, JobStatusUpdate("running", **_reported(before)))
         session.commit()
-    cookie = _sign_job_stream_session(ctx, _DEFAULT_USER_ID)
+    opened = sign_in_session(client.app, _DEFAULT_USER_ID)
 
     async def drive():
         frames = []
@@ -4055,7 +4034,7 @@ def test_s8_stream_error_only_changes(client, before, after):
                             session.commit()
 
         try:
-            await client.app(_job_stream_scope(job_id, cookie=cookie), receive, send)
+            await client.app(_job_stream_scope(job_id, session=opened), receive, send)
         finally:
             await ctx.slot_releases.drain()
         assert status == 200
@@ -4089,7 +4068,7 @@ def test_s8_live_stream_during_second_take(client, generation_worker_peer):
         job = create_job(session, "generate", user_id=_DEFAULT_USER_ID, song_id="s1")
         job_id = job.id
         session.commit()
-    cookie = _sign_job_stream_session(ctx, _DEFAULT_USER_ID)
+    opened = sign_in_session(client.app, _DEFAULT_USER_ID)
 
     async def drive():
         entered, release = asyncio.Event(), asyncio.Event()
@@ -4122,7 +4101,7 @@ def test_s8_live_stream_during_second_take(client, generation_worker_peer):
                 await entered.wait()
                 async with httpx.AsyncClient(
                     base_url=base_url,
-                    cookies={DEFAULT_SESSION_COOKIE_NAME: cookie},
+                    cookies=opened.cookies,
                 ) as fresh:
                     async with fresh.stream("GET", f"/api/jobs/{job_id}/stream") as stream:
                         assert stream.status_code == 200
@@ -4223,8 +4202,6 @@ def test_get_job_stream_job_last_failed_generation_carry_the_stored_message(
     role,
 ):
     """L6 L11 L5: Every read carries the stored token, and agents its one sentence."""
-    from songmaker_cli.auth_dependencies import get_current_user
-
     job_id = stored_musician_job
     with client.app.state.ctx.db() as session:
         job = session.get(Job, job_id)
@@ -4233,10 +4210,6 @@ def test_get_job_stream_job_last_failed_generation_carry_the_stored_message(
             job.completed_takes = 1
         session.get(User, _DEFAULT_USER_ID).role = role
         session.commit()
-    client.app.dependency_overrides[get_current_user] = lambda: make_authenticated_user(
-        _DEFAULT_USER_ID,
-        role=role,
-    )
     result = _read_musician_job(client, job_id, read_path)
     if read_path == "reload" and status == "partial":
         assert result is None

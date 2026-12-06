@@ -8,9 +8,15 @@ import pytest
 from support.admin_client import build_admin_client
 from support.cowriter_gateway import attach_cowriter_gateway
 from support.setting_rows import store_setting_row
-from support.web_app import make_authenticated_user, make_test_app, seed_user
+from support.web_app import (
+    hold_session_cookies,
+    make_authenticated_user,
+    make_test_app,
+    seed_user,
+    sign_in_as,
+    sign_in_session,
+)
 
-from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.constants import (
     COWRITER_DEFAULT_TAIL_TOKEN_BUDGET,
     COWRITER_MAX_TAIL_TOKEN_BUDGET,
@@ -159,19 +165,16 @@ def test_c15_put_cowriter_settings_refuses_a_budget_out_of_range(admin_client):
 
 
 def test_cowriter_put_requires_an_admin(admin_client):
-    client, _ = admin_client
-    client.app.dependency_overrides[get_current_user] = lambda: make_authenticated_user(
-        "u-plain", username="u-u-plain"
+    client, factory = admin_client
+    with factory() as session:
+        seed_user(session, "plain", user_id="u-plain")
+        session.commit()
+    hold_session_cookies(client, sign_in_session(client.app, "u-plain").cookies)
+
+    response = client.put(
+        "/api/settings/cowriter",
+        json={"tail_token_budget": 6000},
     )
-    try:
-        response = client.put(
-            "/api/settings/cowriter",
-            json={"tail_token_budget": 6000},
-        )
-    finally:
-        client.app.dependency_overrides[get_current_user] = lambda: make_authenticated_user(
-            "u-test", role="admin", username="u-u-test"
-        )
 
     assert response.status_code == 403
 
@@ -346,13 +349,12 @@ def test_startup_and_settings_reads_leave_stored_judge_rows_unchanged(
     tmp_path, pg_factory,
 ):
     def seed_leftover_rows(session) -> None:
+        seed_user(session, "admin", "admin")
         for key, value in _LEFTOVER_JUDGE_ROWS.items():
             store_setting_row(session, key, value)
 
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=seed_leftover_rows)
-    client.app.dependency_overrides[get_current_user] = lambda: make_authenticated_user(
-        "u-admin", role="admin", username="admin",
-    )
+    sign_in_as(client, "admin")
 
     with client:
         for path in ("/api/settings/cowriter", "/api/settings/models"):

@@ -14,7 +14,7 @@ from support.postgres_lock_harness import (
     holding_a_generation_write,
     race,
 )
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, Version
 
@@ -59,7 +59,7 @@ class _World:
             )
 
         self.client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=seed)
-        seed_session(self.client, "owner")
+        sign_in_as(self.client, "owner")
         for name in takes:
             path = tmp_path / "audio" / "album-1" / f"{name}.mp3"
             path.parent.mkdir(parents=True, exist_ok=True)

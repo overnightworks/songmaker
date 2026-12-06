@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from support.web_app import make_test_app, seed_session
+from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.constants import (
     AUDIO_UPLOAD_BODY_MAX_BYTES,
@@ -91,7 +91,7 @@ def _seed_owner(session) -> None:
 
 def _authed_app(tmp_path: Path, factory) -> TestClient:
     client, _ = make_test_app(tmp_path, seed_db=_seed_owner, factory=factory)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     return client
 
 
@@ -109,7 +109,7 @@ def test_create_app_accepts_2mib_reference_audio(tmp_path: Path, pg_factory) -> 
 
 def test_create_app_accepts_2mib_lora_sample(tmp_path: Path, pg_factory) -> None:
     client, factory = make_test_app(tmp_path, seed_db=_seed_owner, factory=pg_factory)
-    seed_session(client, "owner")
+    sign_in_as(client, "owner")
     with factory() as session:
         lora = create_user_lora(session, "owner-id", "Voice", "v")
         session.commit()

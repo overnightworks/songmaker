@@ -17,7 +17,7 @@ from support.image_files import png_bytes
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.log_fields import logged_field_values
 from support.object_store import an_unreachable_object_store
-from support.web_app import make_test_app, seed_session, seed_user, web_client
+from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.constants import ALBUM_COVER_SUGGESTIONS_DIRNAME
@@ -263,7 +263,7 @@ def world_of(tmp_path: Path, pg_factory):
         owner, _ = make_test_app(
             tmp_path, seed_db=_seed_one_take_in_a_playlist, factory=pg_factory, object_store=store,
         )
-        seed_session(owner, "owner")
+        sign_in_as(owner, "owner")
         return World(
             owner, web_client(owner.app, cookies={}), tmp_path / "audio", pg_factory, store,
         )

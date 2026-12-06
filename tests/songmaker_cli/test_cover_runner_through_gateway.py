@@ -43,7 +43,7 @@ from support.cowriter_gateway import (
     closed_port_origin,
     stops,
 )
-from support.fake_oidc_issuer import USER_ACCESS_TOKEN, Person
+from support.issuer_slot import Person
 from support.log_fields import logged_field_values
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 from support.xmp_packet import read_digital_source_type
@@ -217,9 +217,9 @@ def test_the_click_refuses_before_any_job_and_any_request(
         refresh_token=None if arrangement == "no-refresh-grant" else "fake-refresh-token",
     )
     if arrangement == "refresh-grant-refused":
-        world.stack.issuer.refuses_refresh_with = "invalid_grant"
+        world.stack.issuer.end_sso_session()
     if arrangement == "issuer-down":
-        world.stack.issuer.unreachable = True
+        world.stack.issuer.become_unreachable()
     if arrangement == "agent-unset":
         world.stack.unset()
 
@@ -234,7 +234,7 @@ def test_the_click_refuses_before_any_job_and_any_request(
 
 # 3, 4, 5, 6 and 7: the job checks again at its start, and a refusal sends nothing.
 def _remove_from_the_api_group(world: CoverWorld, _job_id: str) -> None:
-    world.stack.issuer.person = Person(subject=USER_ID, groups=NOT_A_MEMBER)
+    world.stack.issuer.admit(Person(subject=USER_ID, groups=NOT_A_MEMBER))
 
 
 def _log_out(world: CoverWorld, _job_id: str) -> None:
@@ -686,6 +686,10 @@ def test_the_runner_loop_survives_a_cancelled_picture(world):
     assert world.job(job_id).status == JobStatus.CANCELLED
 
 
+def _issued_access_tokens(world: CoverWorld) -> list[str]:
+    return list(world.stack.issuer.issued_access_tokens)
+
+
 # 26: no key, session id or fingerprint on any surface the person or a log can see.
 def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, extra_pg_factory):
     caplog.set_level(logging.DEBUG)
@@ -706,17 +710,18 @@ def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, ext
             world.client.get(f"/api/jobs/{job_id}").text,
             world.client.get(SUGGEST).text,
         ]
-        outcomes.append((key, world.stack.session_id, fingerprint, seen))
+        held = [key, world.stack.session_id, *_issued_access_tokens(world)]
+        outcomes.append((held, fingerprint, seen))
     (tmp_path / "refused").mkdir()
     refused = build_world(
         tmp_path / "refused", extra_pg_factory(), groups=NOT_A_MEMBER,
     )
     refusal = refused.suggest().text
     refused_key = refused.stack.config.gateway.key_file.read_text().strip()
-    outcomes.append((refused_key, refused.stack.session_id, None, [refusal]))
+    outcomes.append(([refused_key, refused.stack.session_id], None, [refusal]))
 
-    for key, session_id, fingerprint, seen in outcomes:
-        canaries = [key, session_id, A_REFRESH_TOKEN, USER_ACCESS_TOKEN]
+    for held, fingerprint, seen in outcomes:
+        canaries = [*held, A_REFRESH_TOKEN]
         if fingerprint is not None:
             canaries.append(fingerprint)
         for canary in canaries:

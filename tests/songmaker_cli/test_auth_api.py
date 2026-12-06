@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 from webauth.config import installed_web_auth_config
 
 from songmaker_cli.db.models import UserSession
@@ -27,7 +27,7 @@ def _seed_admin(client: TestClient) -> None:
 
 def test_me_authenticated(client: TestClient) -> None:
     _seed_admin(client)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     response = client.get("/api/auth/me")
 
@@ -37,7 +37,7 @@ def test_me_authenticated(client: TestClient) -> None:
 
 def test_me_names_the_account_console_under_the_issuer(client: TestClient) -> None:
     _seed_admin(client)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     assert client.get("/api/auth/me").json()["account_console_url"] == (
         "https://issuer.test/realms/test/account"
@@ -51,7 +51,7 @@ def test_me_unauthenticated(client: TestClient) -> None:
 def test_me_persists_renewal_without_reissuing_browser_cookie(client: TestClient) -> None:
     """defect:#1590: GET renewal survives in a fresh DB transaction."""
     _seed_admin(client)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
     old_expiry = datetime.now(timezone.utc) + timedelta(hours=1)
     factory = client.app.state.ctx.db
     with factory.begin() as db:
@@ -89,7 +89,7 @@ def test_me_persists_renewal_without_reissuing_browser_cookie(client: TestClient
 )
 def test_the_password_era_routes_are_gone(client: TestClient, method: str, path: str) -> None:
     _seed_admin(client)
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     response = client.request(method, path, json={})
 

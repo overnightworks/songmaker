@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 from support.realm import ADMIN_GROUP, AGENT_GROUP, AI_GROUP, CLIENT_ID, LOGIN_GROUP, MCP_GROUP
-from support.web_app import make_test_app, seed_session, seed_user
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.api_models.songs import generation_expiry
 from songmaker_cli.db.database_url import connection_url_from_settings
@@ -157,7 +157,7 @@ def test_retention_preview_reports_the_final_deletion_setting(
     with client.app.state.ctx.db() as session:
         seed_user(session, "admin", "admin")
         session.commit()
-    seed_session(client, "admin")
+    sign_in_as(client, "admin")
 
     response = client.get("/api/admin/generation-retention/preview")
 

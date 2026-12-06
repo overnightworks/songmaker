@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import event
 from support.query_counting import count_queries
 from support.route_budget import queries_without_session_auth
-from support.web_app import make_test_app, seed_session
+from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.db.models import (
     ALBUM_SLUG_MAX_LENGTH,
@@ -79,7 +79,7 @@ def _seed_pick_scenarios(session) -> None:
 @pytest.fixture
 def picks_client(tmp_path: Path, pg_factory):
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_pick_scenarios)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     return client, factory
 
 
@@ -125,7 +125,7 @@ def test_picked_count_excludes_pick_without_audio(tmp_path: Path, pg_factory) ->
     client, _ = make_test_app(
         tmp_path, factory=pg_factory, seed_db=_seed_unplayable_pick_scenarios,
     )
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     by_id = {a["id"]: a for a in client.get("/api/albums").json()["items"]}
     assert by_id["blank-pick"]["picked_count"] == 0
     assert client.get("/api/albums/blank-pick").json()["picked_count"] == 0
@@ -231,7 +231,7 @@ def test_list_albums_song_count_excludes_soft_deleted_song(tmp_path: Path, pg_fa
         ))
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     resp = client.get("/api/albums")
     assert resp.status_code == 200
     by_id = {a["id"]: a for a in resp.json()["items"]}
@@ -282,7 +282,7 @@ _PLAYABLE_TAKE_EXPECTATIONS = {
 @pytest.fixture
 def playable_take_client(tmp_path: Path, pg_factory):
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playable_take_scenarios)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     return client
 
 
@@ -324,7 +324,7 @@ def _seed_metadata_scenarios(session) -> None:
 @pytest.fixture
 def metadata_client(tmp_path: Path, pg_factory):
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_metadata_scenarios)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     return client, factory
 
 
@@ -412,7 +412,7 @@ def test_update_album_metadata_other_user_blocked(tmp_path: Path, pg_factory) ->
         ))
 
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, "intruder")
+    sign_in_as(client, "intruder")
     resp = client.put("/api/albums/theirs", json={"subtitle": "Hijacked"})
     assert resp.status_code == 404
     with factory() as session:
@@ -431,7 +431,7 @@ def _seed_archive_scenarios(session) -> None:
 @pytest.fixture
 def archive_client(tmp_path: Path, pg_factory):
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_archive_scenarios)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     return client, factory
 
 
@@ -477,7 +477,7 @@ def test_archived_filter_song_count_counts_songs_of_archived_album(
         session.add(Song(id="s2", title="Two", album_id="alb", track_number=2, slug="two"))
 
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     resp = client.get("/api/albums", params={"archived": "true"})
     assert resp.status_code == 200
     by_id = {a["id"]: a for a in resp.json()["items"]}
@@ -526,7 +526,7 @@ def test_archive_other_users_album_is_404(tmp_path: Path, pg_factory) -> None:
         session.add(Album(id="theirs", title="Theirs", artist="A", created_by="u-owner"))
 
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, "intruder")
+    sign_in_as(client, "intruder")
     resp = client.post("/api/albums/theirs/archive")
     assert resp.status_code == 404
     with factory() as session:
@@ -549,7 +549,7 @@ def test_unarchive_other_users_album_is_404(tmp_path: Path, pg_factory) -> None:
         ))
 
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, "intruder")
+    sign_in_as(client, "intruder")
     resp = client.post("/api/albums/theirs/unarchive")
     assert resp.status_code == 404
     with factory() as session:
@@ -580,7 +580,7 @@ def creation_client(tmp_path: Path, pg_factory):
         ))
 
     client, factory = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed)
-    seed_session(client, _ADMIN_USER)
+    sign_in_as(client, _ADMIN_USER)
     return client, factory
 
 
@@ -658,14 +658,14 @@ def two_people_client(tmp_path: Path, pg_factory):
 def test_owned_filter_lists_only_the_callers_albums(
     two_people_client, username: str, own_album_id: str
 ) -> None:
-    seed_session(two_people_client, username)
+    sign_in_as(two_people_client, username)
     resp = two_people_client.get("/api/albums", params={"owned": "true"})
     assert [a["id"] for a in resp.json()["items"]] == [own_album_id]
     assert resp.json()["total"] == 1
 
 
 def test_an_admin_still_sees_every_album_without_the_owned_filter(two_people_client) -> None:
-    seed_session(two_people_client, "admin-person")
+    sign_in_as(two_people_client, "admin-person")
     resp = two_people_client.get("/api/albums")
     assert {a["id"] for a in resp.json()["items"]} == {
         "member-album", "admin-album", "other-album",

@@ -11,7 +11,7 @@ from support.mcp_tool_table import ALICE, BOB
 from support.mcp_world import ADMIN_GROUPS, McpWorld
 from support.realm import LOGIN_GROUP, MCP_GROUP
 from support.token_world import TokenWorld
-from support.web_app import seed_session
+from support.web_app import sign_in_as
 
 from songmaker_cli.db.models import Conversation
 
@@ -73,7 +73,7 @@ def test_start_conversation_archives_the_callers_active_one_and_starts_a_new_one
 def test_start_conversation_by_cookie_session_without_any_csrf_header_changes_nothing(
     household: McpWorld,
 ) -> None:
-    seed_session(household.world.client, "alice")
+    sign_in_as(household.world.client, "alice")
     before = household.snapshot()
 
     reply = household.world.client.post("/api/conversations/new")

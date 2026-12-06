@@ -24,8 +24,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from pydantic import SecretStr
-from support.fake_oidc_issuer import FakeIssuer
 from webauth.oidc import TokenRequest
+from webauth_testing import FakeIssuer
 
 LOOPBACK: Final = "127.0.0.1"
 REALM_PATH: Final = "/realms/test"
@@ -89,7 +89,7 @@ def _realm_handler() -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:
             if self.path == _KEY_SET_PATH:
-                self._answer(200, self.server.realm.key_set(self.path))
+                self._answer(200, self.server.realm.fetch_key_set(self.path))
             else:
                 self._answer(_NOT_FOUND, b"")
 
@@ -104,7 +104,7 @@ def _realm_handler() -> type[BaseHTTPRequestHandler]:
                 form,
                 SecretStr(self.headers.get("authorization", "")),
             )
-            answer = self.server.realm.token_answer(request)
+            answer = self.server.realm.post_token_request(request)
             self._answer(answer.status, answer.body)
 
         def _answer(self, status: int, body: bytes) -> None:
@@ -130,7 +130,7 @@ def serve_issuer(directory: Path, *, client_id: str) -> Iterator[HttpsIssuer]:
     server = _RealmServer(_realm_handler())
     server.socket = context.wrap_socket(server.socket, server_side=True)
     url = f"https://{LOOPBACK}:{server.server_address[1]}{REALM_PATH}"
-    server.realm = FakeIssuer(url, client_id)
+    server.realm = FakeIssuer(issuer=url, client_id=client_id)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
