@@ -73,7 +73,7 @@ def stamp_day(
     client_for: CalendarClientFactory = remote_calendar,
 ) -> DayStamp:
     """Stamp the Merkle root of `leaf_sha256s` (hex, in tree order) at every calendar."""
-    root = make_merkle_tree([Timestamp(bytes.fromhex(leaf)) for leaf in leaf_sha256s])
+    _, root = _day_tree(leaf_sha256s)
     answered = 0
     errors = 0
     for uri in calendars:
@@ -139,14 +139,19 @@ def record_proof(day_proof: bytes, leaf_sha256s: Sequence[str], leaf_sha256: str
     """
     if leaf_sha256 not in leaf_sha256s:
         return None
-    leaves = [Timestamp(bytes.fromhex(leaf)) for leaf in leaf_sha256s]
+    leaves, root = _day_tree(leaf_sha256s)
     own = leaves[leaf_sha256s.index(leaf_sha256)]
-    root = make_merkle_tree(leaves)
     day_timestamp = _deserialized(day_proof)
     if root.msg != day_timestamp.msg:
         return None
     root.merge(day_timestamp)
     return _serialized(own)
+
+
+def _day_tree(leaf_sha256s: Sequence[str]) -> tuple[list[Timestamp], Timestamp]:
+    """The leaves of a day as timestamps and the root of the Merkle tree they form."""
+    leaves = [Timestamp(bytes.fromhex(leaf)) for leaf in leaf_sha256s]
+    return leaves, make_merkle_tree(leaves)
 
 
 def _is_whitelisted_pending(answer: Timestamp) -> bool:
