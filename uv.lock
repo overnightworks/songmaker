@@ -2320,9 +2320,6 @@ acestep-worker = [
 agent = [
     { name = "overnightworks-agents", extra = ["backend", "mcp-server"] },
 ]
-anchor = [
-    { name = "opentimestamps" },
-]
 dev = [
     { name = "coverage" },
     { name = "fakeredis", extra = ["lua"] },
@@ -2357,6 +2354,7 @@ server = [
     { name = "boto3" },
     { name = "fastapi" },
     { name = "mutagen" },
+    { name = "opentimestamps" },
     { name = "overnightworks-agents" },
     { name = "overnightworks-logline" },
     { name = "overnightworks-tandem" },
@@ -2402,7 +2400,7 @@ requires-dist = [
     { name = "numba", marker = "extra == 'whisper'" },
     { name = "numpy", specifier = ">=1.26,<3" },
     { name = "nvidia-ml-py3", marker = "extra == 'acestep-worker'", specifier = ">=7.352,<8" },
-    { name = "opentimestamps", marker = "extra == 'anchor'", specifier = ">=0.5,<0.6" },
+    { name = "opentimestamps", marker = "extra == 'server'", specifier = ">=0.5,<0.6" },
     { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?rev=v0.101.0" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?rev=v0.101.0" },
     { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?rev=v0.43.1" },
@@ -2441,7 +2439,7 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'acestep-worker'", specifier = ">=0.50,<1" },
     { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.50,<1" },
 ]
-provides-extras = ["signal", "scoring", "whisper", "server", "image", "anchor", "agent", "acestep-worker", "dev"]
+provides-extras = ["signal", "scoring", "whisper", "server", "image", "agent", "acestep-worker", "dev"]
 
 [[package]]
 name = "sortedcontainers"

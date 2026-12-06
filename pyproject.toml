@@ -48,6 +48,10 @@ server = [
     # The object store's S3 client (object_store.py); botocore reads the platform's endpoint, region and credentials file.
     "boto3>=1.36,<2",
     "python-multipart>=0.0.7,<1",
+    # Evidence anchors (timestamp_proofs.py): OpenTimestamps proofs through the library, never the client CLI.
+    # The daily anchor runs in the music-worker image and the take's evidence answer in the web process, so
+    # every image that imports take_evidence needs it.
+    "opentimestamps>=0.5,<0.6",
     # The auth layer lives in its own repository. The first-party libraries are
     # git pins by tag: a release-asset wheel in the resolved tree makes a uv Dependabot
     # run fail as a whole. Integrity is the commit uv.lock records for the tag, which
@@ -64,11 +68,6 @@ server = [
 # Pillow normalizes a generated cover; a container installs it only when its entrypoint reaches it.
 image = [
     "pillow>=13,<14",
-]
-# The daily evidence anchor (anchor_evidence.py): OpenTimestamps proofs through the library, never the
-# client CLI. Only the music-worker image runs the anchor, so only it installs the extra.
-anchor = [
-    "opentimestamps>=0.5,<0.6",
 ]
 # The co-writer's gateway backend (GatewayBackend) and the MCP front of a person's own agent:
 # the web image installs them. A git pin by tag, like the other first-party libraries.
