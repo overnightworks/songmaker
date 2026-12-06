@@ -17,6 +17,9 @@ from songmaker_cli.db.take_evidence_model import (
     TakeEvidenceAnchor,
 )
 
+_NEWEST_PROOF_FIRST = (EvidenceAnchorProof.created_at.desc(), EvidenceAnchorProof.id)
+"""The order of a day's proofs whose first is its current one."""
+
 
 def add_take_evidence(
     session: Session,
@@ -73,7 +76,7 @@ def record_anchor(
         .join(TakeEvidenceAnchor, TakeEvidenceAnchor.day == EvidenceAnchor.day)
         .join(EvidenceAnchorProof, EvidenceAnchorProof.day == EvidenceAnchor.day)
         .where(TakeEvidenceAnchor.evidence_id == evidence_id)
-        .order_by(EvidenceAnchorProof.created_at.desc(), EvidenceAnchorProof.id)
+        .order_by(*_NEWEST_PROOF_FIRST)
         .limit(1),
     ).first()
     return None if row is None else (row[0], row[1])
@@ -89,10 +92,7 @@ def latest_anchor_proofs(session: Session) -> list[EvidenceAnchorProof]:
         session.scalars(
             select(EvidenceAnchorProof)
             .ext(distinct_on(EvidenceAnchorProof.day))
-            .order_by(
-                EvidenceAnchorProof.day, EvidenceAnchorProof.created_at.desc(),
-                EvidenceAnchorProof.id,
-            ),
+            .order_by(EvidenceAnchorProof.day, *_NEWEST_PROOF_FIRST),
         ),
     )
 
