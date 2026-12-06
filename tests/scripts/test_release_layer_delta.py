@@ -6,13 +6,9 @@ import io
 import json
 import stat
 import sys
-from pathlib import Path
 
 import pytest
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import release_layer_delta as delta  # noqa: E402
+import release_layer_delta as delta
 
 REPOSITORY = "OvernightWorks/Songmaker"
 IMAGE = "scoring-worker"

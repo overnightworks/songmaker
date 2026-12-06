@@ -4,14 +4,10 @@ from __future__ import annotations
 
 import re
 import subprocess
-import sys
 from pathlib import Path
 
+import check_refusal_keys as checker
 import pytest
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import check_refusal_keys as checker  # noqa: E402
 
 REPOSITORY_SOURCE = Path(__file__).resolve().parents[2] / checker.DEFAULT_SOURCE
 

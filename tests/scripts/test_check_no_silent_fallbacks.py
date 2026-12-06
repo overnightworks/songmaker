@@ -3,14 +3,10 @@
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
+import check_no_silent_fallbacks as checker
 import pytest
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import check_no_silent_fallbacks as checker  # noqa: E402
 
 LINE_REGEX_RULES = (
     "env-read-outside-settings",

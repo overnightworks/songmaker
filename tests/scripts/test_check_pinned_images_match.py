@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 import textwrap
 import urllib.error
 from pathlib import Path
 
+import check_pinned_images_match as checker
 import pytest
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import check_pinned_images_match as checker  # noqa: E402
 
 POSTGRES_PIN = "postgres:16.15-alpine@sha256:" + "a" * 64
 REDIS_PIN = "redis:7.4.12-alpine@sha256:" + "c" * 64

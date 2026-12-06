@@ -3,62 +3,31 @@
 from __future__ import annotations
 
 import asyncio
-import atexit
 import hashlib
 import logging
 import os
-import shutil
 import signal
 import socket
-import tempfile
+import struct
+import wave
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
+from io import BytesIO
+from pathlib import Path
 
-# Required env vars for Settings construction at module-import time. Real values from the
-# environment win — these are only safe defaults so importing songmaker_cli.music_worker
-# (which constructs Settings at class-definition time) does not fail in unit tests.
-os.environ["SONGMAKER_SKIP_ENV_FILE"] = "1"
-# No dialect has this name, so an engine built from settings fails at once instead of
-# reaching SQLite or whatever database the shell names; database tests get an owned URL.
-os.environ["DATABASE_URL"] = "unconfigured+no_database_in_tests://"
-os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
-os.environ.setdefault("SESSION_SECRET", "x" * 64)
-os.environ.setdefault("SONGMAKER_INTERNAL_TOKEN", "test-internal-token")
-os.environ.setdefault("SONGMAKER_MONITORING_TOKEN", "test-monitoring-token")
-os.environ.setdefault("WORKER_ID", "test-worker")
-os.environ.setdefault("PUBLIC_BASE_URL", "https://songmaker.test")
-os.environ.setdefault(
-    "ALLOWED_HOSTS", "testserver,localhost,127.0.0.1,songmaker-web,songmaker.test")
-os.environ.setdefault("OIDC_ISSUER", "https://issuer.test/realms/test")
-# Several pytest-xdist workers populating librosa's shared on-disk numba cache at once crash in
-# compiled code (Fatal Python error: Segmentation fault); each process gets its own cache.
-_numba_cache_dir = tempfile.mkdtemp(prefix="numba-cache-")
-os.environ["NUMBA_CACHE_DIR"] = _numba_cache_dir
-atexit.register(shutil.rmtree, _numba_cache_dir, ignore_errors=True)
+import numpy as np
+import pytest
+import structlog
+from sqlalchemy import event
+from sqlalchemy.orm import sessionmaker
+from support.generation_failures import SONGMAKER_FAILURE_CASES
+from support.oidc_client import write_test_client_secret
+from support.web_app import make_fake_redis
 
-import struct  # noqa: E402
-import wave  # noqa: E402
-from collections.abc import Callable, Mapping, Sequence  # noqa: E402
-from contextlib import contextmanager  # noqa: E402
-from io import BytesIO  # noqa: E402
-from pathlib import Path  # noqa: E402
-
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
-import structlog  # noqa: E402
-from sqlalchemy import event  # noqa: E402
-from sqlalchemy.orm import sessionmaker  # noqa: E402
-from support.generation_failures import SONGMAKER_FAILURE_CASES  # noqa: E402
-from support.oidc_client import write_test_client_secret  # noqa: E402
-from support.realm import REALM_ENVIRONMENT  # noqa: E402
-from support.web_app import make_fake_redis  # noqa: E402
-from support.worker_http_peer import generation_worker_peer  # noqa: E402, F401
-
-from songmaker_cli.scheduler import (  # noqa: E402
+from songmaker_cli.scheduler import (
     WorkerGenerationUnavailable,
     WorkerGpuOutOfMemory,
 )
-
-for _realm_key, _realm_value in REALM_ENVIRONMENT.items():
-    os.environ.setdefault(_realm_key, _realm_value)
 
 pytest_plugins = [
     "support.redis_server",
@@ -78,6 +47,7 @@ pytest_plugins = [
     "support.node_id_record",
     "support.score_jobs",
     "support.web_cluster_world",
+    "support.worker_http_peer",
     "pytester",
 ]
 

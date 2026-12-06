@@ -1,4 +1,3 @@
-# ruff: noqa: E402
 """Seed a song and its generate-job states directly against the database.
 
 ``frontend/e2e/song-phone.spec.ts`` (issue #995) proves the phone song page's
@@ -83,10 +82,7 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from repo_path import prepend_own_checkout_src
 from sqlalchemy.orm import Session
-
-prepend_own_checkout_src(__file__)
 
 from songmaker_cli.api_helpers import unique_song_slug
 from songmaker_cli.audio_paths import canonical_audio_path

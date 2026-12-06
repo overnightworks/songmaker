@@ -1,4 +1,3 @@
-# ruff: noqa: E402
 """Archive albums left by earlier Playwright runs on the isolated stack.
 
 The browser suite deliberately keeps its evidence instead of deleting it, but
@@ -24,11 +23,8 @@ import argparse
 import sys
 from datetime import datetime, timezone
 
-from repo_path import prepend_own_checkout_src
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
-prepend_own_checkout_src(__file__)
 
 from songmaker_cli.db.engine import connect_db, resolve_database_url
 from songmaker_cli.db.models import Album
