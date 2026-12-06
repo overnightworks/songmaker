@@ -21,7 +21,7 @@ from typing import Any, Final, cast
 
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis
-from tandem import Liveness, LockLost, Locks, Script
+from tandem import Liveness, LockLost, Locks, Script, milliseconds
 
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
@@ -187,7 +187,7 @@ async def admit_generation(
             locks.keys.expiry,
             locks.keys.generation,
         ],
-        [int(locks.lasts.total_seconds() * 1000), worker_id, job_id],
+        [milliseconds(locks.lasts), worker_id, job_id],
     )
     return _CAUSE_OF_REFUSAL.get(cast("int", result))
 
@@ -229,7 +229,7 @@ async def _read_download_state(pool: Redis, mode: str) -> tuple[Liveness, str | 
         "list[bytes | str | None]",
         await Script(pool, READ_DOWNLOAD_STATE_SCRIPT).run(
             [download_key(mode), locks.keys.epoch, locks.keys.expiry, locks.keys.generation],
-            [int(locks.lasts.total_seconds() * 1000), mode],
+            [milliseconds(locks.lasts), mode],
         ),
     )
     liveness = _LIVENESS_OF_REPLY[cast("str", decode_redis_text(reply[0]))]
