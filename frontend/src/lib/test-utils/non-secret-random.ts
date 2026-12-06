@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import { UINT32_RANGE } from '#lib/utils/nonSecretRandom.ts';
+
+const UINT32_RANGE = 2 ** 32;
 
 /** Makes nonSecretUnitRandom answer `unit` until the spies are restored. */
 export function pinNonSecretRandom(unit: number): void {

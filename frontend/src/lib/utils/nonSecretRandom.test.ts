@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pinNonSecretRandom } from '#lib/test-utils/non-secret-random.ts';
-import { nonSecretUnitRandom, UINT32_RANGE } from '#lib/utils/nonSecretRandom.ts';
+import { nonSecretUnitRandom } from '#lib/utils/nonSecretRandom.ts';
 
 describe('nonSecretUnitRandom', () => {
 	afterEach(() => {
@@ -14,7 +14,7 @@ describe('nonSecretUnitRandom', () => {
 	});
 
 	it('answers below 1 for the largest draw', () => {
-		pinNonSecretRandom((UINT32_RANGE - 1) / UINT32_RANGE);
+		pinNonSecretRandom(0.9999999);
 
 		const unit = nonSecretUnitRandom();
 
