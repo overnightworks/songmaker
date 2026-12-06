@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -47,6 +49,23 @@ def test_worker_settings_default_to_the_loopback_bind_host() -> None:
     )
 
     assert settings.worker_bind_host == DEFAULT_WORKER_BIND_HOST
+
+
+def test_worker_started_as_a_module_without_its_worker_id_exits_naming_the_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("WORKER_ID", raising=False)
+
+    started = subprocess.run(
+        [sys.executable, "-m", "songmaker_acestep_worker"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert started.returncode != 0
+    assert "worker_id" in started.stderr
 
 
 def test_build_deps_minimal(monkeypatch: pytest.MonkeyPatch) -> None:

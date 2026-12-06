@@ -92,6 +92,19 @@ class _FakeProcess:
         self._join_count += 1
 
 
+def _scorer_process_started_by_a_request(
+    process: _FakeProcess,
+) -> tuple[ScorerProcess, _FakeConnection]:
+    """A scorer process whose child one answered request has started."""
+    from songmaker_cli.scoring.pipeline import PipelineConfig
+
+    conn = _FakeConnection(incoming=[ScoreResponse(scores=SongScores(), error=None)])
+    sp = ScorerProcess(start_child=lambda: (process, conn))
+    config = PipelineConfig(device="cpu")
+    sp.score(Path("song.mp3"), scorers=[], config=config, on_progress=_ignore_progress)
+    return sp, conn
+
+
 # ── Message pickling ─────────────────────────────────────────────
 
 
@@ -650,9 +663,7 @@ def test_scorer_process_times_out_before_waiting_for_a_child_response(
 def test_scorer_process_recycles_a_live_child_immediately(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    conn = _FakeConnection()
-    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7122, exits_after_joins=1), conn))
-    sp._ensure_started()
+    sp, conn = _scorer_process_started_by_a_request(_FakeProcess(pid=7122, exits_after_joins=1))
     signals: list[signal.Signals] = []
     monkeypatch.setattr(
         "songmaker_cli.scoring.subprocess_runner.os.kill",
@@ -690,9 +701,7 @@ def test_scorer_process_times_out_without_a_signal_when_the_child_is_already_gon
 
 @pytest.mark.parametrize("release", (ScorerProcess.shutdown, ScorerProcess.recycle))
 def test_scorer_process_releases_the_connection_of_an_already_dead_child(release) -> None:
-    conn = _FakeConnection()
-    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7126, exits_after_joins=0), conn))
-    sp._ensure_started()
+    sp, conn = _scorer_process_started_by_a_request(_FakeProcess(pid=7126, exits_after_joins=0))
 
     release(sp)
 
@@ -703,9 +712,7 @@ def test_scorer_process_releases_the_connection_of_an_already_dead_child(release
 def test_scorer_process_shutdown_escalates_for_a_child_that_ignores_its_request(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    conn = _FakeConnection()
-    sp = ScorerProcess(start_child=lambda: (_FakeProcess(pid=7123, exits_after_joins=3), conn))
-    sp._ensure_started()
+    sp, conn = _scorer_process_started_by_a_request(_FakeProcess(pid=7123, exits_after_joins=3))
     signals: list[signal.Signals] = []
     monkeypatch.setattr(
         "songmaker_cli.scoring.subprocess_runner.os.kill",
@@ -714,7 +721,7 @@ def test_scorer_process_shutdown_escalates_for_a_child_that_ignores_its_request(
 
     sp.shutdown()
 
-    assert conn.sent == [ShutdownRequest()]
+    assert conn.sent[-1] == ShutdownRequest()
     assert conn.closed is True
     assert signals == [signal.SIGTERM, signal.SIGKILL]
     assert not sp.alive

@@ -57,7 +57,9 @@ def _insert_record(engine: Engine, generation_id: str = TAKE) -> None:
 
 def _rows_in(engine: Engine, table: str) -> int:
     with engine.connect() as connection:
-        return connection.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar_one()  # noqa: S608 - fixed table names
+        return connection.execute(
+            sa.select(sa.func.count()).select_from(sa.table(table))
+        ).scalar_one()
 
 
 @pytest.fixture

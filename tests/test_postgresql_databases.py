@@ -13,7 +13,8 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import column, create_engine, inspect, literal_column, select, text
+from sqlalchemy import table as table_clause
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
@@ -83,7 +84,9 @@ def _contents(url: URL) -> dict[str, list[str]]:
             return {
                 table: sorted(
                     repr(tuple(row))
-                    for row in connection.execute(text(f'SELECT * FROM "{table}"'))  # noqa: S608 - the inspector's table names
+                    for row in connection.execute(
+                        select(literal_column("*")).select_from(table_clause(table))
+                    )
                 )
                 for table in inspect(connection).get_table_names()
             }
@@ -394,7 +397,7 @@ def test_drift_fails_the_reset_and_the_database_is_recreated(another_run, drift)
             assert "stray" not in schema.get_table_names()
             assert "stray" not in {column["name"] for column in schema.get_columns("users")}
             revision = connection.execute(
-                text(f"SELECT version_num FROM {ALEMBIC_VERSION_TABLE}"),  # noqa: S608 - a constant
+                select(column("version_num")).select_from(table_clause(ALEMBIC_VERSION_TABLE)),
             )
             assert revision.scalar_one() == migration_head()
     finally:
