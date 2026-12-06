@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from pydantic import BaseModel
 
@@ -80,15 +80,22 @@ class ReferenceUsageResponse(BaseModel):
         )
 
 
+class _SongUseFields(TypedDict):
+    song_id: str
+    song_title: str
+    song_slug: str
+    album_id: str
+
+
 class ReferenceSongUseResponse(BaseModel):
     song_id: str
     song_title: str
     song_slug: str
     album_id: str
 
-    @classmethod
-    def from_song_of(cls, use: VersionUse | TakeUse) -> ReferenceSongUseResponse:
-        return cls(
+    @staticmethod
+    def song_fields_of(use: VersionUse | TakeUse) -> _SongUseFields:
+        return _SongUseFields(
             song_id=use.song_id,
             song_title=use.song_title,
             song_slug=use.song_slug,
@@ -118,7 +125,7 @@ class ReferenceUsesResponse(BaseModel):
         return cls(
             versions=[
                 ReferenceVersionUseResponse(
-                    **ReferenceSongUseResponse.from_song_of(use).model_dump(),
+                    **ReferenceSongUseResponse.song_fields_of(use),
                     version_number=use.version_number,
                     is_trashed=use.is_trashed,
                 )
@@ -126,7 +133,7 @@ class ReferenceUsesResponse(BaseModel):
             ],
             takes=[
                 ReferenceTakeUseResponse(
-                    **ReferenceSongUseResponse.from_song_of(use).model_dump(),
+                    **ReferenceSongUseResponse.song_fields_of(use),
                     generation_number=use.generation_number,
                     version_number=use.version_number,
                     is_archived=use.is_archived,
