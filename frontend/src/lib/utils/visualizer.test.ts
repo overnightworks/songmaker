@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
+import { MIDDLE_RAW_DRAW, pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 
 import {
 	AudioVisualizer,
@@ -195,7 +195,7 @@ describe('AudioVisualizer', () => {
 	it('shows particles only after a bass hit begins and does not add another burst for sustained bass', () => {
 		const drawing = fakeCanvas();
 		const visualizer = new AudioVisualizer();
-		pinRawDraw(2 ** 31);
+		pinRawDraw(MIDDLE_RAW_DRAW);
 
 		visualizer.drawFrame(
 			drawing.canvas,
