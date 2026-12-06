@@ -1,0 +1,8 @@
+claim_id = "88d8bf54909d4e8eac4860b1ce0a698f"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "97e3e538264818507e43b2bd2d606f71298705cb"
+branch = "claude/issue-3738-retired-keys-as-data"
+scope = ["docs/testing.md", "scripts/check_refusal_keys.py", "scripts/dead-symbols.allow", "scripts/retired_stored_message_keys.txt", "src/songmaker_cli/db/migrations/versions/c7e1a4d9b2f8_a_job_failure_is_stored_as_a_message.py", "tests/scripts/test_check_refusal_keys.py", "tests/songmaker_cli/db/test_migrations_job_failure_message.py"]
+opened_commit = "3eab89799061a229d463e70736a02cbf317c93c3"
+whole_reason = "One rule moves from a migration constant to a data file; its check, its two tests, its document and the allow line change together."
