@@ -82,15 +82,7 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 			const loadingLabel =
 				waitingSong && $notice === 'building' ? pageText('player.loading') : null;
 			const shownTake = shownTakeOf(current, $notice, $pending);
-			const startWords = waitingSong
-				? {
-						songTitle: waitingSong.songTitle,
-						albumTitle: waitingSong.albumTitle,
-						artist: waitingSong.artist
-					}
-				: blockedNotice
-					? { songTitle: blockedNotice, albumTitle: '', artist: '' }
-					: null;
+			const startWords = startWordsOf(waitingSong, blockedNotice);
 			const transport = transportOfTheStart(current, $notice, audioPlayer.transport, $pending);
 			const currentTime = shownTake ? audioPlayer.currentTime : 0;
 			const duration = shownTake ? audioPlayer.duration : 0;
@@ -142,6 +134,20 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 		});
 	}
 );
+
+function startWordsOf(
+	waitingSong: LockScreenTitle | null,
+	blockedNotice: string | null
+): StartWords | null {
+	if (waitingSong) {
+		return {
+			songTitle: waitingSong.songTitle,
+			albumTitle: waitingSong.albumTitle,
+			artist: waitingSong.artist
+		};
+	}
+	return blockedNotice ? { songTitle: blockedNotice, albumTitle: '', artist: '' } : null;
+}
 
 function startLineOf(
 	notice: PlayStartNotice,
