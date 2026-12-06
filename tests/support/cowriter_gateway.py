@@ -126,6 +126,9 @@ class ScriptedBackend:
     async def admission(self, _person: TurnPerson) -> RejectionCode | None:
         return None
 
+    async def aclose(self) -> None:
+        """Hold nothing to release."""
+
 
 def held_until(release, text: str) -> Behavior:
     """Say a first word, wait for ``release``, then finish with ``text``."""
@@ -180,6 +183,9 @@ class _RecordingBackend:
 
     async def admission(self, person: TurnPerson) -> RejectionCode | None:
         return await self._inner.admission(person)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
 
 
 @dataclass

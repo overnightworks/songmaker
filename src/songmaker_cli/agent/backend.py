@@ -1,7 +1,8 @@
 """The agent runs songmaker makes through the gateway backend: a co-writer turn and a cover picture.
 
 ``compose_agent_backend`` builds the ``GatewayBackend`` once at startup and holds it on the
-app's state; ``run_cowriter_turn`` runs a turn on it and ``run_cover_picture`` draws one cover.
+app's state as a ``HeldAgentBackend``; ``run_cowriter_turn`` runs a turn on it,
+``run_cover_picture`` draws one cover and ``close_agent_backend`` closes it at shutdown.
 Both yield songmaker-owned outcomes and never call a model themselves: every refusal or failure
 is one typed problem from the one classifier here. The person's groups come from a fresh refresh
 grant at the issuer, so the API group the gateway demands is checked against the realm's current
@@ -22,7 +23,9 @@ from typing import TYPE_CHECKING, Final, assert_never
 from agents import turn_events
 from agents.agent_file import AgentDefinition, AgentFileError, TurnRequest, load_agent
 from agents.backend import (
+    AgentBackend,
     GroupSource,
+    HeldAgentBackend,
     TurnEvent,
     TurnPerson,
     TurnStopped,
@@ -96,11 +99,24 @@ def compose_agent_backend(app: FastAPI, settings: Settings, realm: RealmSettings
     The group is the realm's ``REALM_AI_GROUP``, which a configured gateway requires.
     """
     agent = settings.agent
-    app.state.agent_backend = None
+    backend: HeldAgentBackend | None = None
     if agent is not None:
         config = AgentConfig(gateway=agent.gateway, api_group=str(realm.require_ai_group()))
-        tools = cowriter_hand_tools(app.state.ctx.db)
-        app.state.agent_backend = GatewayBackend(config, tools=tools)
+        backend = GatewayBackend(config, tools=cowriter_hand_tools(app.state.ctx.db))
+    app.state.agent_backend = backend
+
+
+def held_agent_backend(app: FastAPI) -> HeldAgentBackend | None:
+    """The backend ``compose_agent_backend`` holds; none while none is composed."""
+    backend: HeldAgentBackend | None = getattr(app.state, "agent_backend", None)
+    return backend
+
+
+async def close_agent_backend(app: FastAPI) -> None:
+    """Close the held backend; call it once, after the app's last turn has ended."""
+    backend = held_agent_backend(app)
+    if backend is not None:
+        await backend.aclose()
 
 
 @functools.cache
@@ -120,7 +136,7 @@ async def cover_admission(caller: TurnCaller) -> TurnProblem | None:
     Call it with no transaction open on the caller's session row: it renews the session at the
     issuer on a worker thread.
     """
-    backend = getattr(caller.app.state, "agent_backend", None)
+    backend = held_agent_backend(caller.app)
     if backend is None:
         return TurnProblem(AgentProblem.UNAVAILABLE, _NO_AGENT_CONFIGURED)
     try:
@@ -168,8 +184,8 @@ def _prepared_turn(
     agent: Callable[[], AgentDefinition],
     agent_name: str,
     messages: list[TurnMessage],
-) -> tuple[GatewayBackend, TurnRequest] | TurnProblem:
-    backend = getattr(app.state, "agent_backend", None)
+) -> tuple[AgentBackend, TurnRequest] | TurnProblem:
+    backend = held_agent_backend(app)
     if backend is None:
         return TurnProblem(AgentProblem.UNAVAILABLE, _NO_AGENT_CONFIGURED)
     try:
@@ -180,7 +196,7 @@ def _prepared_turn(
 
 
 async def _run(
-    backend: GatewayBackend, request: TurnRequest, caller: TurnCaller,
+    backend: AgentBackend, request: TurnRequest, caller: TurnCaller,
 ) -> AsyncIterator[TurnOutcome]:
     # Closing this generator must end the backend's turn at once, so its cleanup runs now.
     async with aclosing(backend.run(request, _person_of(caller))) as events:

@@ -35,6 +35,7 @@ from webauth.web_auth import (
     WebAuthStores,
 )
 
+from songmaker_cli.agent.backend import close_agent_backend, compose_agent_backend
 from songmaker_cli.agent.mcp import (
     build_protected_resource,
     collect_route_tools,
@@ -194,6 +195,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                     task.cancel()
                 await asyncio.gather(*(task for _name, task in loop_tasks), return_exceptions=True)
     finally:
+        await close_agent_backend(app)
         await ctx.slot_releases.drain()
         await ctx.async_redis.aclose()
         await ctx.wake_redis.aclose()
@@ -516,8 +518,6 @@ def run_server(
             d.mkdir(parents=True)
 
     app = create_app(audio_dir, data_dir, project_root)
-    from songmaker_cli.agent.backend import compose_agent_backend
-
     compose_agent_backend(app, settings, app.state.realm)
     log.info("server.started", extra={"port": port})
     log.info("auth.enabled")

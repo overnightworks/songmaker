@@ -637,7 +637,7 @@ def test_run_server_leaves_forwarded_headers_to_the_application(uvicorn_stub) ->
 def test_lifespan_shutdown_order_drains_pending_slot_releases(tmp_path: Path, pg_factory) -> None:
     from songmaker_cli.server import lifespan
 
-    mock_app = MagicMock(**{"state.mcp_front": None})
+    mock_app = MagicMock(**{"state.mcp_front": None, "state.agent_backend": None})
     mock_app.state.ctx = make_app_context(
         db=pg_factory, audio_dir=tmp_path / "audio", data_dir=tmp_path / "data",
         redis=make_fake_redis(),
@@ -717,7 +717,7 @@ def test_lifespan_closes_the_clients_the_context_holds(tmp_path: Path, pg_factor
     wake_redis = make_fake_async_redis()
     async_redis.aclose = AsyncMock()
     wake_redis.aclose = AsyncMock()
-    mock_app = MagicMock(**{"state.mcp_front": None})
+    mock_app = MagicMock(**{"state.mcp_front": None, "state.agent_backend": None})
     mock_app.state.ctx = make_app_context(
         db=pg_factory, audio_dir=tmp_path / "audio", data_dir=tmp_path / "data",
         redis=make_fake_redis(), async_redis=async_redis, wake_redis=wake_redis,
@@ -743,7 +743,7 @@ def test_lifespan_schedules_stale_job_reaper_loop(tmp_path: Path, pg_factory) ->
     only takes effect if lifespan starts it like the other three loops."""
     from songmaker_cli.server import lifespan
 
-    mock_app = MagicMock(**{"state.mcp_front": None})
+    mock_app = MagicMock(**{"state.mcp_front": None, "state.agent_backend": None})
     mock_app.state.ctx = make_app_context(
         db=pg_factory, audio_dir=tmp_path / "audio", data_dir=tmp_path / "data",
         redis=make_fake_redis(),
