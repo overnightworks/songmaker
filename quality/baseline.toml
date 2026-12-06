@@ -65,7 +65,7 @@
 "tests/songmaker_cli/test_queue_streams.py" = 1903
 "tests/songmaker_cli/test_resource_event_api.py" = 1098
 "tests/songmaker_cli/test_scheduler.py" = 1273
-"tests/songmaker_cli/test_server.py" = 1597
+"tests/songmaker_cli/test_server.py" = 1596
 "tests/songmaker_cli/test_sharing_api.py" = 2379
 
 [function_lines."frontend/e2e/helpers.ts"]

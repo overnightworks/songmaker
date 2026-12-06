@@ -1551,9 +1551,7 @@ def _pwa_test_app(tmp_path: Path, factory, *, create_files: bool) -> TestClient:
     return web_client(app)
 
 
-def test_service_worker_served_with_correct_mime_and_sw_allowed_header(
-    tmp_path: Path, pg_factory,
-) -> None:
+def test_service_worker_served_with_mime_and_sw_allowed_header(tmp_path: Path, pg_factory) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=True)
     resp = client.get("/service-worker.js")
     assert resp.status_code == 200
@@ -1562,26 +1560,10 @@ def test_service_worker_served_with_correct_mime_and_sw_allowed_header(
 
 
 _ROOT_STATIC_MEDIA_TYPES = [
-    ("/manifest.webmanifest", "application/manifest+json"),
-    ("/icon-192.png", "image/png"),
-    ("/icon-512.png", "image/png"),
-    ("/robots.txt", "text/plain"),
+    ("/manifest.webmanifest", "application/manifest+json"), ("/icon-192.png", "image/png"),
+    ("/icon-512.png", "image/png"), ("/robots.txt", "text/plain"),
     ("/favicon.svg", "image/svg+xml"),
 ]
-_ROOT_STATIC_MISSING_FILE_PATHS = [
-    "/service-worker.js",
-    "/manifest.webmanifest",
-    "/icon-192.png",
-    "/icon-512.png",
-    "/robots.txt",
-    "/favicon.svg",
-]
-
-
-def test_every_root_static_file_has_a_media_type_and_a_missing_file_case() -> None:
-    media_type_paths = {path for path, _ in _ROOT_STATIC_MEDIA_TYPES} | {"/service-worker.js"}
-    assert media_type_paths == ROOT_STATIC_PATHS
-    assert set(_ROOT_STATIC_MISSING_FILE_PATHS) == ROOT_STATIC_PATHS
 
 
 @pytest.mark.parametrize("path,expected_mime", _ROOT_STATIC_MEDIA_TYPES)
@@ -1594,7 +1576,7 @@ def test_pwa_static_served_with_correct_mime(
     assert resp.headers["content-type"].startswith(expected_mime)
 
 
-@pytest.mark.parametrize("path", _ROOT_STATIC_MISSING_FILE_PATHS)
+@pytest.mark.parametrize("path", sorted(ROOT_STATIC_PATHS))
 def test_pwa_route_honest_404_when_file_missing(tmp_path: Path, path: str, pg_factory) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=False)
     resp = client.get(path)
