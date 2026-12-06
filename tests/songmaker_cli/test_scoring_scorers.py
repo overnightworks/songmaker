@@ -7,10 +7,8 @@ from typing import Callable
 
 import numpy as np
 import pytest
-
-librosa = pytest.importorskip("librosa")
-
 from support.wav_files import write_wav
+
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.bpm_accuracy import (
     closest_octave_match,
@@ -22,8 +20,8 @@ from songmaker_cli.scoring.emotional_dynamics import (
     normalize_cv,
     rms_contrast_ratio,
     safe_cv,
-    split_into_sections,
     score_emotional_dynamics,
+    split_into_sections,
 )
 from songmaker_cli.scoring.silence_detection import find_gaps, score_silence
 

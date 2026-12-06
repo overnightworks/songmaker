@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import seed_e2e_job_states
+import seed_e2e_song_takes
 
 from songmaker_cli.db.models import Album, Generation, User
 from songmaker_cli.messages import message
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import seed_e2e_job_states  # noqa: E402
-import seed_e2e_song_takes  # noqa: E402
 
 _OWNER_ID = "owner"
 _ALBUM_ID = "album"
@@ -95,7 +91,7 @@ def test_completion_preserves_takes_and_adds_the_declared_batch_without_events(
     session.commit()
     assert get_song(session, job.song_id).latest_version.id != version_id
 
-    audio = (SCRIPTS.parent / "frontend/e2e/fixtures/take.mp3").read_bytes()
+    audio = (Path(__file__).resolve().parents[2] / "frontend/e2e/fixtures/take.mp3").read_bytes()
     seed_e2e_job_states.complete_generation_job(session, audio_dir, audio, job_id=job.id)
     session.expire_all()
 

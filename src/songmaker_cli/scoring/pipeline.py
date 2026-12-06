@@ -192,6 +192,11 @@ class ScorerRegistry:
     def all_names(self) -> list[str]:
         return list(self._scorers.keys())
 
+    # librosa and scipy attach their submodules lazily (librosa reaches scipy.signal on first
+    # use); a first import inside a scorer thread can deadlock with another scorer thread's,
+    # so the main thread loads it before the scorers run.
+    _LAZY_THIRD_PARTY_MODULES = ("scipy.signal",)
+
     _SCORER_MODULES = (
         "songmaker_cli.scoring.audiobox_aesthetics",
         "songmaker_cli.scoring.bpm_accuracy",
@@ -212,7 +217,7 @@ class ScorerRegistry:
             return
         self._loaded = True
         import importlib
-        for mod_name in self._SCORER_MODULES:
+        for mod_name in (*self._LAZY_THIRD_PARTY_MODULES, *self._SCORER_MODULES):
             try:
                 importlib.import_module(mod_name)
             except ImportError:

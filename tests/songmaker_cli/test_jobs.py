@@ -2701,7 +2701,7 @@ def test_download_model_on_worker_sse_error(seeded_db) -> None:
             "songmaker_cli.scheduler.consume_download_task_stream",
             new=failing_consume,
         ),
-        patch("songmaker_cli.jobs.asyncio.sleep", new=_instant_sleep),
+        patch("asyncio.sleep", new=_instant_sleep),
     ):
         run_async(download_model_on_worker(
             "dl6", "sft", db_factory=seeded_db, owner=an_owner("o1"), redis=redis
@@ -2858,7 +2858,7 @@ def test_download_retries_on_worker_task_failed_then_succeeds(seeded_db) -> None
             "songmaker_cli.scheduler.consume_download_task_stream",
             new=flaky_consume,
         ),
-        patch("songmaker_cli.jobs.asyncio.sleep", new=_instant_sleep),
+        patch("asyncio.sleep", new=_instant_sleep),
     ):
         run_async(download_model_on_worker(
             "dl-retry-1", "sft", db_factory=seeded_db, owner=an_owner("o1"), redis=redis
@@ -2904,7 +2904,7 @@ def test_download_retries_on_sse_drop_then_succeeds(seeded_db) -> None:
             "songmaker_cli.scheduler.consume_download_task_stream",
             new=flaky_consume,
         ),
-        patch("songmaker_cli.jobs.asyncio.sleep", new=_instant_sleep),
+        patch("asyncio.sleep", new=_instant_sleep),
     ):
         run_async(download_model_on_worker(
             "dl-retry-2", "sft", db_factory=seeded_db, owner=an_owner("o1"), redis=redis
@@ -2946,7 +2946,7 @@ def test_download_does_not_retry_on_connect_error(seeded_db) -> None:
             "songmaker_cli.scheduler.consume_download_task_stream",
             new=connect_error_consume,
         ),
-        patch("songmaker_cli.jobs.asyncio.sleep", new=_instant_sleep),
+        patch("asyncio.sleep", new=_instant_sleep),
     ):
         run_async(download_model_on_worker(
             "dl-noretry", "sft", db_factory=seeded_db, owner=an_owner("o1"), redis=redis
@@ -2990,7 +2990,7 @@ def test_download_redis_flag_held_across_retries(seeded_db) -> None:
             "songmaker_cli.scheduler.consume_download_task_stream",
             new=consume_observing_flag,
         ),
-        patch("songmaker_cli.jobs.asyncio.sleep", new=_instant_sleep),
+        patch("asyncio.sleep", new=_instant_sleep),
     ):
         run_async(download_model_on_worker(
             "dl-flag", "sft", db_factory=seeded_db, owner=an_owner("o1"), redis=redis

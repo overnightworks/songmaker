@@ -14,13 +14,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import check_backend_shard_identity as checker
 import pytest
 from support.node_id_record import NODE_ID_PROPERTY
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPOSITORY_ROOT / "scripts" / "check_backend_shard_identity.py"
-sys.path.insert(0, str(REPOSITORY_ROOT / "scripts"))
-import check_backend_shard_identity as checker  # noqa: E402
 
 SHARDS = 2
 ARGPARSE_USAGE_ERROR = 2

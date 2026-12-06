@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import e2e_rate_window as rate_window
 import httpx
 import pytest
 from logline import REQUEST_EVENT
@@ -22,10 +22,6 @@ from songmaker_cli.request_policies import (
     build_rate_limit_policy,
 )
 from songmaker_cli.settings import Settings
-
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-sys.path.insert(0, str(SCRIPTS))
-import e2e_rate_window as rate_window  # noqa: E402
 
 RUN_START = datetime.fromisoformat("2026-10-17T10:00:00.000000Z")
 RUNNER_IP = "172.18.0.1"

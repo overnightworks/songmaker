@@ -9,12 +9,9 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
-
-librosa = pytest.importorskip("librosa")
-
 from support.fake_library import install_fake_library
 from support.wav_files import read_wav, write_wav
-from songmaker_cli.whisper_cues import WhisperCue, WhisperWordCue
+
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.models import (
     AudioBoxScore,
@@ -23,6 +20,7 @@ from songmaker_cli.scoring.models import (
     TextAccuracyScore,
 )
 from songmaker_cli.scoring.pipeline import AudioData
+from songmaker_cli.whisper_cues import WhisperCue, WhisperWordCue
 
 SR = 22050
 
@@ -737,7 +735,7 @@ def test_available_scorers() -> None:
 def test_scorer_timeout() -> None:
     import time
 
-    from songmaker_cli.scoring.pipeline import call_with_timeout, ScorerTimeout
+    from songmaker_cli.scoring.pipeline import ScorerTimeout, call_with_timeout
 
     def slow_fn() -> None:
         time.sleep(5)

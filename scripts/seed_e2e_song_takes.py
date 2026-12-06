@@ -1,4 +1,3 @@
-# ruff: noqa: E402
 """Seed playable takes directly against the database for the end-to-end specs.
 
 The specs that need a song with takes (the take folds, menu, rail and share
@@ -43,10 +42,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from repo_path import prepend_own_checkout_src
 from sqlalchemy.orm import Session
-
-prepend_own_checkout_src(__file__)
 
 from songmaker_cli.api_helpers import unique_song_slug
 from songmaker_cli.config import find_project_root
