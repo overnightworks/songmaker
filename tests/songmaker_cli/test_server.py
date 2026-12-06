@@ -1542,6 +1542,8 @@ def _pwa_test_app(tmp_path: Path, factory, *, create_files: bool) -> TestClient:
         (sk_dir / "manifest.webmanifest").write_text('{"name":"Songmaker"}')
         (sk_dir / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
         (sk_dir / "icon-512.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (sk_dir / "robots.txt").write_text("User-agent: *\nDisallow:\n")
+        (sk_dir / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
 
     ctx = make_app_context(db=factory, audio_dir=audio_dir, data_dir=data_dir)
     app = create_app(audio_dir, data_dir, tmp_path, ctx=ctx)
@@ -1562,6 +1564,8 @@ def test_service_worker_served_with_correct_mime_and_sw_allowed_header(
     ("/manifest.webmanifest", "application/manifest+json"),
     ("/icon-192.png", "image/png"),
     ("/icon-512.png", "image/png"),
+    ("/robots.txt", "text/plain"),
+    ("/favicon.svg", "image/svg+xml"),
 ])
 def test_pwa_static_served_with_correct_mime(
     tmp_path: Path, path: str, expected_mime: str, pg_factory,
@@ -1577,6 +1581,8 @@ def test_pwa_static_served_with_correct_mime(
     "/manifest.webmanifest",
     "/icon-192.png",
     "/icon-512.png",
+    "/robots.txt",
+    "/favicon.svg",
 ])
 def test_pwa_route_honest_404_when_file_missing(tmp_path: Path, path: str, pg_factory) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=False)

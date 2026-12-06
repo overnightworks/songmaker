@@ -57,7 +57,9 @@ from songmaker_cli.constants import (
     GZIP_COMPRESS_LEVEL,
     GZIP_MINIMUM_SIZE_BYTES,
     HTTP_NOT_FOUND,
-    PWA_ICON_PATHS,
+    ROOT_STATIC_FILES,
+    ROOT_STATIC_PATHS,
+    RootStaticFile,
 )
 from songmaker_cli.conversation_api import end_running_chat_turns
 from songmaker_cli.cover_runner import cover_runner_loop, reconcile_reaped_cover_jobs
@@ -236,55 +238,22 @@ def _install_error_handlers(app: FastAPI) -> None:
         )
 
 
-def _install_pwa_assets(app: FastAPI, sveltekit_dir: Path) -> frozenset[str]:
-    """Serve the favicon, service worker, manifest and icons; return their exact paths."""
-    favicon_path = sveltekit_dir / "favicon.svg"
+def _install_root_static_files(app: FastAPI, sveltekit_dir: Path) -> None:
+    """Serve each root static file of the build under its own path."""
 
-    @app.get("/favicon.svg", include_in_schema=False)
-    async def serve_favicon() -> FileResponse:
-        return FileResponse(favicon_path, media_type="image/svg+xml")
+    def register(root_file: RootStaticFile) -> None:
+        file_path = sveltekit_dir / root_file.path.lstrip("/")
 
-    sw_path = sveltekit_dir / "service-worker.js"
-    manifest_path = sveltekit_dir / "manifest.webmanifest"
-    exact_paths = (
-        frozenset(
-            {
-                "/service-worker.js",
-                "/manifest.webmanifest",
-            }
-        )
-        | PWA_ICON_PATHS
-    )
-
-    @app.get("/service-worker.js", include_in_schema=False)
-    async def serve_service_worker() -> FileResponse:
-        if not sw_path.exists():
-            raise HTTPException(status_code=404, detail=HTTP_NOT_FOUND)  # unread: media
-        return FileResponse(
-            sw_path,
-            media_type="application/javascript",
-            headers={"Service-Worker-Allowed": "/"},
-        )
-
-    @app.get("/manifest.webmanifest", include_in_schema=False)
-    async def serve_webmanifest() -> FileResponse:
-        if not manifest_path.exists():
-            raise HTTPException(status_code=404, detail=HTTP_NOT_FOUND)  # unread: media
-        return FileResponse(manifest_path, media_type="application/manifest+json")
-
-    def register_icon_route(icon_path: str) -> None:
-        icon_file = sveltekit_dir / icon_path.lstrip("/")
-
-        @app.get(icon_path, include_in_schema=False)
-        async def serve_icon() -> FileResponse:
-            if not icon_file.exists():
+        @app.get(root_file.path, include_in_schema=False)
+        async def serve_root_static_file() -> FileResponse:
+            if not file_path.exists():
                 raise HTTPException(status_code=404, detail=HTTP_NOT_FOUND)  # unread: media
-            return FileResponse(icon_file, media_type="image/png")
+            return FileResponse(
+                file_path, media_type=root_file.media_type, headers=dict(root_file.headers)
+            )
 
-    for icon_path in sorted(PWA_ICON_PATHS):
-        register_icon_route(icon_path)
-
-    return exact_paths
+    for root_file in ROOT_STATIC_FILES:
+        register(root_file)
 
 
 def build_web_auth(
@@ -402,7 +371,7 @@ def create_app(
     if sveltekit_app_dir.exists():
         app.mount("/_app", StaticFiles(directory=str(sveltekit_app_dir)), name="sveltekit-app")
 
-    _pwa_exact_paths = _install_pwa_assets(app, sveltekit_dir)
+    _install_root_static_files(app, sveltekit_dir)
     page_shell = PageShell.read(sveltekit_dir / "index.html")
     app.state.page_shell = page_shell
 
@@ -417,7 +386,7 @@ def create_app(
         if (
             not request.url.path.startswith("/_app/")
             and not request.url.path.startswith("/shared/")
-            and request.url.path not in _pwa_exact_paths
+            and request.url.path not in ROOT_STATIC_PATHS
             and page_shell is not None
         ):
             return page_shell.answer(request)

@@ -28,7 +28,7 @@ from webauth.policies import (
 )
 from webauth.sign_in_routes import SignInPaths
 
-from songmaker_cli.constants import PWA_ICON_PATHS, RESOURCE_EVENT_STREAM_PATH
+from songmaker_cli.constants import RESOURCE_EVENT_STREAM_PATH, ROOT_STATIC_PATHS
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -98,13 +98,9 @@ AUDIO_ROUTE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
 # (the `monitoring-token` file the platform generates, no minimum length in code) is the bound.
 HEALTH_DETAILS_PATH: Final = "/health/details"
 
-RATE_LIMIT_EXEMPT_PATHS: Final[frozenset[str]] = frozenset({
-    HEALTH_DETAILS_PATH,
-    "/manifest.webmanifest",
-    "/robots.txt",
-    "/favicon.svg",
-    "/service-worker.js",
-}) | PWA_ICON_PATHS
+RATE_LIMIT_EXEMPT_PATHS: Final[frozenset[str]] = (
+    frozenset({HEALTH_DETAILS_PATH}) | ROOT_STATIC_PATHS
+)
 
 # The fleet's sign-in routes, webauth's defaults; the webauth installer derives their CSRF,
 # rate-limit, body-size and cache rules ahead of songmaker's own. The back-channel route's Logout
