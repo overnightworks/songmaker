@@ -1080,7 +1080,8 @@ def test_home_lists_read_in_a_fixed_number_of_statements(
     finally:
         event.remove(engine, "before_cursor_execute", handle)
 
-    assert (resp.status_code, len(resp.json()["items"])) == (200, items)
+    assert resp.status_code == 200
+    assert len(resp.json()["items"]) == items
     assert len(queries_without_session_auth(queries)) == statements, queries
 
 
