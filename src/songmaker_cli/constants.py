@@ -18,6 +18,7 @@ JOB_ERROR_WORKER_STREAM_SILENT: Final[str] = "Worker stream went silent"
 HTTP_NOT_FOUND: Final[str] = "Not Found"
 AUDIO_FILE_NOT_FOUND: Final[str] = "Audio file not found"
 
+
 @dataclass(frozen=True)
 class RootStaticFile:
     """A file of the frontend build served at the site root under its own name."""
@@ -39,7 +40,7 @@ ROOT_STATIC_FILES: Final[tuple[RootStaticFile, ...]] = (
         "/service-worker.js", "application/javascript", {"Service-Worker-Allowed": "/"}
     ),
 )
-ROOT_STATIC_PATHS: Final[frozenset[str]] = frozenset(file.path for file in ROOT_STATIC_FILES)
+ROOT_STATIC_PATHS: Final[frozenset[str]] = frozenset(root_file.path for root_file in ROOT_STATIC_FILES)
 
 MODEL_AVAILABLE_MODES: Final[frozenset[str]] = frozenset({
     "turbo",
