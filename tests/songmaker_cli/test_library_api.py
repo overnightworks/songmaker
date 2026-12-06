@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from slugify import slugify
 from sqlalchemy import event, select
 from support.query_counting import count_queries
+from support.route_budget import queries_without_session_auth
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -1073,15 +1074,14 @@ def test_home_lists_read_in_a_fixed_number_of_statements(
         session.commit()
         engine = session.get_bind()
 
-    queries, handle = count_queries(engine, excluding="user_sessions")
+    queries, handle = count_queries(engine)
     try:
         resp = client.get(path)
     finally:
         event.remove(engine, "before_cursor_execute", handle)
 
-    assert resp.status_code == 200
-    assert len(resp.json()["items"]) == items
-    assert len(queries) == statements, f"expected {statements} statements, got {queries}"
+    assert (resp.status_code, len(resp.json()["items"])) == (200, items)
+    assert len(queries_without_session_auth(queries)) == statements, queries
 
 
 def test_search_requires_query(alice: TestClient) -> None:

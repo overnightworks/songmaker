@@ -7,19 +7,15 @@ from collections.abc import Callable
 from sqlalchemy import event
 
 
-def count_queries(
-    engine, *substrings: str, excluding: str | None = None,
-) -> tuple[list[str], Callable]:
+def count_queries(engine, *substrings: str) -> tuple[list[str], Callable]:
     """Register a query-count probe; caller removes it via the returned handle.
 
-    It records the statements naming every substring and, when given, not ``excluding``."""
+    It records the statements naming every substring."""
     queries: list[str] = []
 
     def _record(conn, cursor, statement, parameters, context, executemany) -> None:
         lowered = statement.lower()
-        if all(s.lower() in lowered for s in substrings) and (
-            excluding is None or excluding.lower() not in lowered
-        ):
+        if all(s.lower() in lowered for s in substrings):
             queries.append(statement)
 
     event.listen(engine, "before_cursor_execute", _record)
