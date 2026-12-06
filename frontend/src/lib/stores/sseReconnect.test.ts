@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pinNonSecretRandom } from '#lib/test-utils/non-secret-random.ts';
 
 import {
 	SSE_IMMEDIATE_REOPEN_MIN_GAP_MS,
@@ -28,21 +29,21 @@ describe('nextReconnectDelayMs', () => {
 	});
 
 	it('caps the delay once attempts exceed the ceiling', () => {
-		vi.spyOn(Math, 'random').mockReturnValue(0);
+		pinNonSecretRandom(0);
 		const farAttempt = nextReconnectDelayMs(20);
 		vi.restoreAllMocks();
 		expect(farAttempt).toBe(SSE_RECONNECT_MAX_DELAY_MS);
 	});
 
 	it('never waits longer than 10 seconds, jitter included, at any attempt', () => {
-		vi.spyOn(Math, 'random').mockReturnValue(0.9999);
+		pinNonSecretRandom(0.9999);
 		const longest = Math.max(...[1, 2, 3, 4, 5, 10, 20].map(nextReconnectDelayMs));
 		vi.restoreAllMocks();
 		expect(longest).toBeLessThanOrEqual(10_000);
 	});
 
 	it('is monotonically non-decreasing at the jitter floor as attempts grow', () => {
-		vi.spyOn(Math, 'random').mockReturnValue(0);
+		pinNonSecretRandom(0);
 		const delays = [1, 2, 3, 4, 5, 6].map((attempt) => nextReconnectDelayMs(attempt));
 		vi.restoreAllMocks();
 		for (let i = 1; i < delays.length; i++) {

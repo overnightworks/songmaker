@@ -59,28 +59,14 @@
 	}
 </script>
 
-<!-- Keyboard users reach the row through its button, so the row takes no focus. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<li
-	id={`reference-${reference.id}`}
-	class="reference-row"
-	class:playing
-	class:highlighted
-	onclick={(event) => {
-		if ((event.target as Element).closest('.reference-uses')) return;
-		ontoggle();
-	}}
->
+<li id={`reference-${reference.id}`} class="reference-row" class:playing class:highlighted>
 	<button
 		type="button"
 		class="reference-play"
 		aria-label={pageText(playing ? 'referenceRow.pause' : 'referenceRow.play', {
 			filename: reference.filename
 		})}
-		onclick={(event) => {
-			event.stopPropagation();
-			ontoggle();
-		}}
+		onclick={ontoggle}
 	>
 		<Icon name={playing ? 'pause' : 'play'} size={16} />
 	</button>
@@ -95,10 +81,7 @@
 					class="reference-used"
 					aria-expanded={usesOpen}
 					aria-controls={usesOpen ? `uses-${reference.id}` : undefined}
-					onclick={(event) => {
-						event.stopPropagation();
-						onusestoggle();
-					}}
+					onclick={onusestoggle}
 				>
 					{usedLabel()}
 				</button>
@@ -117,16 +100,11 @@
 		aria-label={pageText(reference.is_kept ? 'referenceRow.unkeep' : 'referenceRow.keep', {
 			filename: reference.filename
 		})}
-		onclick={(event) => {
-			event.stopPropagation();
-			onkeeptoggle();
-		}}
+		onclick={onkeeptoggle}
 	>
 		<Icon name={reference.is_kept ? 'heart-filled' : 'heart'} size={16} />
 	</button>
-	<!-- The menu's clicks are the menu's own, never the row's preview toggle. -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<span class="reference-menu" onclick={(event) => event.stopPropagation()}>
+	<span class="reference-menu">
 		<ReferenceMenu
 			filename={reference.filename}
 			inUse={reference.in_use}
@@ -151,10 +129,19 @@
 		min-width: 0;
 		min-height: 56px;
 		padding: 6px 14px;
+		position: relative;
 		cursor: pointer;
 	}
 
+	/* The play button's hit area spans the row, so a pointer anywhere on it toggles the preview. */
+	.reference-play::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
 	.reference-uses {
+		position: relative;
 		flex: 1 0 100%;
 		margin: 0 -14px -6px;
 		cursor: default;
@@ -211,6 +198,7 @@
 		align-items: center;
 		justify-content: center;
 		flex: none;
+		position: relative;
 		padding: 0;
 		background: none;
 		border: none;
@@ -224,6 +212,7 @@
 	}
 
 	.reference-menu {
+		position: relative;
 		display: flex;
 		flex: none;
 	}

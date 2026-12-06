@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pinNonSecretRandom } from '#lib/test-utils/non-secret-random.ts';
 
 import {
 	AudioVisualizer,
@@ -194,7 +195,7 @@ describe('AudioVisualizer', () => {
 	it('shows particles only after a bass hit begins and does not add another burst for sustained bass', () => {
 		const drawing = fakeCanvas();
 		const visualizer = new AudioVisualizer();
-		vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		pinNonSecretRandom(0.5);
 
 		visualizer.drawFrame(
 			drawing.canvas,

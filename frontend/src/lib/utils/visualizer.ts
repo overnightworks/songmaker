@@ -1,3 +1,5 @@
+import { nonSecretUnitRandom } from './nonSecretRandom.ts';
+
 export const FFT_SIZE = 1024;
 const MAX_PARTICLES = 150;
 const BASS_THRESHOLD = 0.35;
@@ -225,10 +227,6 @@ function drawRings({
 	}
 }
 
-function unitRandom(): number {
-	return Math.random(); // NOSONAR(S2245) Animation particles do not generate secrets or security tokens.
-}
-
 function spawnParticles(
 	particles: Particle[],
 	bassE: number,
@@ -238,20 +236,20 @@ function spawnParticles(
 ): void {
 	for (let i = 0; i < Math.floor(bassE * 20); i++) {
 		if (particles.length >= MAX_PARTICLES) break;
-		const angle = unitRandom() * Math.PI * 2;
+		const angle = nonSecretUnitRandom() * Math.PI * 2;
 		const speed = 2 + bassE * 8;
-		const dist = 10 + unitRandom() * 30;
+		const dist = 10 + nonSecretUnitRandom() * 30;
 		particles.push({
 			x: w / 2 + Math.cos(angle) * dist,
 			y: cy + Math.sin(angle) * dist * 0.6,
-			vx: Math.cos(angle) * speed * (0.5 + unitRandom()),
-			vy: Math.sin(angle) * speed * 0.6 * (0.5 + unitRandom()),
+			vx: Math.cos(angle) * speed * (0.5 + nonSecretUnitRandom()),
+			vy: Math.sin(angle) * speed * 0.6 * (0.5 + nonSecretUnitRandom()),
 			life: 1,
-			decay: 0.01 + unitRandom() * 0.02,
+			decay: 0.01 + nonSecretUnitRandom() * 0.02,
 			r: colors.ar,
 			g: colors.ag,
 			b: colors.ab,
-			size: 1.5 + unitRandom() * 3
+			size: 1.5 + nonSecretUnitRandom() * 3
 		});
 	}
 }
