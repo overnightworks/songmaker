@@ -3,6 +3,6 @@ agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
 role = "builder"
 base = "43ef44b6d0c0dc48523c30cd08a0d72182d95490"
 branch = "claude/issue-3669-each-day-s-new-evidence-records-are-anch"
-scope = [".github/workflows/ci.yml", ".importlinter", "docker/music-worker.Dockerfile", "docs/architecture.md", "docs/security.md", "pyproject.toml", "quality/baseline.toml", "scripts/static_checks.sh", "src/songmaker_cli/anchor_evidence.py", "src/songmaker_cli/db/migrations/versions", "src/songmaker_cli/db/queries/take_evidence.py", "src/songmaker_cli/db/take_evidence_model.py", "src/songmaker_cli/take_evidence.py", "src/songmaker_cli/timestamp_proofs.py", "src/songmaker_cli/worker_base.py", "tests", "uv.lock"]
+scope = [".github/workflows/ci.yml", ".importlinter", "docker/music-worker.Dockerfile", "docs/architecture.md", "docs/security.md", "pyproject.toml", "quality/baseline.toml", "scripts/dead-symbols.allow", "scripts/static_checks.sh", "src/songmaker_cli/anchor_evidence.py", "src/songmaker_cli/db/migrations/versions", "src/songmaker_cli/db/queries/take_evidence.py", "src/songmaker_cli/db/take_evidence_model.py", "src/songmaker_cli/take_evidence.py", "src/songmaker_cli/timestamp_proofs.py", "src/songmaker_cli/worker_base.py", "tests", "uv.lock"]
 opened_commit = "3d4d89cbc1af6586fc8b736f5ea0caafd1f66f81"
 whole_reason = "The anchor tables, the daily stamp and the upgrade pass of one command do not split without tables nobody writes or a stamp nobody upgrades."
