@@ -1378,7 +1378,7 @@ rest: such a turn is stored as failed with `chatFailure.serverRestarted`, not
 
 After stopping its background loops, `server.lifespan` awaits
 `ctx.slot_releases.drain()` so pending stream-slot releases finish before
-the event loop closes.
+the event loop closes, then closes the Redis clients and the held agent backend.
 
 `GET /api/resource-events/stream` is the authenticated read side. Its auth check and
 handshake use one function-local DB session that closes before the response begins;

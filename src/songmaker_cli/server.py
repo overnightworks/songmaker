@@ -195,10 +195,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
                     task.cancel()
                 await asyncio.gather(*(task for _name, task in loop_tasks), return_exceptions=True)
     finally:
-        await close_agent_backend(app)
         await ctx.slot_releases.drain()
         await ctx.async_redis.aclose()
         await ctx.wake_redis.aclose()
+        await close_agent_backend(app)
 
 
 def audio_path_rejected_handler(
