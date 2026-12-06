@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,6 +28,22 @@ class AnchorState(StrEnum):
     COMPLETE = "complete"
 
 
+@dataclass(frozen=True)
+class TakeAnchor:
+    state: AnchorState
+    day: str | None = None
+    record_document: str | None = None
+    proof_base64: str | None = None
+    calendar_claimed_bitcoin_block_height: int | None = None
+
+
+@dataclass(frozen=True)
+class EvidenceVerdict:
+    status: EvidenceStatus
+    changed_parts: tuple[EvidencePart, ...]
+    anchor: TakeAnchor
+
+
 class TakeAnchorResponse(BaseModel):
     """Where the take's record stands in the day's public timestamp.
 
@@ -35,8 +52,6 @@ class TakeAnchorResponse(BaseModel):
     holds a Bitcoin attestation. A record changed since its day was stamped keeps the state and
     the day, and answers no document or proof.
     """
-
-    model_config = ConfigDict(from_attributes=True)
 
     state: AnchorState
     day: str | None = Field(
@@ -60,6 +75,7 @@ class TakeAnchorResponse(BaseModel):
 
 
 class TakeEvidenceResponse(BaseModel):
+    # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
     model_config = ConfigDict(from_attributes=True)
 
     status: EvidenceStatus
@@ -67,6 +83,17 @@ class TakeEvidenceResponse(BaseModel):
     anchor: TakeAnchorResponse
 
     @classmethod
-    def from_orm(cls, verdict: object) -> TakeEvidenceResponse:
-        """`verdict` carries a `status`, its `changed_parts` and its `anchor`."""
-        return cls.model_validate(verdict)
+    def from_orm(cls, verdict: EvidenceVerdict) -> TakeEvidenceResponse:
+        return cls(
+            status=verdict.status,
+            changed_parts=list(verdict.changed_parts),
+            anchor=TakeAnchorResponse(
+                state=verdict.anchor.state,
+                day=verdict.anchor.day,
+                record_document=verdict.anchor.record_document,
+                proof_base64=verdict.anchor.proof_base64,
+                calendar_claimed_bitcoin_block_height=(
+                    verdict.anchor.calendar_claimed_bitcoin_block_height
+                ),
+            ),
+        )
