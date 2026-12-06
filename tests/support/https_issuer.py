@@ -1,8 +1,8 @@
 """An HTTPS issuer stand-in a child web process reaches by URL.
 
-``FakeIssuer``'s key set and token answers sit behind a certificate a throwaway ``trustme`` authority issues. A
-child trusts it only through ``SSL_CERT_FILE``, which the production HTTPS client honours, so
-the refresh runs the production transport and verification end to end.
+``FakeIssuer``'s key set and token answers sit behind a certificate a throwaway ``trustme``
+authority issues. A child trusts it only through ``SSL_CERT_FILE``, which the production HTTPS
+client honours, so the refresh runs the production transport and verification end to end.
 """
 
 from __future__ import annotations
