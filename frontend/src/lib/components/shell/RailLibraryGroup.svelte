@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { openCollection } from '#lib/stores/collection.ts';
 	import {
 		albumWhoseSongsShow,
@@ -53,8 +54,7 @@
 	const albums = $derived($albumList);
 	const songs = $derived($songList);
 	const songsByAlbum = $derived.by(() => {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt per derivation, never mutated reactively
-		const index = new Map<string, SongItem[]>();
+		const index = new SvelteMap<string, SongItem[]>();
 		for (const song of songs) {
 			const albumSongs = index.get(song.album_id);
 			if (albumSongs) albumSongs.push(song);

@@ -37,6 +37,8 @@
 		ondelete: () => void;
 	} = $props();
 
+	const playId = $derived(`reference-play-${reference.id}`);
+
 	function lengthLabel(durationSec: number | null): string {
 		return durationSec === null ? NO_LENGTH : formatTime(durationSec);
 	}
@@ -59,53 +61,44 @@
 	}
 </script>
 
-<!-- Keyboard users reach the row through its button, so the row takes no focus. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<li
-	id={`reference-${reference.id}`}
-	class="reference-row"
-	class:playing
-	class:highlighted
-	onclick={(event) => {
-		if ((event.target as Element).closest('.reference-uses')) return;
-		ontoggle();
-	}}
->
+<li id={`reference-${reference.id}`} class="reference-row" class:playing class:highlighted>
+	<label class="reference-hit" for={playId} aria-hidden="true"></label>
 	<button
 		type="button"
+		id={playId}
 		class="reference-play"
 		aria-label={pageText(playing ? 'referenceRow.pause' : 'referenceRow.play', {
 			filename: reference.filename
 		})}
-		onclick={(event) => {
-			event.stopPropagation();
-			ontoggle();
-		}}
+		onclick={ontoggle}
 	>
 		<Icon name={playing ? 'pause' : 'play'} size={16} />
 	</button>
 	<span class="reference-text">
-		<span class="reference-name" title={reference.filename}>{reference.filename}</span>
+		<label class="reference-name" for={playId} title={reference.filename}>
+			{reference.filename}
+		</label>
 		<span class="reference-meta">
-			{metaLabel()}{#if reference.deletes_at !== null}{WORD_GAP}<ReferenceExpiry
-					deletesAt={reference.deletes_at}
-					{now}
-				/>{/if}{#if reference.in_use}{META_SEPARATOR}<button
+			<label class="reference-length" for={playId}>
+				{metaLabel()}
+			</label>{#if reference.deletes_at !== null}{WORD_GAP}<label
+					class="reference-expiry"
+					for={playId}
+				>
+					<ReferenceExpiry deletesAt={reference.deletes_at} {now} />
+				</label>{/if}{#if reference.in_use}{META_SEPARATOR}<button
 					type="button"
 					class="reference-used"
 					aria-expanded={usesOpen}
 					aria-controls={usesOpen ? `uses-${reference.id}` : undefined}
-					onclick={(event) => {
-						event.stopPropagation();
-						onusestoggle();
-					}}
+					onclick={onusestoggle}
 				>
 					{usedLabel()}
 				</button>
 			{/if}
 		</span>
 		{#if fault !== null}
-			<span class="reference-meta reference-fault" role="alert">{fault}</span>
+			<label class="reference-meta reference-fault" for={playId} role="alert">{fault}</label>
 		{/if}
 	</span>
 	<button
@@ -117,16 +110,11 @@
 		aria-label={pageText(reference.is_kept ? 'referenceRow.unkeep' : 'referenceRow.keep', {
 			filename: reference.filename
 		})}
-		onclick={(event) => {
-			event.stopPropagation();
-			onkeeptoggle();
-		}}
+		onclick={onkeeptoggle}
 	>
 		<Icon name={reference.is_kept ? 'heart-filled' : 'heart'} size={16} />
 	</button>
-	<!-- The menu's clicks are the menu's own, never the row's preview toggle. -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<span class="reference-menu" onclick={(event) => event.stopPropagation()}>
+	<span class="reference-menu">
 		<ReferenceMenu
 			filename={reference.filename}
 			inUse={reference.in_use}
@@ -151,10 +139,18 @@
 		min-width: 0;
 		min-height: 56px;
 		padding: 6px 14px;
+		position: relative;
 		cursor: pointer;
 	}
 
+	/* The label spans the row, so a pointer anywhere on it presses the play button. */
+	.reference-hit {
+		position: absolute;
+		inset: 0;
+	}
+
 	.reference-uses {
+		position: relative;
 		flex: 1 0 100%;
 		margin: 0 -14px -6px;
 		cursor: default;
@@ -183,6 +179,7 @@
 		align-items: center;
 		justify-content: center;
 		flex: none;
+		position: relative;
 		width: 32px;
 		height: 32px;
 		padding: 0;
@@ -211,6 +208,7 @@
 		align-items: center;
 		justify-content: center;
 		flex: none;
+		position: relative;
 		padding: 0;
 		background: none;
 		border: none;
@@ -224,8 +222,18 @@
 	}
 
 	.reference-menu {
+		position: relative;
 		display: flex;
 		flex: none;
+	}
+
+	/* The labels sit above the overlay so their tooltips and text selection work; a click on them presses the play button. */
+	.reference-name,
+	.reference-length,
+	.reference-expiry,
+	.reference-fault {
+		position: relative;
+		cursor: pointer;
 	}
 
 	.reference-name {
@@ -262,6 +270,7 @@
 	}
 
 	.reference-fault {
+		display: block;
 		color: var(--fail);
 	}
 

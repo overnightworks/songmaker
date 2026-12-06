@@ -13,7 +13,7 @@ import ts from 'typescript-eslint';
 // import.meta.glob -- are refused outright rather than checked.
 // The wire shapes come from the generator: a hand-written interface or object
 // type in lib/api is a twin of an api_models model that drifts unseen; a
-// frontend-only call shape carries a reasoned line marker. types.ts is the
+// frontend-only call shape has no snake_case key. types.ts is the
 // generator's own output, so its block keeps only the transport selectors.
 // The transport block must stay the last one that sets no-restricted-imports
 // for these files; the later no-restricted-syntax block re-states the
@@ -63,8 +63,11 @@ const KIT_HISTORY_LAYOUT_SYNTAX = [
 const NO_HAND_WRITTEN_WIRE_SHAPE =
 	'lib/api declares no wire shape: import the generated type from ./types, ' +
 	'or add the model to api_models.';
-const WIRE_SHAPE_SYNTAX = ['TSInterfaceDeclaration', 'TSTypeLiteral'].map((selector) => ({
-	selector,
+// Wire bodies are the api_models models, whose keys are snake_case; a shape
+// with only camelCase or single-word keys is a call argument or transport state.
+const SNAKE_CASE_KEY = 'TSPropertySignature > Identifier.key[name=/[a-z0-9]_[a-z0-9]/]';
+const WIRE_SHAPE_SYNTAX = ['TSInterfaceDeclaration', 'TSTypeLiteral'].map((node) => ({
+	selector: `${node}:has(${SNAKE_CASE_KEY})`,
 	message: NO_HAND_WRITTEN_WIRE_SHAPE
 }));
 

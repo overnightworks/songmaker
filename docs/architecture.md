@@ -828,8 +828,7 @@ over the builtins, so one saved knob would null all the others. When a routed mo
 regenerate `types.ts` and run the check. The co-writer stream frames
 (`ChatTurnFinalFrame`, the two error frames and the three stream events) are
 songmaker's own exported models; `lib/api` declares no wire shape of its own: ESLint refuses a
-hand-written interface or object type there, and a frontend-only call shape
-carries a line marker with its reason.
+hand-written interface or object type literal there that has a snake_case key.
 The co-writer's answer arrives in pieces, and the bubble shows the round being written: the first piece after a tool call starts the text anew (`lib/utils/cowriter-stream.ts`), so the words shown at the end are the stored answer.
 `CoWriterPanel.svelte` renders the chat through the design kit's `HelperChat` (messages, thinking line, tool-call rows, composer) and keeps what the kit has no seat for: its header with the conversations menu, the AI notice, the memory editor, the mention candidates, their keys and the bar (the kit draws the list), the problem line with its retry, and the reading-place memory.
 

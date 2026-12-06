@@ -18,7 +18,6 @@ export async function generateSong(
 	});
 }
 
-// eslint-disable-next-line no-restricted-syntax -- camelCase call arguments, not a wire body
 interface RepaintOptions {
 	lyrics?: string | null;
 	prompt?: string | null;
@@ -62,7 +61,6 @@ export async function repaintGeneration(
 	});
 }
 
-// eslint-disable-next-line no-restricted-syntax -- camelCase call arguments, not a wire body
 interface CoverOptions {
 	lyrics?: string | null;
 	prompt?: string | null;
