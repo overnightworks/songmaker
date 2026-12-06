@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import codecs
 import threading
 import time
 from collections.abc import Awaitable, Callable
@@ -11,6 +12,7 @@ import fakeredis
 import fakeredis.aioredis
 import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 from uvicorn.main import STARTUP_FAILURE
@@ -141,6 +143,24 @@ class _Worker:
         # The app's connection is bound to the test client's event loop.
         inspector = fakeredis.aioredis.FakeRedis(server=self._server)
         return await getattr(inspector, operation)(lm_failure_key(_WORKER_ID), *arguments)
+
+
+async def _answer_nothing(scope: Any, receive: Any, send: Any) -> None:
+    return None
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _first_imports_done_before_any_thread() -> None:
+    """Import in this thread what the server and the driver thread would import on first use.
+
+    Two threads importing for the first time at once can fail with a `KeyError` inside
+    importlib on CPython 3.14, so the server thread and the driver thread find every module loaded.
+    """
+    config = uvicorn.Config(_answer_nothing, log_config=None)
+    config.load()
+    config.get_loop_factory()
+    httpx.Client().close()
+    codecs.lookup("idna")  # a socket's first connect to a host name loads the IDNA codec
 
 
 @pytest.fixture
