@@ -14,6 +14,7 @@ import pytest
 import redis
 from support.redis_clock import until_redis_has_passed
 from support.redis_server import lose_everything, settle_the_real_servers_epoch
+from support.redis_that_can_be_partitioned import RedisThatCanBePartitioned
 from support.redis_that_loses_its_first_lock import RedisThatLosesItsFirstLock
 from support.refused_download import attempt_download_that_must_not_run
 
@@ -218,3 +219,44 @@ def test_a_download_whose_lock_was_lost_ends_and_leaves_the_new_holders_label(
         return await read_download_in_progress(new_holder, "sft")
 
     assert _in_two_processes(redis_url, scenario) == "job-2"
+
+
+def test_a_download_cut_off_for_longer_than_its_span_ends_and_leaves_the_new_holders_label(
+    redis_url: str, short_download_lock: None,
+) -> None:
+    settle_the_real_servers_epoch(redis_url)
+
+    async def scenario() -> str | None:
+        holder = RedisThatCanBePartitioned.from_url(redis_url)
+        new_holder = create_async_redis(redis_url)
+        entered, cancelled = asyncio.Event(), asyncio.Event()
+
+        async def download_through_the_partition() -> None:
+            async with single_flight_download(holder, "sft", "job-1"):
+                holder.partition()
+                entered.set()
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    cancelled.set()
+                    raise
+
+        try:
+            download = asyncio.create_task(download_through_the_partition())
+            async with asyncio.timeout(DOWNLOAD_LOST_WITHIN_SECONDS):
+                await entered.wait()
+                await cancelled.wait()
+                while await download_locks(new_holder).acquire("sft") is None:
+                    await asyncio.sleep(0.01)
+                await new_holder.set(download_key("sft"), "job-2")
+                holder.heal()
+                with pytest.raises(DownloadLockLost) as lost:
+                    await download
+            assert lost.value.mode == "sft"
+            return await read_download_in_progress(new_holder, "sft")
+        finally:
+            holder.heal()
+            await holder.aclose()
+            await new_holder.aclose()
+
+    assert asyncio.run(scenario()) == "job-2"
