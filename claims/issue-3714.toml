@@ -3,6 +3,6 @@ agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
 role = "builder"
 base = "18d16ea5e839449ed4859571c5e30146692fdf4e"
 branch = "claude/issue-3714-the-frontend-needs-no-suppression"
-scope = ["frontend/eslint.config.js", "frontend/src", "quality/baseline.toml"]
+scope = ["docs/architecture.md", "frontend/e2e/references-list.spec.ts", "frontend/e2e/share-playlist-player.spec.ts", "frontend/eslint.config.js", "frontend/src", "quality/baseline.toml"]
 opened_commit = "76a989691b6f9c5d4c0ffd511dcc56c6b4447898"
 whole_reason = "One frontend lint configuration and the markers across the frontend that its narrowing and their code changes remove together."
