@@ -219,7 +219,11 @@ def build_fake_worker_deps(
         worker_id=settings.worker_id,
         cache=cache,
         task_store=TaskStore(),
-        heartbeat=None,  # type: ignore[arg-type]
+        heartbeat=HeartbeatLoop(
+            redis=redis_client,
+            worker_id=settings.worker_id,
+            state_provider=lambda: build_state_payload(deps),
+        ),
         redis=redis_client,
         registry_client=registry_client,
         registration=WorkerRegistration(
@@ -241,11 +245,6 @@ def build_fake_worker_deps(
         shared_audio_root=settings.audio_dir,
         train_lora_runner=_fake_train_lora_runner,
         input_pool=InputPool(settings.input_pool_dir),
-    )
-    deps.heartbeat = HeartbeatLoop(
-        redis=redis_client,
-        worker_id=settings.worker_id,
-        state_provider=lambda: build_state_payload(deps),
     )
     return deps
 

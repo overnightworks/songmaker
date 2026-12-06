@@ -96,7 +96,11 @@ def make_deps(
         worker_id="acestep-worker-0",
         cache=cache,
         task_store=task_store,
-        heartbeat=None,  # type: ignore[arg-type]
+        heartbeat=HeartbeatLoop(
+            redis=redis,
+            worker_id="acestep-worker-0",
+            state_provider=lambda: build_state_payload(deps),
+        ),
         redis=redis,
         registry_client=None,
         registration=None,
@@ -104,11 +108,6 @@ def make_deps(
         audio_output_dir=tmp_path / "audio",
         internal_token=INTERNAL_TOKEN,
         generate_runner=fake_generate_runner,
-    )
-    deps.heartbeat = HeartbeatLoop(
-        redis=redis,
-        worker_id="acestep-worker-0",
-        state_provider=lambda: build_state_payload(deps),
     )
     return deps, redis
 

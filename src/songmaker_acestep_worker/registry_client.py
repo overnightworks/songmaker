@@ -5,7 +5,7 @@ import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from random import SystemRandom
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -49,6 +49,10 @@ class WorkerRegistration:
             "gpu_id": self.gpu_id,
             "vram_total_gb": self.vram_total_gb,
         }
+
+
+class WorkerRegistrar(Protocol):
+    async def register(self, registration: WorkerRegistration) -> None: ...
 
 
 class RegistryClient:

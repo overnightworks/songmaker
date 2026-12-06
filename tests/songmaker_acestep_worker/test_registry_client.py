@@ -32,26 +32,6 @@ def _make_registration() -> WorkerRegistration:
     )
 
 
-def _client_with_transport(transport: httpx.MockTransport) -> RegistryClient:
-    async def fake_sleep(_: float) -> None:
-        return None
-
-    client = RegistryClient(
-        control_plane_url="http://web:8080",
-        internal_token="secret",
-        retry_delays_seconds=(0.0, 0.0, 0.0),
-        sleeper=fake_sleep,
-    )
-    original_async_client = httpx.AsyncClient
-
-    def factory(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
-        kwargs["transport"] = transport
-        return original_async_client(*args, **kwargs)
-
-    client._async_client_factory = factory  # type: ignore[attr-defined]
-    return client
-
-
 def test_control_plane_url_strips_trailing_slash() -> None:
     client = RegistryClient(control_plane_url="http://web:8080/", internal_token="secret")
     assert client.control_plane_url == "http://web:8080"

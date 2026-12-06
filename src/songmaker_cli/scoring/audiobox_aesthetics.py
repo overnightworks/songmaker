@@ -13,16 +13,24 @@ import logging
 import threading
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
 
 from songmaker_cli.env_override import temporary_env_override
+from songmaker_cli.invariants import expect_present
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.models import AudioBoxScore
 from songmaker_cli.scoring.pipeline import AudioData, PipelineConfig, register
 
 log = logging.getLogger(__name__)
 
-_predictor: object | None = None
+
+class AestheticsPredictor(Protocol):
+    """The one call of the loaded AudioBox model that scoring makes."""
+
+    def forward(self, batch: list[dict[str, str]]) -> list[dict[str, float]]: ...
+
+
+_predictor: AestheticsPredictor | None = None
 _predictor_device: str | None = None
 _predictor_lock = threading.Lock()
 
@@ -70,7 +78,7 @@ def score_audiobox(
     predictor = get_predictor(
         effective_config.audiobox_checkpoint_path(), device=effective_config.device,
     )
-    result = predictor.forward([{"path": str(mp3_path)}])  # type: ignore[union-attr]
+    result = predictor.forward([{"path": str(mp3_path)}])
 
     scores = result[0]
     log.info(
@@ -89,7 +97,7 @@ def score_audiobox(
 def get_predictor(
     checkpoint: Path,
     device: str = "cpu",
-) -> object:
+) -> AestheticsPredictor:
     """Return a cached AudioBox predictor, loading on first use.
 
     Uses a threading lock around CUDA_VISIBLE_DEVICES mutation
@@ -108,4 +116,4 @@ def get_predictor(
                 log.info("audiobox_model.started", extra={"device": device})
                 _predictor = AesPredictor(checkpoint_pth=str(checkpoint))
             _predictor_device = device
-    return _predictor
+    return expect_present(_predictor, "A predictor is loaded for the requested device")

@@ -133,7 +133,11 @@ def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
         worker_id=worker_id,
         cache=cache,
         task_store=task_store,
-        heartbeat=None,  # type: ignore[arg-type]
+        heartbeat=HeartbeatLoop(
+            redis=redis_client,
+            worker_id=worker_id,
+            state_provider=lambda: build_state_payload(deps),
+        ),
         redis=redis_client,
         registry_client=None,
         registration=None,
@@ -146,12 +150,6 @@ def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
         train_lora_runner=default_train_lora_runner,
         gpu_health_checker=lambda: check_gpu_health(settings.gpu_id or 0),
         input_pool=input_pool,
-    )
-
-    deps.heartbeat = HeartbeatLoop(
-        redis=redis_client,
-        worker_id=worker_id,
-        state_provider=lambda: build_state_payload(deps),
     )
 
     if settings.control_plane_url:

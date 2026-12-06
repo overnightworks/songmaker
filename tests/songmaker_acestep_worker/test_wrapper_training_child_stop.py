@@ -11,6 +11,7 @@ from typing import TypeVar
 import fakeredis.aioredis
 import httpx
 import pytest
+from redis.asyncio import Redis
 from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
 from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
@@ -65,7 +66,7 @@ async def _generation_completes(store: TaskStore, task_id: str, **_: object) -> 
 
 @dataclass(frozen=True)
 class _GpuHold:
-    redis: fakeredis.aioredis.FakeRedis
+    redis: Redis
     worker_id: str
 
     async def exists(self) -> bool:
@@ -84,8 +85,8 @@ class _Worker:
     hold_token: str = ""
 
     @property
-    def redis(self) -> fakeredis.aioredis.FakeRedis:
-        return self.deps.redis  # type: ignore[return-value]
+    def redis(self) -> Redis:
+        return self.deps.redis
 
     async def hold_exists(self) -> bool:
         return await _GpuHold(self.redis, self.deps.worker_id).exists()
@@ -128,7 +129,11 @@ def _worker_deps(
         worker_id=worker_id,
         cache=cache,
         task_store=TaskStore(),
-        heartbeat=None,  # type: ignore[arg-type]
+        heartbeat=HeartbeatLoop(
+            redis=redis,
+            worker_id=worker_id,
+            state_provider=lambda: build_state_payload(deps),
+        ),
         redis=redis,
         registry_client=None,
         registration=None,
@@ -136,11 +141,6 @@ def _worker_deps(
         audio_output_dir=tmp_path / "audio",
         internal_token="test-internal-token",
         generate_runner=_generation_completes,
-    )
-    deps.heartbeat = HeartbeatLoop(
-        redis=redis,
-        worker_id=deps.worker_id,
-        state_provider=lambda: build_state_payload(deps),
     )
     return deps
 

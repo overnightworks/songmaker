@@ -14,7 +14,7 @@ from songmaker_cli.db.models import Album, Job, Song, Version
 from songmaker_cli.job_types import JobStatus, JobType
 
 PERSON_NAME = "pat"
-REFRESH_TOKEN = "refresh-token-of-pat"  # noqa: S105
+REFRESH_TOKEN = "refresh-token-of-pat"
 REQUEST_TIMEOUT_SECONDS = 10.0
 DEADLINE_SECONDS = 20.0
 SONG_ID = "song-of-pat"

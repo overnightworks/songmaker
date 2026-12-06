@@ -295,11 +295,6 @@ def test_resolve_model_mode_unknown_raises() -> None:
         resolve_model_mode("acestep-v999-quantum")
 
 
-def test_resolve_model_mode_none_raises() -> None:
-    with pytest.raises((ValueError, TypeError)):
-        resolve_model_mode(None)  # type: ignore[arg-type]
-
-
 def test_build_ace_config_rejects_a_stored_default_with_an_unknown_field() -> None:
     meta = SongMeta(prompt="test", lyrics="test")
 

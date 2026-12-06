@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from support.fake_library import install_fake_library
 
 from songmaker_acestep_worker.downloads import (
     directory_size_bytes,
@@ -363,12 +364,9 @@ def test_run_download_real_huggingface_uses_token(
         captured["token"] = token
         Path(local_dir).mkdir(parents=True, exist_ok=True)
 
-    import sys
-    import types
-
-    fake_module = types.ModuleType("huggingface_hub")
-    fake_module.snapshot_download = fake_snapshot  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "huggingface_hub", fake_module)
+    install_fake_library(monkeypatch, "huggingface_hub", "snapshot_download").side_effect = (
+        fake_snapshot
+    )
     monkeypatch.setenv("HF_TOKEN", "tk-test")
 
     from songmaker_acestep_worker.downloads import hf_snapshot_download
