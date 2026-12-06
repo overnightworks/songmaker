@@ -1,8 +1,9 @@
 """The one place the web server and the audio engine start operating-system processes (ffmpeg, uv).
 
 It lives in this package because every image installs it, the ACE-Step worker image included; the
-three one-file scripts and the test support start their own processes. Every caller passes an argument
-list: no shell reads it, and each caller keeps its own values from starting with a dash.
+three one-file scripts and the test support start their own processes.
+Every caller passes an argument list: no shell reads it, and each caller keeps its own values
+from starting with a dash.
 """
 
 from __future__ import annotations
