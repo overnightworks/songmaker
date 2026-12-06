@@ -3,6 +3,6 @@ agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
 role = "builder"
 base = "0beae3f75f69953eaec9e5edc82cf9712217fd9e"
 branch = "claude/issue-3706-the-evidence-answer-carries-the-take-s-t"
-scope = ["docs/architecture.md", "docs/security.md", "frontend/src/lib/api/types.ts", "quality/baseline.toml", "src/songmaker_cli/api_models", "src/songmaker_cli/db/queries/take_evidence.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/take_evidence.py", "src/songmaker_cli/timestamp_proofs.py", "tests"]
+scope = [".github/workflows/ci.yml", "docker/music-worker.Dockerfile", "docs/architecture.md", "docs/security.md", "frontend/src/lib/api/types.ts", "pyproject.toml", "quality/baseline.toml", "scripts/static_checks.sh", "src/songmaker_cli/api_models", "src/songmaker_cli/db/queries/take_evidence.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/take_evidence.py", "src/songmaker_cli/timestamp_proofs.py", "tests", "uv.lock"]
 opened_commit = "ef81d99fe561eadb80ae11d6a8b26db605149617"
 whole_reason = "One answer reads three tables, builds a proof through the one adapter and changes the response model with its generated types; split, the route would answer a model its proof cannot fill."
