@@ -147,7 +147,11 @@ for _compose_merge_tag in ("!reset", "!override"):
 
 
 def _compose_file(path: Path) -> dict[str, object]:
-    compose = yaml.load(path.read_text(), Loader=_ComposeLoader)  # noqa: S506 - _ComposeLoader extends SafeLoader and safe_load cannot take the merge tags
+    loader = _ComposeLoader(path.read_text())
+    try:
+        compose = loader.get_single_data()
+    finally:
+        loader.dispose()
     assert isinstance(compose, dict)
     return compose
 

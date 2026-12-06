@@ -371,8 +371,8 @@ def _make_stream_client(events_or_exc) -> AsyncMock:
     if isinstance(events_or_exc, Exception):
 
         async def _aiter_text():
+            yield ""
             raise events_or_exc
-            yield ""  # pragma: no cover
     else:
         body = "".join(f"event: {t}\ndata: {json.dumps(d)}\n\n" for t, d in events_or_exc)
 

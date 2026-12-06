@@ -82,7 +82,7 @@ def count_picked_songs_by_album(
         .join(Generation, Generation.song_id == Song.id)
         .filter(
             Song.album_id.in_(album_ids),
-            Generation.is_picked == True,  # noqa: E712
+            Generation.is_picked.is_(True),
             playable_take_filter(),
         )
         .group_by(Song.album_id)

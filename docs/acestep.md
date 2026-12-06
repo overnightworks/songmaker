@@ -241,7 +241,7 @@ If a download appears stuck, check the `download:{mode}` key. It is only the lab
 
 When an `acestep-worker` container starts:
 
-1. The FastAPI server binds `0.0.0.0:8001`.
+1. The FastAPI server binds `WORKER_BIND_HOST` (loopback unless the deployment sets it) on `WORKER_PORT`.
    If the key `songmaker:acestep:lm-failure:{id}` exists, the worker first loads the mode it names (see [LM failure](#restart-procedure)). That retry runs before the server binds, so steps 1 to 6 follow it: until it has finished the port refuses connections, and the worker neither registers nor publishes a heartbeat.
 2. `/health` returns **503** with detail `"awaiting control plane registration"`.
 3. A background task tries to register with the control plane (`POST /api/internal/workers/register`). Backoff schedule: **1s → 2s → 5s → 10s → 30s → 60s ± 20% jitter forever**. The worker does not give up.
@@ -441,6 +441,7 @@ These are set on the worker's container in the platform's `apps/songmaker/aceste
 |-----|---------|---------|
 | `WORKER_ID` | (required, no default) | Unique ID for this worker instance |
 | `WORKER_HOST` | None | Hostname this worker advertises to the control plane |
+| `WORKER_BIND_HOST` | `127.0.0.1` | Address the worker's FastAPI app listens on; the platform's Deployment and the test stack set `0.0.0.0` so the web container reaches it |
 | `WORKER_PORT` | 8001 | Port the worker's FastAPI app listens on |
 | `REDIS_URL` | (required) | Redis URL for heartbeat publishing |
 | `CONTROL_PLANE_URL` | None | Songmaker web URL for worker registration. If unset, registration is skipped. |

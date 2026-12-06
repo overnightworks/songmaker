@@ -29,7 +29,7 @@ from songmaker_acestep_worker.__main__ import (
 from songmaker_acestep_worker.gpu_util import GpuHealth
 from songmaker_acestep_worker.lm_failure import LM_FAILURE_EXIT_CODE
 from songmaker_acestep_worker.model_cache import CapacityError, LoadedModel, VramStats
-from songmaker_acestep_worker.settings import DEFAULT_CONTAINER_BIND_HOST, WorkerSettings
+from songmaker_acestep_worker.settings import DEFAULT_WORKER_BIND_HOST, WorkerSettings
 from songmaker_cli.scheduler import worker_request_headers
 
 
@@ -39,14 +39,14 @@ def _local_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INPUT_POOL_DIR", str(tmp_path / "worker-inputs"))
 
 
-def test_worker_settings_default_to_container_network_bind_host() -> None:
+def test_worker_settings_default_to_the_loopback_bind_host() -> None:
     settings = WorkerSettings(
         worker_id="acestep-worker-0",
         redis_url="redis://fake",
         songmaker_internal_token="secret",
     )
 
-    assert settings.worker_bind_host == DEFAULT_CONTAINER_BIND_HOST
+    assert settings.worker_bind_host == DEFAULT_WORKER_BIND_HOST
 
 
 def test_build_deps_minimal(monkeypatch: pytest.MonkeyPatch) -> None:

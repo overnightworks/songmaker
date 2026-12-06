@@ -24,12 +24,12 @@ from songmaker_acestep_worker.models import (
     TrainLoraTaskResult,
 )
 from songmaker_acestep_worker.registry_client import RegistryClient, WorkerRegistration
+from songmaker_acestep_worker.settings import DEFAULT_WORKER_BIND_HOST
 from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
 from songmaker_acestep_worker.task_results import write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload, create_app
 
-DEFAULT_BIND_HOST = "0.0.0.0"  # noqa: S104 - the fake runs in its own container and the web container must reach it
 DEFAULT_CONTROL_PLANE_URL = "http://songmaker-web:8080"
 DEFAULT_PORT = 8001
 DEFAULT_PROGRESS_PAUSE_SECONDS = 1.0
@@ -57,6 +57,7 @@ class FakeTrainingWorkerSettings:
     worker_id: str = FAKE_WORKER_ID
     worker_host: str = FAKE_WORKER_HOST
     port: int = DEFAULT_PORT
+    bind_host: str = DEFAULT_WORKER_BIND_HOST
     generation_occupancy_prompt: str = FAKE_GENERATION_OCCUPANCY_PROMPT
 
     @property
@@ -74,6 +75,7 @@ class FakeTrainingWorkerSettings:
             worker_id=os.environ.get("WORKER_ID", FAKE_WORKER_ID),
             worker_host=os.environ.get("WORKER_HOST", FAKE_WORKER_HOST),
             port=int(os.environ.get("WORKER_PORT", DEFAULT_PORT)),
+            bind_host=os.environ.get("WORKER_BIND_HOST", DEFAULT_WORKER_BIND_HOST),
             generation_occupancy_prompt=os.environ.get(
                 "FAKE_GENERATION_OCCUPANCY_PROMPT", FAKE_GENERATION_OCCUPANCY_PROMPT
             ),
@@ -260,8 +262,8 @@ def create_fake_training_worker_app(
 def main() -> None:
     settings = FakeTrainingWorkerSettings.from_environment()
     app = create_fake_training_worker_app(settings)
-    uvicorn.run(app, host=DEFAULT_BIND_HOST, port=settings.port)
+    uvicorn.run(app, host=settings.bind_host, port=settings.port)
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     main()

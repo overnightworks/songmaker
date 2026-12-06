@@ -41,6 +41,7 @@ services:
       AUDIO_OUTPUT_DIR: /tmp/fake-worker-output
       WORKER_ID: voices-e2e-training-worker
       WORKER_HOST: songmaker-voices-e2e-worker
+      WORKER_BIND_HOST: "0.0.0.0"
       WORKER_PORT: "8001"
       FAKE_GENERATION_OCCUPANCY_PROMPT: "E2E voices occupancy prompt"
     volumes:

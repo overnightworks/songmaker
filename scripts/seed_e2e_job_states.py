@@ -89,7 +89,8 @@ from sqlalchemy.orm import Session
 prepend_own_checkout_src(__file__)
 
 from songmaker_cli.api_helpers import unique_song_slug
-from songmaker_cli.config import audio_file_path, find_project_root
+from songmaker_cli.audio_paths import canonical_audio_path
+from songmaker_cli.config import find_project_root
 from songmaker_cli.constants import MODEL_DEFAULT_MODE
 from songmaker_cli.cover_suggestions import suggestion_png_path
 from songmaker_cli.db.engine import connect_db, resolve_database_url
@@ -126,14 +127,16 @@ def add_take(
 ) -> Generation:
     """Write one take's audio file and its generation row on ``version_id``."""
     generation_id = str(uuid.uuid4())
-    dst = audio_file_path(audio_dir, owner_id, generation_id, ".mp3")
+    mp3_path = f"{owner_id}/{generation_id}.mp3"
+    dst = canonical_audio_path(audio_dir, mp3_path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
     try:
-        dst.write_bytes(mp3_bytes)  # NOSONAR(S8707) Configured directory, owner ID, generated UUID.
+        dst.write_bytes(mp3_bytes)
         return create_generation(
             session,
             song_id=song_id,
             version_id=version_id,
-            mp3_path=f"{owner_id}/{generation_id}.mp3",
+            mp3_path=mp3_path,
             model_mode=MODEL_DEFAULT_MODE,
             generation_id=generation_id,
             audio_dir=audio_dir,
@@ -412,7 +415,7 @@ def publish_cover_suggestion(
     target = suggestion_png_path(audio_dir, job.album_id, suggestion_id)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(png_bytes)  # NOSONAR(S8707) Configured directory, album ID, UUID.
+        target.write_bytes(png_bytes)
         completion = JobStatusUpdate(JobStatus.COMPLETED, progress=1.0)
         if not update_job_status(session, job_id, completion):
             raise SystemExit(f"Job {job_id} was already terminal")

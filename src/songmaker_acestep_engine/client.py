@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import re
 import time
 from collections.abc import Callable
@@ -70,6 +71,8 @@ AUDIO_UPLOAD_FIELDS: Final[tuple[tuple[str, str], ...]] = (
     ("reference_audio_path", "ref_audio"),
 )
 _JSON_CONTENT_TYPE: Final[str] = "application/json"
+# The protocol values a request leaves out because ACE-Step applies them anyway.
+_DEFAULT_CONFIG: Final[AceStepConfig] = AceStepConfig(prompt="", lyrics="")
 
 
 def _completed_poll_result(entry: TaskQueryEntry, started_at: float) -> PollResult:
@@ -211,7 +214,7 @@ def _optional_submit_payload(config: AceStepConfig) -> dict[str, object]:
         payload["use_cot_caption"] = False
     if not config.use_cot_language:
         payload["use_cot_language"] = False
-    if config.lm_repetition_penalty != 1.0:  # NOSONAR(S1244) Exact protocol values are forwarded.
+    if not math.isclose(config.lm_repetition_penalty, _DEFAULT_CONFIG.lm_repetition_penalty):
         payload["lm_repetition_penalty"] = config.lm_repetition_penalty
     if config.use_adg:
         payload["use_adg"] = True
@@ -229,7 +232,7 @@ def _repaint_submit_payload(config: AceStepConfig) -> dict[str, object]:
     }
     if config.repaint_mode:
         payload["repaint_mode"] = config.repaint_mode
-    if config.repaint_strength != 0.5:  # NOSONAR(S1244) Exact protocol values are forwarded.
+    if not math.isclose(config.repaint_strength, _DEFAULT_CONFIG.repaint_strength):
         payload["repaint_strength"] = config.repaint_strength
     if config.repaint_latent_crossfade_frames > 0:
         payload["repaint_latent_crossfade_frames"] = config.repaint_latent_crossfade_frames

@@ -285,6 +285,7 @@ services:
     environment:
       WORKER_ID: "acestep-worker-0"
       WORKER_HOST: "songmaker-acestep-worker-0"
+      WORKER_BIND_HOST: "0.0.0.0"
       WORKER_PORT: "8001"
       GPU_ID: "0"
       NVIDIA_VISIBLE_DEVICES: "0"

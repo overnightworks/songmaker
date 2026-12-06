@@ -23,8 +23,8 @@ DEFAULT_INPUT_MAX_BYTES = 256 * 1024 * 1024
 # One training's sample set (20 x 50 MB) plus one generation's three inputs.
 DEFAULT_INPUT_POOL_MAX_BYTES = 2 * 1024 * 1024 * 1024
 DEFAULT_TRAINING_WORKSPACE_DIRNAME = "training"
-# The worker accepts control-plane traffic over the container network.
-DEFAULT_CONTAINER_BIND_HOST = "0.0.0.0"  # noqa: S104 - default of the worker_bind_host setting for the container network
+# A deployment that serves the control plane over a network sets WORKER_BIND_HOST.
+DEFAULT_WORKER_BIND_HOST = "127.0.0.1"
 
 
 class WorkerSettings(BaseSettings):
@@ -43,7 +43,7 @@ class WorkerSettings(BaseSettings):
     redis_url: str
     songmaker_internal_token: SecretStr
     worker_host: str | None = None
-    worker_bind_host: str = DEFAULT_CONTAINER_BIND_HOST
+    worker_bind_host: str = DEFAULT_WORKER_BIND_HOST
     worker_port: int = 8001
     vram_budget_gb: float = 24.0
     acestep_checkpoint_dir: str = "/opt/acestep"
