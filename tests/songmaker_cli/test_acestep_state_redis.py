@@ -12,7 +12,7 @@ from datetime import timedelta
 
 import pytest
 import redis
-from support.redis_clock import until_redis_has_passed
+from support.redis_clock import POLL_SECONDS, until_redis_has_passed
 from support.redis_server import lose_everything, settle_the_real_servers_epoch
 from support.redis_that_can_be_partitioned import RedisThatCanBePartitioned
 from support.redis_that_loses_its_first_lock import RedisThatLosesItsFirstLock
@@ -247,7 +247,7 @@ def test_a_download_cut_off_for_longer_than_its_span_ends_and_leaves_the_new_hol
                 await entered.wait()
                 await cancelled.wait()
                 while await download_locks(new_holder).acquire("sft") is None:
-                    await asyncio.sleep(0.01)
+                    await asyncio.sleep(POLL_SECONDS)
                 await new_holder.set(download_key("sft"), "job-2")
                 holder.heal()
                 with pytest.raises(DownloadLockLost) as lost:
