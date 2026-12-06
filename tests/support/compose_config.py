@@ -1,4 +1,4 @@
-"""The real ``docker compose config`` rendering, driven from the repository root."""
+"""Compose as the tests read it: the real ``docker compose config`` and the files as data."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+import yaml
 from support.repository_root import REPOSITORY_ROOT
 
 COMPOSE_CONFIG_TIMEOUT_SECONDS: Final = 60
@@ -55,3 +56,30 @@ def run_compose_config(
         timeout=COMPOSE_CONFIG_TIMEOUT_SECONDS,
         check=False,
     )
+
+
+class _ComposeLoader(yaml.SafeLoader):
+    """Reads compose's merge tags (``!reset``, ``!override``) as their plain values."""
+
+
+def _construct_compose_merge_tag(loader: yaml.SafeLoader, node: yaml.Node) -> object:
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node, deep=True)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    return loader.construct_scalar(node)
+
+
+for _compose_merge_tag in ("!reset", "!override"):
+    _ComposeLoader.add_constructor(_compose_merge_tag, _construct_compose_merge_tag)
+
+
+def read_compose_file(path: Path) -> dict[str, object]:
+    """A Compose file as plain data, merge tags included."""
+    loader = _ComposeLoader(path.read_text())
+    try:
+        compose = loader.get_single_data()
+    finally:
+        loader.dispose()
+    assert isinstance(compose, dict)
+    return compose

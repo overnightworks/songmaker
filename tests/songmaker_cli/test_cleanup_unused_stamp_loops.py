@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import column, func, select, text
+from sqlalchemy import table as table_clause
 from support.failing_reference_stamp import install_failing_stamp
 from support.log_fields import logged_field_values, logged_text
 from support.reference_rows import a_reference
@@ -113,8 +114,7 @@ def _surviving_rows(factory, world: PurgeSite) -> dict[str, int]:
     with factory() as session:
         return {
             table: session.execute(
-                text(f"SELECT count(*) FROM {table} WHERE id = :id"),  # noqa: S608 - tables from a fixed dict
-                {"id": row_id},
+                select(func.count()).select_from(table_clause(table)).where(column("id") == row_id),
             ).scalar_one()
             for table, row_id in ids.items()
         }

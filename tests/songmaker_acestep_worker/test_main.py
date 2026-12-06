@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -29,7 +31,7 @@ from songmaker_acestep_worker.__main__ import (
 from songmaker_acestep_worker.gpu_util import GpuHealth
 from songmaker_acestep_worker.lm_failure import LM_FAILURE_EXIT_CODE
 from songmaker_acestep_worker.model_cache import CapacityError, LoadedModel, VramStats
-from songmaker_acestep_worker.settings import DEFAULT_CONTAINER_BIND_HOST, WorkerSettings
+from songmaker_acestep_worker.settings import DEFAULT_WORKER_BIND_HOST, WorkerSettings
 from songmaker_cli.scheduler import worker_request_headers
 
 
@@ -39,14 +41,31 @@ def _local_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INPUT_POOL_DIR", str(tmp_path / "worker-inputs"))
 
 
-def test_worker_settings_default_to_container_network_bind_host() -> None:
+def test_worker_settings_default_to_the_loopback_bind_host() -> None:
     settings = WorkerSettings(
         worker_id="acestep-worker-0",
         redis_url="redis://fake",
         songmaker_internal_token="secret",
     )
 
-    assert settings.worker_bind_host == DEFAULT_CONTAINER_BIND_HOST
+    assert settings.worker_bind_host == DEFAULT_WORKER_BIND_HOST
+
+
+def test_worker_started_as_a_module_without_its_worker_id_exits_naming_the_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("WORKER_ID", raising=False)
+
+    started = subprocess.run(
+        [sys.executable, "-m", "songmaker_acestep_worker"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert started.returncode != 0
+    assert "worker_id" in started.stderr
 
 
 def test_build_deps_minimal(monkeypatch: pytest.MonkeyPatch) -> None:

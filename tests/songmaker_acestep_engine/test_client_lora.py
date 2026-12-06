@@ -140,7 +140,7 @@ def test_ensure_lora_loaded_idempotent_uses_sha_adapter_name(tmp_path: Path) -> 
         captured["body"] = json.loads(req.data)
         return mock_http_response(b"{}")
 
-    with patch("songmaker_acestep_engine.client.urlopen", side_effect=capture):
+    with patch("songmaker_acestep_engine.client.open_http", side_effect=capture):
         result_a = client._ensure_lora_loaded(lora_path)
         result_b = client._ensure_lora_loaded(lora_path)
     assert result_a is True
@@ -153,7 +153,7 @@ def test_ensure_lora_loaded_returns_false_on_network_error(tmp_path: Path) -> No
     from urllib.error import URLError
 
     client = _make_client()
-    with patch("songmaker_acestep_engine.client.urlopen", side_effect=URLError("boom")):
+    with patch("songmaker_acestep_engine.client.open_http", side_effect=URLError("boom")):
         assert client._ensure_lora_loaded(str(tmp_path / "x")) is False
 
 
@@ -161,7 +161,7 @@ def test_unload_lora_best_effort_swallows_errors() -> None:
     from urllib.error import URLError
 
     client = _make_client()
-    with patch("songmaker_acestep_engine.client.urlopen", side_effect=URLError("boom")):
+    with patch("songmaker_acestep_engine.client.open_http", side_effect=URLError("boom")):
         client._unload_lora_best_effort()
 
 
@@ -174,7 +174,7 @@ def test_unload_lora_sends_post() -> None:
         captured["method"] = req.get_method()
         return mock_http_response(b"{}")
 
-    with patch("songmaker_acestep_engine.client.urlopen", side_effect=capture):
+    with patch("songmaker_acestep_engine.client.open_http", side_effect=capture):
         client._unload_lora_best_effort()
     assert "/v1/lora/unload" in captured["url"]
     assert captured["method"] == "POST"
@@ -189,7 +189,7 @@ def test_training_model_initialization_uses_canonical_mode_payload() -> None:
         captured["body"] = json.loads(req.data)
         return mock_http_response(b'{"data":{"loaded_model":"acestep-v15-sft"}}')
 
-    with patch("songmaker_acestep_engine.training_client.urlopen", side_effect=capture):
+    with patch("songmaker_acestep_engine.training_client.open_http", side_effect=capture):
         client.initialize_model("sft")
 
     assert captured["url"].endswith("/v1/init")
@@ -200,7 +200,7 @@ def test_training_model_initialization_rejects_wrapped_fork_error() -> None:
     client = AceStepTrainingClient(host="localhost", port=8001)
 
     with patch(
-        "songmaker_acestep_engine.training_client.urlopen",
+        "songmaker_acestep_engine.training_client.open_http",
         return_value=mock_http_response(b'{"data":null,"code":500,"error":"boom"}'),
     ):
         with pytest.raises(TrainingResponseError, match="boom"):
@@ -211,7 +211,7 @@ def test_training_model_initialization_rejects_a_reply_naming_another_model() ->
     client = AceStepTrainingClient(host="localhost", port=8001)
 
     with patch(
-        "songmaker_acestep_engine.training_client.urlopen",
+        "songmaker_acestep_engine.training_client.open_http",
         return_value=mock_http_response(
             b'{"data":{"loaded_model":"acestep-v15-turbo","error":"init failed"}}',
         ),
@@ -224,7 +224,7 @@ def test_training_client_preserves_fork_safe_path_rejection() -> None:
     client = AceStepTrainingClient(host="localhost", port=8001)
 
     with patch(
-        "songmaker_acestep_engine.training_client.urlopen",
+        "songmaker_acestep_engine.training_client.open_http",
         return_value=mock_http_response(
             b'{"data":null,"code":400,"error":"Rejected unsafe directory path"}',
         ),

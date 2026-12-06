@@ -39,8 +39,8 @@ def test_submit_task_success() -> None:
         "code": 200,
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         task_id = client._submit_task(config)
 
     assert task_id == "abc123"
@@ -102,11 +102,11 @@ def test_submit_task_failure() -> None:
     config = AceStepConfig(prompt="test", lyrics="test")
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.sleep"),
     ):
         from urllib.error import URLError
-        mock_urlopen.side_effect = URLError("Connection refused")
+        mock_open_http.side_effect = URLError("Connection refused")
         with pytest.raises(TaskSubmissionError, match="Connection refused"):
             client._submit_task(config)
 
@@ -123,10 +123,10 @@ def test_submit_task_retries_on_transient_error() -> None:
     from urllib.error import URLError
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.sleep") as mock_sleep,
     ):
-        mock_urlopen.side_effect = [
+        mock_open_http.side_effect = [
             URLError("Connection refused"),
             _mock_response(success_data),
         ]
@@ -144,8 +144,8 @@ def test_poll_result_success() -> None:
         "data": [{"task_id": "abc", "status": 1, "result": result_items}],
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         result = client._poll_result("abc", on_progress=lambda _progress: None)
 
     assert result is not None
@@ -172,8 +172,8 @@ def test_poll_result_surfaces_batch_reduction() -> None:
         "data": [{"task_id": "abc", "status": 1, "result": result_items}],
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         result = client._poll_result("abc", on_progress=lambda _progress: None)
 
     assert result.requested_batch_size == 2
@@ -335,8 +335,8 @@ def test_submit_task_no_task_id() -> None:
     config = AceStepConfig(prompt="test", lyrics="test")
     response_data = json.dumps({"data": {"status": "queued"}, "code": 200}).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         with pytest.raises(TaskSubmissionError, match="no task_id"):
             client._submit_task(config)
 
@@ -348,8 +348,8 @@ def test_poll_result_completed_no_audio() -> None:
         "data": [{"task_id": "abc", "status": 1, "result": result_items}],
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         with pytest.raises(GenerationFailedError, match="no audio returned"):
             client._poll_result("abc", on_progress=lambda _progress: None)
 
@@ -370,11 +370,11 @@ def test_poll_result_timeout() -> None:
         return 99999.0
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.monotonic", side_effect=fake_monotonic),
         patch("songmaker_acestep_engine.client.time.sleep"),
     ):
-        mock_urlopen.return_value = _mock_response(response_data)
+        mock_open_http.return_value = _mock_response(response_data)
         with pytest.raises(GenerationTimeoutError, match="timed out"):
             client._poll_result("abc", on_progress=lambda _progress: None)
 
@@ -383,8 +383,8 @@ def test_download_audio_success() -> None:
     client = AceStepClient(host="localhost", port=8001)
     wav_header = b"RIFF" + b"\x00" * 40 + b"extra_data_here"
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(wav_header)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(wav_header)
         result = client._download_audio("/v1/audio?path=test.wav", 42)
 
     assert result.seed == 42
@@ -394,8 +394,8 @@ def test_download_audio_success() -> None:
 def test_download_audio_too_small() -> None:
     client = AceStepClient(host="localhost", port=8001)
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(b"tiny")
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(b"tiny")
         with pytest.raises(AudioDownloadError, match="empty or too small"):
             client._download_audio("/v1/audio?path=test.wav", 1)
 
@@ -404,8 +404,8 @@ def test_download_audio_relative_path() -> None:
     client = AceStepClient(host="localhost", port=8001)
     wav_header = b"RIFF" + b"\x00" * 40 + b"extra_data_here"
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(wav_header)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(wav_header)
         result = client._download_audio("output/song.wav", 99)
 
     assert result.seed == 99
@@ -414,9 +414,9 @@ def test_download_audio_relative_path() -> None:
 def test_download_audio_network_error() -> None:
     client = AceStepClient(host="localhost", port=8001)
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
         from urllib.error import URLError
-        mock_urlopen.side_effect = URLError("Connection refused")
+        mock_open_http.side_effect = URLError("Connection refused")
         with pytest.raises(AudioDownloadError, match="Failed to download"):
             client._download_audio("/v1/audio?path=test.wav", 1)
 
@@ -434,8 +434,8 @@ def test_generate_full_flow() -> None:
         "data": [{"task_id": "t1", "status": 1, "result": result_items}],
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.side_effect = [
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.side_effect = [
             _mock_response(submit_resp),
             _mock_response(poll_resp),
             _mock_response(wav_header),
@@ -471,8 +471,8 @@ def test_generate_full_flow_surfaces_batch_reduction() -> None:
         "data": [{"task_id": "t1", "status": 1, "result": result_items}],
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.side_effect = [
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.side_effect = [
             _mock_response(submit_resp),
             _mock_response(poll_resp),
             _mock_response(wav_header),
@@ -498,12 +498,12 @@ def test_submit_task_with_lm_negative_prompt() -> None:
         "code": 200,
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         task_id = client._submit_task(config)
 
     assert task_id == "abc123"
-    call_args = mock_urlopen.call_args
+    call_args = mock_open_http.call_args
     req = call_args[0][0]
     payload = json.loads(req.data)
     assert payload["lm_negative_prompt"] == "no drums"
@@ -549,11 +549,11 @@ def test_submit_task_repaint_uploads_source_audio(tmp_path) -> None:
         "code": 200,
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         client._submit_task(config)
 
-    request = mock_urlopen.call_args.args[0]
+    request = mock_open_http.call_args.args[0]
     body = request.data.decode()
     audio_form_names = dict(AUDIO_UPLOAD_FIELDS)
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
@@ -579,11 +579,11 @@ def test_submit_task_uploads_reference_audio(tmp_path) -> None:
         "code": 200,
     }).encode()
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(response_data)
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(response_data)
         client._submit_task(config)
 
-    request = mock_urlopen.call_args.args[0]
+    request = mock_open_http.call_args.args[0]
     body = request.data.decode()
     audio_form_names = dict(AUDIO_UPLOAD_FIELDS)
     assert request.headers["Content-type"].startswith("multipart/form-data; boundary=")
@@ -603,14 +603,14 @@ def test_submit_task_rejects_missing_audio_file(tmp_path) -> None:
         task_type="repaint", src_audio_path=str(missing_audio),
     )
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
         with pytest.raises(
             TaskSubmissionError,
             match=f"ACE-Step audio input is not a file: {re.escape(str(missing_audio))}",
         ):
             client._submit_task(config)
 
-    mock_urlopen.assert_not_called()
+    mock_open_http.assert_not_called()
 
 
 # ── submit json/pydantic decode error (non-retryable) ─────────────
@@ -620,8 +620,8 @@ def test_submit_task_bad_json_response() -> None:
     client = AceStepClient(host="localhost", port=8001)
     config = AceStepConfig(prompt="test", lyrics="test")
 
-    with patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen:
-        mock_urlopen.return_value = _mock_response(b"not json at all")
+    with patch("songmaker_acestep_engine.client.open_http") as mock_open_http:
+        mock_open_http.return_value = _mock_response(b"not json at all")
         with pytest.raises(TaskSubmissionError, match="Failed to submit"):
             client._submit_task(config)
 
@@ -639,10 +639,10 @@ def test_poll_result_empty_data_continues() -> None:
     }).encode()
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.sleep"),
     ):
-        mock_urlopen.side_effect = [
+        mock_open_http.side_effect = [
             _mock_response(empty_resp),
             _mock_response(success_resp),
         ]
@@ -659,10 +659,10 @@ def test_poll_result_keyboard_interrupt() -> None:
     client = AceStepClient(host="localhost", port=8001)
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.sleep"),
     ):
-        mock_urlopen.side_effect = KeyboardInterrupt
+        mock_open_http.side_effect = KeyboardInterrupt
         with pytest.raises(KeyboardInterrupt):
             client._poll_result("abc", on_progress=lambda _progress: None)
 
@@ -681,10 +681,10 @@ def test_poll_result_retries_on_transient_error() -> None:
     }).encode()
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.sleep"),
     ):
-        mock_urlopen.side_effect = [
+        mock_open_http.side_effect = [
             URLError("transient error"),
             _mock_response(success_resp),
         ]
@@ -760,7 +760,7 @@ def test_download_audio_deadline_exceeded() -> None:
     resp.__exit__ = MagicMock(return_value=False)
 
     with (
-        patch("songmaker_acestep_engine.client.urlopen", return_value=resp),
+        patch("songmaker_acestep_engine.client.open_http", return_value=resp),
         patch("songmaker_acestep_engine.client.time.monotonic", side_effect=fake_monotonic),
     ):
         with pytest.raises(AudioDownloadError, match="exceeded"):

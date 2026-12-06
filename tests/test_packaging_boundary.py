@@ -21,7 +21,7 @@ import pytest
 import yaml
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
-from support.compose_config import run_compose_config
+from support.compose_config import read_compose_file, run_compose_config
 from support.dockerfile_stages import dockerfile_instructions, final_stage_instructions
 from support.realm import REALM_ENVIRONMENT
 from support.repository_root import REPOSITORY_ROOT
@@ -130,30 +130,8 @@ def _container_environment() -> dict[str, str]:
     return environment
 
 
-class _ComposeLoader(yaml.SafeLoader):
-    """Reads compose's merge tags (``!reset``, ``!override``) as their plain values."""
-
-
-def _construct_compose_merge_tag(loader: yaml.SafeLoader, node: yaml.Node) -> object:
-    if isinstance(node, yaml.MappingNode):
-        return loader.construct_mapping(node, deep=True)
-    if isinstance(node, yaml.SequenceNode):
-        return loader.construct_sequence(node, deep=True)
-    return loader.construct_scalar(node)
-
-
-for _compose_merge_tag in ("!reset", "!override"):
-    _ComposeLoader.add_constructor(_compose_merge_tag, _construct_compose_merge_tag)
-
-
-def _compose_file(path: Path) -> dict[str, object]:
-    compose = yaml.load(path.read_text(), Loader=_ComposeLoader)  # noqa: S506 - _ComposeLoader extends SafeLoader and safe_load cannot take the merge tags
-    assert isinstance(compose, dict)
-    return compose
-
-
 def _raw_compose() -> dict[str, object]:
-    return _compose_file(TEST_STACK_COMPOSE_FILE)
+    return read_compose_file(TEST_STACK_COMPOSE_FILE)
 
 
 def _raw_compose_services() -> dict[str, object]:
@@ -349,7 +327,7 @@ def _relative(path: Path) -> str:
 
 def _compose_entrypoint_starts() -> list[ContainerStart]:
     compose_files = sorted(DOCKER_ROOT.glob("docker-compose*.yml"))
-    services_by_file = {path: _compose_file(path)["services"] for path in compose_files}
+    services_by_file = {path: read_compose_file(path)["services"] for path in compose_files}
     repo_built_services = {
         name
         for services in services_by_file.values()

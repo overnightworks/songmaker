@@ -52,16 +52,25 @@ def _seed_accounts(engine: sa.Engine, *ids: str, role: str = "user") -> None:
     present = column_names(engine, "users")
     password_era = {
         name: value
-        for name, value in (("password_hash", "'h'"), ("is_active", "true"))
+        for name, value in (("password_hash", "h"), ("is_active", True))
         if name in present
     }
-    names = ", ".join(["id", "username", "role", "created_at", "updated_at", *password_era])
-    values = ", ".join(
-        [":id", ":id", ":role", "CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", *password_era.values()],
+    users = sa.table(
+        "users",
+        *map(sa.column, ["id", "username", "role", "created_at", "updated_at", *password_era]),
     )
-    statement = f"INSERT INTO users ({names}) VALUES ({values})"  # noqa: S608 - columns from a fixed tuple
-    for user_id in ids:
-        execute(engine, statement, id=user_id, role=role)
+    with engine.begin() as connection:
+        for user_id in ids:
+            connection.execute(
+                sa.insert(users).values(
+                    id=user_id,
+                    username=user_id,
+                    role=role,
+                    created_at=sa.func.current_timestamp(),
+                    updated_at=sa.func.current_timestamp(),
+                    **password_era,
+                ),
+            )
 
 
 def _seed_album_with_song(engine: sa.Engine, song_id: str = "s1") -> None:

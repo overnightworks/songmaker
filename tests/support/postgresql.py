@@ -20,7 +20,8 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from psycopg import errors as postgresql_errors
-from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, delete, text
+from sqlalchemy import table as table_clause
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.pool import NullPool
@@ -301,7 +302,7 @@ class PostgresqlTestDatabases:
             self._lock_and_raise_on_drift(connection, baseline)
             leak = self._terminate_lingering_clients(connection)
             for table in reversed(baseline.tables_referenced_first):
-                connection.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - tables from the recorded schema
+                connection.execute(delete(table_clause(table)))
             cursor = connection.connection.driver_connection.cursor()
             for table, rows in baseline.rows_in_restore_order:
                 with cursor.copy(f"COPY {table} FROM STDIN") as copy:

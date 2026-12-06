@@ -31,10 +31,10 @@ def _poll_reporting_progress(*running_entries: dict[str, object]) -> list[AceSte
         }],
     }).encode()
     with (
-        patch("songmaker_acestep_engine.client.urlopen") as mock_urlopen,
+        patch("songmaker_acestep_engine.client.open_http") as mock_open_http,
         patch("songmaker_acestep_engine.client.time.sleep"),
     ):
-        mock_urlopen.side_effect = [
+        mock_open_http.side_effect = [
             *(_mock_response(json.dumps({"data": [entry]}).encode()) for entry in running_entries),
             _mock_response(success_resp),
         ]

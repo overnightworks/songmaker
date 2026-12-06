@@ -234,5 +234,5 @@ def main(serve_deps: Callable[[WorkerDeps, str, int], int] = serve) -> None:
         sys.exit(exit_code)
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     main()
