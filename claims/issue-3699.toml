@@ -1,0 +1,8 @@
+claim_id = "f9c00900372340caaadbe5dc2885f8a7"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "eaca2d1315c215e89f2bb3ab867ba3ae03040848"
+branch = "claude/issue-3699-songmaker-asks-admission-through-heldage"
+scope = ["docs/architecture.md", "pyproject.toml", "src/songmaker_cli/agent/backend.py", "src/songmaker_cli/server.py", "tests", "tests/support/cowriter_gateway.py", "uv.lock"]
+opened_commit = "e8518253e49facafbc1dc6bd209cf18342dff2bb"
+whole_reason = "One agents pin bump with the backend typing, the lifespan close and the fakes and tests that read them."
