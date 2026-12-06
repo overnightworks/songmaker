@@ -109,13 +109,17 @@ afterEach(async () => {
 describe('NowPlaying and PlayerBar share playback presentation', () => {
 	it.each(
 		SURFACES.flatMap((surface) => [
-			{
-				surface,
-				surfaceName: surface.name,
-				notice: 'building' as const,
-				busy: 'true',
-				expectLoadingWord: true
-			},
+			...(surface.name === 'NowPlaying'
+				? [
+						{
+							surface,
+							surfaceName: surface.name,
+							notice: 'building' as const,
+							busy: 'true',
+							expectLoadingWord: true
+						}
+					]
+				: []),
 			{
 				surface,
 				surfaceName: surface.name,

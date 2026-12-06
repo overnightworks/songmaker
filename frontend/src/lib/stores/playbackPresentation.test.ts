@@ -139,16 +139,53 @@ describe('playbackPresentation', () => {
 	});
 
 	it.each([
-		{ notice: 'building', expectedTransport: 'loading', expectedError: null },
-		{ notice: 'awaiting-network', expectedTransport: 'recovering', expectedError: null },
 		{
+			caseName: 'building',
+			notice: 'building',
+			pending: true,
+			expected: {
+				waitingSong: STARTING_SONG,
+				blockedNotice: null,
+				transport: 'loading',
+				errorMsg: null
+			}
+		},
+		{
+			caseName: 'awaiting-network',
+			notice: 'awaiting-network',
+			pending: true,
+			expected: {
+				waitingSong: STARTING_SONG,
+				blockedNotice: null,
+				transport: 'recovering',
+				errorMsg: null
+			}
+		},
+		{
+			caseName: 'gave-up-on-network',
 			notice: 'gave-up-on-network',
-			expectedTransport: 'waiting-for-network',
-			expectedError: words['transport.waitingForNetwork']
+			pending: true,
+			expected: {
+				waitingSong: STARTING_SONG,
+				blockedNotice: null,
+				transport: 'waiting-for-network',
+				errorMsg: words['transport.waitingForNetwork']
+			}
+		},
+		{
+			caseName: 'blocked',
+			notice: 'blocked',
+			pending: false,
+			expected: {
+				waitingSong: null,
+				blockedNotice: words['player.startBlocked'],
+				transport: 'idle',
+				errorMsg: null
+			}
 		}
 	] as const)(
-		'suppresses the superseded take, cover, timeline, and song mark during $notice',
-		({ notice, expectedTransport, expectedError }) => {
+		'suppresses the superseded take, cover, timeline, and song mark during $caseName',
+		({ notice, pending, expected }) => {
 			albumList.set([
 				makeAlbum({
 					id: 'a9',
@@ -157,9 +194,10 @@ describe('playbackPresentation', () => {
 			]);
 			songList.set([makeSong({ ...queuedSongDefaults(), id: 's9', album_id: 'a9' })]);
 			loadPausedTakeOfAnotherAlbum('Earlier Song');
+			audioPlayer.status = 'playing';
 			audioPlayer.currentTime = 42;
 			audioPlayer.duration = 180;
-			setPendingStart({ albumId: 'a1', songId: 's1', song: STARTING_SONG });
+			if (pending) setPendingStart({ albumId: 'a1', songId: 's1', song: STARTING_SONG });
 			playStartNotice.set(notice);
 
 			const vm = readPresentation();
@@ -176,56 +214,15 @@ describe('playbackPresentation', () => {
 				isOldSongShown: get(isSongShown)('s9')
 			}).toEqual({
 				shownTake: null,
-				waitingSong: STARTING_SONG,
-				blockedNotice: null,
-				transport: expectedTransport,
 				currentTime: 0,
 				duration: 0,
-				errorMsg: expectedError,
 				coverUrl: null,
 				detailCoverUrl: null,
-				isOldSongShown: false
+				isOldSongShown: false,
+				...expected
 			});
 		}
 	);
-
-	it('clears the superseded take, cover, timeline, transport, and song mark when start is blocked', () => {
-		albumList.set([
-			makeAlbum({
-				id: 'a9',
-				cover: { card: '/covers/a9-card.webp', detail: '/covers/a9-detail.webp' }
-			})
-		]);
-		songList.set([makeSong({ ...queuedSongDefaults(), id: 's9', album_id: 'a9' })]);
-		loadPausedTakeOfAnotherAlbum('Earlier Song');
-		audioPlayer.status = 'playing';
-		audioPlayer.currentTime = 42;
-		audioPlayer.duration = 180;
-		playStartNotice.set('blocked');
-
-		const vm = readPresentation();
-		expect({
-			shownTake: vm.shownTake,
-			waitingSong: vm.waitingSong,
-			blockedNotice: vm.blockedNotice,
-			transport: vm.transport,
-			currentTime: vm.currentTime,
-			duration: vm.duration,
-			coverUrl: vm.coverUrl,
-			detailCoverUrl: vm.detailCoverUrl,
-			isOldSongShown: get(isSongShown)('s9')
-		}).toEqual({
-			shownTake: null,
-			waitingSong: null,
-			blockedNotice: words['player.startBlocked'],
-			transport: 'idle',
-			currentTime: 0,
-			duration: 0,
-			coverUrl: null,
-			detailCoverUrl: null,
-			isOldSongShown: false
-		});
-	});
 
 	it('togglePlay routes blocked and waiting starts to playIdleStart instead of toggling the old take', () => {
 		loadPausedTakeOfAnotherAlbum('Earlier Song');
