@@ -53,9 +53,6 @@ class TakeAnchorResponse(BaseModel):
     the day, and answers no document or proof.
     """
 
-    # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
-    model_config = ConfigDict(from_attributes=True)
-
     state: AnchorState
     day: str | None = Field(
         description="The UTC day, as YYYY-MM-DD, whose Merkle root holds the record.",
@@ -76,10 +73,6 @@ class TakeAnchorResponse(BaseModel):
         ),
     )
 
-    @classmethod
-    def from_orm(cls, anchor: TakeAnchor) -> TakeAnchorResponse:
-        return cls.model_validate(anchor)
-
 
 class TakeEvidenceResponse(BaseModel):
     # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
@@ -94,5 +87,13 @@ class TakeEvidenceResponse(BaseModel):
         return cls(
             status=verdict.status,
             changed_parts=list(verdict.changed_parts),
-            anchor=TakeAnchorResponse.from_orm(verdict.anchor),
+            anchor=TakeAnchorResponse(
+                state=verdict.anchor.state,
+                day=verdict.anchor.day,
+                record_document=verdict.anchor.record_document,
+                proof_base64=verdict.anchor.proof_base64,
+                calendar_claimed_bitcoin_block_height=(
+                    verdict.anchor.calendar_claimed_bitcoin_block_height
+                ),
+            ),
         )

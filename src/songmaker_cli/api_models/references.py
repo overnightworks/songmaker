@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from songmaker_cli.api_models.songs import ReferenceResponse
 
@@ -80,39 +80,33 @@ class ReferenceUsageResponse(BaseModel):
         )
 
 
-class ReferenceVersionUseResponse(BaseModel):
-    # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
-    model_config = ConfigDict(from_attributes=True)
-
+class ReferenceSongUseResponse(BaseModel):
     song_id: str
     song_title: str
     song_slug: str
     album_id: str
+
+    @classmethod
+    def from_song_of(cls, use: VersionUse | TakeUse) -> ReferenceSongUseResponse:
+        return cls(
+            song_id=use.song_id,
+            song_title=use.song_title,
+            song_slug=use.song_slug,
+            album_id=use.album_id,
+        )
+
+
+class ReferenceVersionUseResponse(ReferenceSongUseResponse):
     version_number: int
     is_trashed: bool
 
-    @classmethod
-    def from_orm(cls, use: VersionUse) -> ReferenceVersionUseResponse:
-        return cls.model_validate(use)
 
-
-class ReferenceTakeUseResponse(BaseModel):
-    # Pydantic's mypy plugin rejects from_orm on a model without from_attributes.
-    model_config = ConfigDict(from_attributes=True)
-
-    song_id: str
-    song_title: str
-    song_slug: str
-    album_id: str
+class ReferenceTakeUseResponse(ReferenceSongUseResponse):
     generation_number: int
     version_number: int | None
     is_archived: bool
     is_trashed: bool
     audio_duration_sec: float | None
-
-    @classmethod
-    def from_orm(cls, use: TakeUse) -> ReferenceTakeUseResponse:
-        return cls.model_validate(use)
 
 
 class ReferenceUsesResponse(BaseModel):
@@ -122,8 +116,25 @@ class ReferenceUsesResponse(BaseModel):
     @classmethod
     def from_orm(cls, uses: ReferenceUses) -> ReferenceUsesResponse:
         return cls(
-            versions=[ReferenceVersionUseResponse.from_orm(use) for use in uses.versions],
-            takes=[ReferenceTakeUseResponse.from_orm(use) for use in uses.takes],
+            versions=[
+                ReferenceVersionUseResponse(
+                    **ReferenceSongUseResponse.from_song_of(use).model_dump(),
+                    version_number=use.version_number,
+                    is_trashed=use.is_trashed,
+                )
+                for use in uses.versions
+            ],
+            takes=[
+                ReferenceTakeUseResponse(
+                    **ReferenceSongUseResponse.from_song_of(use).model_dump(),
+                    generation_number=use.generation_number,
+                    version_number=use.version_number,
+                    is_archived=use.is_archived,
+                    is_trashed=use.is_trashed,
+                    audio_duration_sec=use.audio_duration_sec,
+                )
+                for use in uses.takes
+            ],
         )
 
 
