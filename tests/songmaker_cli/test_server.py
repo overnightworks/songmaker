@@ -21,7 +21,6 @@ from support.object_store import configured_bucket
 from support.request_lines import request_lines
 from support.web_app import (
     BUILT_SHELL,
-    TEST_SECRET,
     hold_a_worker_lease,
     make_app_context,
     make_fake_async_redis,
@@ -32,7 +31,6 @@ from support.web_app import (
     sign_in_as,
     web_client,
 )
-from webauth.cookies import sign_session_id
 
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, UserSession, Version
 from songmaker_cli.db.queries.auth import create_session as create_db_session
@@ -234,10 +232,7 @@ def test_get_audio_path_traversal_via_symlink(tmp_path: Path, pg_factory) -> Non
 
 @pytest.fixture
 def auth_server_app(tmp_path: Path, pg_factory):
-    from webauth.cookies import DEFAULT_SESSION_COOKIE_NAME
-
     from songmaker_cli.db.queries.albums import create_album
-    from songmaker_cli.db.queries.auth import create_session
 
     audio_dir = tmp_path / "audio"
     data_dir = tmp_path / "data"
@@ -266,31 +261,26 @@ def auth_server_app(tmp_path: Path, pg_factory):
         create_album(session, "other_album", "Other Album", created_by=other.id)
         session.flush()
 
-        expires = datetime.now(timezone.utc) + timedelta(days=1)
-        owner_session = create_session(session, owner.id, expires, session_id="owner-session")
-        other_session = create_session(session, other.id, expires, session_id="other-session")
         session.commit()
-        owner_sid = owner_session.id
-        other_sid = other_session.id
         owner_id = owner.id
         other_id = other.id
 
     ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
     app = create_app(audio_dir, data_dir, project_root, ctx=ctx)
     client = web_client(app, cookies={})
-    return client, owner_sid, other_sid, DEFAULT_SESSION_COOKIE_NAME, owner_id, other_id
+    return client, owner_id, other_id
 
 
 def test_get_audio_own_files_allowed(auth_server_app) -> None:
-    client, owner_sid, _other_sid, cookie_name, owner_id, _other_id = auth_server_app
-    client.cookies.set(cookie_name, sign_session_id(owner_sid, TEST_SECRET))
+    client, owner_id, _other_id = auth_server_app
+    sign_in_as(client, "owner")
     resp = client.get(f"/audio/{owner_id}/song.mp3")
     assert resp.status_code == 200
 
 
 def test_get_audio_other_users_files_denied(auth_server_app) -> None:
-    client, owner_sid, _other_sid, cookie_name, _owner_id, other_id = auth_server_app
-    client.cookies.set(cookie_name, sign_session_id(owner_sid, TEST_SECRET))
+    client, _owner_id, other_id = auth_server_app
+    sign_in_as(client, "owner")
     resp = client.get(f"/audio/{other_id}/other.mp3")
     assert resp.status_code == 404
 
