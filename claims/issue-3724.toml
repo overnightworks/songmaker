@@ -1,0 +1,8 @@
+claim_id = "a5e5175077b1465bbddee71486e151b5"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "2022aa9cff29a8653a2a944ef42950403e85a4ed"
+branch = "claude/issue-3724-test-certificates-from-trustme"
+scope = ["docs/testing.md", "pyproject.toml", "quality/baseline.toml", "tests/support/https_issuer.py", "tests/support/web_cluster_world.py", "uv.lock"]
+opened_commit = "a28c8a578facd107d9ccca8c3bbcb2064cd10b47"
+whole_reason = "One dev dependency replaces one test helper, with its lock, its one caller, its doc line and its baseline entry."
