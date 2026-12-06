@@ -10,6 +10,7 @@ from support.oidc_world import World
 from support.web_app import TEST_ORIGIN, web_client
 
 from songmaker_cli.db.models import UserSession
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.settings import get_settings
 
 MEMBER = "/apps/songmaker"
@@ -18,7 +19,7 @@ SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"
 
 def _sign_in_in_a_new_browser(oidc_world: World) -> TestClient:
     browser = web_client(oidc_world.client.app, cookies={})
-    started = browser.get("/login/oidc", follow_redirects=False)
+    started = browser.get(SIGN_IN_PATHS.start, follow_redirects=False)
     state, code = oidc_world.issuer.remember_authorization(started.headers["location"])
     oidc_world.issuer.person = Person(SUBJECT, "felix", (MEMBER,))
     browser.get("/auth/callback", params={"code": code, "state": state}, follow_redirects=False)
@@ -61,7 +62,7 @@ def test_logging_out_one_browser_leaves_the_other_session_working(oidc_world: Wo
     leaving = _sign_in_in_a_new_browser(oidc_world)
     staying = _sign_in_in_a_new_browser(oidc_world)
 
-    response = leaving.post("/auth/logout", headers={"origin": TEST_ORIGIN})
+    response = leaving.post(SIGN_IN_PATHS.logout, headers={"origin": TEST_ORIGIN})
 
     assert response.status_code == 200
     assert oidc_world.session_count() == 1

@@ -32,8 +32,8 @@ import { COMPACT_LAYOUT_MEDIA } from '#lib/constants/media.ts';
 import { HITBOX_FREQUENT_PX } from '#lib/constants/hitbox.ts';
 import { words } from '#lib/words/en.ts';
 import { kitWords } from '#lib/utils/kit-words.ts';
-import { apiFetch } from '#lib/api/fetch.ts';
-import { AUTH_CHECK_RETURN_PROBE_INTERVAL_MS } from '#lib/constants/auth.ts';
+import { apiFetch, signInAddress } from '#lib/api/fetch.ts';
+import { AUTH_CHECK_RETURN_PROBE_INTERVAL_MS, LOGOUT_ADDRESS } from '#lib/constants/auth.ts';
 import {
 	checkAuth,
 	currentUser,
@@ -885,15 +885,11 @@ describe('auth check failure', () => {
 	});
 
 	it.each([
-		['the library', HOME_ROUTE_PATH, '/login/oidc?next=%2F'],
-		[
-			'a logged-out deep link',
-			'/album/northern-lights/glass-river',
-			'/login/oidc?next=%2Falbum%2Fnorthern-lights%2Fglass-river'
-		]
+		['the library', HOME_ROUTE_PATH],
+		['a logged-out deep link', '/album/northern-lights/glass-river']
 	])(
 		'sends %s to the sign-in start with a full navigation on a 401 (no known user, no check error)',
-		async (_label, path, signIn) => {
+		async (_label, path) => {
 			currentUser.set(null);
 			authLoading.set(true);
 			authCheckError.set(null);
@@ -906,7 +902,7 @@ describe('auth check failure', () => {
 			mountLayout(path);
 
 			await vi.waitFor(() =>
-				expect(signInRedirects()).toEqual([`${window.location.origin}${signIn}`])
+				expect(signInRedirects()).toEqual([`${window.location.origin}${signInAddress(path)}`])
 			);
 			expect(goto).not.toHaveBeenCalled();
 		}
@@ -988,7 +984,7 @@ describe('a reload over the phone Now Playing', () => {
 			mountLayout(address);
 			await vi.waitFor(() =>
 				expect(signInLoads.assign).toHaveBeenCalledWith(
-					`${window.location.origin}/login/oidc?next=${encodeURIComponent(address)}`
+					`${window.location.origin}${signInAddress(address)}`
 				)
 			);
 			expect(signInLoads.replace).not.toHaveBeenCalled();
@@ -1037,7 +1033,7 @@ describe('signing out on the phone', () => {
 
 		getByRoleButton(target, kitWords()['account.logOut']).click();
 
-		await vi.waitFor(() => expect(documentLoads.submitPost).toHaveBeenCalledWith('/auth/logout'));
+		await vi.waitFor(() => expect(documentLoads.submitPost).toHaveBeenCalledWith(LOGOUT_ADDRESS));
 		expect(standingHistoryEntry()?.layer).toBe('account-menu');
 		expect(documentLoads.replace).not.toHaveBeenCalled();
 		expect(documentLoads.assign).not.toHaveBeenCalled();

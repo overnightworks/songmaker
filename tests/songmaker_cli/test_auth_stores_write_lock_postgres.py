@@ -21,7 +21,7 @@ from support.web_app import make_test_app, seed_user, web_client
 from songmaker_cli.auth_stores import DatabaseWriteLock
 from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction_ends
 from songmaker_cli.db.models import User, UserSession
-from songmaker_cli.request_policies import BACKCHANNEL_LOGOUT_PATH
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 
 
 def _second_session_times_out_on_the_lock(pg_factory) -> None:
@@ -120,7 +120,7 @@ def test_a_back_channel_logout_waits_for_a_pending_sign_in_and_ends_its_new_sess
     person = Person(subject, "felix")
     callback = in_thread(answers, "callback", lambda: world.callback(person, started))
     logout = in_thread(answers, "logout", lambda: realm.post(
-        BACKCHANNEL_LOGOUT_PATH, data={"logout_token": world.issuer.logout_token(subject)},
+        SIGN_IN_PATHS.backchannel_logout, data={"logout_token": world.issuer.logout_token(subject)},
     ))
     pause = CommitPause(lambda session: bool(session.info.get(_FLUSHED_SIGN_IN)))
     logout_pid = None

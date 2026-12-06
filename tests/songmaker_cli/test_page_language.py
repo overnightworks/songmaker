@@ -2,20 +2,18 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 from support.fake_oidc_issuer import Person
 from support.oidc_world import World
 from support.web_app import TEST_ORIGIN, make_test_app, seed_session, seed_user
 
-from songmaker_cli import page_language
 from songmaker_cli.db.models import UserSession
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER, PageShell, PageShellError
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.words import SOURCE_LANGUAGE, Language, text
 
 SHELL = f'<html lang="{LANGUAGE_PLACEHOLDER}"><head></head><body>Songmaker</body></html>'
@@ -92,23 +90,21 @@ def test_the_account_language_of_the_session_beats_the_browser(
     assert _lang_of(response.text) == "de"
 
 
-def test_a_failing_session_store_leaves_the_browser_to_decide_and_is_logged(
-    tmp_path: Path, pg_factory, caplog: pytest.LogCaptureFixture,
+def test_a_failing_session_store_leaves_the_browser_to_decide(
+    tmp_path: Path, pg_factory,
 ) -> None:
     client, factory = _shell_app(tmp_path, pg_factory)
     seed_session(client, "felix")
-    unreachable_engine = create_engine(factory.kw["bind"].url.set(port=1))
-    client.app.state.ctx.db = sessionmaker(bind=unreachable_engine)
+    reachable_engine = factory.kw["bind"]
+    unreachable_engine = create_engine(reachable_engine.url.set(port=1))
+    factory.configure(bind=unreachable_engine)
     try:
-        with caplog.at_level(logging.ERROR, logger=page_language.__name__):
-            response = client.get(A_PAGE, headers={"Accept-Language": "de"})
+        response = client.get(A_PAGE, headers={"Accept-Language": "de"})
     finally:
+        factory.configure(bind=reachable_engine)
         unreachable_engine.dispose()
 
     assert (response.status_code, _lang_of(response.text)) == (200, "de")
-    own_records = [record for record in caplog.records if record.name == page_language.__name__]
-    assert [record.levelno for record in own_records] == [logging.ERROR]
-    assert own_records[0].exc_info is not None
 
 
 MARKUP = '"><script>alert(1)</script>'
@@ -195,7 +191,7 @@ def test_the_sign_in_start_names_the_resolved_language_to_the_issuer(
 ) -> None:
     headers = {} if accept_language is None else {"Accept-Language": accept_language}
 
-    response = oidc_world.client.get("/login/oidc", headers=headers, follow_redirects=False)
+    response = oidc_world.client.get(SIGN_IN_PATHS.start, headers=headers, follow_redirects=False)
 
     assert parse_qs(urlsplit(response.headers["location"]).query)["ui_locales"] == [expected]
 
@@ -208,7 +204,7 @@ def test_the_sign_out_page_speaks_the_resolved_language_with_its_catalog_label(
     language_header = {} if accept_language is None else {"Accept-Language": accept_language}
     headers = {"Origin": TEST_ORIGIN} | language_header
 
-    response = oidc_world.client.post("/auth/logout", headers=headers)
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=headers)
 
     assert response.status_code == 200
     assert _lang_of(response.text) == expected

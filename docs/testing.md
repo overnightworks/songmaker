@@ -253,7 +253,7 @@ request budget per shell.
   is a throwaway file (`KEYCLOAK_CLIENT_SECRET_FILE`), as is the gateway key
   (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The spec's numbers live in `frontend/e2e/README.md`.
 - **Sign-in routes run against a fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
-  drives `/login/oidc`, `/auth/callback` and `/auth/logout` (webauth's routes) through the real
+  drives `/auth/start`, `/auth/callback` and `/logout` (webauth's routes) through the real
   relying party; only the token request and the key set come from
   `tests/support/fake_oidc_issuer.py`, which signs ID tokens with a test RSA key, so
   every token is verified as in production.

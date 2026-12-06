@@ -9,6 +9,7 @@ import {
 	type Response,
 	type TestInfo
 } from '@playwright/test';
+import { SIGN_IN_START_PATH } from '../src/lib/constants/auth';
 import { RESOURCE_EVENT_STREAM_PATH } from '../src/lib/constants/resource-sync';
 import { COWRITER_TURN_PATH } from '../src/lib/constants/cowriter';
 import {
@@ -606,12 +607,10 @@ export function leftTheApp(page: Page): boolean {
 	return new URL(page.url()).origin !== new URL(BASE_URL).origin;
 }
 
-const SIGN_IN_START_PATHNAME = '/login/oidc';
-
 /** Resolves with the answer of the next request to the server's sign-in start. */
 export function nextSignInStart(page: Page): Promise<SignInStart> {
 	return page
-		.waitForResponse((response) => new URL(response.url()).pathname === SIGN_IN_START_PATHNAME)
+		.waitForResponse((response) => new URL(response.url()).pathname === SIGN_IN_START_PATH)
 		.then((response) => ({
 			requested: new URL(response.url()),
 			status: response.status(),
@@ -705,7 +704,7 @@ export class FlowGuard {
 		});
 		page.on('response', (response) => {
 			const status = response.status();
-			if (new URL(response.url()).pathname === SIGN_IN_START_PATHNAME && status === 303) {
+			if (new URL(response.url()).pathname === SIGN_IN_START_PATH && status === 303) {
 				this.pendingIssuerNavigation = new URL(
 					response.headers()['location'] ?? '',
 					response.url()

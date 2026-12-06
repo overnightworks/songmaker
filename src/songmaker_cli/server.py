@@ -85,7 +85,7 @@ from songmaker_cli.oidc_client import (
     build_bearer_gate,
     build_oidc_client_config,
 )
-from songmaker_cli.page_language import PageShell
+from songmaker_cli.page_language import APP_LANGUAGES, PageShell
 from songmaker_cli.refusals import (
     Refusal,
     install_refusal_handler,
@@ -312,6 +312,7 @@ def build_web_auth(
             csrf_origin=build_csrf_origin_policy(),
             body_size=build_body_size_policy(settings),
             rate_limit=build_rate_limit_policy(settings),
+            languages=APP_LANGUAGES,
         ),
         stores=WebAuthStores(
             sign_in=DatabaseSignInTransaction(ctx.db),
@@ -407,7 +408,7 @@ def create_app(
 
     # The security-critical middleware order is the composition call's (`build_web_auth`): the
     # install after the last route places webauth's stack between the two slots.
-    auth.install(app, bearer=build_bearer_gate(settings, mcp_resource))
+    auth.install(app, bearer=build_bearer_gate(settings, mcp_resource), people=None)
 
     @app.exception_handler(404)
     def spa_fallback(request: Request, exc: HTTPException) -> HTMLResponse | JSONResponse:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -114,6 +115,36 @@ def test_a_refused_field_with_no_startup_trigger_is_named_by_its_setting(
     refusal = WebAuthSettingError(field, "must be sound")
 
     with pytest.raises(ValueError, match=f"^{setting} is refused: must be sound$"):
+        with naming_refused_webauth_setting():
+            raise refusal
+
+
+@pytest.mark.parametrize(
+    ("field", "peer", "sentence"),
+    [
+        pytest.param(
+            "admin_group", "login_group",
+            "REALM_ADMIN_GROUP is refused: must relate to REALM_LOGIN_GROUP",
+            id="both-have-a-setting",
+        ),
+        pytest.param(
+            "idle_seconds", "oidc.client.issuer",
+            "SESSION_IDLE_SECONDS is refused: must relate to oidc.client.issuer",
+            id="the-peer-has-none",
+        ),
+        pytest.param(
+            "session_secret", "login_group",
+            "webauth refused session_secret: must relate to REALM_LOGIN_GROUP",
+            id="the-field-has-none",
+        ),
+    ],
+)
+def test_a_refused_relation_names_the_setting_of_each_value_it_has(
+    field: str, peer: str, sentence: str,
+) -> None:
+    refusal = WebAuthSettingError(field, "must relate to", peer=peer)
+
+    with pytest.raises(ValueError, match=f"^{re.escape(sentence)}$"):
         with naming_refused_webauth_setting():
             raise refusal
 

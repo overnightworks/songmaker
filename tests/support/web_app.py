@@ -238,7 +238,7 @@ def install_app_context(app, ctx) -> None:
         script_hashes=(), issuer_calls=slot.calls(), wall_clock=slot.clock,
     )
     app.state.web_auth = auth
-    auth.install(app, bearer=None)
+    auth.install(app, bearer=None, people=None)
 
 
 def make_app_context(

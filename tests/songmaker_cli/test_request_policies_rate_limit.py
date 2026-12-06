@@ -15,7 +15,6 @@ from webauth.policies import RateLimitBudget, RateLimitPolicy
 from songmaker_cli.db.models import Album, AvailableModel, Generation, Job, Song, Version
 from songmaker_cli.request_policies import (
     API_BUDGET_NAME,
-    BACKCHANNEL_LOGOUT_PATH,
     MEDIA_BUDGET_NAME,
     SIGN_IN_PATHS,
     STREAM_BUDGET_NAME,
@@ -430,7 +429,7 @@ def test_a_spent_api_budget_leaves_the_sign_in_paths_open(sign_in_client: TestCl
 
 @pytest.mark.parametrize(("method", "path", "headers"), [
     pytest.param(
-        "POST", BACKCHANNEL_LOGOUT_PATH, None,
+        "POST", SIGN_IN_PATHS.backchannel_logout, None,
         id="back-channel logout",
     ),
     pytest.param(

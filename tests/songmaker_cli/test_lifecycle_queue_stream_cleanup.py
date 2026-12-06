@@ -19,6 +19,7 @@ from songmaker_cli.health_types import (
     BackgroundLoopName,
     BackgroundLoopStatus,
 )
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 
 
 def _run_loop_for_n_ticks(monkeypatch, app: SimpleNamespace, n: int) -> None:
@@ -120,4 +121,4 @@ def test_the_web_starts_and_answers_while_the_object_store_cannot_be_reached(
 
     with client:
         assert client.get("/health").status_code == 200
-        assert client.get("/login/oidc", follow_redirects=False).status_code == 303
+        assert client.get(SIGN_IN_PATHS.start, follow_redirects=False).status_code == 303

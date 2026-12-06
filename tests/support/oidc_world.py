@@ -10,6 +10,7 @@ from support.fake_oidc_issuer import FakeIssuer, Person, a_fake_issuer
 from support.web_app import make_test_app, seed_user
 
 from songmaker_cli.db.models import User, UserSession
+from songmaker_cli.request_policies import SIGN_IN_PATHS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,7 +41,7 @@ class World:
 
     def start(self, next_path: str | None = None) -> Response:
         query = {} if next_path is None else {"next": next_path}
-        return self.client.get("/login/oidc", params=query, follow_redirects=False)
+        return self.client.get(SIGN_IN_PATHS.start, params=query, follow_redirects=False)
 
     def callback(self, person: Person, started: Response, state: str | None = None) -> Response:
         issued_state, code = self.issuer.remember_authorization(started.headers["location"])

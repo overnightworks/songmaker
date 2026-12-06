@@ -28,13 +28,7 @@ from webauth.policies import (
 )
 from webauth.sign_in_routes import SignInPaths
 
-from songmaker_cli.constants import (
-    LOGOUT_PATH,
-    OIDC_CALLBACK_PATH,
-    OIDC_START_PATH,
-    PWA_ICON_PATHS,
-    RESOURCE_EVENT_STREAM_PATH,
-)
+from songmaker_cli.constants import PWA_ICON_PATHS, RESOURCE_EVENT_STREAM_PATH
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -85,10 +79,6 @@ AUDIO_ROUTE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
     re.compile(r"^/api/references/[^/]+/audio\Z"),       # reference_api.api_reference_audio
 )
 
-# The Logout Token's signature is the route's only control, whatever the request's
-# Host; keeping the path off the public internet is the deployment's duty.
-BACKCHANNEL_LOGOUT_PATH: Final = "/auth/backchannel-logout"
-
 # Static PWA root assets are fetched by the browser and the service worker
 # outside of user-driven navigation, so they must not compete with `/api/*`
 # calls for any class's budget. The set holds those static assets plus `/health/details`,
@@ -116,14 +106,11 @@ RATE_LIMIT_EXEMPT_PATHS: Final[frozenset[str]] = frozenset({
     "/service-worker.js",
 }) | PWA_ICON_PATHS
 
-# The four sign-in routes; the webauth installer derives their CSRF, rate-limit, body-size and
-# cache rules ahead of songmaker's own.
-SIGN_IN_PATHS: Final = SignInPaths(
-    start=OIDC_START_PATH,
-    callback=OIDC_CALLBACK_PATH,
-    logout=LOGOUT_PATH,
-    backchannel_logout=BACKCHANNEL_LOGOUT_PATH,
-)
+# The fleet's sign-in routes, webauth's defaults; the webauth installer derives their CSRF,
+# rate-limit, body-size and cache rules ahead of songmaker's own. The back-channel route's Logout
+# Token signature is its only control, whatever the request's Host; keeping the path off the public
+# internet is the deployment's duty.
+SIGN_IN_PATHS: Final = SignInPaths()
 
 # Large multipart uploads are a path-exact allowlist, never a suffix match:
 # an unrelated route ending in `/samples` must not inherit an upload budget.
