@@ -1,8 +1,0 @@
-claim_id = "8b304e67054e4f6b8eae3496ca688a74"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "71871ea85c2260743779bcdfdfaaee3a4e36ccfd"
-branch = "claude/issue-3722-dead-python-code-goes"
-scope = ["quality/baseline.toml", "scripts/dead-symbols.allow", "src/songmaker_acestep_worker/model_cache.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_cli/api_models", "src/songmaker_cli/auth_stores.py", "src/songmaker_cli/scoring", "tests"]
-opened_commit = "b863f67fa57118be92316244032fe6dac83f095f"
-whole_reason = "One cleanup list across the auth stores, the worker cache and the scorers, whose findings one gate rule reads together; split, each slice would re-measure the same rule."
