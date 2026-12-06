@@ -118,7 +118,7 @@ def upgrade_proof(
 
 
 def has_bitcoin_attestation(proof: bytes) -> bool:
-    return lowest_bitcoin_height(proof) is not None
+    return _is_complete(_deserialized(proof))
 
 
 def lowest_bitcoin_height(proof: bytes) -> int | None:
@@ -126,8 +126,7 @@ def lowest_bitcoin_height(proof: bytes) -> int | None:
 
     The height is the calendar's claim: no block header is read to check it.
     """
-    heights = _bitcoin_heights(_deserialized(proof))
-    return min(heights) if heights else None
+    return _lowest_height(_deserialized(proof))
 
 
 def record_proof(day_proof: bytes, leaf_sha256s: Sequence[str], leaf_sha256: str) -> bytes | None:
@@ -175,8 +174,13 @@ def _bitcoin_heights(timestamp: Timestamp) -> set[int]:
     }
 
 
+def _lowest_height(timestamp: Timestamp) -> int | None:
+    heights = _bitcoin_heights(timestamp)
+    return min(heights) if heights else None
+
+
 def _is_complete(timestamp: Timestamp) -> bool:
-    return bool(_bitcoin_heights(timestamp))
+    return _lowest_height(timestamp) is not None
 
 
 def _pending_nodes(timestamp: Timestamp) -> list[tuple[Timestamp, PendingAttestation]]:

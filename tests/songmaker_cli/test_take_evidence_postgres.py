@@ -138,7 +138,7 @@ class World:
         )
 
     def add_record_of_another_take(self) -> None:
-        """A second record created at the take's own instant, so its proof has a path to climb."""
+        """A second record created at the take's own instant, so the day holds two leaves."""
         [take_record] = self.records()
         with self.factory.begin() as session:
             session.add(TakeEvidence(
@@ -465,7 +465,6 @@ def test_a_day_whose_leaves_no_longer_reach_its_stamped_root_answers_a_changed_r
 ) -> None:
     world = world_of(object_store)
     world.write_take()
-    world.add_record_of_another_take()
     world.anchor_the_day(_calendars({}))
     [own_record] = [r for r in world.records() if r.generation_id == world.take_id()]
     own_leaf = anchored_record_document(own_record)[1]
