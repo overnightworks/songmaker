@@ -93,14 +93,7 @@ class ReferenceVersionUseResponse(BaseModel):
 
     @classmethod
     def from_orm(cls, use: VersionUse) -> ReferenceVersionUseResponse:
-        return cls(
-            song_id=use.song_id,
-            song_title=use.song_title,
-            song_slug=use.song_slug,
-            album_id=use.album_id,
-            version_number=use.version_number,
-            is_trashed=use.is_trashed,
-        )
+        return cls.model_validate(use)
 
 
 class ReferenceTakeUseResponse(BaseModel):
@@ -119,17 +112,7 @@ class ReferenceTakeUseResponse(BaseModel):
 
     @classmethod
     def from_orm(cls, use: TakeUse) -> ReferenceTakeUseResponse:
-        return cls(
-            song_id=use.song_id,
-            song_title=use.song_title,
-            song_slug=use.song_slug,
-            album_id=use.album_id,
-            generation_number=use.generation_number,
-            version_number=use.version_number,
-            is_archived=use.is_archived,
-            is_trashed=use.is_trashed,
-            audio_duration_sec=use.audio_duration_sec,
-        )
+        return cls.model_validate(use)
 
 
 class ReferenceUsesResponse(BaseModel):

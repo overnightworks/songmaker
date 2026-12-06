@@ -78,13 +78,7 @@ class TakeAnchorResponse(BaseModel):
 
     @classmethod
     def from_orm(cls, anchor: TakeAnchor) -> TakeAnchorResponse:
-        return cls(
-            state=anchor.state,
-            day=anchor.day,
-            record_document=anchor.record_document,
-            proof_base64=anchor.proof_base64,
-            calendar_claimed_bitcoin_block_height=anchor.calendar_claimed_bitcoin_block_height,
-        )
+        return cls.model_validate(anchor)
 
 
 class TakeEvidenceResponse(BaseModel):
