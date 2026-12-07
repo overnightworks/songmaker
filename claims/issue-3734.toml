@@ -1,8 +1,0 @@
-claim_id = "9671bf0041a64b368e4b754a9bbad35b"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
-role = "builder"
-base = "5eea99bfd89f584fb86ce3cd9b6fe443a7be452b"
-branch = "claude/issue-3734-design-0-48-render-pass"
-scope = ["docs/testing.md", "frontend/e2e", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words", "pyproject.toml", "quality/baseline.toml", "quality/config.toml", "src/songmaker_cli/words.py", "uv.lock"]
-opened_commit = "905d0125b1e401a6e706e321aa97d062787fa290"
-whole_reason = "One design pin move: its pins, locks, regenerated words and the render-pass spec that the new helper replaces change together, or CI is red against either pin."
