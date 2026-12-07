@@ -385,6 +385,12 @@ export async function fetchMediaBytes(url: string): Promise<ArrayBuffer> {
 	return response.arrayBuffer();
 }
 
+// Asks for an asset of the app once more, only so that what the browser holds for its address
+// is a fresh answer. Like the waveform read, it triggers no refusal reactions.
+export async function refetchAsset(url: string): Promise<void> {
+	await fetch(url);
+}
+
 export type JobStatus = JobItem;
 
 async function* parseSseEvents<T>(
