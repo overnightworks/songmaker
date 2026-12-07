@@ -331,10 +331,6 @@ storage path.
 
 New and moved backend tests mirror the code they test: a test for `src/songmaker_cli/db/queries/loras.py` lives in `tests/songmaker_cli/db/queries/` and is named for it, and the engine packages mirror under `tests/songmaker_acestep_engine/`, `tests/songmaker_audio_engine/` and `tests/songmaker_acestep_worker/`. `tests/conftest.py` holds the shared fixtures, and `tests/support/` the helpers and pytest plugins that tests import as `support.<module>`, never from `conftest`.
 
-### Core and integration tests
-
-A core test belongs to code that `core-imports-no-adapter` in `.importlinter` lists as core. It runs without a database, network or running program and reaches no adapter, directly or through a support module it imports. A test module that does reach an adapter carries `pytestmark = pytest.mark.integration` at module level, after its imports; a mark on a class or a test, or one a conftest sets, does not count, and a module that binds `pytestmark` already keeps its marks in that one list. Quality's `adapter-import` rule reports a core test that reaches an adapter and `integration-marker` an unmarked test that does. When one reports a test, move the adapter part into a module named after its adapter, or into a support module only if that module stays free of adapters, or give the module the mark. A core test that cannot lose its adapter takes `imports_adapter`, which `quality/baseline.toml` counts and only lets fall.
-
 ```
 frontend/src/
 ├── lib/api/*.test.ts              API client modules: admin, client, fetch, LoRA,
@@ -374,6 +370,10 @@ The auth library's own tests are not in this repository. They moved with
 in #879 and run in that repository's CI; songmaker installs its pinned git tag
 and proves the auth surface it builds on it through `test_auth_api_sign_in.py`,
 `test_auth_api.py`, `test_auth_dependencies.py`, `test_server_middleware.py`, and `e2e/auth-flows.spec.ts`.
+
+### Core and integration tests
+
+A core test belongs to code that `core-imports-no-adapter` in `.importlinter` lists as core. It runs without a database, network or running program and reaches no adapter, directly or through a support module it imports. A test module that does reach an adapter carries `pytestmark = pytest.mark.integration` at module level, after its imports; a mark on a class or a test, or one a conftest sets, does not count, and a module that binds `pytestmark` already keeps its marks in that one list. Quality's `adapter-import` rule reports a core test that reaches an adapter and `integration-marker` an unmarked test that does. When one reports a test, move the adapter part into a module named after its adapter, or into a support module only if that module stays free of adapters, or give the module the mark. A core test that cannot lose its adapter takes `imports_adapter`, which `quality/baseline.toml` counts and only lets fall.
 
 ## Two-process tests
 
@@ -472,4 +472,4 @@ middleware and lifecycle tests continue to use `make_test_app`.
 2. Add API tests if new endpoints are added (use `TestClient` fixture in test_api.py)
 3. Run the coverage command above to verify no gaps in new code
 4. Frontend: add store tests for new state, component tests for new UI logic
-5. A backend test module that reaches a database, the network or a served app takes the `integration` mark (see [Core and integration tests](#core-and-integration-tests))
+5. A backend test module that reaches a database, the network, a served app or a started program takes the `integration` mark (see [Core and integration tests](#core-and-integration-tests))
