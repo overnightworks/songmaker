@@ -440,13 +440,11 @@ jobs:
 
       - name: Combine backend coverage
         run: |
-          set -o pipefail
           mapfile -t inputs < <(sed 's|$|/coverage-data-backend|' reports/chosen-coverage.txt)
-          uv run --no-sync coverage combine --rcfile=.github/workflows/coveragerc-ci.ini --data-file=reports/coverage-data "${inputs[@]}" | tee reports/combine.log
-          # coverage combine exits 0 when an input is unreadable, so each expected input must be reported as combined.
-          # It prints each input's path relative to the working directory, which is how the inputs are named here.
+          uv run --no-sync coverage combine --rcfile=.github/workflows/coveragerc-ci.ini --data-file=reports/coverage-data "${inputs[@]}"
+          # coverage combine exits 0 when an input is unreadable and keeps that file; it deletes every input it combined.
           for input in "${inputs[@]}"; do
-            grep -qxF "Combined data file $input" reports/combine.log || { echo "::error::coverage combine did not combine $input"; exit 1; }
+            [ ! -e "$input" ] || { echo "::error::coverage combine did not combine $input"; exit 1; }
           done
           uv run --no-sync coverage xml --rcfile=.github/workflows/coveragerc-ci.ini --data-file=reports/coverage-data -o reports/coverage.xml
 
