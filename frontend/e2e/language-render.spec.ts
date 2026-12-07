@@ -30,11 +30,6 @@ const allowedOverflows = [
 			"the title's edit chip has padding and a border that hang 4 px past the title on both sides"
 	},
 	{
-		selector: 'nav.rail .row-title',
-		reason:
-			'the rail truncates a long title with an ellipsis, and the check counts the cut text against the rail once the collapse tab is allowed'
-	},
-	{
 		selector: 'button.rail-collapse',
 		reason: "the collapse tab hangs over the rail's right edge, on the page beside the rail"
 	},
