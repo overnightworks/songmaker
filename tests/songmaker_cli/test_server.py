@@ -32,7 +32,7 @@ from support.web_app import (
     web_client,
 )
 
-from songmaker_cli.constants import ROOT_STATIC_PATHS
+from songmaker_cli.constants import ROOT_STATIC_FILES, RootStaticFile
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, UserSession, Version
 from songmaker_cli.db.queries.auth import create_session as create_db_session
 from songmaker_cli.db.queries.jobs import create_job
@@ -1559,27 +1559,22 @@ def test_service_worker_served_with_mime_and_sw_allowed_header(tmp_path: Path, p
     assert resp.headers["Service-Worker-Allowed"] == "/"
 
 
-_ROOT_STATIC_MEDIA_TYPES = [
-    ("/manifest.webmanifest", "application/manifest+json"), ("/icon-192.png", "image/png"),
-    ("/icon-512.png", "image/png"), ("/robots.txt", "text/plain"),
-    ("/favicon.svg", "image/svg+xml"),
-]
-
-
-@pytest.mark.parametrize("path,expected_mime", _ROOT_STATIC_MEDIA_TYPES)
+@pytest.mark.parametrize("root_file", ROOT_STATIC_FILES, ids=lambda root_file: root_file.path)
 def test_pwa_static_served_with_correct_mime(
-    tmp_path: Path, path: str, expected_mime: str, pg_factory,
+    tmp_path: Path, root_file: RootStaticFile, pg_factory,
 ) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=True)
-    resp = client.get(path)
+    resp = client.get(root_file.path)
     assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith(expected_mime)
+    assert resp.headers["content-type"].startswith(root_file.media_type)
 
 
-@pytest.mark.parametrize("path", sorted(ROOT_STATIC_PATHS))
-def test_pwa_route_honest_404_when_file_missing(tmp_path: Path, path: str, pg_factory) -> None:
+@pytest.mark.parametrize("root_file", ROOT_STATIC_FILES, ids=lambda root_file: root_file.path)
+def test_pwa_route_honest_404_when_file_missing(
+    tmp_path: Path, root_file: RootStaticFile, pg_factory,
+) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=False)
-    resp = client.get(path)
+    resp = client.get(root_file.path)
     assert resp.status_code == 404
     assert resp.headers.get("content-type", "").startswith("application/json")
     assert b"<html" not in resp.content
