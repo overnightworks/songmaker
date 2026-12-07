@@ -1,11 +1,11 @@
 import type { Page } from './coverage-test';
 
-export interface LockScreenMoment {
+interface LockScreenMoment {
 	title: string | null;
 	state: MediaSessionPlaybackState;
 }
 
-export interface LockScreenPosition {
+interface LockScreenPosition {
 	duration: number;
 	position: number;
 }
@@ -24,6 +24,11 @@ interface LockScreenWindow {
 // lock screen would. Neither the actions nor the position can be read back
 // from the browser, so the session's setters are wrapped before the page runs.
 export async function watchTheLockScreen(page: Page): Promise<void> {
+	await noteTitlesAndStates(page);
+	await keepActionsAndPosition(page);
+}
+
+async function noteTitlesAndStates(page: Page): Promise<void> {
 	await page.addInitScript(() => {
 		const session = navigator.mediaSession;
 		const prototype = Object.getPrototypeOf(session) as MediaSession;
@@ -65,6 +70,9 @@ export async function watchTheLockScreen(page: Page): Promise<void> {
 			}
 		};
 	});
+}
+
+async function keepActionsAndPosition(page: Page): Promise<void> {
 	await page.addInitScript(() => {
 		const session = navigator.mediaSession;
 		const lockScreen = (window as unknown as LockScreenWindow).lockScreen;
