@@ -566,7 +566,7 @@ excludes public routes, even with retained signed-in/player state.
 Tabs and transport step aside under the full surface, or while a field has
 focus on the phone and the keyboard takes the bottom. That last rule ties with
 `html[data-pointer='coarse']` on specificity and wins on source order; `+layout.svelte` owns only the attribute it keys on. Everything that reserves space for the bar — the shell
-rows, `ToastContainer`, `QueueStreamFeedback`, the editor's bottom padding,
+rows, `ToastContainer`, `LibraryQueueFeedback`, the editor's bottom padding,
 the collection views and Now Playing's own sheet — follows from it instead of
 carrying its own exception. A share page keeps its bar and never carries the
 attribute, so `SharedFooter`'s `var(--player-height, 88px)` stays as it was;
@@ -583,7 +583,7 @@ now takes the single `openCollection` instead of the old
 that album as the idle Play target instead of falling back to the library
 pool. A playlist opened while its detail is still loading stays the idle
 target too: Play joins that load (`loadPlaylistDetail`) and starts the
-playlist once it arrives — never the library, never the list just left. Per-track queue-skip feedback (`QueueStreamFeedback`) and the take-pool picker
+playlist once it arrives — never the library, never the list just left. Per-track queue-skip feedback (`LibraryQueueFeedback`) and the take-pool picker
 live inside the `NowPlaying` surface, not the bar; shuffle is transport and
 sits in the desktop bar and in Now Playing (issue #141), labelled from the
 single `shuffleLabel` derived so the two can never disagree about the scope
@@ -704,7 +704,13 @@ The ffmpeg timeout is 336 seconds, derived from that cap, the measured-rate
 policy and its reserve. `tests/songmaker_cli/test_queue_streams.py` proves admission before
 ffmpeg and request-session release through the shared builders;
 `tests/songmaker_cli/test_queue_streams_refusals.py` proves the unreadable-duration
-and scan-window refusals.
+refusal.
+
+`library_pool.py` owns the library pool that `GET /api/library/pool-queue` answers: the pool's
+rule, its order, the bounded scan for playable takes (`LIBRARY_POOL_SCAN_LIMIT`, one more playable
+take than a stream holds), and the per-user limiter that fails closed. It never builds a stream
+and imports nothing from `queue_streams.py`; `tests/songmaker_cli/test_library_pool.py` proves it,
+the scan-window refusal included.
 
 Built snapshots live in the object store's bucket (`SONGMAKER_S3_BUCKET`, reached
 through `object_store.py`, the one module that owns boto3) under `queue-streams/` as
@@ -1296,7 +1302,7 @@ flowchart TB
     routes["Routes: the *_api modules, api, worker_base"]
     runtime["Runners, lifecycle, jobs"]
     ai["Gateway turn, co-writer and tool bodies"]
-    services["Services: auth, config, cleanup, scheduler, queue_streams, ..."]
+    services["Services: auth, config, cleanup, scheduler, library_pool, queue_streams, ..."]
     contract["HTTP contract: api_models"]
     typed["Scoring and health types: scoring, health_types"]
     persistence["Persistence: db"]

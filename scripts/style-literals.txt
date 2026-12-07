@@ -12,6 +12,7 @@ lib/components/CollectionHeaderFrame.svelte 3
 lib/components/ConfirmDeleteDialog.svelte 5
 lib/components/ConfirmDialog.svelte 4
 lib/components/EditableTitle.svelte 4
+lib/components/LibraryQueueFeedback.svelte 4
 lib/components/LibraryTileContent.svelte 4
 lib/components/LibraryWall.svelte 3
 lib/components/LoraDetail.svelte 21
@@ -32,7 +33,6 @@ lib/components/PhoneAppBar.svelte 1
 lib/components/PlayerBar.svelte 3
 lib/components/PlaylistCover.svelte 2
 lib/components/PlaylistDetailView.svelte 4
-lib/components/QueueStreamFeedback.svelte 4
 lib/components/ShareDialog.svelte 5
 lib/components/ShareLinkChip.svelte 1
 lib/components/ShareStatus.svelte 2

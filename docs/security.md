@@ -267,7 +267,7 @@ a Redis sliding-window counter (`webauth.rate_limit.RedisRateLimitBackend`,
 supplied as `WebAuthConfig.rate_limits`) over its own window. Keys are
 `rl:ip:<budget>:<address>` with the budgets `api`, `media`, `stream` and
 `sign-in` (an IPv6 address counts as its /64), so exhausting one budget's
-counter never touches another's. Direct sharing, queue stream and
+counter never touches another's. Direct sharing, library pool and
 resource-event limiters keep their own `prefix:key` keys; each call supplies
 its limit and window, and `Retry-After` is that window.
 

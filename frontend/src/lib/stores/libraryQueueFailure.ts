@@ -22,7 +22,7 @@ function isUnplayableStartError(err: unknown): boolean {
 }
 
 // What a failed library queue start tells the listener.
-export function libraryStreamFailureToast(err: unknown): string {
+export function libraryQueueFailureToast(err: unknown): string {
 	if (isEmptyPoolError(err)) return pageText('player.nothingToPlay');
 	const queueFailed = pageText(POOL_QUEUE_FAILED_KEYS[get(libraryTakePool)]);
 	return isUnplayableStartError(err) ? describeFailure(err, queueFailed) : queueFailed;

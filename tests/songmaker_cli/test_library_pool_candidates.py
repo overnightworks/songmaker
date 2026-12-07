@@ -8,11 +8,10 @@ from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
-from support.queue_stream_audio import stub_audio_build
 from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
-from songmaker_cli.queue_streams import library_skip
+from songmaker_cli.library_pool import library_skip
 
 
 def _seed_library_ordering_ties(session) -> None:
@@ -57,13 +56,13 @@ def _seed_library_ordering_ties(session) -> None:
         )
 
 
+@pytest.mark.usefixtures("stub_library_pool_probe")
 def test_library_pool_queue_orders_ties_by_album_title_then_stable_identifiers(
-    tmp_path: Path, monkeypatch, pg_factory
+    tmp_path: Path, pg_factory
 ) -> None:
     """Spec: REQ-LISTENING-01 -- album title outranks album id, tied tracks fall back to the song
     id and tied takes to the take id, and a song's takes still run newest to oldest.
     """
-    stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_library_ordering_ties)
     audio_path = tmp_path / "audio" / "user-a"
     audio_path.mkdir(parents=True)
@@ -121,13 +120,13 @@ def _seed_unavailable_pick(session) -> None:
         )
 
 
+@pytest.mark.usefixtures("stub_library_pool_probe")
 def test_library_pool_queue_never_replaces_an_unavailable_pick_with_another_take(
-    tmp_path: Path, monkeypatch, pg_factory
+    tmp_path: Path, pg_factory
 ) -> None:
     """Spec: REQ-LISTENING-06 -- a Pick whose audio file is missing is reported and its song
     contributes no other take, although another take of that song is playable.
     """
-    stub_audio_build(monkeypatch)
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_unavailable_pick)
     audio_path = tmp_path / "audio" / "user-a"
     audio_path.mkdir(parents=True)
@@ -226,7 +225,7 @@ def test_library_skip_maps_file_failures_to_unreadable(
             raise HTTPException(422, "probe failed")
 
         monkeypatch.setattr(
-            "songmaker_cli.queue_streams.probe_audio_duration",
+            "songmaker_cli.library_pool.probe_audio_duration",
             fail_probe,
         )
 

@@ -1568,11 +1568,8 @@ def test_search_excludes_songs_of_archived_album(tmp_path: Path, pg_factory) -> 
     assert resp.json()["items"] == []
 
 
-def test_pool_queue_excludes_generations_from_archived_albums(tmp_path, monkeypatch, pg_factory,):
-    import songmaker_cli.queue_streams as queue_streams
-
-    monkeypatch.setattr(queue_streams, "probe_audio_duration", lambda _path: 10.0)
-
+@pytest.mark.usefixtures("stub_library_pool_probe")
+def test_pool_queue_excludes_generations_from_archived_albums(tmp_path, pg_factory):
     client, factory = _make_client(tmp_path, pg_factory, USER_A)
     with factory() as session:
         _add_album(
