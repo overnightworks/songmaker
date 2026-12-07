@@ -14,6 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, NamedTuple
 
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from redis import Redis
 from redis.exceptions import RedisError
 from tandem import Client, Hold, Leases, LeaseState, Liveness, Roster, StoreError
@@ -248,6 +249,18 @@ def pid_one_start_ticks(stat_file: Path = PID_ONE_STAT_FILE) -> str:
     """
     after_command = stat_file.read_text().rpartition(")")[2].split()
     return after_command[_START_TICKS_FIELD - _FIELDS_BEFORE_COMMAND_END - 1]
+
+
+class WorkerReadinessSettings(BaseSettings):
+    """Where a worker writes its readiness file and its probe reads it.
+
+    The probe reads the path through this type so it needs none of the app's other settings;
+    ``WORKER_READINESS_FILE`` has no default.
+    """
+
+    model_config = SettingsConfigDict(extra="ignore", case_sensitive=False)
+
+    worker_readiness_file: Path
 
 
 def write_readiness_file(readiness_file: Path, owner_id: str, start_ticks: str) -> None:

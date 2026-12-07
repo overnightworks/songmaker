@@ -626,7 +626,7 @@ def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_
 
 
 def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secret_file(
-    monkeypatch: pytest.MonkeyPatch, fresh_settings,
+    monkeypatch: pytest.MonkeyPatch, fresh_settings, readiness_file: Path,
 ) -> None:
     for variable in ("OIDC_ISSUER", *REALM_ENVIRONMENT, "OIDC_CLIENT_SECRET_FILE"):
         monkeypatch.delenv(variable)
@@ -639,8 +639,8 @@ def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secre
     settings = get_settings()
 
     assert (settings.oidc_issuer, settings.oidc_client_secret_file) == (None, None)
-    assert MusicWorker(settings).queue
-    assert ScoringWorker(settings).queue
+    assert MusicWorker(settings, readiness_file=readiness_file).queue
+    assert ScoringWorker(settings, readiness_file=readiness_file).queue
 
 
 def test_the_secret_is_in_no_log_and_no_response_of_the_sign_in(oidc_world: World, caplog) -> None:
