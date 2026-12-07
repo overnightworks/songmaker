@@ -667,13 +667,13 @@ Every third-party GitHub Action is pinned to the full commit SHA of its reviewed
 release tag (with the release series recorded beside it), so a moved tag cannot
 change a workflow.
 The container images in the Dockerfiles and `docker/docker-compose.test.yml` (Python, Node,
-`uv`, PostgreSQL, Redis) and the CI references (CI's PostgreSQL
+`uv`, PostgreSQL, Redis, Garage) and the CI references (CI's PostgreSQL
 service) are pinned by exact version and digest, as `<name>:<version>@sha256:<digest>`,
 so a rebuild cannot pull a different binary than CI tested. Dependabot moves the Dockerfile and compose pins, patch releases
 only (PostgreSQL within its major); a major or minor move of an image is its own change,
 for PostgreSQL a data migration that follows the platform. The CI pins are moved by hand; `scripts/check_pinned_images_match.py` fails while
 CI's PostgreSQL or Redis service differs from the test stack's, so a Dependabot PostgreSQL or Redis bump
-needs the same edit in `.github/workflows/ci.yml`. In CI the same script with `--platform` fails while the test stack's PostgreSQL or Redis version tag differs from the one overnightworks/platform's main runs live. Project tooling in CI and application dependencies in worker
+needs the same edit in `.github/workflows/ci.yml`. In CI the same script with `--platform` fails while the test stack's PostgreSQL, Redis or Garage version tag differs from the one overnightworks/platform's main runs live. Project tooling in CI and application dependencies in worker
 images are installed through `uv` with the committed `uv.lock`.
 The repository itself is installed as the trusted local editable project. All
 third-party dependencies must be wheels except `nvidia-ml-py3`, whose locked,
@@ -709,7 +709,7 @@ Mutating operations are logged to the `audit_log` table. Account creation, role 
 | Allowed hosts | Set `ALLOWED_HOSTS=yourdomain.com,yourdomain.com:443` (comma-separated lower-case host names with an optional port; an entry no Origin can match, such as upper case, a scheme, a path, userinfo or `*`, stops startup). Used by CSRF origin verification only: nothing reads the request's Host. The platform sets `songmaker.hallucinai.de,web,web.songmaker.svc,localhost` (platform `apps/songmaker/web.yaml`); the test stack's `docker/docker-compose.test.yml` sets `localhost,127.0.0.1,songmaker-web`. |
 | Host binding | Default is `127.0.0.1` (localhost only). Set `HOST=0.0.0.0` only when the deployment's network policy keeps the service private. The platform and the test stack set `HOST=0.0.0.0` (platform `apps/songmaker/web.yaml`; `docker/docker-compose.test.yml`) — that binding is inside the container, where the network policy or the Compose network keeps the service private. |
 | Published ports | `docker/docker-compose.test.yml` publishes `songmaker-web` as `127.0.0.1:${WEB_PORT:-8080}:8080`. Do not drop the `127.0.0.1:` prefix: Docker's NAT chain bypasses the host INPUT chain, so a plain `8080:8080` reaches the whole LAN no matter what UFW says. In the test stack the Vite dev proxy and the CLI run host-local, and callers on the Compose network use `songmaker-web:8080`. |
-| Workers | The web and each worker run as platform Deployments (`apps/songmaker/web.yaml`, `music-worker.yaml`, `scoring-worker.yaml` on platform's main). The web runs one uvicorn process per pod (its command is `songmaker server`, which starts one); worker concurrency comes from `MUSIC_MAX_JOBS` and `SCORING_MAX_JOBS` (`settings.py`). How the workers are hosted is [`docs/architecture.md`](architecture.md#worker-architecture)'s. PostgreSQL is the only supported database. |
+| Workers | The web and each worker run as platform Deployments (`apps/songmaker/web.yaml`, `music-worker.yaml`, `scoring-worker.yaml` on platform's main). The web runs one uvicorn process per pod (its command is `songmaker server`, which starts one); worker concurrency comes from `MUSIC_MAX_JOBS` and `SCORING_MAX_JOBS` (`settings.py`). How the workers are hosted is [`docs/ARCHITECTURE.md`](ARCHITECTURE.md#building-blocks)'s. PostgreSQL is the only supported database. |
 | Request body limit | App-level: `MAX_REQUEST_BODY_BYTES` (default 1 MB). If an operator provides an upstream proxy, align its path-specific limits for defense in depth; this repository provides no such proxy configuration. |
 | IP rate limit | `IP_RATE_LIMIT` (API class, default 120/min), `MEDIA_RATE_LIMIT` (`/audio/*`, default 600/min), `STREAM_RATE_LIMIT` (SSE opens, default 45/min). Adjust based on expected traffic — see "Per-IP (global middleware)" above. The sign-in budget (40 per 10 min on start, callback and logout) is webauth's; leave `SIGN_IN_RATE_LIMIT` unset in production. |
 | Resource-event stream open limit | `RESOURCE_EVENT_STREAM_OPEN_LIMIT` (per-user resource-events stream opens, default 12/min). CI overrides it — see "Resource-event streams" above. |

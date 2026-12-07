@@ -72,7 +72,7 @@ physically stages the dataset inside the Fork's safe root, trains there, and
 exports from the final training output into a separate export directory. Each
 training poll updates the existing TaskStore progress stream, which Songmaker
 consumes through SSE while the Fork reports progress; the timeout and heartbeat
-ordering is documented in [the architecture](architecture.md#worker-architecture).
+ordering is enforced by `validate_job_timeout_orders` in `src/songmaker_cli/settings.py`.
 In the shared-volume form only the exported adapter is copied back through the
 shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
 the LoRA ready. The worker removes its workspace after success, failure, or
@@ -137,7 +137,7 @@ For bootstrap (no worker yet running, fresh install, CI), use the CLI escape hat
 
 ## Operating the worker pool
 
-This section is the operator-facing reference for the ACE-Step worker pool architecture. For the cross-cutting flow (web → music-worker → acestep-worker) see [architecture.md](architecture.md). For trust boundaries and the internal token, see [security.md](security.md).
+This section is the operator-facing reference for the ACE-Step worker pool architecture. For the cross-cutting flow (web → music-worker → acestep-worker) see [ARCHITECTURE.md](ARCHITECTURE.md#the-generate-flow). For trust boundaries and the internal token, see [security.md](security.md).
 
 ### Building the worker images
 
@@ -283,7 +283,7 @@ docker compose --project-directory . -f docker/docker-compose.test.yml ps -a
 
 ### Deploys and generation jobs
 
-A deploy stops music-worker and scoring-worker with a signal, and each drains its running jobs within its grace period ([Worker Architecture](architecture.md#worker-architecture)). Recreating acestep-worker, with its default 30 s grace, still kills whatever ACE-Step subprocess call is in flight: the affected jobs surface as `error_type=worker_unreachable`, as in [Restart procedure](#restart-procedure). No guard in this repository defers a deploy while a generation runs, so songmaker's head releases only while no generation runs on acestep-worker.
+A deploy stops music-worker and scoring-worker with a signal, and each drains its running jobs within its grace period ([the architecture](ARCHITECTURE.md#constraints-and-reasons)). Recreating acestep-worker, with its default 30 s grace, still kills whatever ACE-Step subprocess call is in flight: the affected jobs surface as `error_type=worker_unreachable`, as in [Restart procedure](#restart-procedure). No guard in this repository defers a deploy while a generation runs, so songmaker's head releases only while no generation runs on acestep-worker.
 
 ### pin_model semantics
 
@@ -349,7 +349,7 @@ On this Docker 29 host, the legacy `--gpus all` / Compose `deploy.resources.rese
 
 **"Stale-job reaper killed my long generation"** — the reaper looks at `Job.heartbeat_at`. The running job calls `touch_heartbeat` on every SSE progress event from the worker (which fires every ~2 s for downloads and on every 3-second ACE-Step poll tick for a generation). If a long task is being killed unexpectedly, check whether the on_progress callback is wired into the SSE consumer — the contract is that *every* yielded event refreshes the heartbeat, not just the milestone events.
 
-For the cross-cutting flow (web → music-worker → acestep-worker), see [architecture.md](architecture.md). For the trust boundaries and the internal token, see [security.md](security.md).
+For the cross-cutting flow (web → music-worker → acestep-worker), see [ARCHITECTURE.md](ARCHITECTURE.md#the-generate-flow). For the trust boundaries and the internal token, see [security.md](security.md).
 
 ## Generation Parameters
 
