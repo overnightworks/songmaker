@@ -52,8 +52,8 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
-  # A major or minor move of an image (python 3.13) is its own change; postgres and
-  # redis follow the platform's versions (check_pinned_images_match.py --platform).
+  # A major or minor move of an image (python 3.13) is its own change; postgres, redis
+  # and garage follow the platform's versions (check_pinned_images_match.py --platform).
   - package-ecosystem: docker
     directories:
       - /
@@ -78,8 +78,9 @@ updates:
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
     ignore:
-      # The platform owns the postgres and redis versions, and a digest-only bump carries
-      # no semver type, so every bump ahead of the platform is red under
+      # The platform owns the postgres, redis and garage versions, and a digest-only bump
+      # carries no semver type, so every bump ahead of the platform is red under
       # check_pinned_images_match.py --platform.
       - dependency-name: "postgres"
       - dependency-name: "redis"
+      - dependency-name: "dxflrs/garage"
