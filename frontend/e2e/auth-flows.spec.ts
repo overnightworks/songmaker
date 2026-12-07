@@ -19,13 +19,15 @@ import {
 	nameStartingWith,
 	nextSignInStart,
 	shellOf,
-	stubIdentityProvider
+	stubIdentityProvider,
+	waitForServiceWorkerControl
 } from './helpers';
 import { kitWords, LOG_OUT_NAME } from './account-menu-words';
 import { BASE_URL, runMarker, seedAccount, signedInApi, type SeededAccount } from './seed';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
+const SESSION_PROBE_PATH = '/auth/session';
 const SESSION_REFUSED = [{ path: '/api/auth/me', statuses: [401] }];
 const FAILED_SIGN_IN_REFUSED = [{ path: '/auth/callback', statuses: [403] }];
 const AUTHORIZATION_ENDPOINT_SUFFIX = '/protocol/openid-connect/auth';
@@ -85,16 +87,68 @@ test('the signed-out page says so and starts the sign-in only when Log in is pre
 });
 
 test('a protected address asks the server to sign in and to come back to it', async ({ page }) => {
-	const guard = new FlowGuard(page, { refusalsExpectedOn: SESSION_REFUSED });
+	const guard = new FlowGuard(page);
+	const documentAnswers: number[] = [];
+	page.on('response', (response) => {
+		if (new URL(response.url()).pathname === '/library') documentAnswers.push(response.status());
+	});
 
 	const [start] = await Promise.all([nextSignInStart(page), page.goto('/library')]);
 
+	expect(documentAnswers).toEqual([302]);
 	expect(start.status).toBe(303);
 	expect(start.requested.search).toBe('?next=%2Flibrary');
 	expect(start.location.pathname.endsWith(AUTHORIZATION_ENDPOINT_SUFFIX)).toBe(true);
 	await expect.poll(() => leftTheApp(page)).toBe(true);
 	await expect.poll(() => guard.forgivenIssuerNavigations).toEqual([start.location.href]);
 	guard.assertClean();
+});
+
+test.describe('with the service worker installed', () => {
+	// The worker answers navigations from its cache when the network fails; the server's redirect is no failure.
+	test.use({ serviceWorkers: 'allow' });
+
+	test('a protected address still reaches the sign-in start with its own address', async ({
+		page
+	}) => {
+		const guard = new FlowGuard(page);
+		await page.goto('/login');
+		await waitForServiceWorkerControl(page);
+
+		const [start] = await Promise.all([nextSignInStart(page), page.goto('/library')]);
+
+		expect(start.status).toBe(303);
+		expect(start.requested.search).toBe('?next=%2Flibrary');
+		await expect.poll(() => leftTheApp(page)).toBe(true);
+		await expect.poll(() => guard.forgivenIssuerNavigations).toEqual([start.location.href]);
+		guard.assertClean();
+	});
+});
+
+test('the session probe answers 204 for a live session and 401, never a redirect, without one', async ({
+	request
+}, info) => {
+	const signedOut = await request.get(SESSION_PROBE_PATH, {
+		headers: { accept: 'text/html' },
+		maxRedirects: 0
+	});
+	expect(signedOut.status()).toBe(401);
+
+	const account = await seedAccount(`e2e-probe-${info.project.name}-${runMarker()}`);
+	const server = await signedInApi(account);
+	try {
+		const live = await server.get(SESSION_PROBE_PATH, { maxRedirects: 0 });
+		expect(live.status()).toBe(204);
+		expect(await live.body()).toHaveLength(0);
+
+		expect((await server.post(LOGOUT_ADDRESS, { headers: { origin: BASE_URL } })).status()).toBe(
+			200
+		);
+
+		expect((await server.get(SESSION_PROBE_PATH, { maxRedirects: 0 })).status()).toBe(401);
+	} finally {
+		await server.dispose();
+	}
 });
 
 test('an API request without a session is refused with 401 and nothing redirects it', async ({

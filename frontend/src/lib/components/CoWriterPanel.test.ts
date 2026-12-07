@@ -931,10 +931,16 @@ describe('CoWriterPanel failed turns', () => {
 	});
 
 	it('C10 sends a person to sign in again and back to this page (Q5 a)', async () => {
-		const target = await failWith(401, 'sign_in_again');
+		const startingAddress = window.location.pathname + window.location.search;
+		window.history.replaceState(null, '', '/albums/an-album?tab=lyrics');
+		try {
+			const target = await failWith(401, 'sign_in_again');
 
-		const link = target.querySelector<HTMLAnchorElement>('.turn-error a.signin');
-		expect(link?.getAttribute('href')).toBe(signInAddress(window.location.pathname));
+			const link = target.querySelector<HTMLAnchorElement>('.turn-error a.signin');
+			expect(link?.getAttribute('href')).toBe(signInAddress('/albums/an-album?tab=lyrics'));
+		} finally {
+			window.history.replaceState(null, '', startingAddress);
+		}
 	});
 
 	describe('busy', () => {

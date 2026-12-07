@@ -52,7 +52,8 @@ STREAM_BUDGET_NAME: Final = "stream"
 API_PATH_PREFIX: Final = "/api/"
 INTERNAL_API_PREFIX: Final = "/api/internal/"
 STATIC_ASSET_PREFIX: Final = "/_app/"
-# The service worker precaches the page shell under this name, signed out.
+# The service worker precaches the page shell under this name, signed out (`APP_SHELL_URL` in
+# `frontend/src/service-worker.ts` is its twin).
 APP_SHELL_PATH: Final = "/index.html"
 SHARED_PATH_PREFIX: Final = "/shared/"
 MEDIA_PATH_PREFIX: Final = "/audio/"
