@@ -1,8 +1,0 @@
-claim_id = "cc8ef283179544b29f7aa5a108d148f9"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
-role = "builder"
-base = "b9886dd691493e55932b0ef86acb85647127bb4a"
-branch = "claude/issue-3758-garage-follows-live-store"
-scope = [".github/dependabot.yml", "docker/docker-compose.test.yml", "docs/security.md", "scripts/check_pinned_images_match.py", "tests/scripts/test_check_pinned_images_match.py"]
-opened_commit = "680414d3660a30290f0ffece21e7aaef756d62ad"
-whole_reason = "One rule gains one case: the pin, its guard, the guard's test and the bot that would break it change together, or the guard is red or the bot reopens the drift."
