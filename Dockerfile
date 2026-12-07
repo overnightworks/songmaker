@@ -17,7 +17,7 @@ ARG BUILD_SOURCE_MAPS=false
 RUN BUILD_SOURCE_MAPS=$BUILD_SOURCE_MAPS pnpm build
 
 # Stage 3: Python backend
-FROM python:3.14.10-slim@sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f AS backend
+FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS backend
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
