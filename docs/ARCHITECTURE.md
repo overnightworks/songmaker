@@ -36,7 +36,8 @@ flowchart LR
     music --> pg & redis & files
     score --> pg & redis & files
     music -->|HTTP and SSE| ace
-    ace -->|registers, heartbeats| web
+    ace -->|registers| web
+    ace -->|heartbeats| redis
 ```
 
 *Which container does what, and who calls whom. Source: `docker/docker-compose.test.yml`.*
@@ -65,14 +66,15 @@ sequenceDiagram
     W-->>M: job id
     R-)MW: wake
     MW->>P: claim the next due queued row
-    MW->>A: admit one online worker, load the model, generate
+    MW->>R: admit one online worker
+    MW->>A: load the model, generate
     A-->>MW: progress until done
     MW->>A: fetch the take
     MW->>MW: splice for a repaint, master, encode MP3
     MW->>P: take and its event, job completed
     M->>W: GET /api/jobs/{id}/stream
     W-->>M: progress, then the finished take
-    M->>W: GET /api/audio/{owner_id}/{filename}
+    M->>W: GET /audio/{owner_id}/{filename}
 ```
 
 *The path of one generate request. Source: `generation_api.py`, `job_queue.py`, `jobs/generation.py` and `scheduler.py`.*
@@ -84,5 +86,5 @@ A job that cannot run fails with a named reason the musician reads on the surfac
 The platform runs every block from the images the Release workflow pushes and owns the cluster, the backup and the alerts; this repository ships no deploy file. [The README](../README.md#deployment-and-the-test-stack) says how a release reaches it and how the test stack boots.
 
 - **Test stack.** `docker/docker-compose.test.yml` runs the same blocks, the ACE-Step and scoring workers in its `gpu` profile, for CI's end-to-end boot, the probes and local runs.
-- **Migrations.** The migrate init container (`songmaker-migrate` in the test stack, the platform's init container live) is the one owner of migrations: it runs `alembic upgrade head` before any app process starts.
-- **Evidence anchor.** A daily CronJob with the music-worker image is the only process that reaches the internet.
+- **Migrations.** The migrate init container (`songmaker-migrate` in the test stack) is the one owner of migrations: it runs `alembic upgrade head` before any app process starts.
+- **Evidence anchor.** The only process that reaches the internet; the platform's manifests define it.
