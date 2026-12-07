@@ -22,6 +22,7 @@ from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 from support.generation_failures import SONGMAKER_FAILURE_CASES
 from support.oidc_client import write_test_client_secret
+from support.settings_cache import clear_settings_caches
 from support.web_app import make_fake_redis
 
 from songmaker_cli.scheduler import (
@@ -118,14 +119,9 @@ def internal_token() -> str:
 @pytest.fixture(autouse=True)
 def _reset_settings_cache():
     """Clear the Settings lru_cache between tests so monkeypatched env wins."""
-    from songmaker_acestep_worker.settings import get_worker_settings
-    from songmaker_cli.settings import get_settings
-
-    get_settings.cache_clear()
-    get_worker_settings.cache_clear()
+    clear_settings_caches()
     yield
-    get_settings.cache_clear()
-    get_worker_settings.cache_clear()
+    clear_settings_caches()
 
 
 @pytest.fixture
@@ -166,11 +162,9 @@ def monitoring_headers() -> dict[str, str]:
 @pytest.fixture
 def fresh_settings():
     """Let a test shape the environment before ``get_settings()`` first reads it."""
-    from songmaker_cli.settings import get_settings
-
-    get_settings.cache_clear()
+    clear_settings_caches()
     yield
-    get_settings.cache_clear()
+    clear_settings_caches()
 
 
 @pytest.fixture

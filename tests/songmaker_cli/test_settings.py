@@ -19,6 +19,7 @@ from support.realm import (
     MCP_GROUP,
     REALM_ENVIRONMENT,
 )
+from support.settings_cache import clear_settings_caches
 from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.api_models.songs import generation_expiry
@@ -640,3 +641,12 @@ def test_settings_accept_the_gateway_and_its_group_the_web_service_is_rendered_w
     )
     assert settings.agent is not None
     RealmSettings().require_ai_group()
+
+
+def test_the_settings_reset_empties_a_filled_cache() -> None:
+    get_settings()
+    assert get_settings.cache_info().currsize == 1
+
+    clear_settings_caches()
+
+    assert get_settings.cache_info().currsize == 0
