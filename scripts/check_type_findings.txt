@@ -55,12 +55,14 @@ src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" i
 src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
+src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "AlbumResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryAlbumHit" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryListenItem" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibrarySongHit" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryWriteItem" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "SongSummaryResponse" does not have from_attributes=True
+src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryPoolTakeResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/loras.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/loras.py :: pydantic-orm :: "UserLoraSampleResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/playlists.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
@@ -69,8 +71,6 @@ src/songmaker_cli/api_models/playlists.py :: override :: Signature of "from_orm"
 src/songmaker_cli/api_models/playlists.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/playlists.py :: pydantic-orm :: "PlaylistEntryResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/playlists.py :: pydantic-orm :: "PlaylistResponse" does not have from_attributes=True
-src/songmaker_cli/api_models/queue_streams.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
-src/songmaker_cli/api_models/queue_streams.py :: pydantic-orm :: "LibraryPoolTakeResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/references.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/references.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/references.py :: pydantic-orm :: "ReferenceRecordingResponse" does not have from_attributes=True

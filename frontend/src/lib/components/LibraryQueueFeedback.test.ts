@@ -1,20 +1,20 @@
 import { mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { QueueStreamSkipItem } from '#lib/api/types.ts';
+import type { LibraryPoolSkipItem } from '#lib/api/types.ts';
 import { formatList } from '#lib/utils/format.ts';
 import { words } from '#lib/words/en.ts';
-import QueueStreamFeedback from './QueueStreamFeedback.svelte';
+import LibraryQueueFeedback from './LibraryQueueFeedback.svelte';
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
 function render(props: {
-	skipped?: QueueStreamSkipItem[];
+	skipped?: LibraryPoolSkipItem[];
 	skippedComplete?: boolean;
 	windowEnded?: boolean;
 }) {
 	const target = document.createElement('div');
 	document.body.appendChild(target);
-	mounted.push(mount(QueueStreamFeedback, { target, props }));
+	mounted.push(mount(LibraryQueueFeedback, { target, props }));
 	return target;
 }
 
@@ -23,7 +23,7 @@ afterEach(async () => {
 	document.body.replaceChildren();
 });
 
-describe('QueueStreamFeedback', () => {
+describe('LibraryQueueFeedback', () => {
 	it('REQ-LISTENING-07: starts closed and groups skips with the terminal notice', async () => {
 		const target = render({
 			skippedComplete: false,

@@ -45,8 +45,8 @@ from songmaker_cli.library_cursor import (
     decode_library_cursor,
     encode_library_cursor,
 )
-from songmaker_cli.queue_streams import (
-    check_queue_stream_rate_limit,
+from songmaker_cli.library_pool import (
+    check_library_pool_rate_limit,
     resolve_library_pool_membership,
 )
 from songmaker_cli.refusals import Refusal
@@ -185,7 +185,7 @@ def api_library_pool_queue(
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
 ) -> LibraryPoolQueueResponse:
-    check_queue_stream_rate_limit(request, user)
+    check_library_pool_rate_limit(request, user)
     membership = resolve_library_pool_membership(
         session,
         user,
@@ -196,7 +196,7 @@ def api_library_pool_queue(
     )
     return LibraryPoolQueueResponse.from_orm(
         pool=membership.pool,
-        generations=[source.generation for source in membership.sources],
+        generations=membership.generations,
         skipped=membership.skipped,
         skipped_complete=membership.skipped_complete,
     )

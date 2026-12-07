@@ -324,11 +324,9 @@ test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker
 "tests/songmaker_cli/test_lora_api.py" = { twins = 5 }
 "tests/songmaker_cli/test_music_worker.py" = { helpers = 1 }
 "tests/songmaker_cli/test_oidc_client_person_token_paths.py" = { helpers = 1 }
-"tests/songmaker_cli/test_playlist_api.py" = { helpers = 1 }
 "tests/songmaker_cli/test_playlist_api_album_add_lock_postgres.py" = { helpers = 2 }
 "tests/songmaker_cli/test_playlist_api_playlist_add.py" = { helpers = 1 }
 "tests/songmaker_cli/test_queue_stream_takes.py" = { helpers = 1 }
-"tests/songmaker_cli/test_queue_streams.py" = { twins = 2, helpers = 1 }
 "tests/songmaker_cli/test_redis_client.py" = { helpers = 1 }
 "tests/songmaker_cli/test_redis_client_metrics.py" = { helpers = 1 }
 "tests/songmaker_cli/test_redis_client_stream_slots.py" = { helpers = 1 }

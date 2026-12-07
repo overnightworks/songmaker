@@ -45,6 +45,7 @@ pytest_plugins = [
     "support.reference_link_migration",
     "support.database_case_record",
     "support.ffmpeg_binary",
+    "support.held_takes",
     "support.node_id_record",
     "support.score_jobs",
     "support.web_cluster_world",
@@ -250,6 +251,13 @@ def fake_queue_stream_build(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(queue_streams, "probe_audio_duration", lambda _path: 10.0)
     monkeypatch.setattr(queue_streams, "run_ffmpeg_concat", _write_stream)
+
+
+@pytest.fixture
+def stub_library_pool_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    import songmaker_cli.library_pool as library_pool
+
+    monkeypatch.setattr(library_pool, "probe_audio_duration", lambda _path: 10.0)
 
 
 @pytest.fixture

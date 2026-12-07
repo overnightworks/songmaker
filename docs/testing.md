@@ -11,7 +11,7 @@ A backend run with `TEST_SHARD=i` and `TEST_SHARDS=n` (1 ≤ i ≤ n) keeps the 
 ```bash
 # Backend — targeted (local / agents)
 pytest tests/songmaker_cli/db --tb=short
-pytest tests/songmaker_cli/test_queue_streams.py tests/songmaker_cli/test_playlist_api.py
+pytest tests/songmaker_cli/test_library_pool.py tests/songmaker_cli/test_playlist_api.py
 # PostgreSQL and Redis tests — a disposable server of each per run, -n auto
 scripts/test_postgresql.sh tests/songmaker_cli/test_db_postgresql.py
 scripts/test_postgresql.sh tests/songmaker_cli/test_acestep_state_redis.py

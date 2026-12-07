@@ -408,8 +408,14 @@ export interface LibraryListenResponse {
 export interface LibraryPoolQueue {
 	pool: 'mix' | 'picks' | 'all';
 	takes: LibraryPoolTakeItem[];
-	skipped: QueueStreamSkipItem[];
+	skipped: LibraryPoolSkipItem[];
 	skipped_complete: boolean;
+}
+
+export interface LibraryPoolSkipItem {
+	song_id: string;
+	generation_id: string;
+	reason: 'missing_path' | 'missing_file' | 'unreadable_file';
 }
 
 export interface LibraryPoolTakeItem {
@@ -597,14 +603,8 @@ export interface QueueStreamManifest {
 	total_duration: number;
 	tracks: QueueStreamTrackItem[];
 	windowed: boolean;
-	skipped: QueueStreamSkipItem[];
+	skipped: LibraryPoolSkipItem[];
 	skipped_complete: boolean;
-}
-
-export interface QueueStreamSkipItem {
-	song_id: string;
-	generation_id: string;
-	reason: 'missing_path' | 'missing_file' | 'unreadable_file';
 }
 
 export interface QueueStreamTrackItem {
