@@ -22,6 +22,9 @@ from songmaker_cli.db.models import Album, ReferenceRecording, Song, User, Versi
 from songmaker_cli.db.queries.songs import create_song
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "u1"
 REFERENCE_ID = "reference-1"
 NOT_FOUND = refusal_body("songRefusal.referenceMissing")

@@ -34,6 +34,9 @@ from songmaker_cli.job_payloads import (
 )
 from songmaker_cli.jobs.generation import create_auto_score_job
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 WORKER_ID = "gpu-1"
 MODE = "sft"

@@ -11,6 +11,8 @@ from songmaker_cli.db.queries.jobs import JobStatusUpdate, get_job, update_job_s
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.messages import Message, message
 
+pytestmark = pytest.mark.integration
+
 
 def _add_queued_job(session, job_id: str, wait: Message | None) -> None:
     session.add(Job(id=job_id, type="generate", status="queued", queue_reason_message=wait))

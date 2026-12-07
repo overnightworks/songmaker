@@ -26,6 +26,8 @@ from songmaker_cli.db.models import (
     Version,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _seed(session, user_id: str) -> None:
     seed_rock_album(

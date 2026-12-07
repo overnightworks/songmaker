@@ -25,6 +25,9 @@ from songmaker_cli.jobs.generation import GenerationContext
 from songmaker_cli.jobs.take_persistence import persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "u1"
 SONG_ID = "song-a"
 REFERENCE_ID = "reference-1"

@@ -32,6 +32,9 @@ from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.object_store import ObjectStore
 from songmaker_cli.request_policies import API_CACHE_CONTROL
 
+pytestmark = pytest.mark.integration
+
+
 CLAIM = StoredFilePlace.CLAIM
 BUCKET = StoredFilePlace.BUCKET
 signed_in_to_store = reference_api_world.signed_in_to_store

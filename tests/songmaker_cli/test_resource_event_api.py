@@ -33,6 +33,8 @@ from songmaker_cli.middleware.resource_stream_deadline import ResourceStreamDead
 from songmaker_cli.resource_event_api import POSTGRES_BIGINT_MAX
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 def _install_finite_route_stream(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _finite(

@@ -72,6 +72,8 @@ from songmaker_cli.lora_api import api_create_lora
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 def test_resolve_database_url_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@host/db")

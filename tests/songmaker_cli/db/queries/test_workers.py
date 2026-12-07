@@ -11,6 +11,8 @@ from songmaker_cli.db.queries.workers import (
     register_worker,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def db_session(pg_factory) -> Session:

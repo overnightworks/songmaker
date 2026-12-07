@@ -27,6 +27,9 @@ from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import WORKER_KINDS
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 GENERATE = "/api/songs/song/generate"
 SCORE = "/api/generations/take/score"

@@ -27,6 +27,8 @@ from songmaker_acestep_worker.subprocess_runner import (
     wait_for_health,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

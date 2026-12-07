@@ -57,6 +57,9 @@ from songmaker_cli.db.queries.reference_recordings import (
 )
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 signed_in = reference_api_world.signed_in
 
 MPEG_FRAME_BYTES = 417  # MPEG-1 layer III, 128 kbit/s, 44.1 kHz

@@ -12,6 +12,9 @@ from songmaker_cli import jobs_api, resource_event_api
 from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 JOB_STREAM_PER_PERSON_CAP = 2
 JOB_STREAM_GLOBAL_CAP = 3
 

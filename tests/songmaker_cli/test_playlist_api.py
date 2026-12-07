@@ -59,6 +59,9 @@ from songmaker_cli.db.queries.playlists import (
     update_playlist,
 )
 
+pytestmark = pytest.mark.integration
+
+
 _DEFAULT_USER_ID = "u-test"
 
 

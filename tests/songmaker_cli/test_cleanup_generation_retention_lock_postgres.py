@@ -25,6 +25,9 @@ from songmaker_cli.db.models import (
     Version,
 )
 
+pytestmark = pytest.mark.integration
+
+
 ADMIN = "admin-1"
 RETENTION_RUN = "/api/admin/generation-retention/run"
 LONG_AGO = timedelta(days=90)

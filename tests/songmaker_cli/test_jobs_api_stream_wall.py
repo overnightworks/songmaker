@@ -22,6 +22,9 @@ from songmaker_cli.db.models import Job, User
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
 from songmaker_cli.job_types import JobStatus, JobType
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 
 

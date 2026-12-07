@@ -23,6 +23,8 @@ from songmaker_audio_engine.audio_io import (
 from songmaker_audio_engine.constants import AI_MARK_ID3_DESCRIPTION, IPTC_TRAINED_ALGORITHMIC_MEDIA
 from songmaker_audio_engine.errors import MasteringError
 
+pytestmark = pytest.mark.integration
+
 
 def test_read_wav_bytes_int16(make_wav_bytes: Callable[..., bytes]) -> None:
     samples = np.array([16384, -16384, 0], dtype=np.int16)

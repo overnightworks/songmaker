@@ -15,6 +15,9 @@ from support.migration_chain import (
     seeded_then_upgraded,
 )
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.a3c9e1f7b254_jobs_carry_their_arguments_and_run_after"
 )

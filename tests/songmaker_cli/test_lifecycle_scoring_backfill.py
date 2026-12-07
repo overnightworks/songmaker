@@ -24,6 +24,8 @@ from songmaker_cli.lifecycle import (
     pick_unscored_generations,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

@@ -34,6 +34,9 @@ from songmaker_cli.scheduler import (
 )
 from songmaker_cli.settings import GENERATION_RESULT_MAX_BYTES
 
+pytestmark = pytest.mark.integration
+
+
 _TAKE = b"RIFF" + b"\x01" * 600
 _LIMIT = 256
 

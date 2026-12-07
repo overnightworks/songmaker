@@ -53,6 +53,9 @@ from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware
 from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
+pytestmark = pytest.mark.integration
+
+
 _DEFAULT_USER_ID = "u-test"
 
 

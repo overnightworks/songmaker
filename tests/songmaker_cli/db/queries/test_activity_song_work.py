@@ -29,6 +29,9 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries.activity import record_song_edit, record_song_played
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "u-owner"
 ADMIN_ID = "u-admin"
 SONG_ID = "s1"

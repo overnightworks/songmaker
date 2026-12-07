@@ -44,6 +44,9 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.library_api import LISTEN_MAX_OFFSET
 
+pytestmark = pytest.mark.integration
+
+
 USER_A = "user-a"
 USER_B = "user-b"
 ADMIN_ID = "user-admin"

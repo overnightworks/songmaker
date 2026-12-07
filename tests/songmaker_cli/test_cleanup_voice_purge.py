@@ -26,6 +26,9 @@ from songmaker_cli.db.models import User, UserLora, UserLoraSample
 from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 NOW = datetime(2026, 11, 28, 3, 0, tzinfo=UTC)
 OWNER = "owner-1"
 OWNERS_OWN_DIRECTORY = "."

@@ -39,6 +39,9 @@ from songmaker_cli.take_evidence import anchored_record_document
 from songmaker_cli.timestamp_proofs import public_calendars
 from songmaker_cli.worker_base import CRON_ENDED_EVENT
 
+pytestmark = pytest.mark.integration
+
+
 TAKE = "take-1"
 NOW = datetime(2026, 12, 10, 3, 0, tzinfo=UTC)
 FIRST_DAY = date(2026, 12, 3)

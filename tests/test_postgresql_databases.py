@@ -37,6 +37,9 @@ from support.repository_root import REPOSITORY_ROOT
 
 from songmaker_cli.db.models import User
 
+# The module proves test infrastructure, no source module's subject, on a real PostgreSQL.
+pytestmark = pytest.mark.imports_adapter
+
 PROBE = Path(__file__).resolve().parent / "support" / "postgresql_probe.py"
 CHILD_TIMEOUT_SECONDS = 120
 THREAD_POLL_SECONDS = 0.02

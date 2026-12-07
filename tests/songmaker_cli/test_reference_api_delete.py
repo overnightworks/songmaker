@@ -30,6 +30,9 @@ from support.web_app import refusal_body, web_client
 
 from songmaker_cli.db.models import AuditLog, ReferenceRecording
 
+pytestmark = pytest.mark.integration
+
+
 signed_in = reference_api_world.signed_in
 
 

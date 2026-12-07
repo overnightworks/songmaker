@@ -27,6 +27,9 @@ from songmaker_cli.worker_liveness import (
     write_readiness_file,
 )
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner-of-this-start"
 THIS_START_TICKS = "4242"
 EARLIER_START_TICKS = "4141"

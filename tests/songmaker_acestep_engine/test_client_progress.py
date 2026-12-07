@@ -10,6 +10,8 @@ from support.log_fields import logged_events
 from songmaker_acestep_engine.client import AceStepClient
 from songmaker_acestep_engine.progress import AceStepPhase, AceStepProgress
 
+pytestmark = pytest.mark.integration
+
 
 def _running_entry(progress_text: str, **item: object) -> dict[str, object]:
     """A running ``/query_result`` entry shaped like the fork's local cache."""

@@ -9,6 +9,8 @@ from songmaker_cli.cowriter.tools import (
     execute_cowriter_tool,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def test_executing_an_unknown_tool_is_a_refused_outcome_not_a_crash():
     outcome = execute_cowriter_tool(None, None, "delete_everything", {}, session_id=None)

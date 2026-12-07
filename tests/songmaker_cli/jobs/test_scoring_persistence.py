@@ -21,6 +21,9 @@ from songmaker_cli.scoring.models import (
 )
 from songmaker_cli.whisper_cues import WhisperCue
 
+pytestmark = pytest.mark.integration
+
+
 JOB_ID = "job-score"
 GENERATION_ID = "gen-1"
 

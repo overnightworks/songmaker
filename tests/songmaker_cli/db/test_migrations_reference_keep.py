@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
 from alembic import command
 from sqlalchemy import text
 from support.migration_chain import column_names, seeded_then_upgraded
 from support.reference_link_migration import execute, seed_users
+
+pytestmark = pytest.mark.integration
+
 
 PREVIOUS_REVISION = "f71349322716"
 KEEP_REVISION = "3d9a6b1e5c80"

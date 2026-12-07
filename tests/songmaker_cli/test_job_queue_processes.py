@@ -25,6 +25,9 @@ from songmaker_cli.db.models import Job
 from songmaker_cli.job_queue import QUEUE_POLL_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus, WorkerLivenessSignal
 
+pytestmark = pytest.mark.integration
+
+
 JOB_COUNT = 8
 START_MARGIN_SECONDS = 20.0
 RUN_MARGIN_SECONDS = 2.0

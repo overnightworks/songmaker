@@ -12,6 +12,8 @@ from support.oidc_world import World
 from support.postgres_lock_harness import in_thread
 from support.token_world import TokenWorld, make_token_world
 
+pytestmark = pytest.mark.integration
+
 
 def test_t18_a_first_token_call_and_a_first_sign_in_race_into_one_account_and_one_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory: sessionmaker,

@@ -21,6 +21,8 @@ from songmaker_acestep_worker.heartbeat import (
 )
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

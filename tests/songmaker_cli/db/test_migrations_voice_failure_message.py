@@ -19,6 +19,9 @@ from support.stored_message_contract import StoredMessageMigrationContract
 
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.b3a8d5e1f7c2_a_failed_voice_is_stored_as_a_message"
 )

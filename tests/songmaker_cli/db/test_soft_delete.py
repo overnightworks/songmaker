@@ -63,6 +63,9 @@ from songmaker_cli.db.queries.songs import (
 from songmaker_cli.db.soft_delete import RestoreWindowExpiredError
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 RESTORE_WINDOW = timedelta(days=get_settings().final_deletion_days)
 
 _DEFAULT_USER_ID = "u-test"

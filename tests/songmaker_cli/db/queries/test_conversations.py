@@ -18,6 +18,8 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries import conversations as q
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def db_session(pg_factory) -> Session:

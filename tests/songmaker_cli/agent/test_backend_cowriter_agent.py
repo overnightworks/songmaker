@@ -24,6 +24,9 @@ from songmaker_cli.cowriter.tools import COWRITER_TOOLS
 from songmaker_cli.db.models import User
 from songmaker_cli.settings import RealmSettings, Settings
 
+pytestmark = pytest.mark.integration
+
+
 _PERSON_FIELDS = ("user", "owner", "created_by", "principal", "sub")
 
 

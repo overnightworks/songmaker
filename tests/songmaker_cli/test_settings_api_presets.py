@@ -10,6 +10,9 @@ from support.web_app import refusal_body
 from songmaker_cli.db.models import AvailableModel, GenerationPreset
 from songmaker_cli.settings_api import PRESET_NAME_EXISTS_DETAIL
 
+pytestmark = pytest.mark.integration
+
+
 PRESETS_URL = "/api/settings/presets"
 
 

@@ -30,6 +30,9 @@ from songmaker_cli.scoring.subprocess_runner import (
     spawn_scorer_child,
 )
 
+pytestmark = pytest.mark.integration
+
+
 _ctx = multiprocessing.get_context("spawn")
 
 

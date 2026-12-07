@@ -8,6 +8,8 @@ from support.log_fields import logged_field_values
 
 from songmaker_cli.redis_client import SlotReleases
 
+pytestmark = pytest.mark.integration
+
 
 def test_drain_returns_when_a_finished_release_discard_callback_is_pending():
     """defect:#1590: shutdown must not spin waiting for scheduled discard callbacks."""

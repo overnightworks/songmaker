@@ -12,6 +12,9 @@ import seed_e2e_song_takes
 from songmaker_cli.db.models import Album, Generation, User
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 _OWNER_ID = "owner"
 _ALBUM_ID = "album"
 

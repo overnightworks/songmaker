@@ -23,6 +23,8 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def ctx(tmp_path: Path, pg_factory) -> AppContext:

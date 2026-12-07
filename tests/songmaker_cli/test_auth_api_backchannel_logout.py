@@ -19,6 +19,9 @@ from songmaker_cli.db.models import AuditLog, UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 if TYPE_CHECKING:
     from pathlib import Path
 

@@ -19,6 +19,9 @@ from songmaker_cli.db.models import (
     Version,
 )
 
+pytestmark = pytest.mark.integration
+
+
 RESTORE_FIRST = refusal_body("takeRefusal.archived")
 OWNER = "owner"
 STRANGER = "stranger"

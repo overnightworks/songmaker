@@ -5,6 +5,9 @@ from __future__ import annotations
 import pytest
 from support.web_app import make_test_app, seed_user, sign_in_as
 
+pytestmark = pytest.mark.integration
+
+
 _RETIRED_ROUTES = [
     pytest.param("POST", "/api/songs/s1/chat", id="per-song-chat"),
     pytest.param("GET", "/api/settings/claude-models", id="get-claude-models"),

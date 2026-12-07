@@ -33,6 +33,9 @@ from songmaker_cli.object_store import TOTAL_ATTEMPTS, ObjectStore
 from songmaker_cli.stored_files import AUDIO_FILE_CACHE_CONTROL
 from songmaker_cli.stored_objects import ObjectRemoval, delete_stored_file_object
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"
 STORED_PATH = f"{OWNER_ID}/g1.mp3"

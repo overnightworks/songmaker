@@ -29,6 +29,8 @@ from songmaker_cli.jobs.lora_training import reconcile_crashed_loras, run_lora_t
 from songmaker_cli.settings import get_settings
 from songmaker_cli.worker_liveness import JobOwnerStamp
 
+pytestmark = pytest.mark.integration
+
 
 def _fail_the_job_through_the_owner_pass(pg_factory, seeded) -> tuple:
     """What a web process does once the lease generation of ``an_owner("o1")`` is gone.

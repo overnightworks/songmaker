@@ -64,6 +64,9 @@ from songmaker_cli.db.models import (
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.oidc_client import normalised_oidc_issuer
 
+pytestmark = pytest.mark.integration
+
+
 USER_ID = "u-cover"
 ALBUM_ID = "alb-cover"
 SUGGEST = f"/api/albums/{ALBUM_ID}/cover-suggestions"

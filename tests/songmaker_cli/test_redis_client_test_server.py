@@ -3,6 +3,8 @@
 import pytest
 from support.redis_server import configured_redis_url, database_number
 
+pytestmark = pytest.mark.integration
+
 
 def test_redis_cases_without_a_server_fail_naming_the_variable():
     with pytest.raises(pytest.fail.Exception, match="TEST_REDIS_URL"):

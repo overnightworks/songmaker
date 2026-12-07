@@ -15,6 +15,9 @@ from songmaker_cli.jobs.lora_training import (
 )
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 USER_ID = "u1"
 
 

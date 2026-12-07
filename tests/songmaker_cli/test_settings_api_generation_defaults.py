@@ -5,6 +5,9 @@ from __future__ import annotations
 import pytest
 from support.signed_in_people import sign_in_people
 
+pytestmark = pytest.mark.integration
+
+
 DEFAULTS_URL = "/api/settings/generation-defaults"
 
 

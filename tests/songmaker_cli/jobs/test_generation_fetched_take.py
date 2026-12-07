@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import AsyncMock
 
+import pytest
 from support.generation_job_world import (
     make_generation_dto,
     patch_generation_dispatch,
@@ -21,6 +22,8 @@ from songmaker_cli.db.queries.generations import delete_generation
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, get_job, update_job_status
 from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.scheduler import WorkerTaskFailed
+
+pytestmark = pytest.mark.integration
 
 
 def _run_fetch_job(
