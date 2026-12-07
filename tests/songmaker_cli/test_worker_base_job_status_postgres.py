@@ -178,13 +178,13 @@ def test_a_claimed_job_ends_with_one_line_carrying_its_id_and_outcome(
 
 
 def test_a_job_whose_row_status_cannot_be_read_ends_failed_and_finishes(
-    job_rows, caplog
+    job_rows, caplog, readiness_file: Path,
 ) -> None:
     class UnreadableStatusWorker(ScriptedScoringWorker):
         def job_status(self, job_id: str):
             raise OSError("private content")
 
-    worker = UnreadableStatusWorker()
+    worker = UnreadableStatusWorker(readiness_file=readiness_file)
     job_id = job_rows(JobStatus.COMPLETED)
 
     with caplog.at_level("INFO"):
