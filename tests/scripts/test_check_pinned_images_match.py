@@ -212,7 +212,7 @@ def test_platform_leg_fails_when_the_compose_file_has_no_garage_service(
     manifests = _platform_manifests(POSTGRES_PIN, REDIS_PIN)
 
     assert checker.run(compose, workflow, manifests.__getitem__) == 1
-    assert "no 'garage' service image" in capsys.readouterr().err
+    assert capsys.readouterr().err.count("no 'garage' service image") == 1
 
 
 @pytest.mark.parametrize(
