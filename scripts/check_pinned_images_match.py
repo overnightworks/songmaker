@@ -99,7 +99,9 @@ def _platform_mismatches(
 ) -> list[str]:
     compose_image = _compose_image(compose_file, service_name)
     if compose_image is None:
-        return []  # reported by the compose leg
+        if service_name in SERVICE_NAMES:
+            return []  # reported by the compose leg
+        return [f"{compose_file}: no '{service_name}' service image"]
     manifest_path = PLATFORM_MANIFESTS[service_name]
     try:
         manifest = fetch(manifest_path)
