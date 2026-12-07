@@ -58,8 +58,11 @@ def _voices() -> list[_Voice]:
 class _World:
     """Voices on PostgreSQL, each with samples and a directory of audio files."""
 
-    def __init__(self, pg_factory, audio_dir: Path, outside: Path) -> None:
+    def __init__(
+        self, pg_factory, audio_dir: Path, outside: Path, readiness_file: Path,
+    ) -> None:
         self.pg_factory = pg_factory
+        self.readiness_file = readiness_file
         self.audio_dir = audio_dir
         self.outside = outside
         with pg_factory() as session:
@@ -121,14 +124,14 @@ class _World:
     def run_the_daily_purge(self, monkeypatch: pytest.MonkeyPatch) -> int:
         monkeypatch.setattr(music_worker_module, "utcnow", lambda: NOW)
         settings = worker_settings().model_copy(update={"audio_dir": str(self.audio_dir)})
-        worker = MusicWorker(settings)
+        worker = MusicWorker(settings, readiness_file=self.readiness_file)
         worker.get_db_factory = MagicMock(return_value=self.pg_factory)
         return asyncio.run(worker.cron_bodies()[Cron.VOICE_PURGE]())
 
 
 @pytest.fixture
-def world(pg_factory, tmp_path: Path) -> _World:
-    return _World(pg_factory, tmp_path / "audio", tmp_path / "outside" / "kept")
+def world(pg_factory, tmp_path: Path, readiness_file: Path) -> _World:
+    return _World(pg_factory, tmp_path / "audio", tmp_path / "outside" / "kept", readiness_file)
 
 
 @pytest.fixture

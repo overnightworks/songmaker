@@ -6,23 +6,27 @@ wrote at its start names the lease and PID 1's start ticks.
 
 Exit codes: 0 = ready, 1 = not ready.
 """
-# ruff: noqa: T201 - this probe reports why a worker is not ready on stderr
 
 import asyncio
 import sys
+from pathlib import Path
 
 from pydantic import ValidationError
 
-from songmaker_cli.constants import WORKER_READINESS_FILE
 from songmaker_cli.redis_client import RedisConnectionSettings, create_async_redis
-from songmaker_cli.worker_liveness import owner_leases, pid_one_start_ticks, worker_is_ready
+from songmaker_cli.worker_liveness import (
+    WorkerReadinessSettings,
+    owner_leases,
+    pid_one_start_ticks,
+    worker_is_ready,
+)
 
 
-async def is_ready(redis_url: str) -> bool:
+async def is_ready(redis_url: str, readiness_file: Path) -> bool:
     redis = create_async_redis(redis_url)
     try:
         return await worker_is_ready(
-            owner_leases(redis), WORKER_READINESS_FILE, pid_one_start_ticks(),
+            owner_leases(redis), readiness_file, pid_one_start_ticks(),
         )
     finally:
         await redis.aclose()
@@ -36,7 +40,13 @@ def main() -> int:
         return 1
 
     try:
-        ready = asyncio.run(is_ready(redis_url))
+        readiness_file = WorkerReadinessSettings().worker_readiness_file
+    except ValidationError:
+        print("WORKER_READINESS_FILE is not set", file=sys.stderr)
+        return 1
+
+    try:
+        ready = asyncio.run(is_ready(redis_url, readiness_file))
     except Exception as exc:
         print(f"Redis connection failed: {exc}", file=sys.stderr)
         return 1

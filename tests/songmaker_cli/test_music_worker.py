@@ -49,9 +49,9 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def _make_worker(worker: MusicWorker | None = None) -> MusicWorker:
+def _make_worker(readiness_file: Path, worker: MusicWorker | None = None) -> MusicWorker:
     """A worker with DB / dirs stubbed and the Redis client a started worker owns."""
-    worker = worker or MusicWorker()
+    worker = worker or MusicWorker(readiness_file=readiness_file)
     worker.owner = an_owner(worker.owner_id)
     given_owner_redis(worker)
     worker.audio_dir = MagicMock(return_value="audio")
@@ -94,8 +94,10 @@ def _run_claimed(worker: MusicWorker, claimed: ClaimedJob) -> AsyncMock:
     "payload", [A_GENERATE, A_LORA_TRAINING, A_MODEL_LOAD, A_MODEL_DOWNLOAD],
     ids=lambda payload: payload.job_type,
 )
-def test_a_claimed_row_runs_the_work_of_its_type_for_this_worker(payload) -> None:
-    worker = _make_worker()
+def test_a_claimed_row_runs_the_work_of_its_type_for_this_worker(
+    payload, readiness_file: Path,
+) -> None:
+    worker = _make_worker(readiness_file)
 
     work = _run_claimed(worker, _claimed(payload))
 
@@ -103,8 +105,8 @@ def test_a_claimed_row_runs_the_work_of_its_type_for_this_worker(payload) -> Non
     assert work.await_args.kwargs["owner"] is worker.owner
 
 
-def test_a_claimed_generation_runs_with_the_arguments_of_its_row() -> None:
-    worker = _make_worker()
+def test_a_claimed_generation_runs_with_the_arguments_of_its_row(readiness_file: Path) -> None:
+    worker = _make_worker(readiness_file)
 
     work = _run_claimed(worker, _claimed(A_GENERATE))
 
@@ -116,7 +118,7 @@ def test_a_claimed_generation_runs_with_the_arguments_of_its_row() -> None:
 
 
 def test_a_claimed_download_holds_its_modes_download_lock_on_the_workers_redis_client(
-    seeded_db, workers_on_db, redis_url, generation_worker_peer,
+    seeded_db, workers_on_db, redis_url, generation_worker_peer, readiness_file: Path,
 ) -> None:
     mode = A_MODEL_DOWNLOAD.mode
     with seeded_db() as session:
@@ -139,7 +141,8 @@ def test_a_claimed_download_holds_its_modes_download_lock_on_the_workers_redis_c
                     seen["a_second_taker_is_refused"] = second_taker is None
 
                 peer.deps.download_fn = transfer
-                await given_owner_redis(MusicWorker(), client).run_claimed(
+                worker = MusicWorker(readiness_file=readiness_file)
+                await given_owner_redis(worker, client).run_claimed(
                     _claimed(A_MODEL_DOWNLOAD, job_id),
                 )
             seen["the_lock_is_free_after"] = await download_locks(client).acquire(mode) is not None
@@ -151,8 +154,8 @@ def test_a_claimed_download_holds_its_modes_download_lock_on_the_workers_redis_c
     assert seen == {"a_second_taker_is_refused": True, "the_lock_is_free_after": True}
 
 
-def test_a_claimed_repaint_runs_with_the_task_of_its_row() -> None:
-    worker = _make_worker()
+def test_a_claimed_repaint_runs_with_the_task_of_its_row(readiness_file: Path) -> None:
+    worker = _make_worker(readiness_file)
 
     work = _run_claimed(worker, _claimed(A_REPAINT))
 
@@ -161,8 +164,10 @@ def test_a_claimed_repaint_runs_with_the_task_of_its_row() -> None:
     assert (task.src_wav_path, task.repainting_end) == ("/x.wav", 1.0)
 
 
-def test_a_claimed_voice_training_runs_with_its_configuration_and_target_mode() -> None:
-    worker = _make_worker()
+def test_a_claimed_voice_training_runs_with_its_configuration_and_target_mode(
+    readiness_file: Path,
+) -> None:
+    worker = _make_worker(readiness_file)
 
     work = _run_claimed(worker, _claimed(A_LORA_TRAINING))
 
@@ -179,9 +184,14 @@ def test_a_claimed_voice_training_runs_with_its_configuration_and_target_mode() 
     ],
     ids=lambda value: value.job_type if hasattr(value, "job_type") else value,
 )
-def test_a_job_that_outlasts_its_own_time_limit_is_cut(payload, own_limit, other_limit) -> None:
+def test_a_job_that_outlasts_its_own_time_limit_is_cut(
+    payload, own_limit, other_limit, readiness_file: Path,
+) -> None:
     limits = {own_limit: 0, other_limit: FOREVER_SECONDS}
-    worker = _make_worker(MusicWorker(get_settings().model_copy(update=limits)))
+    worker = _make_worker(
+        readiness_file,
+        MusicWorker(get_settings().model_copy(update=limits), readiness_file=readiness_file),
+    )
 
     async def outlasts_a_zero_limit(*_args, **_kwargs) -> None:
         await asyncio.sleep(RUNS_LONGER_THAN_ZERO_SECONDS)
@@ -193,7 +203,9 @@ def test_a_job_that_outlasts_its_own_time_limit_is_cut(payload, own_limit, other
         _run(running)
 
 
-def test_file_cleanup_cron_audits_orphans_and_expires_files(tmp_path, caplog, pg_factory) -> None:
+def test_file_cleanup_cron_audits_orphans_and_expires_files(
+    tmp_path, caplog, pg_factory, readiness_file: Path,
+) -> None:
     factory = pg_factory
     audio_dir = tmp_path / "audio"
     orphan = audio_dir / "u1" / "orphan.mp3"
@@ -209,7 +221,7 @@ def test_file_cleanup_cron_audits_orphans_and_expires_files(tmp_path, caplog, pg
         ))
         session.commit()
 
-    worker = MusicWorker()
+    worker = MusicWorker(readiness_file=readiness_file)
     worker.get_db_factory = MagicMock(return_value=factory)
     worker.audio_dir = MagicMock(return_value=audio_dir)
 
@@ -228,8 +240,8 @@ def test_file_cleanup_cron_audits_orphans_and_expires_files(tmp_path, caplog, pg
     assert logged_field_values(caplog, "file_count") == [1]
 
 
-def test_stop_disposes_db() -> None:
-    worker = MusicWorker()
+def test_stop_disposes_db(readiness_file: Path) -> None:
+    worker = MusicWorker(readiness_file=readiness_file)
     mock_session = MagicMock()
     mock_factory = MagicMock()
     mock_factory.return_value.__enter__ = MagicMock(return_value=mock_session)
@@ -242,7 +254,9 @@ def test_stop_disposes_db() -> None:
     worker._db_engine.dispose.assert_called_once()
 
 
-def test_file_cleanup_cron_leaves_queued_generate_job_untouched(tmp_path, pg_factory) -> None:
+def test_file_cleanup_cron_leaves_queued_generate_job_untouched(
+    tmp_path, pg_factory, readiness_file: Path,
+) -> None:
     factory = pg_factory
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
@@ -253,7 +267,7 @@ def test_file_cleanup_cron_leaves_queued_generate_job_untouched(tmp_path, pg_fac
         ))
         session.commit()
 
-    worker = MusicWorker()
+    worker = MusicWorker(readiness_file=readiness_file)
     worker.get_db_factory = MagicMock(return_value=factory)
     worker.audio_dir = MagicMock(return_value=audio_dir)
 
@@ -266,7 +280,7 @@ def test_file_cleanup_cron_leaves_queued_generate_job_untouched(tmp_path, pg_fac
 
 
 def test_reference_remnant_cron_removes_files_without_a_row_and_returns_the_count(
-    tmp_path, pg_factory,
+    tmp_path, pg_factory, readiness_file: Path,
 ) -> None:
     factory = pg_factory
     audio_dir = tmp_path / "audio"
@@ -278,7 +292,7 @@ def test_reference_remnant_cron_removes_files_without_a_row_and_returns_the_coun
         session.add(User(id="u1", username="u1"))
         session.commit()
     settings = worker_settings().model_copy(update={"audio_dir": str(audio_dir)})
-    worker = MusicWorker(settings)
+    worker = MusicWorker(settings, readiness_file=readiness_file)
     # init_db checks a live PostgreSQL database.
     worker.get_db_factory = MagicMock(return_value=factory)
 
@@ -289,7 +303,7 @@ def test_reference_remnant_cron_removes_files_without_a_row_and_returns_the_coun
 
 
 def test_reference_unused_cron_stamps_unused_rows_and_returns_the_changed_count(
-    tmp_path, pg_factory,
+    tmp_path, pg_factory, readiness_file: Path,
 ) -> None:
     factory = pg_factory
     with factory() as session:
@@ -297,7 +311,7 @@ def test_reference_unused_cron_stamps_unused_rows_and_returns_the_changed_count(
         session.flush()
         a_reference(session, "u1", name="r1.wav", reference_id="r1")
         session.commit()
-    worker = MusicWorker(worker_settings())
+    worker = MusicWorker(worker_settings(), readiness_file=readiness_file)
     worker.get_db_factory = MagicMock(return_value=factory)
 
     changed = _run(worker.reference_unused_cron())
@@ -309,7 +323,7 @@ def test_reference_unused_cron_stamps_unused_rows_and_returns_the_changed_count(
 
 
 def test_reference_unused_cron_reconciles_before_it_deletes_and_counts_the_deletions(
-    tmp_path, monkeypatch,
+    tmp_path, monkeypatch, readiness_file: Path,
 ) -> None:
     from songmaker_cli import reference_audio
 
@@ -331,7 +345,7 @@ def test_reference_unused_cron_reconciles_before_it_deletes_and_counts_the_delet
     monkeypatch.setattr(mw_mod, "utcnow", lambda: now)
     worker = MusicWorker(worker_settings().model_copy(
         update={"audio_dir": str(tmp_path), "final_deletion_days": 17},
-    ))
+    ), readiness_file=readiness_file)
     worker.get_db_factory = MagicMock()
 
     changed = _run(worker.reference_unused_cron())
@@ -342,7 +356,7 @@ def test_reference_unused_cron_reconciles_before_it_deletes_and_counts_the_delet
 
 
 def test_the_audit_log_retention_cron_deletes_the_entries_older_than_the_setting_and_counts_them(
-    pg_factory,
+    pg_factory, readiness_file: Path,
 ) -> None:
     now = utcnow()
     with pg_factory() as session:
@@ -352,7 +366,10 @@ def test_the_audit_log_retention_cron_deletes_the_entries_older_than_the_setting
             ))
         session.add(User(id="old", username="old", created_at=now - timedelta(days=800)))
         session.commit()
-    worker = MusicWorker(worker_settings().model_copy(update={"audit_log_retention_days": 7}))
+    worker = MusicWorker(
+        worker_settings().model_copy(update={"audit_log_retention_days": 7}),
+        readiness_file=readiness_file,
+    )
     worker.get_db_factory = MagicMock(return_value=pg_factory)
 
     deleted = _run(worker.cron_bodies()[Cron.AUDIT_LOG_RETENTION]())
@@ -363,8 +380,8 @@ def test_the_audit_log_retention_cron_deletes_the_entries_older_than_the_setting
     assert (deleted, remaining, people) == (1, {"young"}, 1)
 
 
-def test_the_music_worker_has_a_body_for_every_cron() -> None:
-    assert set(MusicWorker().cron_bodies()) == set(Cron)
+def test_the_music_worker_has_a_body_for_every_cron(readiness_file: Path) -> None:
+    assert set(MusicWorker(readiness_file=readiness_file).cron_bodies()) == set(Cron)
 
 
 def test_a_running_music_worker_runs_each_cron_once_and_ends_on_a_stop_signal(

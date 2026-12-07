@@ -21,7 +21,8 @@ from support.web_app import (
     seed_user,
     web_client,
 )
-from webauth.cookies import DEFAULT_SESSION_COOKIE_NAME, sign_session_id
+from webauth.config import installed_web_auth_config
+from webauth.cookies import sign_session_id
 from webauth.ports import AuthenticatedUser
 
 from songmaker_cli.auth_dependencies import (
@@ -31,6 +32,10 @@ from songmaker_cli.auth_dependencies import (
 from songmaker_cli.db.queries.auth import create_session, get_session_with_user
 
 _TEST_SECRET = b"a" * 64
+
+
+def _cookie_name(app: FastAPI) -> str:
+    return installed_web_auth_config(app).session_cookie_name
 
 
 @pytest.fixture
@@ -111,13 +116,13 @@ def test_no_cookie_returns_401(auth_app: TestClient) -> None:
 
 
 def test_unsigned_cookie_returns_401(auth_app: TestClient) -> None:
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, "raw-no-hmac")
+    auth_app.cookies.set(_cookie_name(auth_app.app), "raw-no-hmac")
     resp = auth_app.get("/protected")
     assert resp.status_code == 401
 
 
 def test_nonexistent_session_returns_401(auth_app: TestClient) -> None:
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id("nonexistent", _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id("nonexistent", _TEST_SECRET))
     resp = auth_app.get("/protected")
     assert resp.status_code == 401
 
@@ -127,14 +132,14 @@ def test_nonexistent_session_returns_401(auth_app: TestClient) -> None:
 
 def test_expired_session_returns_401(auth_app: TestClient, create_session_id) -> None:
     sid = create_session_id(expired=True)
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     resp = auth_app.get("/protected")
     assert resp.status_code == 401
 
 
 def test_absolute_max_age_expired(auth_app: TestClient, create_session_id) -> None:
     sid = create_session_id(created_days_ago=31)
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     resp = auth_app.get("/protected")
     assert resp.status_code == 401
 
@@ -144,7 +149,7 @@ def test_absolute_max_age_expired(auth_app: TestClient, create_session_id) -> No
 
 def test_valid_session_returns_200(auth_app: TestClient, create_session_id) -> None:
     sid = create_session_id()
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     resp = auth_app.get("/protected")
     assert resp.status_code == 200
     assert resp.json()["username"].startswith("test_user")
@@ -154,7 +159,7 @@ def test_an_authenticated_request_line_names_the_account(
     auth_app: TestClient, create_session_id, capsys
 ) -> None:
     sid = create_session_id()
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     session_factory = auth_app.app.state.ctx.db
 
     with configured("songmaker-test"):
@@ -179,7 +184,7 @@ def test_sliding_window_renewal(auth_app: TestClient, create_session_id) -> None
     with factory() as db:
         old_expires = get_session_with_user(db, sid).expires_at
 
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     auth_app.get("/protected")
 
     with factory() as db:
@@ -197,14 +202,14 @@ def test_public_route_no_auth_needed(auth_app: TestClient) -> None:
 
 def test_require_admin_rejects_regular_user(auth_app: TestClient, create_session_id) -> None:
     sid = create_session_id(role="user")
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     resp = auth_app.get("/admin-only")
     assert resp.status_code == 403
 
 
 def test_require_admin_allows_admin(auth_app: TestClient, create_session_id) -> None:
     sid = create_session_id(role="admin")
-    auth_app.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     resp = auth_app.get("/admin-only")
     assert resp.status_code == 200
 
@@ -226,7 +231,7 @@ def test_auth_transaction_commits_the_renewal(
         db.commit()
 
     app = _build_auth_app(_db, tmp_path)
-    cookie = f"{DEFAULT_SESSION_COOKIE_NAME}={sign_session_id(sid, _TEST_SECRET)}"
+    cookie = f"{_cookie_name(app)}={sign_session_id(sid, _TEST_SECRET)}"
     request = Request({
         "type": "http", "app": app, "method": "GET", "path": "/protected",
         "headers": [(b"cookie", cookie.encode()), (b"user-agent", b"New/2.0")],
@@ -285,7 +290,7 @@ def test_authentication_persists_independently_of_endpoint_writes(
         return {"username": user.username}
 
     client = web_client(app, cookies={})
-    client.cookies.set(DEFAULT_SESSION_COOKIE_NAME, sign_session_id(sid, _TEST_SECRET))
+    client.cookies.set(_cookie_name(app), sign_session_id(sid, _TEST_SECRET))
     response = client.get("/no-commit", headers={"user-agent": "New/2.0"})
     assert response.status_code == (409 if endpoint_write == "failed" else 200)
     assert "set-cookie" not in response.headers
@@ -304,7 +309,7 @@ def test_failed_session_renewal_refuses_authentication(_db, tmp_path) -> None:
 
     sid = _make_user_and_session(_db)
     app = _build_auth_app(_db, tmp_path)
-    cookie = f"{DEFAULT_SESSION_COOKIE_NAME}={sign_session_id(sid, _TEST_SECRET)}"
+    cookie = f"{_cookie_name(app)}={sign_session_id(sid, _TEST_SECRET)}"
     request = Request({
         "type": "http", "app": app, "method": "GET", "path": "/protected",
         "headers": [(b"cookie", cookie.encode())], "client": ("192.0.2.1", 1234),

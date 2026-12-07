@@ -44,7 +44,6 @@ The retired keys file holds one line per retired key: the revision of the migrat
 it, a space, the key. A line without both, a key listed twice or a revision no migration has
 fails the check.
 """
-# ruff: noqa: T201 - this check reports its violations on stdout
 
 from __future__ import annotations
 

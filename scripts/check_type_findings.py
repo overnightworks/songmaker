@@ -9,7 +9,6 @@ A finding is `path :: code :: message`, without its line number, so edits above 
 change it; a repeated finding repeats its line. The check is red on a finding the baseline
 lacks and on a baseline entry no longer found, so the baseline only shrinks.
 """
-# ruff: noqa: T201 - this check reports its findings on stdout
 
 from __future__ import annotations
 

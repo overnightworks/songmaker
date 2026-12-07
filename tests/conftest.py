@@ -391,7 +391,7 @@ def workers_on_db(pg_factory, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def readiness_file(tmp_path: Path) -> Path:
-    """The file a test's workers write their readiness to, instead of the shared path."""
+    """The file a test's workers write their readiness to."""
     return tmp_path / "readiness"
 
 

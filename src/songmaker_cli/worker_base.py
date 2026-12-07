@@ -23,7 +23,6 @@ from logline import StepTimer, configure, unit_trace
 from redis.asyncio import Redis as AsyncRedis
 from tandem import WakeChannel
 
-from songmaker_cli.constants import WORKER_READINESS_FILE
 from songmaker_cli.db.database_url import connection_url_from_settings
 from songmaker_cli.db.engine import init_db
 from songmaker_cli.db.queries.jobs import (
@@ -160,7 +159,7 @@ class WorkerBase:
     A kind without a row in ``WORKER_KINDS`` fails the worker's start."""
 
     def __init__(
-        self, settings: Settings | None = None, *, readiness_file: Path = WORKER_READINESS_FILE,
+        self, settings: Settings | None = None, *, readiness_file: Path,
     ) -> None:
         self._settings = settings or get_settings()
         self._readiness_file = readiness_file
