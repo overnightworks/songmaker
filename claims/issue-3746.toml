@@ -1,0 +1,8 @@
+claim_id = "008fd1edfb744c078bcd2933d31e7997"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "113e4b221bcc14fbb6143c23a344c4a2ba57974b"
+branch = "claude/issue-3746-quality-0-35"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/baseline.toml", "quality/config.toml", "tests/workflows/test_ci_quality_gate.py"]
+opened_commit = "b8298d6a4a85454143652bc58db9da9407ea282e"
+whole_reason = "One pin move: the workflow pins, the baseline and config the new release writes, and the gate test that reads that config change together."
