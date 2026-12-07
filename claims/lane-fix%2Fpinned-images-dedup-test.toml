@@ -1,0 +1,7 @@
+claim_id = "7a8ce6952a0a47dbb21ab6e826b4adec"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "27ddef5b3e823e4eb7b0ccbd515db79b8acf9e75"
+branch = "fix/pinned-images-dedup-test"
+scope = ["tests/scripts/test_check_pinned_images_match.py"]
+opened_commit = "2cf5858deab70bbe8af37def1229a69ebbb0d0eb"
