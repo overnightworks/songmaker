@@ -13,7 +13,7 @@ import pytest
 from logline import REQUEST_EVENT
 from logline.testing import configured
 from support.request_lines import request_lines
-from support.web_app import make_test_app
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.request_policies import (
     API_BUDGET_NAME,
@@ -179,12 +179,17 @@ def test_the_request_line_the_server_writes_names_a_route_that_spends_its_paths_
     path: str, route: str, budget_name: str,
 ) -> None:
     """defect:#1576 -- the report that sizes the E2E rate limit reads the line the server writes."""
-    server_app, _ = make_test_app(tmp_path, factory=pg_factory)
+    server_app, _ = make_test_app(
+        tmp_path, lambda session: seed_user(session, "felix", "user"), factory=pg_factory,
+    )
+    cookies = sign_in_as(server_app, "felix").cookies
 
     async def request() -> None:
         transport = httpx.ASGITransport(app=server_app.app, client=(RUNNER_IP, 55000))
-        async with httpx.AsyncClient(transport=transport, base_url="https://testserver") as client:
-            assert (await client.get(path)).status_code == 401
+        async with httpx.AsyncClient(
+            transport=transport, base_url="https://testserver", cookies=cookies,
+        ) as client:
+            assert (await client.get(path)).status_code == 404
 
     before = datetime.now(timezone.utc)
     with configured("songmaker-web"):

@@ -28,6 +28,7 @@ from songmaker_cli.auth_dependencies import (
     get_current_user,
     require_admin,
 )
+from songmaker_cli.constants import SIGNED_OUT_PATH
 from songmaker_cli.db.queries.auth import create_session, get_session_with_user
 
 _TEST_SECRET = b"a" * 64
@@ -64,7 +65,7 @@ def _build_auth_app(_db, tmp_path: Path, redis=None):
     def admin_only(user: AuthenticatedUser = Depends(require_admin)):
         return {"username": user.username}
 
-    @app.get("/public")
+    @app.get(SIGNED_OUT_PATH)
     def public():
         return {"status": "ok"}
 
@@ -159,7 +160,7 @@ def test_an_authenticated_request_line_names_the_account(
 
     with configured("songmaker-test"):
         auth_app.get("/protected")
-        auth_app.get("/public")
+        auth_app.get(SIGNED_OUT_PATH)
 
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     request_lines = {
@@ -167,7 +168,7 @@ def test_an_authenticated_request_line_names_the_account(
     }
     with session_factory() as db:
         account_id = get_session_with_user(db, sid).user_id
-    assert request_lines == {"/protected": account_id, "/public": None}
+    assert request_lines == {"/protected": account_id, SIGNED_OUT_PATH: None}
 
 
 def test_sliding_window_renewal(auth_app: TestClient, create_session_id) -> None:
@@ -187,8 +188,8 @@ def test_sliding_window_renewal(auth_app: TestClient, create_session_id) -> None
         assert new_expires >= old_expires
 
 
-def test_public_route_no_auth_needed(auth_app: TestClient) -> None:
-    resp = auth_app.get("/public")
+def test_a_path_the_session_gate_opens_needs_no_auth(auth_app: TestClient) -> None:
+    resp = auth_app.get(SIGNED_OUT_PATH)
     assert resp.status_code == 200
 
 

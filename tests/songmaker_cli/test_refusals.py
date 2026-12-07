@@ -28,9 +28,10 @@ OWNER = "owner"
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    """The router app the tests build, with probe routes that refuse in each way."""
-    app: FastAPI = make_router_app(make_router_ctx(tmp_path, db=sessionmaker()))
+def client(tmp_path: Path, pg_factory: sessionmaker[Session]) -> TestClient:
+    """The router app the tests build, with probe routes that refuse in each way, signed in."""
+    ctx = make_router_ctx(tmp_path, db=pg_factory)
+    app: FastAPI = make_router_app(ctx, user=make_authenticated_user(OWNER, username=OWNER))
 
     @app.get("/probe/archived")
     def archived() -> None:
@@ -52,7 +53,7 @@ def client(tmp_path: Path) -> TestClient:
     def plain() -> None:
         raise HTTPException(409, "Plain sentence")
 
-    return TestClient(app)
+    return web_client(app)
 
 
 def test_a_refusal_answers_its_sentence_and_its_key(client: TestClient) -> None:
