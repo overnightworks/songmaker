@@ -18,9 +18,10 @@ DRIFTED_GARAGE_PIN = "dxflrs/garage:v2.6.0@sha256:" + "2" * 64
 
 
 def _write_compose(
-    directory: Path, postgres_image: str, redis_image: str, garage_image: str = GARAGE_PIN
+    directory: Path, postgres_image: str, redis_image: str, garage_image: str | None = GARAGE_PIN
 ) -> Path:
     path = directory / "docker-compose.test.yml"
+    garage_service = f"  garage:\n    image: {garage_image}\n" if garage_image else ""
     path.write_text(
         textwrap.dedent(
             f"""\
@@ -29,10 +30,9 @@ def _write_compose(
                 image: {redis_image}
               postgres:
                 image: {postgres_image}
-              garage:
-                image: {garage_image}
             """
         )
+        + garage_service
     )
     return path
 
@@ -188,6 +188,17 @@ def test_platform_leg_fails_when_the_manifest_names_no_image(
 
     assert checker.run(compose, workflow, lambda _path: "kind: Namespace\n") == 1
     assert "no 'postgres' image" in capsys.readouterr().err
+
+
+def test_platform_leg_fails_when_the_compose_file_has_no_garage_service(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN, garage_image=None)
+    workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
+    manifests = _platform_manifests(POSTGRES_PIN, REDIS_PIN)
+
+    assert checker.run(compose, workflow, manifests.__getitem__) == 1
+    assert "no 'garage' service image" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
