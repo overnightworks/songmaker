@@ -709,8 +709,9 @@ refusal.
 `library_pool.py` owns the library pool that `GET /api/library/pool-queue` answers: the pool's
 rule, its order, the bounded scan for playable takes (`LIBRARY_POOL_SCAN_LIMIT`, one more playable
 take than a stream holds), and the per-user limiter that fails closed. It never builds a stream
-and imports nothing from `queue_streams.py`; `tests/songmaker_cli/test_library_pool.py` proves it,
-the scan-window refusal included.
+and imports nothing from `queue_streams.py`; `.importlinter` proves the import rule, and
+`tests/songmaker_cli/test_library_pool.py` and `tests/songmaker_cli/test_library_pool_scan.py`
+prove the pool, the scan-window refusal included.
 
 Built snapshots live in the object store's bucket (`SONGMAKER_S3_BUCKET`, reached
 through `object_store.py`, the one module that owns boto3) under `queue-streams/` as

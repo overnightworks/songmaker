@@ -67,7 +67,7 @@ def _write_large_library_audio_files(root: Path, *, song_count: int) -> None:
 def test_library_pool_queue_query_count_is_constant_not_per_song(
     tmp_path: Path, pg_factory,
 ) -> None:
-    """#340: resolve_library_pool_membership() must load every song's
+    """resolve_library_pool_membership() must load every song's
     generations in one bulk query, not one lazy query per song."""
     song_count = 50
     client, factory = make_test_app(
