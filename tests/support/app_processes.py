@@ -220,11 +220,14 @@ class WebProcesses:
         with patch.dict(os.environ, self._shared_environment):
             return Settings()
 
+    def _process_directory(self, name: str) -> Path:
+        return self.root / name
+
     def _launch(
         self, name: str, arguments: list[str], *, environment: dict[str, str],
     ) -> tuple[subprocess.Popen[bytes], IO[bytes], Path]:
         """Start `python <arguments>` in a directory of its own; it dies with the test process."""
-        directory = self.root / name
+        directory = self._process_directory(name)
         directory.mkdir()
         (directory / "pyproject.toml").write_text("[project]\nname = 'test'\n", encoding="utf-8")
         (directory / "frontend" / "build").mkdir(parents=True)
@@ -287,7 +290,7 @@ class WebProcesses:
 
         The worker writes its readiness to a file of its own directory, as no worker shares one.
         """
-        readiness_file = self.root / name / "readiness"
+        readiness_file = self._process_directory(name) / "readiness"
         process, log, log_path = self._launch(
             name,
             command,
