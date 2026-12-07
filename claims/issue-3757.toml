@@ -1,0 +1,8 @@
+claim_id = "635e13fd828942388e202874514d4e4f"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "565134ccc12ea5014a102c98017f781820e78b7c"
+branch = "claude/issue-3757-architecture-overview-part-2a"
+scope = ["docs/ARCHITECTURE.md", "docs/acestep.md", "docs/architecture.md", "docs/security.md"]
+opened_commit = "207eebc103f0cf4ccc6ebde26994a18e9c530723"
+whole_reason = "One move: each fact leaves the old file and lands in docs/ARCHITECTURE.md in the same commit, and the two documents that link the moved anchors repoint with it; split, a fact would have two homes or none."
