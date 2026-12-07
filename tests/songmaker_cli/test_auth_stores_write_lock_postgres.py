@@ -120,7 +120,8 @@ def test_a_back_channel_logout_waits_for_a_pending_sign_in_and_ends_its_new_sess
     person = Person(subject, "felix")
     callback = in_thread(answers, "callback", lambda: world.callback(person, started))
     logout = in_thread(answers, "logout", lambda: realm.post(
-        SIGN_IN_PATHS.backchannel_logout, data={"logout_token": world.issuer.logout_token(subject)},
+        SIGN_IN_PATHS.backchannel_logout_path,
+        data={"logout_token": world.issuer.logout_token(subject)},
     ))
     pause = CommitPause(lambda session: bool(session.info.get(_FLUSHED_SIGN_IN)))
     logout_pid = None

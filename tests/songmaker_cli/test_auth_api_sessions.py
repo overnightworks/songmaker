@@ -59,7 +59,7 @@ def test_logging_out_one_browser_leaves_the_other_session_working(oidc_world: Wo
     leaving = _sign_in_in_a_new_browser(oidc_world)
     staying = _sign_in_in_a_new_browser(oidc_world)
 
-    response = leaving.post(SIGN_IN_PATHS.logout, headers={"origin": TEST_ORIGIN})
+    response = leaving.post(SIGN_IN_PATHS.logout_path, headers={"origin": TEST_ORIGIN})
 
     assert response.status_code == 200
     assert oidc_world.session_count() == 1

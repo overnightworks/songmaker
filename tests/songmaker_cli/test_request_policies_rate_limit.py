@@ -356,7 +356,7 @@ _SIGN_IN_REQUESTS = (
     ("GET", SIGN_IN_PATHS.start),
     ("HEAD", SIGN_IN_PATHS.start),
     ("GET", SIGN_IN_PATHS.callback),
-    ("POST", SIGN_IN_PATHS.logout),
+    ("POST", SIGN_IN_PATHS.logout_path),
 )
 _FORWARDED_CLIENT = "203.0.113.1"
 _OTHER_FORWARDED_CLIENT = "203.0.113.2"
@@ -429,7 +429,7 @@ def test_a_spent_api_budget_leaves_the_sign_in_paths_open(sign_in_client: TestCl
 
 @pytest.mark.parametrize(("method", "path", "headers"), [
     pytest.param(
-        "POST", SIGN_IN_PATHS.backchannel_logout, None,
+        "POST", SIGN_IN_PATHS.backchannel_logout_path, None,
         id="back-channel logout",
     ),
     pytest.param(

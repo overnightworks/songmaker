@@ -31,7 +31,7 @@ OTHER_SUBJECT = "0a9b8c7d-dddd-4eee-8fff-ba9876543210"
 SESSION_COOKIE = "__Host-session_id"
 PENDING_PREFIX = "__Host-oidc_pending_"
 SHELL = '<html lang="en">Songmaker</html>'
-SIGN_IN_ROUTES = (SIGN_IN_PATHS.start, SIGN_IN_PATHS.callback, SIGN_IN_PATHS.logout)
+SIGN_IN_ROUTES = (SIGN_IN_PATHS.start, SIGN_IN_PATHS.callback, SIGN_IN_PATHS.logout_path)
 
 
 def _set_cookies(response: Response) -> dict[str, str]:
@@ -328,7 +328,7 @@ def test_logging_out_ends_the_session_and_answers_the_page_that_posts_the_stored
     session_cookie = oidc_world.client.cookies.get(SESSION_COOKIE)
     stored_token = _stored_id_token(oidc_world)
 
-    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
@@ -357,7 +357,7 @@ def test_a_logout_database_failure_answers_a_plain_500_and_clears_no_cookie(
     )
 
     with session_commit_failure(oidc_world.factory, message="commit failed"):
-        response = failing.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+        response = failing.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     assert (response.status_code, response.headers["content-type"]) == (
         500, "text/plain; charset=utf-8",
@@ -370,7 +370,7 @@ def test_logging_out_without_a_session_still_clears_the_cookie_and_posts_no_hint
     oidc_world: World,
 ) -> None:
     """E2, cell 21."""
-    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     assert response.status_code == 200
     assert "id_token_hint" not in _hidden_fields(response)
@@ -384,7 +384,7 @@ def test_logging_out_a_row_from_before_the_upgrade_posts_no_hint(oidc_world: Wor
         session.query(UserSession).one().stored_id_token = None
         session.commit()
 
-    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     assert "id_token_hint" not in _hidden_fields(response)
     assert oidc_world.session_count() == 0
@@ -394,7 +394,7 @@ def test_the_logout_answer_is_not_stored_and_carries_its_own_policy(oidc_world: 
     """cell 15."""
     oidc_world.sign_in(_member())
 
-    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     assert response.headers["cache-control"] == "no-store"
     assert "form-action https://issuer.test https://songmaker.test" in (
@@ -405,14 +405,14 @@ def test_the_logout_answer_is_not_stored_and_carries_its_own_policy(oidc_world: 
 def test_a_cross_origin_logout_is_refused_and_keeps_the_session(oidc_world: World) -> None:
     oidc_world.sign_in(_member())
 
-    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers={"origin": "https://evil.example"})
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers={"origin": "https://evil.example"})
 
     assert response.status_code == 403
     assert oidc_world.session_count() == 1
 
 
 def test_logging_out_is_post_only(oidc_world: World) -> None:
-    assert oidc_world.client.get(SIGN_IN_PATHS.logout).status_code == 405
+    assert oidc_world.client.get(SIGN_IN_PATHS.logout_path).status_code == 405
 
 
 def test_a_write_needs_the_browser_to_say_it_is_same_origin_and_no_token(oidc_world: World) -> None:
@@ -475,7 +475,7 @@ def test_the_three_routes_answer_no_store_even_when_they_refuse(oidc_world: Worl
     started = oidc_world.start()
     refused = oidc_world.client.get("/auth/callback", follow_redirects=False)
     admitted = oidc_world.callback(_member(), started)
-    logged_out = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+    logged_out = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     for response in (started, refused, admitted, logged_out):
         assert response.headers["cache-control"] == "no-store"
@@ -648,7 +648,7 @@ def test_the_secret_is_in_no_log_and_no_response_of_the_sign_in(oidc_world: Worl
         responses = [
             oidc_world.sign_in(_member()),
             oidc_world.client.get("/api/auth/me"),
-            oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin()),
+            oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin()),
         ]
 
     assert TEST_CLIENT_SECRET not in caplog.text
@@ -668,7 +668,7 @@ def test_the_refresh_token_is_stored_with_the_session_and_reaches_no_log_or_resp
         responses = [
             oidc_world.sign_in(_member()),
             oidc_world.client.get("/api/auth/me"),
-            oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin()),
+            oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin()),
         ]
         with oidc_world.client:
             responses.append(oidc_world.client.get("/health/details", headers=monitoring_headers))
@@ -714,7 +714,7 @@ def test_the_id_token_is_in_no_log_and_no_url_of_the_sign_in_and_the_sign_out(
     with caplog.at_level("DEBUG"):
         signed_in = oidc_world.sign_in(_member())
         token = _stored_id_token(oidc_world)
-        signed_out = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=_same_origin())
+        signed_out = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
 
     assert token not in caplog.text
     assert token not in str(signed_in.headers)

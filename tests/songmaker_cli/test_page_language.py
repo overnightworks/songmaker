@@ -204,7 +204,7 @@ def test_the_sign_out_page_speaks_the_resolved_language_with_its_catalog_label(
     language_header = {} if accept_language is None else {"Accept-Language": accept_language}
     headers = {"Origin": TEST_ORIGIN} | language_header
 
-    response = oidc_world.client.post(SIGN_IN_PATHS.logout, headers=headers)
+    response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=headers)
 
     assert response.status_code == 200
     assert _lang_of(response.text) == expected
