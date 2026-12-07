@@ -402,6 +402,18 @@ test.describe('controls', () => {
 test.describe('the lock screen', () => {
 	const SEEK_TARGET_SECONDS = 60;
 
+	async function pauseThenPlayThenSeek(page: Page, title: string) {
+		await pressOnTheLockScreen(page, 'pause');
+		await expect.poll(() => lockScreenNow(page)).toEqual({ title, state: 'paused' });
+		await expect(control(page, words['transport.play'])).toBeVisible();
+		await pressOnTheLockScreen(page, 'play');
+		await expect.poll(() => lockScreenNow(page)).toEqual({ title, state: 'playing' });
+		await pressOnTheLockScreen(page, 'seekto', SEEK_TARGET_SECONDS);
+		await expect
+			.poll(async () => (await lockScreenPosition(page))?.position ?? 0)
+			.toBeGreaterThanOrEqual(SEEK_TARGET_SECONDS);
+	}
+
 	test('REQ-SHARE-29: shows the playing song, its state and its position, and acts on play, pause, seek, Next and Previous, song by song', async ({
 		visitor
 	}) => {
@@ -421,20 +433,7 @@ test.describe('the lock screen', () => {
 			.poll(async () => (await lockScreenPosition(page))?.position ?? 0)
 			.toBeGreaterThan(firstPosition);
 
-		await pressOnTheLockScreen(page, 'pause');
-		await expect
-			.poll(() => lockScreenNow(page))
-			.toEqual({ title: mockSongTitle(1), state: 'paused' });
-		await expect(control(page, words['transport.play'])).toBeVisible();
-		await pressOnTheLockScreen(page, 'play');
-		await expect
-			.poll(() => lockScreenNow(page))
-			.toEqual({ title: mockSongTitle(1), state: 'playing' });
-
-		await pressOnTheLockScreen(page, 'seekto', SEEK_TARGET_SECONDS);
-		await expect
-			.poll(async () => (await lockScreenPosition(page))?.position ?? 0)
-			.toBeGreaterThanOrEqual(SEEK_TARGET_SECONDS);
+		await pauseThenPlayThenSeek(page, mockSongTitle(1));
 
 		await pressOnTheLockScreen(page, 'nexttrack');
 		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(2));
@@ -473,15 +472,7 @@ test.describe('the lock screen', () => {
 		const afterPrevious = (await lockScreenNow(page))?.title ?? '';
 		await expect(rows.nth(playingPlace)).toHaveAccessibleName(nameStartingWith(afterPrevious));
 
-		await pressOnTheLockScreen(page, 'pause');
-		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('paused');
-		await expect(control(page, words['transport.play'])).toBeVisible();
-		await pressOnTheLockScreen(page, 'play');
-		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
-		await pressOnTheLockScreen(page, 'seekto', SEEK_TARGET_SECONDS);
-		await expect
-			.poll(async () => (await lockScreenPosition(page))?.position ?? 0)
-			.toBeGreaterThanOrEqual(SEEK_TARGET_SECONDS);
+		await pauseThenPlayThenSeek(page, afterPrevious);
 	});
 
 	test('REQ-SHARE-29: on the real stream, Next and Previous from a paused lock screen name the songs beside the one it paused on', async ({
