@@ -51,7 +51,14 @@ FETCH = {"Accept": "application/json"}
 EVENT_STREAM = {"Accept": "text/event-stream"}
 GERMAN = {"Accept-Language": "de"}
 DEEP_LINK = "/albums/a-song?tab=lyrics"
-GATED_ADDRESSES = ["/", DEEP_LINK, "/no/such/address"]
+GATED_ADDRESSES = {
+    "page": "/",
+    "deep link": DEEP_LINK,
+    "unknown address": "/no/such/address",
+    "api": "/api/songs",
+    "media": "/audio/someone/take.mp3",
+}
+REFUSED_ADDRESSES = {"deep link": DEEP_LINK, "api": "/api/songs"}
 MONITORING_TOKEN = "scratch-monitoring-token"
 INTERNAL_TOKEN = "scratch-internal-token"
 SHARED_ADDRESSES = [
@@ -69,9 +76,20 @@ PUBLIC_PAGES = {
     "app shell": APP_SHELL_PATH,
     **{f"share page of a {kind}": f"{page}a-slug" for kind, page in SHARE_PAGE_PREFIXES.items()},
 }
+MONITORING_PROBES = {
+    "readiness": HEALTH_PATH, "metrics": METRICS_PATH, "monitoring details": HEALTH_DETAILS_PATH,
+}
+# The methods each opened path refuses: a page opens for reading, a probe for GET alone.
+REFUSED_METHODS = [
+    pytest.param(address, method, id=f"{name}-{method}")
+    for paths, methods in (
+        (PUBLIC_PAGES, ("POST", "PUT", "DELETE")), (MONITORING_PROBES, ("POST", "HEAD")),
+    )
+    for name, address in paths.items()
+    for method in methods
+]
 SHELL_MARK = "Songmaker"
 FORGED_VALUE = "no-signature-at-all"
-UNREACHABLE_PORT = 1
 RENEWAL_CLOCK_ADVANCE_SECONDS = 10
 
 
@@ -85,12 +103,26 @@ def _refusal_kind(accept: Mapping[str, str]) -> int:
     return 302 if accept is NAVIGATION else 401
 
 
+@contextlib.contextmanager
+def store_down(factory: sessionmaker[Session], refused_port: int) -> Iterator[None]:
+    """Point the sessions of `factory` at a port nothing listens on, and back afterwards."""
+    reachable = factory.kw["bind"]
+    unreachable = create_engine(reachable.url.set(host="127.0.0.1", port=refused_port))
+    factory.configure(bind=unreachable)
+    try:
+        yield
+    finally:
+        factory.configure(bind=reachable)
+        unreachable.dispose()
+
+
 @dataclass
 class GateWorld:
     """The full app on a fake realm, and the sessions a test opens on it."""
 
     tokens: TokenWorld
     build_dir: Path
+    refused_port: int
 
     @property
     def app(self) -> FastAPI:
@@ -140,27 +172,21 @@ class GateWorld:
         """Move the clock past the opening second of a session: renewal counts whole seconds."""
         self.tokens.issuer.now += RENEWAL_CLOCK_ADVANCE_SECONDS
 
-    @contextlib.contextmanager
-    def store_down(self) -> Iterator[None]:
-        reachable = self.factory.kw["bind"]
-        unreachable = create_engine(reachable.url.set(port=UNREACHABLE_PORT))
-        self.factory.configure(bind=unreachable)
-        try:
-            yield
-        finally:
-            self.factory.configure(bind=reachable)
-            unreachable.dispose()
+    def store_down(self) -> contextlib.AbstractContextManager[None]:
+        return store_down(self.factory, self.refused_port)
 
 
 @pytest.fixture
-def gate_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory) -> GateWorld:
+def gate_world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory, refused_port: int,
+) -> GateWorld:
     monkeypatch.setenv("TOKEN_CLIENTS", TokenWorld.HAL)
     monkeypatch.setenv("SONGMAKER_MONITORING_TOKEN", MONITORING_TOKEN)
     monkeypatch.setenv("SONGMAKER_INTERNAL_TOKEN", INTERNAL_TOKEN)
     build_dir = tmp_path / "frontend" / "build"
     (build_dir / "_app").mkdir(parents=True)
     (build_dir / "_app" / "asset.js").write_text("export {};")
-    world = GateWorld(make_token_world(tmp_path, factory=pg_factory), build_dir)
+    world = GateWorld(make_token_world(tmp_path, factory=pg_factory), build_dir, refused_port)
     for root_file in ROOT_STATIC_FILES:
         (build_dir / root_file.path.lstrip("/")).write_bytes(b"root file")
     get_settings.cache_clear()
@@ -175,7 +201,7 @@ def _sign_in_address(response) -> tuple[str, str]:
 # -- A: a gated page ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("address", GATED_ADDRESSES)
+@pytest.mark.parametrize("address", GATED_ADDRESSES.values(), ids=GATED_ADDRESSES)
 def test_a_signed_out_navigation_goes_to_sign_in_and_back_to_the_address_it_asked_for(
     gate_world: GateWorld, address: str,
 ) -> None:
@@ -186,7 +212,7 @@ def test_a_signed_out_navigation_goes_to_sign_in_and_back_to_the_address_it_aske
     assert SHELL_MARK not in response.text
 
 
-@pytest.mark.parametrize("address", GATED_ADDRESSES)
+@pytest.mark.parametrize("address", GATED_ADDRESSES.values(), ids=GATED_ADDRESSES)
 def test_a_signed_out_fetch_of_a_gated_address_is_401_json(
     gate_world: GateWorld, address: str,
 ) -> None:
@@ -196,18 +222,26 @@ def test_a_signed_out_fetch_of_a_gated_address_is_401_json(
     assert "detail" in response.json()
 
 
+@pytest.mark.parametrize("address", REFUSED_ADDRESSES.values(), ids=REFUSED_ADDRESSES)
 @pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
-@pytest.mark.parametrize(
-    ("state", "store_is_down"),
-    [("dead", False), ("forged", False), ("forged", True), ("none", True)],
-    ids=["dead", "forged", "forged-while-the-store-is-down", "none-while-the-store-is-down"],
-)
-def test_a_request_without_a_live_session_is_refused_as_signed_out_and_opens_no_store_entry(
-    gate_world: GateWorld, accept: Mapping[str, str], state: str, store_is_down: bool,
+@pytest.mark.parametrize("state", ["dead", "forged"])
+def test_a_dead_or_forged_session_is_refused_as_signed_out(
+    gate_world: GateWorld, state: str, accept: Mapping[str, str], address: str,
+) -> None:
+    response = gate_world.client(gate_world.cookies(state)).get(address, headers=accept)
+
+    assert response.status_code == _refusal_kind(accept)
+
+
+@pytest.mark.parametrize("address", REFUSED_ADDRESSES.values(), ids=REFUSED_ADDRESSES)
+@pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
+@pytest.mark.parametrize("state", ["forged", "none"])
+def test_a_request_with_no_signed_cookie_is_refused_without_reaching_the_store(
+    gate_world: GateWorld, state: str, accept: Mapping[str, str], address: str,
 ) -> None:
     cookies = gate_world.cookies(state)
-    with gate_world.store_down() if store_is_down else contextlib.nullcontext():
-        response = gate_world.client(cookies).get(DEEP_LINK, headers=accept)
+    with gate_world.store_down():
+        response = gate_world.client(cookies).get(address, headers=accept)
 
     assert response.status_code == _refusal_kind(accept)
 
@@ -231,28 +265,11 @@ def test_a_store_outage_answers_503_with_retry_after_and_no_shell_on_a_gated_add
 # -- B: the gated API and media -----------------------------------------------------------
 
 
-@pytest.mark.parametrize("address", ["/api/songs", "/audio/someone/take.mp3"])
-def test_a_signed_out_navigation_to_the_api_or_media_goes_to_sign_in_with_that_address(
-    gate_world: GateWorld, address: str,
-) -> None:
-    response = gate_world.client().get(address, headers=NAVIGATION)
-
-    assert response.status_code == 302
-    assert _sign_in_address(response) == (SignInPaths.start, address)
-
-
 @pytest.mark.parametrize("address", [RESOURCE_EVENT_STREAM_PATH, "/api/jobs/a-job/stream"])
 def test_a_signed_out_event_stream_is_refused_with_401_and_never_redirected(
     gate_world: GateWorld, address: str,
 ) -> None:
     response = gate_world.client().get(address, headers=EVENT_STREAM)
-
-    assert response.status_code == 401
-
-
-@pytest.mark.parametrize("state", ["dead", "forged"])
-def test_a_dead_or_forged_session_on_the_api_is_401(gate_world: GateWorld, state: str) -> None:
-    response = gate_world.client(gate_world.cookies(state)).get("/api/songs", headers=FETCH)
 
     assert response.status_code == 401
 
@@ -384,17 +401,18 @@ def test_a_public_page_answers_in_the_browsers_language_while_the_store_is_down(
 
 
 @pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
-@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
-@pytest.mark.parametrize("address", PUBLIC_PAGES.values(), ids=PUBLIC_PAGES)
-def test_a_public_page_opens_for_reading_only(
+@pytest.mark.parametrize(("address", "method"), REFUSED_METHODS)
+def test_a_path_open_for_reading_refuses_the_methods_it_does_not_open(
     gate_world: GateWorld, address: str, method: str, accept: Mapping[str, str],
 ) -> None:
-    client = gate_world.client()
-
-    response = client.request(method, address, headers=accept)
+    response = gate_world.client().request(method, address, headers=accept)
 
     assert response.status_code == _refusal_kind(accept)
-    assert client.head(address).status_code == 200
+
+
+@pytest.mark.parametrize("address", PUBLIC_PAGES.values(), ids=PUBLIC_PAGES)
+def test_a_public_page_answers_head_signed_out(gate_world: GateWorld, address: str) -> None:
+    assert gate_world.client().head(address).status_code == 200
 
 
 @pytest.mark.parametrize("address", ["/loginx", "/login/", "/share", "/no-access/x", "/shared"])
@@ -511,26 +529,20 @@ def test_readiness_leaves_the_stored_expiry_of_a_live_session_alone(
     assert gate_world.stored_expiries() == expiries
 
 
-@pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
-@pytest.mark.parametrize("method", ["POST", "HEAD"])
-@pytest.mark.parametrize("address", [HEALTH_PATH, METRICS_PATH, HEALTH_DETAILS_PATH])
-def test_readiness_and_monitoring_open_for_get_alone(
-    gate_world: GateWorld, address: str, method: str, accept: Mapping[str, str],
-) -> None:
-    response = gate_world.client().request(method, address, headers=accept)
-
-    assert response.status_code == _refusal_kind(accept)
-
-
 @pytest.mark.parametrize("state", ["none", "live"])
 @pytest.mark.parametrize("address", [METRICS_PATH, HEALTH_DETAILS_PATH])
 def test_monitoring_answers_its_own_401_to_a_navigation_and_a_session_is_no_proof(
     gate_world: GateWorld, address: str, state: str,
 ) -> None:
-    response = gate_world.client(gate_world.cookies(state)).get(address, headers=NAVIGATION)
+    cookies = gate_world.cookies(state)
+    expiries = gate_world.stored_expiries()
+    gate_world.advance_clock()
+
+    response = gate_world.client(cookies).get(address, headers=NAVIGATION)
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
+    assert gate_world.stored_expiries() == expiries
 
 
 @pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
@@ -570,17 +582,17 @@ def test_the_agent_front_answers_the_bearer_challenge_to_a_session_cookie_and_ne
     assert "resource_metadata" in response.headers["www-authenticate"]
 
 
+def test_the_probe_reads_no_resource_token(mcp: McpWorld) -> None:
+    response = mcp.world.client.get(SignInPaths.session_path, headers=mcp.agent())
+
+    assert response.status_code == 401
+
+
 def test_a_resource_token_needs_the_store_for_its_account_and_answers_503_while_it_is_down(
-    mcp: McpWorld,
+    mcp: McpWorld, refused_port: int,
 ) -> None:
-    reachable = mcp.world.factory.kw["bind"]
-    unreachable = create_engine(reachable.url.set(port=UNREACHABLE_PORT))
-    mcp.world.factory.configure(bind=unreachable)
-    try:
+    with store_down(mcp.world.factory, refused_port):
         response = mcp.rpc("tools/list", headers=mcp.agent())
-    finally:
-        mcp.world.factory.configure(bind=reachable)
-        unreachable.dispose()
 
     assert response.status_code == 503
     assert response.headers["retry-after"]
