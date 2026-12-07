@@ -1,0 +1,8 @@
+claim_id = "0177998993934ed1954e78084b2e5763"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "25960d1c74684010f6e77e40dce6bd3f1c7d5e70"
+branch = "dependabot/docker/docker-images-e1d29a15e1"
+scope = ["Dockerfile", "docker/acestep-worker.Dockerfile", "docker/music-worker.Dockerfile", "docker/scoring-worker.Dockerfile"]
+opened_commit = "3cb36180c68be40e7a9840215739af0d6fec9d53"
+whole_reason = "One base image (uv) pinned by digest in all four Dockerfiles; split, the images would build from different uv versions."
