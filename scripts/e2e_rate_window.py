@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 # The paths the webauth installer spends the policy's sign-in budget on; the policy built
 # here is the one before installation, which does not know them yet.
 SIGN_IN_BUDGET_PATHS: Final = frozenset(
-    {SIGN_IN_PATHS.start, SIGN_IN_PATHS.callback, SIGN_IN_PATHS.logout},
+    {SIGN_IN_PATHS.start, SIGN_IN_PATHS.callback, SIGN_IN_PATHS.logout_path},
 )
 
 

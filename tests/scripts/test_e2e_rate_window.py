@@ -116,7 +116,7 @@ def test_each_client_address_has_its_own_window(policy) -> None:
         ("/api/jobs/job-1/stream", False),
         (SIGN_IN_PATHS.start, False),
         (SIGN_IN_PATHS.callback, False),
-        (SIGN_IN_PATHS.logout, False),
+        (SIGN_IN_PATHS.logout_path, False),
     ],
 )
 def test_the_rate_limit_policy_decides_which_requests_spend_the_api_budget(
@@ -138,8 +138,8 @@ def test_a_log_without_api_requests_has_no_peak(policy) -> None:
     [
         (SIGN_IN_PATHS.start, True),
         (SIGN_IN_PATHS.callback, True),
-        (SIGN_IN_PATHS.logout, True),
-        (SIGN_IN_PATHS.backchannel_logout, False),
+        (SIGN_IN_PATHS.logout_path, True),
+        (SIGN_IN_PATHS.backchannel_logout_path, False),
         ("/api/albums", False),
     ],
 )

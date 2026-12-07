@@ -28,7 +28,7 @@ MEMBER = "/apps/songmaker"
 SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"
 OTHER_SUBJECT = "0a9b8c7d-dddd-4eee-8fff-ba9876543210"
 
-BACKCHANNEL_PATH = SIGN_IN_PATHS.backchannel_logout
+BACKCHANNEL_PATH = SIGN_IN_PATHS.backchannel_logout_path
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 BACKCHANNEL_MAX_BODY_BYTES = 32 * 1024
 
@@ -256,7 +256,7 @@ def test_the_back_channel_is_exempt_from_the_origin_check(
 
 
 @pytest.mark.parametrize(
-    "path", [BACKCHANNEL_PATH + "x", BACKCHANNEL_PATH + "/", SIGN_IN_PATHS.logout],
+    "path", [BACKCHANNEL_PATH + "x", BACKCHANNEL_PATH + "/", SIGN_IN_PATHS.logout_path],
 )
 def test_the_exemptions_are_exact_to_the_back_channel_path(oidc_world: World, path: str) -> None:
     response = oidc_world.client.post(
