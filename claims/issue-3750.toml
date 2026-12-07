@@ -1,7 +1,0 @@
-claim_id = "92d5ca023945412189517c4d4198aa66"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "0573712939adbe20c857df7bbf37366d913467b4"
-branch = "claude/issue-3750-worker-outage-test-events"
-scope = ["src/songmaker_cli/worker_base.py", "tests/songmaker_cli/test_worker_base.py"]
-opened_commit = "636501cc8d00098994aa33224470c0d18adaf1bb"
