@@ -1,8 +1,0 @@
-claim_id = "a422195a40b0478da3b68370566b36ae"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "0573712939adbe20c857df7bbf37366d913467b4"
-branch = "claude/issue-3751-library-pool-owner"
-scope = [".importlinter", "docs/architecture.md", "docs/security.md", "docs/testing.md", "frontend/src/lib/api/types.ts", "frontend/src/lib/components", "frontend/src/lib/stores/libraryQueueFailure.ts", "frontend/src/lib/stores/player.ts", "quality/baseline.toml", "scripts/check_type_findings.txt", "scripts/generate_types.py", "scripts/style-literals.txt", "src/songmaker_cli/api_models", "src/songmaker_cli/constants.py", "src/songmaker_cli/library_api.py", "src/songmaker_cli/library_pool.py", "src/songmaker_cli/queue_stream_takes.py", "src/songmaker_cli/queue_streams.py", "tests/songmaker_cli", "tests/support/queue_stream_audio.py"]
-opened_commit = "d6cd226e2e11f3afe0008bdf9ff9478685b1c704"
-whole_reason = "One owner moves out of a shared module: the code, its tests, their stub, the generated types and the documents that name it change together, or the pool keeps two homes."
