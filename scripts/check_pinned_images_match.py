@@ -1,11 +1,13 @@
 """CI guard: CI's Postgres and Redis services run the images the test stack pins,
-and those pins carry the version tag the platform runs live.
+and the pins of Postgres, Redis and Garage carry the version tag the platform runs live.
 
 Dependabot moves the pins in docker/docker-compose.test.yml only; the services in
 .github/workflows/ci.yml repeat them by hand, so a compose bump would leave CI
-testing another Postgres or Redis than the test stack boots. The platform leg
-(``--platform``, CI only because it reads overnightworks/platform's main over the
-network) fails when a test pin's version tag differs from the platform's.
+testing another Postgres or Redis than the test stack boots. Garage is no CI
+service (the backend job takes it from the platform's action), so only the platform
+leg covers it. The platform leg (``--platform``, CI only because it reads
+overnightworks/platform's main over the network) fails when a test pin's version
+tag differs from the platform's.
 
 Run from the project root:
 
@@ -31,6 +33,7 @@ PLATFORM_RAW_LOCATION = "raw.githubusercontent.com/overnightworks/platform/main/
 PLATFORM_MANIFESTS = {
     "postgres": "infrastructure/postgres/postgres.yaml",
     "redis": "infrastructure/redis/redis.yaml",
+    "garage": "infrastructure/objectstore/garage.yaml",
 }
 FETCH_TIMEOUT_SECONDS = 30
 
@@ -95,7 +98,7 @@ def _platform_mismatches(
 ) -> list[str]:
     compose_image = _compose_image(compose_file, service_name)
     if compose_image is None:
-        return []  # reported by the compose leg
+        return [f"{compose_file}: no '{service_name}' service image"]
     manifest_path = PLATFORM_MANIFESTS[service_name]
     try:
         manifest = fetch(manifest_path)
@@ -130,10 +133,10 @@ def run(
     if platform_fetch is not None:
         messages += [
             message
-            for service_name in SERVICE_NAMES
+            for service_name in PLATFORM_MANIFESTS
             for message in _platform_mismatches(compose_file, service_name, platform_fetch)
         ]
-    for message in messages:
+    for message in dict.fromkeys(messages):  # both legs may report a missing compose service
         print(message, file=sys.stderr)
     return 1 if messages else 0
 
