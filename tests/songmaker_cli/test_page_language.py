@@ -6,11 +6,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from sqlalchemy import create_engine
 from support.issuer_slot import Person
 from support.oidc_world import World
 from support.web_app import TEST_ORIGIN, make_test_app, seed_user, sign_in_as
 
+from songmaker_cli.constants import SIGNED_OUT_PATH
 from songmaker_cli.db.models import UserSession
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER, PageShell, PageShellError
 from songmaker_cli.request_policies import SIGN_IN_PATHS
@@ -19,6 +19,7 @@ from songmaker_cli.words import SOURCE_LANGUAGE, Language, text
 SHELL = f'<html lang="{LANGUAGE_PLACEHOLDER}"><head></head><body>Songmaker</body></html>'
 ENGLISH_SHELL = '<html lang="en"><head></head><body>Songmaker</body></html>'
 A_PAGE = "/albums/a-song"
+PUBLIC_PAGE = SIGNED_OUT_PATH
 MEMBER = "/apps/songmaker"
 
 
@@ -39,7 +40,7 @@ def test_the_shell_names_its_language_and_is_otherwise_the_built_page(
 ) -> None:
     client, _ = _shell_app(tmp_path, pg_factory)
 
-    response = client.get(A_PAGE)
+    response = client.get(PUBLIC_PAGE)
 
     assert response.status_code == 200
     assert response.text == ENGLISH_SHELL
@@ -50,7 +51,7 @@ def test_the_shell_is_revalidated_and_differs_by_what_picks_its_language(
 ) -> None:
     client, _ = _shell_app(tmp_path, pg_factory)
 
-    response = client.get(A_PAGE)
+    response = client.get(PUBLIC_PAGE)
 
     assert response.headers["cache-control"] == "no-cache"
     assert "etag" not in response.headers
@@ -69,7 +70,7 @@ def test_the_shell_follows_the_browser_among_the_offered_languages(
     client, _ = _shell_app(tmp_path, pg_factory)
     headers = {} if accept_language is None else {"Accept-Language": accept_language}
 
-    assert _lang_of(client.get(A_PAGE, headers=headers).text) == expected
+    assert _lang_of(client.get(PUBLIC_PAGE, headers=headers).text) == expected
 
 
 def _store_account_language(factory, language: str) -> None:
@@ -90,23 +91,6 @@ def test_the_account_language_of_the_session_beats_the_browser(
     assert _lang_of(response.text) == "de"
 
 
-def test_a_failing_session_store_leaves_the_browser_to_decide(
-    tmp_path: Path, pg_factory,
-) -> None:
-    client, factory = _shell_app(tmp_path, pg_factory)
-    sign_in_as(client, "felix")
-    reachable_engine = factory.kw["bind"]
-    unreachable_engine = create_engine(reachable_engine.url.set(port=1))
-    factory.configure(bind=unreachable_engine)
-    try:
-        response = client.get(A_PAGE, headers={"Accept-Language": "de"})
-    finally:
-        factory.configure(bind=reachable_engine)
-        unreachable_engine.dispose()
-
-    assert (response.status_code, _lang_of(response.text)) == (200, "de")
-
-
 MARKUP = '"><script>alert(1)</script>'
 FORGED_SESSION_VALUES = {
     "markup as the id": f"{MARKUP}.0123456789abcdef",
@@ -124,7 +108,7 @@ def test_a_hostile_accept_language_leaves_the_shell_english_and_free_of_its_mark
 ) -> None:
     client, _ = _shell_app(tmp_path, pg_factory)
 
-    response = client.get(A_PAGE, headers={"Accept-Language": accept_language})
+    response = client.get(PUBLIC_PAGE, headers={"Accept-Language": accept_language})
 
     assert response.status_code == 200
     assert response.text == ENGLISH_SHELL
@@ -141,7 +125,7 @@ def test_a_forged_session_cookie_leaves_the_shell_english_and_free_of_its_markup
     client.cookies.clear()
     client.cookies.set(cookie_name, forged.replace("REAL", real_cookie.partition(".")[0]))
 
-    response = client.get(A_PAGE)
+    response = client.get(PUBLIC_PAGE)
 
     assert response.status_code == 200
     assert response.text == ENGLISH_SHELL

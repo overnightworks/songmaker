@@ -787,7 +787,10 @@ earlier means moving the installation earlier too. A 401 outside the public shar
 nobody) goes the same way, to the awaited `sessionLost` reaction, and
 `stores/auth.ts` decides that the session ended (#925). A lost session on a
 non-public page navigates the whole window to `/auth/start?next=…`; the signed-out
-page `/login` starts nothing by itself and the public paths never redirect.
+page `/login` starts nothing by itself and the public paths never redirect. The session gate
+answers a signed-out page load with that redirect before the shell is served, so the SPA's own
+reaction serves a move from a public page into a gated one and a shell booted from the service
+worker's cache.
 
 Outside its `*.test.ts` files, `lib/api` imports only itself, packages,
 `#lib/constants/`, `#lib/routes/`, `#lib/utils/recency` and `#lib/utils/page-words`, with no `.` or `..` path segment after a leading `./`,
@@ -1162,7 +1165,7 @@ path is the marker the SPA reads), except a non-member, who is redirected to `/n
 `request_language` narrows webauth's `request_language`, which resolves the account's tag of the
 session the request's cookie names (read only, never renewing) and the browser's `Accept-Language`
 over the `WebAuthSettings.languages` songmaker passes, to one of the catalogs' languages or the
-source language; when the session store cannot be reached the header alone decides, webauth reports the outage and the page still answers 200 (see [Session store outage](security.md#session-store-outage)). The sign-in start sends it
+source language; when the session store cannot be reached the header alone decides, webauth reports the outage and a public page still answers 200, while a gated one answers 503 (see [Session store outage](security.md#session-store-outage)). The sign-in start sends it
 as `ui_locales`, the sign-out page carries it as `<html lang>` with the catalog's `logoutPage.logOut`
 label, and `PageShell` writes it into the built page. `PageShell` reads `frontend/build/index.html`
 once at `create_app`, which refuses to start unless the file holds exactly one `%page-language%`, the value of `app.html`'s `<html lang>`;
@@ -1205,12 +1208,14 @@ exemption from the rate limit and the origin check with its 32 KiB body cap.
 No middleware reads songmaker's settings.
 The pure-ASGI request order, outside to inside, is RequestLine → ClientAddress →
 ResourceStreamDeadline → SelectiveGZip → CORS → SecurityHeaders → PathRefusal → BodySize →
-IpRateLimit → [BearerGate →] CsrfOrigin → HttpMetrics → Router. The composition call
-places it: `front=` the request line and, immediately inside it, the client-address writer with
+IpRateLimit → StoreOutage → [BearerGate →] CsrfOrigin → SessionGate → HttpMetrics → Router. The
+composition call places it: `front=` the request line and, immediately inside it, the client-address writer with
 `TRUSTED_PROXIES`; `outside=` ResourceStreamDeadline, SelectiveGZip and CORS; the library everything from
-SecurityHeaders to CsrfOrigin, with the bearer layer from `auth.install(app, bearer=...)`; `inside=`
-HttpMetrics. The call adds no session gate: songmaker passes none, and every route asks
-for `current_user`. The request line sits
+SecurityHeaders to SessionGate, with the bearer layer from `auth.install(app, bearer=...)` and the
+gate from `gate=`; `inside=` HttpMetrics, which therefore counts only admitted requests. The gate
+(`request_policies.build_session_gate`) decides before routing which paths need no session, so
+`current_user` only reads its admission; the stack's innermost position means a request refused
+earlier never costs a session lookup and a forged write is refused before it renews a session. The request line sits
 outside the security layers, so a refused request leaves its line too. The client-address writer decides the
 client address once, ahead of CORS and every library refusal, so the line's `ip` names the forwarded
 client of a preflight CORS answers itself, as it does that of every other request; webauth fills the line's `sub`
@@ -1503,6 +1508,7 @@ close the stream.
 | * | `/api/admin/*` | admin | ACE-Step control |
 | GET | `/api/auth/me` | user | The signed-in account |
 | GET | `/auth/start` | public | Start the Keycloak sign-in (303); `next` is a path of this app |
+| GET | `/auth/session` | session | The session probe: 204 for a live session, 401 for none, 503 while the session store is down |
 | GET | `/auth/callback` | public | Finish the sign-in: 303 to `next` or `/`, to `/no-access` for a non-member, else 403 with the SPA shell |
 | POST | `/logout` | public | End the session and answer the page that ends the Keycloak session |
 | GET | `/health` | public | The readiness status, `ok` or `degraded`, and nothing else; 503 while the process cannot serve (see `/health/details` below) |
