@@ -40,10 +40,6 @@ depends_on: str | Sequence[str] | None = None
 
 logger = logging.getLogger("alembic.runtime.migration")
 
-# why: these two keys held a stored message in the code that wrote them; the keys that replace
-# them are `jobFailure.workerReported` and the takes column.
-RETIRED_STORED_KEYS = frozenset({"jobFailure.partialTakes", "jobFailure.reported"})
-
 # why: frozen on purpose, so the migration never reads the catalog a later revision changes.
 STORED_MESSAGE_KEYS: dict[str, str] = {
     "Failed to download generated audio": "jobFailure.audioDownloadFailed",

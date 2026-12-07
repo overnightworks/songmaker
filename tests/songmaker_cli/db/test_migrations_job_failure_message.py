@@ -11,6 +11,7 @@ from functools import partial
 import pytest
 import sqlalchemy as sa
 from alembic import command
+from check_refusal_keys import RETIRED_KEYS_FILE, read_retired_keys
 from sqlalchemy.engine import Engine
 from support.log_fields import logged_field_values
 from support.migration_chain import (
@@ -268,7 +269,10 @@ def test_upgrade_adds_the_completed_takes_column(upgraded):
 
 
 def test_no_retired_key_is_in_the_committed_set_of_stored_keys():
-    assert not (MIGRATION.RETIRED_STORED_KEYS & committed_stored_keys())
+    retired = read_retired_keys(RETIRED_KEYS_FILE.read_text(encoding="utf-8"))
+    retired_here = {key for key, revision in retired.items() if revision == MIGRATION.revision}
+    assert retired_here
+    assert not (retired_here & committed_stored_keys())
 
 
 class TestJobFailureMigration(StoredMessageMigrationContract):
