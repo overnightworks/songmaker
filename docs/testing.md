@@ -344,11 +344,11 @@ frontend/src/
 │                                  (hello/snapshot interleavings, replay, stale fetch,
 │                                  bootstrap disconnect, resync, focus, retry, cleanup),
 │                                  navigation, LoRA, player, playlists, toast
-├── lib/services/*.test.ts         Audio player service tests (incl. swapCallbacks/restoreCallbacks,
-│                                  loadUrl, unload); lyrics alignment transport (latest take wins,
+├── lib/services/*.test.ts         Audio player service tests (incl. the seat, the lock screen's
+│                                  routing and following, loadUrl, unload); lyrics alignment transport (latest take wins,
 │                                  synchronous fallback where the platform has no Worker)
 ├── lib/share/*.test.ts            Pure sharedCollection adapters; SharePlayback's classic/stream
-│                                  dispatch, shuffle, and callback ownership
+│                                  dispatch, shuffle, seat ownership, and the share's lock screen
 ├── lib/utils/*.test.ts            Chat context, contrast, diff, and format helpers
 └── routes/share/**/page.test.ts   Album/playlist/song/take share pages through their real
                                    +page.svelte entry points (loading/error/retry, stream vs

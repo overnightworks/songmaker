@@ -1,7 +1,14 @@
+import { toStore } from 'svelte/store';
 import type { QueueStreamManifest } from '#lib/api/types.ts';
 import { pageText, type TextKey } from '#lib/utils/page-words.ts';
 import { bufferedUntil, decodeMediaError, ranOutOfAudio } from './audioElement';
 import { ContinuousDeck, TakeNotAppended, type DeckEntry } from './continuousDeck';
+import {
+	routeLockScreenActions,
+	showOnLockScreen,
+	type LockScreen,
+	type LockScreenActions
+} from './mediaSession';
 import type { PlaybackInfo } from './playbackTypes';
 import { QueueStreamEngine, type StreamFallbackState } from './queueStreamEngine';
 
@@ -29,6 +36,17 @@ const TRANSPORT_OFFERING_PAUSE: ReadonlySet<TransportState> = new Set([
 
 export function transportOffersPause(transport: TransportState): boolean {
 	return TRANSPORT_OFFERING_PAUSE.has(transport);
+}
+
+// What the lock screen says of a transport: playing while it offers Pause,
+// paused while the owner still holds a take or a start, otherwise none. A
+// start paused from the lock screen stays there, paused, as a take would.
+export function lockScreenStateOf(
+	transport: TransportState,
+	holdsSomething: boolean
+): MediaSessionPlaybackState {
+	if (transportOffersPause(transport)) return 'playing';
+	return holdsSomething ? 'paused' : 'none';
 }
 
 export function transportIsBusy(transport: TransportState): boolean {
@@ -108,13 +126,13 @@ interface DeckSession {
 	tail: PlaybackInfo;
 }
 
-// One typed object per owner of the singleton audioPlayer (the logged-in app
-// via stores/player.ts, a share route via sharePlayback). swapCallbacks/
-// restoreCallbacks move the whole set atomically so a new owner never
-// inherits — or silently drops — a stray handler from the previous one, and
-// app-only side effects (media-session metadata, the app's windowEnded
-// store) never fire for a caller that never opted into them.
-export interface AudioPlayerCallbacks {
+// One typed owner of the singleton audioPlayer at a time (the logged-in app
+// via stores/player.ts, a share route via sharePlayback). seat() moves the
+// whole owner atomically so a new owner never inherits — or silently drops —
+// a stray handler from the previous one, and app-only side effects (the
+// app's windowEnded store) never fire for a caller that never opted into
+// them. The owner also says what the lock screen shows and acts on its keys.
+export interface SeatedOwner extends LockScreenActions {
 	onEnded: ((reason: StreamEndReason) => void) | null;
 	onPlaybackStarted: (() => void) | null;
 	onAuthLost: (() => void | Promise<void>) | null;
@@ -133,26 +151,61 @@ export interface AudioPlayerCallbacks {
 	// Another owner took the player: whatever this one still has under way —
 	// a start waiting on the server, a retry waiting on the network — must
 	// not land in it now. An owner that never starts anything late (a share
-	// route) has nothing to drop (#1391).
+	// route) has nothing to drop.
 	onPlayerTaken?: () => void;
+	// Read reactively: the lock screen follows whatever it reads.
+	lockScreen: () => LockScreen;
 }
 
-// One owner's unbroken hold on the player, from the handover that gave it the
+// One owner's unbroken hold on the player, from the seating that gave it the
 // player to the next one. Work an owner started that waits on the server
-// names the tenure it began in and touches the player only while that tenure
-// lasts: an owner that lost the player and got it back holds a new tenure, so
-// nothing it began before lands in the player now (#1391).
-declare const tenureBrand: unique symbol;
-export type PlayerTenure = number & { readonly [tenureBrand]: true };
+// keeps the seat it began in and touches the player only while the seat is
+// held: an owner that lost the player and got it back holds a new seat, so
+// nothing it began before lands in the player now.
+export interface Seat {
+	readonly owner: SeatedOwner;
+	// False for good once another owner is seated.
+	readonly held: boolean;
+	// Seats again the owner this seat replaced.
+	leave(): void;
+}
 
-const NO_CALLBACKS: AudioPlayerCallbacks = {
+// With nobody seated, a key press does nothing and the lock screen is bare.
+const NO_OWNER: SeatedOwner = {
 	onEnded: null,
 	onPlaybackStarted: null,
 	onAuthLost: null,
 	onStreamRebuild: null,
 	onCurrentChange: null,
-	networkFailureIsAnnounced: () => false
+	networkFailureIsAnnounced: () => false,
+	lockScreen: () => ({ title: null, state: 'none', position: null }),
+	play: () => {},
+	pause: () => {},
+	next: () => {},
+	prev: () => {},
+	seekTo: () => {}
 };
+
+interface SeatingPlayer {
+	readonly seated: Seat;
+	seat(owner: SeatedOwner): Seat;
+}
+
+class OwnerSeat implements Seat {
+	constructor(
+		readonly owner: SeatedOwner,
+		private readonly replaced: SeatedOwner,
+		private readonly player: SeatingPlayer
+	) {}
+
+	get held(): boolean {
+		return this.player.seated === this;
+	}
+
+	leave(): void {
+		this.player.seat(this.replaced);
+	}
+}
 
 const AUDIO_URL_PREFIX = '/audio/';
 // How often a stalled take is looked at again and, unless the owner reports
@@ -205,8 +258,7 @@ class AudioPlayer {
 		return this.failure?.kind === 'awaiting-network' ? 'waiting-for-network' : 'failed';
 	}
 
-	private callbacks: AudioPlayerCallbacks = NO_CALLBACKS;
-	private heldTenure = 0 as PlayerTenure;
+	private seatedNow = $state.raw<Seat>(new OwnerSeat(NO_OWNER, NO_OWNER, this));
 	private audio: HTMLAudioElement | null = null;
 	private currentUrl: string | null = null;
 	// The next take loads on a second element while the current one plays, so
@@ -234,11 +286,24 @@ class AudioPlayer {
 	private streamCanPrev = $state(false);
 	private audioGraph: { context: AudioContext; analyser: AnalyserNode } | null = null;
 
-	// Read-only view of the active callback set. Mutation only ever happens
-	// through swapCallbacks/restoreCallbacks — this getter exists for
-	// introspection (tests, diagnostics), never as a second write path.
-	get currentCallbacks(): AudioPlayerCallbacks {
-		return this.callbacks;
+	// The player is the one writer of the lock screen: its keys act on
+	// whoever is seated when they are pressed, and what it shows follows
+	// whatever the seated owner says, with no component mounted.
+	constructor() {
+		routeLockScreenActions({
+			play: () => this.seated.owner.play(),
+			pause: () => this.seated.owner.pause(),
+			next: () => this.seated.owner.next(),
+			prev: () => this.seated.owner.prev(),
+			seekTo: (seconds) => this.seated.owner.seekTo(seconds)
+		});
+		toStore(() => this.seated.owner.lockScreen()).subscribe(showOnLockScreen);
+	}
+
+	// Whoever holds the player now; it changes hands only through seat(), and
+	// a seat once left never comes back.
+	get seated(): Seat {
+		return this.seatedNow;
 	}
 
 	get canNextStreamTrack(): boolean {
@@ -315,40 +380,16 @@ class AudioPlayer {
 		this.audioGraph = null;
 	}
 
-	// Installs `next` as the active callback set and returns the set it
-	// replaced, so a caller that only wants to visit (a share route) can
-	// restore the previous owner's callbacks on teardown instead of leaving
-	// the player with none.
-	swapCallbacks(next: AudioPlayerCallbacks): AudioPlayerCallbacks {
-		const previous = this.callbacks;
-		this.handOver(next);
-		return previous;
-	}
-
-	restoreCallbacks(previous: AudioPlayerCallbacks): void {
-		this.handOver(previous);
-	}
-
-	// The one way the player changes hands, and so the one place a tenure
-	// ends. The owner it leaves hears so, and only once the new owner holds
-	// it, so whatever the leaving owner drops already finds the player no
-	// longer its own.
-	private handOver(next: AudioPlayerCallbacks): void {
-		const leaving = this.callbacks;
-		if (leaving === next) return;
-		this.callbacks = next;
-		this.heldTenure = (this.heldTenure + 1) as PlayerTenure;
-		leaving.onPlayerTaken?.();
-	}
-
-	// The tenure of whoever holds the player now; work that waits on the
-	// server keeps it and asks changedHandsSince() before it loads.
-	get tenure(): PlayerTenure {
-		return this.heldTenure;
-	}
-
-	changedHandsSince(tenure: PlayerTenure): boolean {
-		return tenure !== this.heldTenure;
+	// The one way the player changes hands, and so the one place a seat ends.
+	// The owner it leaves hears so, and only once the new owner holds it, so
+	// whatever the leaving owner drops already finds the player no longer its
+	// own. Seating the owner already seated changes nothing.
+	seat(owner: SeatedOwner): Seat {
+		const leaving = this.seatedNow;
+		if (leaving.owner === owner) return leaving;
+		this.seatedNow = new OwnerSeat(owner, leaving.owner, this);
+		leaving.owner.onPlayerTaken?.();
+		return this.seatedNow;
 	}
 
 	// Where the browser can append MP3 into one source, a take plays on the
@@ -482,7 +523,7 @@ class AudioPlayer {
 	// recovery deadline runs, exactly as for a start that cannot read its
 	// takes offline (#1312).
 	private waitForTheNetworkFromTheTap(): void {
-		if (this.autoplayPending && this.callbacks.networkFailureIsAnnounced())
+		if (this.autoplayPending && this.seated.owner.networkFailureIsAnnounced())
 			this.recoveryStartedAt = Date.now();
 	}
 
@@ -590,7 +631,7 @@ class AudioPlayer {
 	}
 
 	private queueNamesATakeAfter(entry: Readonly<DeckEntry<PlaybackInfo>> | null): boolean {
-		return entry !== null && (this.callbacks.takeAfter?.(entry.take) ?? null) !== null;
+		return entry !== null && (this.seated.owner.takeAfter?.(entry.take) ?? null) !== null;
 	}
 
 	// A dropped take the playhead has not reached only shortens the stream;
@@ -605,7 +646,7 @@ class AudioPlayer {
 	}
 
 	private skipTake(session: DeckSession, dropped: PlaybackInfo): void {
-		this.callbacks.onTakeSkipped?.(dropped);
+		this.seated.owner.onTakeSkipped?.(dropped);
 		this.appendInPlaceOf(session, dropped);
 	}
 
@@ -614,7 +655,7 @@ class AudioPlayer {
 	// take would have started.
 	private appendInPlaceOf(session: DeckSession, dropped: PlaybackInfo): void {
 		if (session.tail !== dropped) return;
-		const next = this.callbacks.takeAfter?.(dropped);
+		const next = this.seated.owner.takeAfter?.(dropped);
 		if (next) this.appendAhead(session, next);
 	}
 
@@ -853,7 +894,7 @@ class AudioPlayer {
 	// Resets playback state (pause, drop the current track, clear the stream
 	// session) but keeps the underlying <audio> element and its listeners —
 	// unlike destroy(), which is a full teardown. A share route calls this on
-	// unmount, after restoreCallbacks(), so a listener who navigates back
+	// unmount, after leaving the seat, so a listener who navigates back
 	// into the logged-in app never finds a synthetic share PlaybackInfo still
 	// sitting in the transport bar.
 	unload(): void {
@@ -1000,7 +1041,7 @@ class AudioPlayer {
 			this.startProgressWatchdog(el);
 			if (this.gaveUpOnStall) this.resumeAfterGivingUp(el);
 			if (this.status === 'buffering' || this.status === 'loading') this.status = 'playing';
-			if (this.status !== 'error') this.callbacks.onPlaybackStarted?.();
+			if (this.status !== 'error') this.seated.owner.onPlaybackStarted?.();
 		});
 		on('pause', () => {
 			if (this.gaveUpOnStall && !this.pauseRequestedByApp) this.autoplayPending = false;
@@ -1035,7 +1076,7 @@ class AudioPlayer {
 			this.currentTime = 0;
 			if (!this.streamEndSignaled) {
 				this.streamEndSignaled = true;
-				this.callbacks.onEnded?.(reason);
+				this.seated.owner.onEnded?.(reason);
 			}
 		});
 		// A take already given up keeps that state: the late error of its last
@@ -1103,7 +1144,7 @@ class AudioPlayer {
 		this.stopProgressWatchdog();
 		this.recoveryStartedAt = null;
 		this.fail(
-			this.callbacks.networkFailureIsAnnounced()
+			this.seated.owner.networkFailureIsAnnounced()
 				? { kind: 'awaiting-network', message: pageText('transport.waitingForNetwork') }
 				: { kind: 'stalled', message: pageText('transport.stalled') }
 		);
@@ -1248,7 +1289,7 @@ class AudioPlayer {
 			url &&
 			this.audio &&
 			this.failedPartWayThrough(this.audio) &&
-			!this.callbacks.networkFailureIsAnnounced()
+			!this.seated.owner.networkFailureIsAnnounced()
 		) {
 			const probe = await this.probeUrl(url);
 			if (this.current !== target || this.status === 'paused' || this.status === 'error') return;
@@ -1342,7 +1383,7 @@ class AudioPlayer {
 		this.recoveryStartedAt ??= Date.now();
 		if (Date.now() - this.recoveryStartedAt >= RECOVERY_DEADLINE_MS) return 'give-up';
 		const aStallIsWatched = reason === 'media-error' && this.stallRecoveryTimer !== null;
-		if (aStallIsWatched || this.callbacks.networkFailureIsAnnounced()) return 'wait';
+		if (aStallIsWatched || this.seated.owner.networkFailureIsAnnounced()) return 'wait';
 		return 'reload';
 	}
 
@@ -1463,7 +1504,7 @@ class AudioPlayer {
 		if (probe.status === 404) {
 			// Snapshot reaped server-side (TTL) — rebuild it from the manifest's
 			// own track list and resume at the same track position.
-			const fresh = await this.callbacks.onStreamRebuild?.(state);
+			const fresh = await this.seated.owner.onStreamRebuild?.(state);
 			if (this.streamRecoveryInterrupted(target)) return;
 			if (fresh && fresh.tracks.length > 0) {
 				const currentId = track.generation_id;
@@ -1560,7 +1601,7 @@ class AudioPlayer {
 	private async answeredARefusal(probe: ProbeAnswer): Promise<boolean> {
 		if (probe.status === 401) {
 			this.failForAnUnknownReason();
-			await this.callbacks.onAuthLost?.();
+			await this.seated.owner.onAuthLost?.();
 			return true;
 		}
 		if (probe.status === 404) {
@@ -1572,7 +1613,7 @@ class AudioPlayer {
 
 	private failForAnUnknownReason(): void {
 		this.fail(
-			this.callbacks.networkFailureIsAnnounced()
+			this.seated.owner.networkFailureIsAnnounced()
 				? { kind: 'unreachable' }
 				: { kind: 'failed', message: pageText('transport.playbackFailed') }
 		);
@@ -1580,7 +1621,7 @@ class AudioPlayer {
 
 	private setCurrent(current: PlaybackInfo | null): void {
 		this.current = current;
-		this.callbacks.onCurrentChange?.(current);
+		this.seated.owner.onCurrentChange?.(current);
 	}
 }
 

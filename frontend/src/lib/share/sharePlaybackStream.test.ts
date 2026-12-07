@@ -3,6 +3,7 @@ import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import type { QueueStreamManifest } from '#lib/api/types.ts';
 import { resetConnectivityForTests } from '#lib/stores/connectivity.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
+import { seatedOwner } from '#lib/services/audioPlayer-test-fixtures.ts';
 import {
 	fromSharedAlbum,
 	fromSharedPlaylist,
@@ -15,7 +16,6 @@ import {
 	albumSong,
 	albumView,
 	installFakeAudio,
-	NO_CALLBACKS,
 	streamManifest,
 	type FakeAudio
 } from './sharePlayback-test-fixtures';
@@ -26,7 +26,7 @@ beforeEach(() => {
 	fakeAudio = installFakeAudio();
 	vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }));
 	audioPlayer.destroy();
-	audioPlayer.swapCallbacks(NO_CALLBACKS);
+	audioPlayer.seat(seatedOwner());
 });
 
 afterEach(() => {

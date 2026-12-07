@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	reportResourceStreamReachable,
 	resetConnectivityForTests
 } from '#lib/stores/connectivity.ts';
 import type { QueueStreamManifest } from '#lib/api/types.ts';
-import { audioPlayer, type AudioPlayerCallbacks } from '#lib/services/audioPlayer.svelte.ts';
+import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
+import { seatedOwner } from '#lib/services/audioPlayer-test-fixtures.ts';
+import { installMediaSession } from '#lib/services/mediaSession-test-fixtures.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
 import { playableTracks, trackPlaybackInfo, type SharedCollectionView } from './sharedCollection';
 import { words } from '#lib/words/en.ts';
@@ -13,7 +16,6 @@ import {
 	albumView,
 	CUES,
 	installFakeAudio,
-	NO_CALLBACKS,
 	songView,
 	streamManifest,
 	type FakeAudio
@@ -43,7 +45,7 @@ beforeEach(() => {
 	fakeAudio = installFakeAudio();
 	vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }));
 	audioPlayer.destroy();
-	audioPlayer.swapCallbacks(NO_CALLBACKS);
+	audioPlayer.seat(seatedOwner());
 });
 
 afterEach(() => {
@@ -69,17 +71,17 @@ describe('start()', () => {
 		playback.stop();
 	});
 
-	it('installs onAuthLost: null since a share owner never receives an auth-recovery callback', () => {
+	it('seats an owner with onAuthLost: null since a share owner never receives an auth-recovery callback', () => {
 		const playback = new SharePlayback();
 		playback.start(albumView(), null);
 
-		expect(audioPlayer.currentCallbacks.onAuthLost).toBeNull();
+		expect(audioPlayer.seated.owner.onAuthLost).toBeNull();
 		playback.stop();
 	});
 
 	it("drops the take the app was playing, and the app's own callbacks hear it go", async () => {
 		const appHeard = vi.fn();
-		audioPlayer.swapCallbacks({ ...NO_CALLBACKS, onCurrentChange: appHeard });
+		audioPlayer.seat(seatedOwner({ onCurrentChange: appHeard }));
 		audioPlayer.loadUrl(appTake(), '/audio/private-take.mp3', { startAt: 75 });
 		fakeAudio.fire('canplay');
 		await vi.waitFor(() => expect(audioPlayer.status).toBe('playing'));
@@ -459,8 +461,6 @@ describe('a track still waiting on its stream when the share gives the player ba
 	];
 
 	it.each(settlings)('loads nothing over the app once that stream $stream', async ({ settle }) => {
-		const app: AudioPlayerCallbacks = { ...NO_CALLBACKS };
-		audioPlayer.swapCallbacks(app);
 		const held = heldStream();
 		const playback = new SharePlayback();
 		const view = albumView();
@@ -607,9 +607,9 @@ describe('shuffle', () => {
 });
 
 describe('stop()', () => {
-	it('restores the previous callback set and unloads playback', () => {
+	it('seats the previous owner again and unloads playback', () => {
 		const previousOnEnded = vi.fn();
-		audioPlayer.swapCallbacks({ ...NO_CALLBACKS, onEnded: previousOnEnded });
+		audioPlayer.seat(seatedOwner({ onEnded: previousOnEnded }));
 		const playback = new SharePlayback();
 		const view = albumView();
 		playback.start(view, null);
@@ -624,61 +624,133 @@ describe('stop()', () => {
 });
 
 describe('the lock screen', () => {
-	function recordLockScreenTitles(): (string | null)[] {
-		const titles: (string | null)[] = [];
-		const mediaSession = {};
-		Object.defineProperty(mediaSession, 'metadata', {
-			set: (metadata: MediaMetadataInit | null) => titles.push(metadata?.title ?? null)
-		});
-		Object.defineProperty(navigator, 'mediaSession', { value: mediaSession, configurable: true });
-		vi.stubGlobal(
-			'MediaMetadata',
-			vi.fn(function (init: MediaMetadataInit) {
-				return init;
-			})
-		);
-		onTestFinished(() => {
-			Reflect.deleteProperty(navigator, 'mediaSession');
-		});
-		return titles;
+	// What the lock screen shows once the effects that follow the seated owner ran.
+	function lockScreenNow(session: ReturnType<typeof installMediaSession>) {
+		flushSync();
+		return {
+			title: session.metadata?.title ?? null,
+			state: session.playbackState,
+			position: session.positionStates.at(-1)?.position ?? null
+		};
+	}
+
+	function playFirstTrack(playback: SharePlayback, view: SharedCollectionView): void {
+		playback.toggle(tracksOf(view)[0]);
+		fakeAudio.fire('canplay');
+		fakeAudio.fire('play');
 	}
 
 	it('defect:#1374 names the playing song, and goes blank when the share stops', () => {
-		const titles = recordLockScreenTitles();
+		const session = installMediaSession();
 		const playback = new SharePlayback();
 		const view = albumView();
 		playback.start(view, null);
 
 		playback.toggle(tracksOf(view)[1]);
+		const playing = lockScreenNow(session).title;
 		playback.stop();
 
-		expect(titles.at(-2)).toBe('Second');
-		expect(titles.at(-1)).toBeNull();
+		expect({ playing, stopped: lockScreenNow(session).title }).toEqual({
+			playing: 'Second',
+			stopped: null
+		});
 	});
 
 	it('defect:#1374 names the playing song in stream mode too', async () => {
-		const titles = recordLockScreenTitles();
+		const session = installMediaSession();
 		const playback = new SharePlayback();
 		playback.start(albumView(), vi.fn().mockResolvedValue(streamManifest(false)));
 
 		playback.jump(1);
 		await vi.waitFor(() => expect(audioPlayer.mode).toBe('stream'));
 
-		expect(titles).toContain('Second');
+		expect(lockScreenNow(session).title).toBe('Second');
 		playback.stop();
 	});
 
-	it('defect:#1374 leaves the lock screen to the app that took the player back', () => {
-		const titles = recordLockScreenTitles();
+	it('gives the lock screen to the app once the share stopped', () => {
+		const session = installMediaSession();
+		audioPlayer.seat(
+			seatedOwner({
+				lockScreen: () => ({
+					title: { songTitle: 'Private Draft', artist: 'Me', albumTitle: 'Mine' },
+					state: 'paused',
+					position: null
+				})
+			})
+		);
 		const playback = new SharePlayback();
 		const view = albumView();
 		playback.start(view, null);
 		playback.toggle(tracksOf(view)[0]);
-		audioPlayer.swapCallbacks(NO_CALLBACKS);
-		const written = titles.length;
+		const during = lockScreenNow(session).title;
 
 		playback.stop();
 
-		expect(titles).toHaveLength(written);
+		expect({ during, after: lockScreenNow(session).title }).toEqual({
+			during: 'First',
+			after: 'Private Draft'
+		});
 	});
+
+	it('shows the play state and the position of the playing song', () => {
+		const session = installMediaSession();
+		const playback = new SharePlayback();
+		const view = albumView();
+		playback.start(view, null);
+
+		playFirstTrack(playback, view);
+		fakeAudio.currentTime = 30;
+		fakeAudio.fire('timeupdate');
+		const playing = lockScreenNow(session);
+		audioPlayer.seated.owner.pause();
+		const paused = lockScreenNow(session);
+
+		expect({ playing, paused: paused.state }).toEqual({
+			playing: { title: 'First', state: 'playing', position: 30 },
+			paused: 'paused'
+		});
+		playback.stop();
+	});
+
+	it('shows no position before the first Play', () => {
+		const session = installMediaSession();
+		const playback = new SharePlayback();
+		playback.start(albumView(), null);
+
+		expect(lockScreenNow(session)).toEqual({ title: null, state: 'none', position: null });
+		playback.stop();
+	});
+
+	it.each([false, true])(
+		'acts on play, pause, seek, next and previous with shuffle %s',
+		(shuffle) => {
+			const playback = new SharePlayback();
+			const view = albumView();
+			playback.start(view, null);
+			playFirstTrack(playback, view);
+			playback.setShuffle(shuffle);
+			const owner = audioPlayer.seated.owner;
+
+			owner.pause();
+			const afterPause = audioPlayer.transport;
+			owner.play();
+			const afterPlay = fakeAudio.paused;
+			owner.seekTo(40);
+			const afterSeek = fakeAudio.currentTime;
+			owner.next();
+			const afterNext = playback.currentTrack?.key;
+			owner.prev();
+			const afterPrev = playback.currentTrack?.key;
+
+			expect({ afterPause, afterPlay, afterSeek, afterNext, afterPrev }).toEqual({
+				afterPause: 'paused',
+				afterPlay: false,
+				afterSeek: 40,
+				afterNext: 's2',
+				afterPrev: 's1'
+			});
+			playback.stop();
+		}
+	);
 });

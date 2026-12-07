@@ -1,108 +1,99 @@
-import type { PlaybackInfo } from './audioPlayer.svelte';
-
-interface MediaHandlers {
-	play: () => void;
-	pause: () => void;
-	stop: () => void;
-	next: () => void;
-	prev: () => void;
-	seekTo: (seconds: number) => void;
-}
-
-let activeHandlers: MediaHandlers | null = null;
-
-export function setupMediaSessionHandlers(handlers: MediaHandlers): () => void {
-	activeHandlers = handlers;
-	applyMediaSessionHandlers(handlers);
-	return () => {
-		if (activeHandlers !== handlers) return;
-		activeHandlers = null;
-		clearMediaSessionHandlers();
-	};
-}
+import type { PlaybackInfo } from './playbackTypes';
 
 // What the lock screen names: the take playing, or the song a waiting start
 // will play once its takes can be read.
 export type LockScreenTitle = Pick<PlaybackInfo, 'songTitle' | 'artist' | 'albumTitle'>;
 
-export function updateMediaSessionMetadata(info: LockScreenTitle | null): void {
-	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-	if (!info) {
-		navigator.mediaSession.metadata = null;
+export interface LockScreen {
+	title: LockScreenTitle | null;
+	state: MediaSessionPlaybackState;
+	// Null while there is no take to scrub, as while a start waits for its
+	// takes: the lock screen then shows no position rather than that of a take
+	// no longer named there.
+	position: { seconds: number; duration: number } | null;
+}
+
+export interface LockScreenActions {
+	play(): void;
+	pause(): void;
+	next(): void;
+	prev(): void;
+	seekTo(seconds: number): void;
+}
+
+// The one module that reads or writes navigator.mediaSession; a browser
+// without one, or a server render, shows nothing.
+function lockScreenSession(): MediaSession | null {
+	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return null;
+	return navigator.mediaSession;
+}
+
+// Writes only what differs from what the session shows, so a position tick
+// never builds a new MediaMetadata.
+export function showOnLockScreen(shown: LockScreen): void {
+	const session = lockScreenSession();
+	if (session === null) return;
+	showTitle(session, shown.title);
+	if (session.playbackState !== shown.state) session.playbackState = shown.state;
+	showPosition(session, shown.position);
+}
+
+function showTitle(session: MediaSession, title: LockScreenTitle | null): void {
+	const shownNow = session.metadata ?? null;
+	if (title === null) {
+		if (shownNow !== null) session.metadata = null;
 		return;
 	}
 	if (typeof MediaMetadata === 'undefined') return;
-	navigator.mediaSession.metadata = new MediaMetadata({
-		title: info.songTitle,
-		artist: info.artist,
-		album: info.albumTitle
+	if (
+		shownNow?.title === title.songTitle &&
+		shownNow.artist === title.artist &&
+		shownNow.album === title.albumTitle
+	) {
+		return;
+	}
+	session.metadata = new MediaMetadata({
+		title: title.songTitle,
+		artist: title.artist,
+		album: title.albumTitle
 	});
 }
 
-export function updateMediaSessionPlaybackState(status: 'none' | 'paused' | 'playing'): void {
-	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-	navigator.mediaSession.playbackState = status;
-}
-
-export function updateMediaSessionPositionState(position: number, duration: number): void {
-	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-	if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return;
+function showPosition(session: MediaSession, position: LockScreen['position']): void {
 	try {
-		navigator.mediaSession.setPositionState({
+		if (position === null) {
+			session.setPositionState();
+			return;
+		}
+		const { seconds, duration } = position;
+		if (!Number.isFinite(seconds) || !Number.isFinite(duration) || duration <= 0) return;
+		session.setPositionState({
 			duration,
 			playbackRate: 1,
-			position: Math.max(0, Math.min(position, duration))
+			position: Math.max(0, Math.min(seconds, duration))
 		});
 	} catch {
 		// Browser does not support position state or rejected the values.
 	}
 }
 
-// Without a take to scrub, as while a start waits for its takes, the lock
-// screen shows no position rather than that of a take no longer named there.
-export function clearMediaSessionPositionState(): void {
-	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-	try {
-		navigator.mediaSession.setPositionState();
-	} catch {
-		// Browser does not support position state.
-	}
-}
-
-function applyMediaSessionHandlers(handlers: MediaHandlers): void {
-	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-	const mediaSession = navigator.mediaSession;
-	const set = (action: MediaSessionAction, handler: MediaSessionActionHandler) =>
-		safeSetHandler(mediaSession, action, handler);
-	set('play', handlers.play);
-	set('pause', handlers.pause);
-	set('stop', handlers.stop);
-	set('nexttrack', handlers.next);
-	set('previoustrack', handlers.prev);
-	set('seekto', (details: MediaSessionActionDetails) => {
-		if (typeof details.seekTime === 'number') handlers.seekTo(details.seekTime);
+// A stop key pauses: the player has no stop of its own.
+export function routeLockScreenActions(actions: LockScreenActions): void {
+	const session = lockScreenSession();
+	if (session === null) return;
+	const route = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
+		try {
+			session.setActionHandler(action, handler);
+		} catch {
+			// Browser does not support this action.
+		}
+	};
+	route('play', () => actions.play());
+	route('pause', () => actions.pause());
+	route('stop', () => actions.pause());
+	route('nexttrack', () => actions.next());
+	route('previoustrack', () => actions.prev());
+	route('seekto', (details) => {
+		if (typeof details.seekTime === 'number') actions.seekTo(details.seekTime);
 	});
-}
-
-function clearMediaSessionHandlers(): void {
-	if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-	const mediaSession = navigator.mediaSession;
-	safeSetHandler(mediaSession, 'play', null);
-	safeSetHandler(mediaSession, 'pause', null);
-	safeSetHandler(mediaSession, 'stop', null);
-	safeSetHandler(mediaSession, 'nexttrack', null);
-	safeSetHandler(mediaSession, 'previoustrack', null);
-	safeSetHandler(mediaSession, 'seekto', null);
-}
-
-function safeSetHandler(
-	mediaSession: MediaSession,
-	action: MediaSessionAction,
-	handler: MediaSessionActionHandler | null
-): void {
-	try {
-		mediaSession.setActionHandler(action, handler);
-	} catch {
-		// Browser does not support this action.
-	}
 }

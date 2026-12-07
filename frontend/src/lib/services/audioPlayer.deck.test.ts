@@ -4,7 +4,7 @@ import { audioPlayer, type PlaybackInfo } from './audioPlayer.svelte';
 import { TakeNotAppended } from './continuousDeck';
 import {
 	attachedDeck,
-	callbacks,
+	seatedOwner,
 	continuousDecks,
 	holdTakes,
 	makeInfo,
@@ -26,7 +26,7 @@ beforeEach(() => {
 	continuousDecks.supported = true;
 	continuousDecks.attached = [];
 	audioPlayer.destroy();
-	audioPlayer.swapCallbacks(callbacks());
+	audioPlayer.seat(seatedOwner());
 });
 
 afterEach(() => {
@@ -100,7 +100,7 @@ describe('the continuous deck', () => {
 
 	async function ignoresFailureOfLeftDeck(error: Error): Promise<void> {
 		const onTakeSkipped = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onTakeSkipped }));
+		audioPlayer.seat(seatedOwner({ onTakeSkipped }));
 		audioPlayer.load(first);
 		audioPlayer.preload(second);
 		const left = attachedDeck();
@@ -123,8 +123,8 @@ describe('the continuous deck', () => {
 
 	it('REQ-PLAYER-23: appends the take after a refused one in its place when the refused one was handed last', async () => {
 		const onTakeSkipped = vi.fn();
-		audioPlayer.swapCallbacks(
-			callbacks({ onTakeSkipped, takeAfter: (take) => (take === second ? third : null) })
+		audioPlayer.seat(
+			seatedOwner({ onTakeSkipped, takeAfter: (take) => (take === second ? third : null) })
 		);
 		audioPlayer.load(first);
 		audioPlayer.preload(second);
@@ -137,7 +137,7 @@ describe('the continuous deck', () => {
 
 	it('appends nothing in place of a refused take that nothing follows', async () => {
 		const onTakeSkipped = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onTakeSkipped, takeAfter: () => null }));
+		audioPlayer.seat(seatedOwner({ onTakeSkipped, takeAfter: () => null }));
 		audioPlayer.load(first);
 		audioPlayer.preload(second);
 
@@ -150,7 +150,7 @@ describe('the continuous deck', () => {
 	it('appends nothing in place of a refused take once another take was handed behind it', async () => {
 		const onTakeSkipped = vi.fn();
 		const takeAfter = vi.fn(() => third);
-		audioPlayer.swapCallbacks(callbacks({ onTakeSkipped, takeAfter }));
+		audioPlayer.seat(seatedOwner({ onTakeSkipped, takeAfter }));
 		audioPlayer.load(first);
 		audioPlayer.preload(second);
 		audioPlayer.preload(third);
