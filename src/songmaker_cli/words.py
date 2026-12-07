@@ -4529,22 +4529,30 @@ def plural_category(language: Language, count: int) -> Category:
             return 'other'
 
 
-def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: str) -> str:
+def _check_count(key: Key, name: str, count: object, /) -> int:
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise TypeError(f'{key!r}: the gap {name!r} takes an integer, not {count!r}')
+    return count
+
+
+def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) -> str:
     if language not in WORDS:
-        raise KeyError(f'unknown language {language!r}; the languages are {list(WORDS)}')
+        raise KeyError(f'unknown language {language!r}; the languages are {list(LANGUAGES)}')
     if key not in WORDS[language]:
         family = key.rpartition('.')[0]
         is_family = any(name == family and not isinstance(entry, str) for name, entry in WORDS[language].items())
         hint = f'; a plural family is named by its family key {family!r}' if is_family else ''
         raise KeyError(f'unknown key {key!r}{hint}')
     words = WORDS[language][key]
+    raw_count = values.get('count')
+    count = None if raw_count is None else _check_count(key, 'count', raw_count)
     if isinstance(words, str):
         sentence, counted = words, False
     elif count is None:
         raise TypeError(f'{key!r} is a plural family: pass count')
     else:
-        sentence, counted = words.get(plural_category(language, count), words['other']), True
-    values = gaps if count is None else {**gaps, 'count': str(count)}
+        category = plural_category(language, count)
+        sentence, counted = words.get(category, words['other']), True
     named = {name for _, name, _, _ in Formatter().parse(sentence) if name is not None}
     # A family's sentence may leave out the count.
     unknown = values.keys() - named - ({'count'} if counted else set())
@@ -4553,3 +4561,7 @@ def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: s
     if unknown:
         raise TypeError(f'{key!r} in {language!r} has no gaps {sorted(unknown)}')
     return sentence.format(**values)
+
+
+def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: str) -> str:
+    return _sentence(language, key, gaps if count is None else {**gaps, 'count': count})

@@ -106,7 +106,7 @@ dev = [
     "pyyaml>=6.0,<7",
     # Brings the catalog generator `design-catalogs`; the git tag pin builds the package from source,
     # installed in CI and local checks only, never in an image.
-    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",
+    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.49.0",
 ]
 
 [project.scripts]
