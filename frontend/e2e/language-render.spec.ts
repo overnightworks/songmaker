@@ -5,14 +5,12 @@
 
 import { assertRenderPass, standardSizes } from 'overnightworks-design/testing';
 import { expect, test, type Page } from './coverage-test';
+import { COMPACT_LAYOUT_MAX_PX } from '../src/lib/constants/media';
 import { words, type Key } from '../src/lib/words/en';
 import { languages, loadWords, sourceLanguage, type Language } from '../src/lib/words/index';
 import { escapeForRegExp, ONLY_IN_SHELL, workspace, type Shell } from './helpers';
 import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
 import { readSeededLibrary, seedPlaylist, type SeededLibrary } from './seed';
-
-/** The widest size that counts as a phone, as the Now Playing surface and the phone project count it. */
-const PHONE_MAX_WIDTH = 768;
 
 /** What a page shows while it loads, in the language's own words: the pass reads a page once it has loaded. */
 async function stillLoading(language: Language): Promise<RegExp> {
@@ -98,7 +96,7 @@ const surfaces: Surface[] = [
 			await expect(
 				bar.getByRole('button', { name: text['transport.pause'], exact: true })
 			).toBeVisible();
-			const isPhone = (page.viewportSize()?.width ?? 0) <= PHONE_MAX_WIDTH;
+			const isPhone = (page.viewportSize()?.width ?? 0) <= COMPACT_LAYOUT_MAX_PX;
 			await openNowPlayingFromBar(
 				page,
 				isPhone ? 'mobile' : 'desktop',
@@ -150,7 +148,7 @@ for (const language of languages.filter((offered) => offered !== sourceLanguage)
 
 		for (const size of standardSizes) {
 			// The phone's size runs in the phone project and the desktop's in the desktop project.
-			const shell: Shell = size.width <= PHONE_MAX_WIDTH ? 'mobile' : 'desktop';
+			const shell: Shell = size.width <= COMPACT_LAYOUT_MAX_PX ? 'mobile' : 'desktop';
 
 			test.describe(`at ${size.width} px`, () => {
 				test.beforeEach(async ({ page }) => page.setViewportSize(size));
