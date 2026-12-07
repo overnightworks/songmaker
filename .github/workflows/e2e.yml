@@ -168,12 +168,12 @@ jobs:
         timeout-minutes: 5
         run: pnpm exec playwright install chromium
 
-      # why: WebKit needs system libraries the runner image does not carry; the install
-      # fetches them with apt, so it gets a longer limit than the Chromium download.
+      # The apt fetch of the libraries gets a longer limit than the Chromium download.
       - name: Install Playwright WebKit
         if: ${{ matrix.project == 'webkit' }}
         working-directory: frontend
         timeout-minutes: 10
+        # runtime-install: the runner image carries no WebKit system libraries, and only this leg needs them
         run: pnpm exec playwright install --with-deps webkit
 
       - name: Library flows (${{ matrix.project }}, shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
