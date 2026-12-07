@@ -31,13 +31,18 @@ wrote it has changed. `scripts/stored_message_keys.txt` (`--stored-keys`) lists 
 one per line, and the check holds three rules over it:
 
 * (a) every key a `message(...)` call or a migration's `STORED_MESSAGE_KEYS` table (sentence to
-  key) can store is in the set; a key a later migration of the chain lists in its
-  `RETIRED_STORED_KEYS` is left out of the earlier migration's table;
+  key) can store is in the set; a key that `scripts/retired_stored_message_keys.txt`
+  (`--retired-keys`) lists for a later migration of the chain is left out of the earlier
+  migration's table;
 * (b) every key in the set is a plain entry of the source language of the form
   `<resource>(Failure|Wait|Refusal).<reason>` or `coverProblem.<reason>`;
 * (c) with `--base-sha` (CI passes the pull request's base commit, as the quality gate reads it;
-  an unresolvable commit fails), a key the set lost since that commit is in the
-  `RETIRED_STORED_KEYS` of a migration the diff adds. Locally (a) and (b) run alone.
+  an unresolvable commit fails), a key the set lost since that commit has a line in the retired
+  keys file whose revision belongs to a migration the diff adds. Locally (a) and (b) run alone.
+
+The retired keys file holds one line per retired key: the revision of the migration that retires
+it, a space, the key. A line without both, a key listed twice or a revision no migration has
+fails the check.
 """
 # ruff: noqa: T201 - this check reports its violations on stdout
 
@@ -75,9 +80,10 @@ KEY_INDEX_OF_TEXT: Final = 1
 KEY_INDEX_OF_MESSAGE: Final = 0
 KEY_INDEX_OF_REFUSAL: Final = 1
 STORED_KEYS_FILE: Final = Path(__file__).with_name("stored_message_keys.txt")
+RETIRED_KEYS_FILE: Final = Path(__file__).with_name("retired_stored_message_keys.txt")
 MIGRATIONS_DIRECTORY: Final = "db/migrations/versions"
 STORED_TABLE_NAME: Final = "STORED_MESSAGE_KEYS"
-RETIRED_NAME: Final = "RETIRED_STORED_KEYS"
+RETIRED_LINE_FIELDS: Final = 2
 COMMIT_ID_PATTERN: Final = r"[0-9a-f]{40}|[0-9a-f]{64}"
 # why: the stored keys of a failure, a wait or a refusal, and the cover problems the page already
 # words under `coverProblem`, which the cover job stores as they are.
@@ -340,7 +346,6 @@ class Migration:
     revision: str
     down_revisions: tuple[str, ...]
     table_keys: tuple[str, ...]
-    retired_keys: frozenset[str]
 
 
 def _module_value(tree: ast.Module, name: str) -> ast.expr | None:
@@ -380,14 +385,12 @@ def read_migration(path: Path) -> Migration:
     """The migration's chain place and the stored keys it names, none for an ordinary migration."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     table = _literal(tree, STORED_TABLE_NAME)
-    retired = _literal(tree, RETIRED_NAME)
     revision = _strings(_literal(tree, "revision"))
     return Migration(
         path=path,
         revision=revision[0] if revision else path.stem,
         down_revisions=tuple(_strings(_literal(tree, "down_revision"))),
         table_keys=tuple(_strings(list(table.values()))) if isinstance(table, dict) else (),
-        retired_keys=frozenset(_strings(retired)),
     )
 
 
@@ -415,8 +418,36 @@ def read_stored_keys(text: str) -> set[str]:
     return {line.strip() for line in text.splitlines() if line.strip()}
 
 
+def read_retired_keys(text: str) -> dict[str, str]:
+    """Each retired key with the revision of the migration that retires it."""
+    retired: dict[str, str] = {}
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = line.split(" ")
+        if len(fields) != RETIRED_LINE_FIELDS or not all(fields):
+            raise ValueError(f"line {number}: expected '<revision> <key>', got {line!r}")
+        revision, key = fields
+        if key in retired:
+            raise ValueError(f"line {number}: {key!r} is listed twice")
+        retired[key] = revision
+    return retired
+
+
+def _unknown_revision_problems(
+    retired: dict[str, str], migrations: list[Migration], file_shown: str
+) -> list[Violation]:
+    known = {migration.revision for migration in migrations}
+    return [
+        Violation(file_shown, 1, f"{key!r} names revision {revision!r}, which no migration has")
+        for key, revision in sorted(retired.items())
+        if revision not in known
+    ]
+
+
 def _unlisted_problems(
-    keys: Iterable[MessageKey], migrations: list[Migration], stored: set[str], file_shown: str
+    keys: Iterable[MessageKey], migrations: list[Migration], stored: set[str],
+    retired: dict[str, str], file_shown: str,
 ) -> list[Violation]:
     """Rule (a): a key a writer or a migration can store, and the set lacks."""
     by_revision = {migration.revision: migration for migration in migrations}
@@ -428,9 +459,9 @@ def _unlisted_problems(
     for migration in migrations:
         retired_later = {
             key
-            for later in migrations
-            if migration.revision in _ancestors(later, by_revision)
-            for key in later.retired_keys
+            for key, retired_by in retired.items()
+            if retired_by in by_revision
+            and migration.revision in _ancestors(by_revision[retired_by], by_revision)
         }
         problems.extend(
             Violation(
@@ -463,7 +494,7 @@ def _set_problems(
 
 
 def _commit_id(text: str) -> str | None:
-    """The full commit id ``text`` spells, rebuilt from its number so no raw argument reaches git."""
+    """The full commit id ``text`` spells, rebuilt from its number so no raw argument hits git."""
     if not re.fullmatch(COMMIT_ID_PATTERN, text):
         return None
     return f"{int(text, 16):0{len(text)}x}"
@@ -477,7 +508,8 @@ def _git(directory: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 
 
 def _base_problems(
-    base_sha: str, stored_file: Path, stored: set[str], migrations_directory: Path
+    base_sha: str, stored_file: Path, stored: set[str], retired: dict[str, str],
+    migrations_directory: Path, migrations: list[Migration],
 ) -> list[Violation]:
     """Rule (c): a key the set lost since the base commit, and no added migration retires."""
     shown = str(stored_file)
@@ -499,16 +531,15 @@ def _base_problems(
         migrations_directory, "diff", "--name-only", "--relative", "--diff-filter=A",
         commit_id, "HEAD", "--", ".",
     )
-    retired = {
-        key
-        for name in added.stdout.split()
-        if name.endswith(".py")
-        for key in read_migration(migrations_directory / name).retired_keys
+    added_names = set(added.stdout.split())
+    added_revisions = {
+        migration.revision for migration in migrations if migration.path.name in added_names
     }
+    retired_now = {key for key, revision in retired.items() if revision in added_revisions}
     return [
         Violation(shown, 1, f"{key!r} left the set since {base_sha[:12]}; "
-                  f"an added migration lists it in {RETIRED_NAME}")
-        for key in sorted(dropped - retired)
+                  "the retired keys file has no line for it from an added migration")
+        for key in sorted(dropped - retired_now)
     ]
 
 
@@ -516,6 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", default=DEFAULT_SOURCE, help="package to scan")
     parser.add_argument("--stored-keys", type=Path, default=STORED_KEYS_FILE)
+    parser.add_argument("--retired-keys", type=Path, default=RETIRED_KEYS_FILE)
     parser.add_argument("--base-sha", default="", help="the pull request's base commit (CI)")
     arguments = parser.parse_args(argv)
     source = Path(arguments.source)
@@ -535,14 +567,24 @@ def main(argv: list[str] | None = None) -> int:
         unread.update(scan.unread)
     stored_file: Path = arguments.stored_keys
     stored = read_stored_keys(stored_file.read_text(encoding="utf-8"))
+    retired_file: Path = arguments.retired_keys
+    try:
+        retired = read_retired_keys(retired_file.read_text(encoding="utf-8"))
+    except ValueError as error:
+        print(f"error: {retired_file.name}: {error}", file=sys.stderr)
+        return 2
     migrations_directory = source / MIGRATIONS_DIRECTORY
+    migrations = migrations_in(migrations_directory)
+    violations += _unknown_revision_problems(retired, migrations, retired_file.name)
     violations += _unlisted_problems(
         (key for scan in scans for key in scan.message_keys),
-        migrations_in(migrations_directory), stored, stored_file.name,
+        migrations, stored, retired, stored_file.name,
     )
     violations += _set_problems(stored, plain, stored_file.name)
     if arguments.base_sha:
-        violations += _base_problems(arguments.base_sha, stored_file, stored, migrations_directory)
+        violations += _base_problems(
+            arguments.base_sha, stored_file, stored, retired, migrations_directory, migrations
+        )
     for violation in violations:
         print(f"{violation.path}:{violation.line}: {violation.message}")
     per_tag = ", ".join(f"{tag}={unread[tag]}" for tag in UNREAD_TAGS)

@@ -1,0 +1,2 @@
+c7e1a4d9b2f8 jobFailure.partialTakes
+c7e1a4d9b2f8 jobFailure.reported
