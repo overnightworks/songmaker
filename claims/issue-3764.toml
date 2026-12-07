@@ -1,8 +1,0 @@
-claim_id = "0fa612311290463fb8c535a25d29c384"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
-role = "builder"
-base = "46f68e08e37500ab4d751a270236f0b2b2ca57fb"
-branch = "claude/issue-3764-one-seat-one-lock-screen"
-scope = ["docs/architecture.md", "docs/sharing.md", "docs/testing.md", "frontend/e2e", "frontend/src/lib/catalogs", "frontend/src/lib/components/PlayerBar.svelte", "frontend/src/lib/components/PlayerBar.test.ts", "frontend/src/lib/components/share/SharedCollection.test.ts", "frontend/src/lib/services", "frontend/src/lib/share", "frontend/src/lib/stores", "frontend/src/lib/words", "quality/baseline.toml", "src/songmaker_cli/words.py"]
-opened_commit = "c8b5976a25a3e0551c377aaf3cd1890764f5d10b"
-whole_reason = "The seat, the one lock-screen writer and their tests change one ownership together; split, the lock screen would have two writers or a share none."
