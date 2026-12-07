@@ -1,0 +1,8 @@
+claim_id = "3491c31e911848f9a583e796ddf313be"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "46f68e08e37500ab4d751a270236f0b2b2ca57fb"
+branch = "claude/issue-3740-last-src-markers-phase-1"
+scope = ["docker/docker-compose.test.yml", "docs/architecture.md", "quality/baseline.toml", "scripts/worker_readiness.py", "src/songmaker_audio_engine/constants.py", "src/songmaker_cli/constants.py", "src/songmaker_cli/music_worker.py", "src/songmaker_cli/scoring_worker.py", "src/songmaker_cli/settings.py", "src/songmaker_cli/worker_base.py", "src/songmaker_cli/worker_liveness.py", "tests"]
+opened_commit = "130d2c8c43acf43276332bbe64013e306a7d081c"
+whole_reason = "The readiness setting, its two entry points, the probe, the Compose stack and the tests change one contract together; split, a worker or the probe would lack the path."
