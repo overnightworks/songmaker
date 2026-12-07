@@ -22,13 +22,18 @@ from songmaker_cli.api_models.cover_suggestions import (
 from songmaker_cli.api_models.health import HealthResponse, HealthStatusResponse
 from songmaker_cli.api_models.jobs import GenerationUnavailableResponse, JobResponse
 from songmaker_cli.api_models.library import (
+    DEFAULT_LIBRARY_TAKE_POOL,
     LibraryAlbumHit,
     LibraryListenItem,
     LibraryListenResponse,
+    LibraryPoolQueueResponse,
+    LibraryPoolSkipResponse,
+    LibraryPoolTakeResponse,
     LibrarySearchHit,
     LibrarySearchResponse,
     LibrarySongHit,
     LibrarySort,
+    LibraryTakePool,
     LibraryWriteItem,
     LibraryWriteResponse,
 )
@@ -60,12 +65,7 @@ from songmaker_cli.api_models.playlists import (
     SharedPlaylistResponse,
 )
 from songmaker_cli.api_models.queue_streams import (
-    DEFAULT_LIBRARY_TAKE_POOL,
-    LibraryPoolQueueResponse,
-    LibraryPoolTakeResponse,
-    LibraryTakePool,
     QueueStreamManifestResponse,
-    QueueStreamSkipResponse,
     QueueStreamTrackResponse,
 )
 from songmaker_cli.api_models.references import (
@@ -290,6 +290,7 @@ __all__ = [
     "LibraryWriteItem",
     "LibraryWriteResponse",
     "LibraryPoolQueueResponse",
+    "LibraryPoolSkipResponse",
     "LibraryPoolTakeResponse",
     "LibraryTakePool",
     "LoadedModelDetail",
@@ -310,7 +311,6 @@ __all__ = [
     "PresetResponse",
     "PresetUpdateRequest",
     "QueueStreamManifestResponse",
-    "QueueStreamSkipResponse",
     "QueueStreamTrackResponse",
     "RateLimitItem",
     "RateLimitUpdateRequest",

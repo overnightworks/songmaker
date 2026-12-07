@@ -13,13 +13,11 @@ from typing import TYPE_CHECKING, Final
 
 from fastapi import HTTPException
 
-from songmaker_cli.api_models.queue_streams import QueueStreamSkipResponse
 from songmaker_cli.audio_paths import (
     AudioFileNotFoundError,
-    AudioPathRejectedError,
     canonical_audio_path,
-    resolve_audio_path,
 )
+from songmaker_cli.library_pool import measured_duration
 from songmaker_cli.object_store import ObjectMissingError
 from songmaker_cli.stored_files import fetch_stored_file, stored_take
 
@@ -31,7 +29,6 @@ if TYPE_CHECKING:
     from songmaker_cli.db.models import Generation
     from songmaker_cli.object_store import ObjectStore
 
-UNREADABLE_DURATION_DETAIL: Final = "Could not read audio duration"
 _MISSING_AUDIO_DETAIL: Final = "Queue contains a generation without audio"
 _NANOSECONDS_PER_SECOND: Final = 1_000_000_000
 
@@ -46,13 +43,6 @@ class PreparedTake:
     mtime_ns: int
 
 
-def _measured_duration(generation: Generation) -> float:
-    """The duration of a take in the bucket; raises `HTTPException` when its row has none."""
-    if generation.audio_duration_sec is None:
-        raise HTTPException(422, UNREADABLE_DURATION_DETAIL)  # unread: share
-    return generation.audio_duration_sec
-
-
 def prepare_take(
     ctx: AppContext, generation: Generation, probe: Callable[[Path], float],
 ) -> PreparedTake:
@@ -64,7 +54,7 @@ def prepare_take(
     if stored is not None:
         return PreparedTake(
             claim_path=None,
-            duration=_measured_duration(generation),
+            duration=measured_duration(generation),
             size=stored.size,
             mtime_ns=int(stored.last_modified.timestamp() * _NANOSECONDS_PER_SECOND),
         )
@@ -78,36 +68,6 @@ def prepare_take(
         duration=probe(claim_path),
         size=stat.st_size,
         mtime_ns=stat.st_mtime_ns,
-    )
-
-
-def take_skip(
-    ctx: AppContext, generation: Generation, probe: Callable[[Path], float],
-) -> QueueStreamSkipResponse | None:
-    """Why a library pool leaves the take out, or None when it is playable."""
-    if not generation.mp3_path:
-        return _skip(generation, "missing_path")
-    try:
-        if stored_take(ctx, generation.mp3_path) is not None:
-            _measured_duration(generation)
-            return None
-        claim_path = resolve_audio_path(ctx.audio_dir, generation.mp3_path)
-    except (AudioPathRejectedError, OSError):
-        return _skip(generation, "missing_file")
-    except HTTPException:
-        return _skip(generation, "unreadable_file")
-    try:
-        with claim_path.open("rb") as audio_file:
-            audio_file.read(1)
-        probe(claim_path)
-    except (HTTPException, OSError):
-        return _skip(generation, "unreadable_file")
-    return None
-
-
-def _skip(generation: Generation, reason: str) -> QueueStreamSkipResponse:
-    return QueueStreamSkipResponse(
-        song_id=generation.song_id, generation_id=generation.id, reason=reason,
     )
 
 

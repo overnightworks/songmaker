@@ -11,55 +11,37 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import random
 import shutil
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import ceil
 from pathlib import Path
 from typing import Final, Literal
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
-from sqlalchemy.orm import Session
-from webauth.ports import AuthenticatedUser
-from webauth.rate_limit import RedisRateLimitBackend
 
 import songmaker_cli.constants as _consts
 from songmaker_acestep_engine.processes import run_process
-from songmaker_cli import audio_files
-from songmaker_cli.api_helpers import (
-    RateLimiterUnavailable,
-    RateLimitRejected,
-    check_generation_access,
-    enforce_rate_limit,
-)
 from songmaker_cli.api_models.queue_streams import (
-    LibraryTakePool,
     QueueStreamManifestResponse,
-    QueueStreamSkipResponse,
     QueueStreamTrackResponse,
 )
 from songmaker_cli.api_models.songs import generation_version_lyrics
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.constants import REDIS_RL_QUEUE_STREAM_PREFIX, LimiterFailurePolicy
-from songmaker_cli.db.models import Generation, Song
-from songmaker_cli.db.queries.songs import list_songs
+from songmaker_cli.db.models import Generation
+from songmaker_cli.library_pool import LIBRARY_POOL_MAX_TRACKS as QUEUE_STREAM_MAX_TRACKS
+from songmaker_cli.library_pool import probe_audio_duration
 from songmaker_cli.object_store import ObjectMissingError, StoredObject
 from songmaker_cli.queue_stream_build_lock import build_lock as _build_lock
 from songmaker_cli.queue_stream_takes import (
-    UNREADABLE_DURATION_DETAIL,
     PreparedTake,
     local_take_file,
     prepare_take,
-    take_skip,
 )
-from songmaker_cli.redis_client import get_cached_redis_limiter
-from songmaker_cli.refusals import Refusal
 from songmaker_cli.timestamps import utcnow
 
 log = logging.getLogger(__name__)
@@ -67,7 +49,6 @@ log = logging.getLogger(__name__)
 QUEUE_STREAM_KEY_PREFIX = "queue-streams/"
 QUEUE_STREAM_TTL = timedelta(hours=8)
 QUEUE_STREAM_ORPHAN_MAX_AGE = timedelta(hours=24)
-QUEUE_STREAM_MAX_TRACKS = 200
 QUEUE_STREAM_FFMPEG_MIN_AUDIO_SECONDS_PER_WALL_SECOND = 100
 QUEUE_STREAM_FFMPEG_TIMEOUT_RESERVE_SECONDS = 120
 QUEUE_STREAM_MAX_DURATION_SECONDS = 60 * 60 * 6
@@ -428,14 +409,6 @@ def delete_snapshot_files(ctx: AppContext, snapshot_id: str) -> None:
     ctx.object_store.delete([queue_stream_audio_object_key(snapshot_id)])
 
 
-def probe_audio_duration(audio_path: Path) -> float:
-    """Request-boundary wrapper: an unreadable file is a 422, not a None."""
-    duration = audio_files.read_audio_duration(audio_path)
-    if duration is None:
-        raise HTTPException(422, UNREADABLE_DURATION_DETAIL)  # unread: share
-    return duration
-
-
 def write_concat_file(concat_path: Path, audio_paths: list[Path]) -> None:
     lines = [f"file '{_escape_concat_path(path)}'" for path in audio_paths]
     concat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -564,221 +537,3 @@ def _valid_snapshot_id(snapshot_id: str) -> bool:
 def _escape_concat_path(path: Path) -> str:
     return str(path).replace("'", r"'\''")
 
-
-LIBRARY_QUEUE_STREAM_SCAN_LIMIT = 1_000
-
-# Library pool reads fail closed so an unavailable limiter cannot permit
-# unbounded database and audio-file scans.
-_QUEUE_STREAM_LIMITER_FAILURE_POLICY = LimiterFailurePolicy.FAIL_CLOSED
-
-
-def get_queue_stream_limiter(request: Request) -> RedisRateLimitBackend:
-    return get_cached_redis_limiter(request, "_queue_stream_limiter", REDIS_RL_QUEUE_STREAM_PREFIX)
-
-
-def check_queue_stream_rate_limit(request: Request, user: AuthenticatedUser) -> None:
-    try:
-        enforce_rate_limit(
-            get_queue_stream_limiter(request),
-            user.id,
-            policy=_QUEUE_STREAM_LIMITER_FAILURE_POLICY,
-            limit=_consts.QUEUE_STREAM_AUTH_RATE_LIMIT,
-            window_seconds=_consts.QUEUE_STREAM_AUTH_RATE_WINDOW_SECONDS,
-            limiter_name="queue_stream",
-        )
-    except RateLimitRejected as rejected:
-        raise Refusal(
-            429, "libraryQueueRefusal.tooManyRequests",
-            headers={"Retry-After": str(rejected.retry_after_seconds)},
-        ) from rejected
-    except RateLimiterUnavailable as unavailable:
-        raise Refusal(503, "libraryQueueRefusal.limiterUnavailable") from unavailable
-
-
-def generation_matches_pool(generation: Generation, pool: LibraryTakePool) -> bool:
-    if generation.is_archived:
-        return False
-    if pool == "mix":
-        return bool(generation.is_picked or generation.is_kept)
-    if pool == "picks":
-        return bool(generation.is_picked)
-    return True
-
-
-def _take_sort_key(generation: Generation) -> tuple[float, str]:
-    created = generation.created_at
-    timestamp = -created.timestamp() if created is not None else 0.0
-    return (timestamp, generation.id)
-
-
-def collect_library_pool_generations(
-    songs: list[Song],
-    pool: LibraryTakePool,
-    start_gen: Generation | None,
-) -> list[Generation]:
-    selected: list[Generation] = []
-    seen: set[str] = set()
-    for song in songs:
-        takes = [gen for gen in song.generations if generation_matches_pool(gen, pool)]
-        takes.sort(key=_take_sort_key)
-        for gen in takes:
-            seen.add(gen.id)
-            selected.append(gen)
-    if start_gen is not None and start_gen.id not in seen and not start_gen.is_archived:
-        selected.insert(0, start_gen)
-    return selected
-
-
-def library_skip(ctx: AppContext, generation: Generation) -> QueueStreamSkipResponse | None:
-    return take_skip(ctx, generation, probe_audio_duration)
-
-
-@dataclass
-class LibraryPoolMembership:
-    pool: LibraryTakePool
-    sources: list[QueueStreamSource]
-    skipped: list[QueueStreamSkipResponse]
-    skipped_complete: bool
-
-
-def shuffle_library_sources(
-    sources: list[QueueStreamSource],
-    start_generation_id: str | None,
-    shuffle_seq: Callable[[list[QueueStreamSource]], None] | None = None,
-) -> list[QueueStreamSource]:
-    seen: set[str] = set()
-    unique: list[QueueStreamSource] = []
-    for source in sources:
-        generation_id = source.generation.id
-        if generation_id in seen:
-            continue
-        seen.add(generation_id)
-        unique.append(source)
-    mix = shuffle_seq if shuffle_seq is not None else random.shuffle
-    if start_generation_id is None:
-        mix(unique)
-        return unique
-    start = unique.pop(_source_position(unique, start_generation_id))
-    mix(unique)
-    return [start, *unique]
-
-
-def resolve_library_pool_membership(
-    session: Session,
-    user: AuthenticatedUser,
-    ctx: AppContext,
-    *,
-    pool: LibraryTakePool,
-    start_generation_id: str | None,
-    shuffle: bool,
-) -> LibraryPoolMembership:
-    songs = list_songs(
-        session,
-        user_id=user.id,
-        light=True,
-        with_generations=True,
-        exclude_archived_albums=True,
-    )
-    songs = sorted(
-        songs,
-        key=lambda song: (
-            song.album.title if song.album is not None else "",
-            song.track_number,
-            song.id,
-        ),
-    )
-
-    start_gen: Generation | None = None
-    if start_generation_id is not None:
-        start_gen = check_generation_access(session, start_generation_id, user)
-        if start_gen.is_archived:
-            raise Refusal(422, "libraryQueueRefusal.startUnplayable")
-
-    pool_generations = collect_library_pool_generations(songs, pool, start_gen)
-    candidate_sources = _library_candidate_sources(pool_generations)
-    canonical_rank = {source.generation.id: rank for rank, source in enumerate(candidate_sources)}
-    candidate_sources = _order_library_candidates(candidate_sources, start_gen, shuffle)
-
-    skipped, playable_sources, unscanned_tail = _scan_library_candidates(
-        ctx, candidate_sources, start_gen,
-    )
-    if not playable_sources:
-        _raise_empty_library_pool(pool, unscanned_tail)
-
-    skipped.sort(key=lambda item: canonical_rank[item.generation_id])
-    sources = [replace(source, index=index) for index, source in enumerate(playable_sources)]
-    return LibraryPoolMembership(
-        pool=pool,
-        sources=sources,
-        skipped=skipped,
-        skipped_complete=not unscanned_tail,
-    )
-
-
-def _library_candidate_sources(pool_generations: list[Generation]) -> list[QueueStreamSource]:
-    return [
-        track_source_from_generation(
-            gen,
-            key=gen.id,
-            index=index,
-            entry_id=None,
-            audio_url=f"/audio/{gen.mp3_path}",
-        )
-        for index, gen in enumerate(pool_generations)
-    ]
-
-
-def _order_library_candidates(
-    sources: list[QueueStreamSource],
-    start_gen: Generation | None,
-    shuffle: bool,
-) -> list[QueueStreamSource]:
-    if shuffle:
-        return shuffle_library_sources(sources, start_gen.id if start_gen is not None else None)
-    if start_gen is None:
-        return sources
-    return _rotate_sources_to_start(sources, start_gen.id)
-
-
-def _rotate_sources_to_start(
-    sources: list[QueueStreamSource],
-    start_generation_id: str,
-) -> list[QueueStreamSource]:
-    rotation_pos = _source_position(sources, start_generation_id)
-    return sources[rotation_pos:] + sources[:rotation_pos]
-
-
-def _source_position(sources: list[QueueStreamSource], generation_id: str) -> int:
-    return [source.generation.id for source in sources].index(generation_id)
-
-
-def _scan_library_candidates(
-    ctx: AppContext,
-    candidate_sources: list[QueueStreamSource],
-    start_gen: Generation | None,
-) -> tuple[list[QueueStreamSkipResponse], list[QueueStreamSource], bool]:
-    skipped: list[QueueStreamSkipResponse] = []
-    playable_sources: list[QueueStreamSource] = []
-    scanned = 0
-    playable_scan_limit = QUEUE_STREAM_MAX_TRACKS + 1
-    for source in candidate_sources:
-        if (
-            scanned >= LIBRARY_QUEUE_STREAM_SCAN_LIMIT
-            or len(playable_sources) >= playable_scan_limit
-        ):
-            break
-        scanned += 1
-        skip = library_skip(ctx, source.generation)
-        if skip is not None:
-            if start_gen is not None and source.generation.id == start_gen.id:
-                raise Refusal(422, "libraryQueueRefusal.startUnplayable")
-            skipped.append(skip)
-        else:
-            playable_sources.append(source)
-    return skipped, playable_sources, scanned < len(candidate_sources)
-
-
-def _raise_empty_library_pool(pool: LibraryTakePool, unscanned_tail: bool) -> None:
-    if unscanned_tail:
-        raise Refusal(422, "libraryQueueRefusal.emptyWindow")
-    raise Refusal(422, "libraryQueueRefusal.emptyPool", pool=pool)

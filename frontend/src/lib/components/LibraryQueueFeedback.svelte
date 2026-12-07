@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { QueueStreamSkipItem } from '#lib/api/types.ts';
+	import type { LibraryPoolSkipItem } from '#lib/api/types.ts';
 	import { formatDecimal, formatList } from '#lib/utils/format.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 	import Icon from './Icon.svelte';
 
 	interface Props {
-		skipped?: QueueStreamSkipItem[];
+		skipped?: LibraryPoolSkipItem[];
 		skippedComplete?: boolean;
 		windowEnded?: boolean;
 	}

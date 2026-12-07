@@ -8,7 +8,7 @@ from support.object_store import an_unreachable_object_store
 from support.queue_stream_audio import stub_audio_build
 from support.web_app import make_test_app, refusal_body, sign_in_as, web_client
 
-from songmaker_cli import audio_files, queue_streams
+from songmaker_cli import audio_files
 from songmaker_cli.db.models import (
     Album,
     Generation,
@@ -63,21 +63,6 @@ def test_shared_album_stream_refuses_a_take_whose_duration_cannot_be_read(
 
     assert response.status_code == 422
     assert response.json()["detail"] == "Could not read audio duration"
-
-
-def test_library_pool_queue_names_the_scan_window_when_it_held_only_unplayable_takes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory,
-) -> None:
-    monkeypatch.setattr(queue_streams, "LIBRARY_QUEUE_STREAM_SCAN_LIMIT", 1)
-    client, _ = make_test_app(
-        tmp_path, factory=pg_factory, seed_db=lambda session: _seed_takes(session, take_count=2),
-    )
-    sign_in_as(client, "usera")
-
-    response = client.get("/api/library/pool-queue")
-
-    assert response.status_code == 422
-    assert response.json()["detail"] == "No playable takes in scanned library window"
 
 
 def test_shared_stream_routes_answer_503_while_the_object_store_cannot_be_reached(

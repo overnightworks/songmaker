@@ -16,6 +16,7 @@ from songmaker_cli.api_models.songs import (
     AlbumResponse,
     SongSummaryResponse,
     album_cover_urls,
+    generation_version_lyrics,
     song_cover_urls,
 )
 from songmaker_cli.constants import (
@@ -25,7 +26,7 @@ from songmaker_cli.constants import (
 )
 
 if TYPE_CHECKING:
-    from songmaker_cli.db.models import Album, Song
+    from songmaker_cli.db.models import Album, Generation, Song
     from songmaker_cli.db.queries.activity import PlaceListen, WorkedSong
 
 LibrarySort = Literal[
@@ -212,3 +213,70 @@ class LibraryWriteResponse(BaseModel):
     @classmethod
     def from_orm(cls, worked_songs: list[WorkedSong]) -> LibraryWriteResponse:
         return cls(items=[LibraryWriteItem.from_orm(worked) for worked in worked_songs])
+
+
+LibraryTakePool = Literal["mix", "picks", "all"]
+DEFAULT_LIBRARY_TAKE_POOL: LibraryTakePool = "mix"
+
+
+class LibraryPoolSkipResponse(BaseModel):
+    song_id: str
+    generation_id: str
+    reason: Literal["missing_path", "missing_file", "unreadable_file"]
+
+
+class LibraryPoolTakeResponse(BaseModel):
+    generation_id: str
+    song_id: str
+    song_title: str
+    artist: str
+    album_title: str
+    lyrics: str | None
+    generation_number: int
+    mp3_path: str
+    seed: int | None
+    model_mode: str
+    is_picked: bool
+    is_kept: bool
+
+    @classmethod
+    def from_orm(cls, generation: Generation) -> LibraryPoolTakeResponse:
+        song = generation.song
+        album = song.album
+        return cls(
+            generation_id=generation.id,
+            song_id=song.id,
+            song_title=song.title,
+            artist=album.artist,
+            album_title=album.title,
+            lyrics=generation_version_lyrics(generation),
+            generation_number=generation.generation_number,
+            mp3_path=generation.mp3_path,
+            seed=generation.seed,
+            model_mode=generation.model_mode,
+            is_picked=bool(generation.is_picked),
+            is_kept=bool(generation.is_kept),
+        )
+
+
+class LibraryPoolQueueResponse(BaseModel):
+    pool: LibraryTakePool
+    takes: list[LibraryPoolTakeResponse]
+    skipped: list[LibraryPoolSkipResponse] = Field(default_factory=list)
+    skipped_complete: bool = True
+
+    @classmethod
+    def from_orm(
+        cls,
+        *,
+        pool: LibraryTakePool,
+        generations: list[Generation],
+        skipped: list[LibraryPoolSkipResponse],
+        skipped_complete: bool,
+    ) -> LibraryPoolQueueResponse:
+        return cls(
+            pool=pool,
+            takes=[LibraryPoolTakeResponse.from_orm(generation) for generation in generations],
+            skipped=skipped,
+            skipped_complete=skipped_complete,
+        )

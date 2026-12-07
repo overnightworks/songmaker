@@ -8,7 +8,7 @@ import type {
 	LibraryPoolTakeItem,
 	PlaylistDetailItem,
 	PlaylistEntryItem,
-	QueueStreamSkipItem,
+	LibraryPoolSkipItem,
 	SongItem
 } from '#lib/api/types.ts';
 import {
@@ -84,7 +84,7 @@ import {
 	type SkipNotice,
 	type SongQueue
 } from '#lib/stores/queue.ts';
-import { isEmptyPoolError, libraryStreamFailureToast } from '#lib/stores/libraryQueueFailure.ts';
+import { isEmptyPoolError, libraryQueueFailureToast } from '#lib/stores/libraryQueueFailure.ts';
 import {
 	pendingStart,
 	playStartNotice,
@@ -185,7 +185,7 @@ export const shuffleLabel = derived([shuffleEnabled, queueContext], ([$enabled, 
 	pageText(SHUFFLE_LABEL_KEYS[$ctx.type][$enabled ? 'on' : 'off'])
 );
 
-export const libraryQueueSkipped = writable<QueueStreamSkipItem[]>([]);
+export const libraryQueueSkipped = writable<LibraryPoolSkipItem[]>([]);
 export const windowEnded = writable(false);
 
 function clearWindowEnd(): void {
@@ -520,7 +520,7 @@ async function fetchLibraryTakeQueueOrReport(
 			requested,
 			opts,
 			isEmptyPoolError(err) ? 'empty' : 'error',
-			libraryStreamFailureToast(err)
+			libraryQueueFailureToast(err)
 		);
 		return null;
 	}
@@ -591,7 +591,7 @@ async function playLibrary(opts: QueueStart = {}): Promise<void> {
 		retryPlayIntent = () => playLibrary(opts);
 		playStartNotice.set(isEmptyPoolError(err) ? 'empty' : 'error');
 		clearLibraryQueueSkipFeedback();
-		addToast(libraryStreamFailureToast(err), 'error');
+		addToast(libraryQueueFailureToast(err), 'error');
 		return;
 	}
 	if (!playStartIsCurrent(seq)) return;

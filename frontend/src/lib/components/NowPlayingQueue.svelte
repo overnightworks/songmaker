@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { QueueStreamSkipItem } from '#lib/api/types.ts';
+	import type { LibraryPoolSkipItem } from '#lib/api/types.ts';
 	import type { QueueViewModel } from '#lib/stores/queue.ts';
 	import {
 		LIBRARY_TAKE_POOL_LABELS,
@@ -9,7 +9,7 @@
 	import { nowPlayingTakeLabel } from '#lib/constants/now-playing.ts';
 	import { formatDecimal, formatTime } from '#lib/utils/format.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
-	import QueueStreamFeedback from './QueueStreamFeedback.svelte';
+	import LibraryQueueFeedback from './LibraryQueueFeedback.svelte';
 
 	let {
 		queue,
@@ -35,7 +35,7 @@
 		// chooses nothing, or hide a pool it is actually built from.
 		takePool?: { selected: LibraryTakePool; onChoose: (pool: LibraryTakePool) => void };
 		onJump: (index: number) => void;
-		skipped?: QueueStreamSkipItem[];
+		skipped?: LibraryPoolSkipItem[];
 		skippedComplete?: boolean;
 		windowEnded?: boolean;
 		// Off for a public share queue — there is no real per-row take number to
@@ -76,7 +76,7 @@
 		</div>
 	</div>
 	<div class="queue-feedback">
-		<QueueStreamFeedback {skipped} {skippedComplete} {windowEnded} />
+		<LibraryQueueFeedback {skipped} {skippedComplete} {windowEnded} />
 	</div>
 	<ol class="queue-list">
 		{#if queue.items.length > 0}
