@@ -509,7 +509,7 @@ def _git(directory: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 
 def _base_problems(
     base_sha: str, stored_file: Path, stored: set[str], retired: dict[str, str],
-    migrations_directory: Path,
+    migrations_directory: Path, migrations: list[Migration],
 ) -> list[Violation]:
     """Rule (c): a key the set lost since the base commit, and no added migration retires."""
     shown = str(stored_file)
@@ -531,10 +531,9 @@ def _base_problems(
         migrations_directory, "diff", "--name-only", "--relative", "--diff-filter=A",
         commit_id, "HEAD", "--", ".",
     )
+    added_names = set(added.stdout.split())
     added_revisions = {
-        read_migration(migrations_directory / name).revision
-        for name in added.stdout.split()
-        if name.endswith(".py")
+        migration.revision for migration in migrations if migration.path.name in added_names
     }
     retired_now = {key for key, revision in retired.items() if revision in added_revisions}
     return [
@@ -584,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
     violations += _set_problems(stored, plain, stored_file.name)
     if arguments.base_sha:
         violations += _base_problems(
-            arguments.base_sha, stored_file, stored, retired, migrations_directory
+            arguments.base_sha, stored_file, stored, retired, migrations_directory, migrations
         )
     for violation in violations:
         print(f"{violation.path}:{violation.line}: {violation.message}")
