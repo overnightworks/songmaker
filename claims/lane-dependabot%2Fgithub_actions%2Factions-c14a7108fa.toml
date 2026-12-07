@@ -1,0 +1,7 @@
+claim_id = "96a8b6b08189405fbf2a172fa73bc95d"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "c32888a6d9148f6d94d7883ef67b82072daf013e"
+branch = "dependabot/github_actions/actions-c14a7108fa"
+scope = [".github/workflows/ci.yml", ".github/workflows/e2e.yml"]
+opened_commit = "86572a6e8686c7822f1afc625d1fb8ae220714e4"
