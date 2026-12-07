@@ -1,67 +1,6 @@
 # Songmaker Architecture
 
-## Overview
-
-```
-                    ┌─────────────────────────────────────┐
-                    │        SvelteKit Frontend            │
-                    │  Song editor, player, co-writer chat,│
-                    │  generation settings, filters        │
-                    └──────────────┬──────────────────────┘
-                                  │ REST API (JSON)
-                                  ▼
-                    ┌─────────────────────────────────────┐
-                    │        FastAPI Backend               │
-                    │  Auth middleware → API endpoints     │
-                    │  Pydantic request/response models    │
-                    └──┬─────────┬──────────┬─────────────┘
-                       │         │          │
-                       ▼         ▼          ▼
-                 PostgreSQL    Redis    Agent gateway
-                 (all data)   (queues,  (co-writer turn,
-                              sessions,  cover picture)
-                              rate limits)
-```
-
 ## Service Layout
-
-The platform runs these services; the test stack (`docker/docker-compose.test.yml`) runs the same ones under Docker Compose for CI and the probes.
-
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│ Platform (the test stack: Docker Compose)                            │
-│                                                                      │
-│  ┌──────────────────┐   ┌────────────┐   ┌─────────────────────┐    │
-│  │  songmaker-web    │   │  postgres   │   │  redis              │    │
-│  │  FastAPI + Svelte │──▶│  all data   │◀──│  sessions, queues,  │    │
-│  │  port 8080        │   │  port 5432  │   │  rate limits,       │    │
-│  │  + control plane  │   │             │   │  worker state (TTL) │    │
-│  └────────┬─────────┘   └────────────┘   └──────────┬──────────┘    │
-│           │                                          │               │
-│           │  commit job rows; a wake says look now   │               │
-│           ▼                                          ▼               │
-│  ┌────────────────────┐            ┌──────────────────────────────┐  │
-│  │  music-worker       │            │  scoring-worker              │  │
-│  │  no GPU             │            │  CPU (or GPU)                │  │
-│  │  scheduler dispatch │            │  Whisper + AudioBox          │  │
-│  │  queue: music       │            │  queue: score                │  │
-│  │  places: 2          │            │  places: 1                   │  │
-│  └──────────┬──────────┘            └──────────────────────────────┘  │
-│             │ HTTP /load_model, /generate, SSE                       │
-│             ▼                                                        │
-│  ┌──────────────────────┐  ┌──────────────────────┐                  │
-│  │ songmaker-acestep-   │  │ songmaker-acestep-   │ ← test stack: N   │
-│  │ worker-0             │  │ worker-1             │                   │
-│  │  GPU + ACE-Step      │  │  (added later, no    │                   │
-│  │  subprocess          │  │   code change)       │                   │
-│  │  /load_model         │  └──────────────────────┘                   │
-│  │  /generate → SSE     │                                             │
-│  │  registers w/ web    │                                             │
-│  └──────────────────────┘                                             │
-└──────────────────────────────────────────────────────────────────────┘
-```
-
-Beside them the platform runs the daily evidence anchor as a CronJob with the music-worker image (`python -m songmaker_cli.anchor_evidence`, [Daily evidence anchor](#daily-evidence-anchor)); it is the only process that reaches the internet, to public OpenTimestamps calendars.
 
 ACE-Step worker pool design: each `acestep-worker-N` (as in the test stack) is a peer
 container with its own GPU; the live shape is the platform Deployment `acestep-worker`
@@ -88,34 +27,29 @@ Every application process (web, music-worker, scoring-worker, the ACE-Step worke
 ## Job Routing
 
 ```
-User clicks "Generate"                    User clicks "Score"
-        │                                         │
-        ▼                                         ▼
-  POST /songs/{id}/generate               POST /generations/{id}/score
-        │                                         │
-        ├── rate limit check                      ├── rate limit check
-        ├── ownership check                       ├── ownership check
-        ├── create Job record                     ├── create Job record
-        │                                         │
-        ▼                                         ▼
-  jobs row + wake `queue/music`            jobs row + wake `queue/score`
-  (PostgreSQL; the wake is a hint)         (PostgreSQL; the wake is a hint)
-        │                                         │
-        ▼                                         ▼
-  Music Worker (orchestrator)              Scoring Worker
-  ├── see [Generation Flow](#generation-flow) ├── spawn scorer subprocess
-  │   for Lua admission, hold defer, config   ├── Whisper transcription
-  │   build, worker HTTP, and persistence      ├── AudioBox aesthetics
-  │                                              ├── BPM, dynamics, silence, spectral
-  │                                              ├── save scores to DB
-  │                                              └── Job status: completed
-  ├── post_process_generation (to_thread):
-  │   ├── fetch the take by task id over the worker HTTP, then read it
-  │   ├── decode + splice (if repaint)
-  │   ├── master → MP3 + ID3 tags
-  │   └── INSERT generation + `generation.created` event (one DB transaction)
+User clicks "Score"
+        │
+        ▼
+  POST /generations/{id}/score
+        │
+        ├── rate limit check
+        ├── ownership check
+        ├── create Job record
+        │
+        ▼
+  jobs row + wake `queue/score`
+  (PostgreSQL; the wake is a hint)
+        │
+        ▼
+  Scoring Worker
+  ├── spawn scorer subprocess
+  ├── Whisper transcription
+  ├── AudioBox aesthetics
+  ├── BPM, dynamics, silence, spectral
+  ├── save scores to DB
   └── Job status: completed
 
+  Generate: see [Generation Flow](#generation-flow); the overview is in [ARCHITECTURE.md](ARCHITECTURE.md#the-generate-flow)
   Repaint: POST /generations/{id}/repaint
   Cover:   POST /generations/{id}/cover
   Upload:  POST /api/references (reference audio; answers the stored record, whose `id` a version save links as `reference_recording_id`)
@@ -1600,25 +1534,14 @@ close the stream.
 
 ## Generation Flow
 
-```
-POST /api/songs/{id}/generate  (optional: {"model": "sft"} for model validation)
-  → rate limit check (per-user, advisory lock)
-  → ownership check
-  → model validation (if specified — reject 409 if active model doesn't match)
-  → create Job record (with its payload) + audit log entry (a generation nothing can run
-    commits already failed and answers 503)
-  → commit, then publish a wake on `queue/music`
-  → music worker: claim the next due queued row (queued → running), then run_generation_job()
-    → pick then atomically Lua-admit one online acestep-worker for the full take series
-      → LoRA hold: put the Job back in the queue (`run_after` one poll ahead); the next claim after that time runs it
-    → build config (model defaults + admin defaults + preset + song params)
-      → POST /load_model if the target mode is not loaded
-      → POST /generate and consume /tasks/{id}/stream SSE until done
-    → fetch the take over the authenticated worker HTTP (`GET /tasks/{id}/result`, size-limited by `GENERATION_RESULT_MAX_BYTES`, one attempt) into music's own temp file, then `DELETE` the worker's copy
-    → persist Generation + per-user `generation.created` event atomically
-    → decode → splice if repaint → master (multiband compress, LUFS normalize) → MP3
-    → create Generation record in DB
-  → Job status: completed
+The steps [ARCHITECTURE.md](ARCHITECTURE.md#the-generate-flow) draws carry these details:
+
+- A request may carry `{"model": "sft"}`; the route rejects it with 409 when the active model does not match.
+- The rate limit is per user, under an advisory lock. The route creates the Job with its payload and an audit log entry in one commit; a generation nothing can run commits already failed and answers 503.
+- The admission of the ACE-Step worker is atomic (Lua) for the full take series. A LoRA hold puts the Job back in the queue (`run_after` one poll ahead); the next claim after that time runs it.
+- The config merges model defaults, admin defaults, the preset and the song's params; `POST /load_model` runs only when the target mode is not loaded; `/tasks/{id}/stream` SSE is consumed until `done`.
+- The take is fetched with `GET /tasks/{id}/result`, size-limited by `GENERATION_RESULT_MAX_BYTES`, one attempt, into music's own temp file, and the worker's copy is then deleted with `DELETE`.
+- Post-processing runs decode, splice (repaint), master (multiband compress, LUFS normalize) and MP3 with ID3 tags; the Generation and its per-user `generation.created` event are inserted in one transaction.
 
 Cancel (POST /api/jobs/{id}/cancel) sets status=cancelled and completed_at.
 `update_job_status` is a no-op once the job is already terminal, so progress
@@ -1626,7 +1549,6 @@ callbacks and finalize cannot revive a cancelled job. The generation runner
 stops before setup, before each variant, after the worker returns, and before
 persist. A cancelled job's row is no longer queued, so a handler's claim fails and it runs nothing.
 In-flight ACE-Step GPU work is not interrupted (issue #30 Phase 2).
-```
 
 The job stream emits on every change of status, progress, `phase`, take counters, `queue_reason_message`, `queue_position`, `error_message`, `completed_takes` or `error_type` — a phase-only or reason-only change included, never a change of `remaining_time_estimate` alone; it does not decide or mutate GPU admission.
 
@@ -2204,4 +2126,4 @@ A songmaker process holds at most `DATABASE_POOL_SIZE` + `DATABASE_MAX_OVERFLOW`
 
 The platform deploys songmaker through Flux from a release tag `vYYYY.MM.DD.N`; a merge to `main` alone deploys nothing. After agreeing the deployment with platform's head, songmaker's head dispatches the Release workflow (`.github/workflows/release.yml`) with a version: it gates main's head through quality, pushes the web, music worker, scoring worker and acestep worker images privately to GHCR with a signed provenance, and then sets the tag and the release; a pushed `v*` tag can never be moved or deleted.
 
-Migrations have one owner: the migrate init container, which runs `alembic upgrade head` before any app process starts (the test stack's `songmaker-migrate` service, platform's init container in the deployment). The advisory lock `env.py` takes serialises concurrent upgrades, so two surge pods never migrate at once; it has no `lock_timeout`, so a hung migration blocks every other upgrade. Every app process (web, music and scoring worker and the evidence anchor) runs `init_db` at start, which waits for the database and compares its stored Alembic revision with the script head; it raises `DatabaseNotAtHeadError`, naming both revisions, when they differ or the database is unversioned, never migrates and never stamps, and the orchestrator restarts the process until the head matches. A migration that fails leaves the old processes serving and the new ones restarting; the data is safe, because a failed migration rolls back fully, and recovery is a fixed release. Migrations stay expand-then-contract, so the old processes run against the migrated schema.
+The advisory lock `env.py` takes serialises concurrent upgrades, so two surge pods never migrate at once; it has no `lock_timeout`, so a hung migration blocks every other upgrade. Every app process (web, music and scoring worker and the evidence anchor) runs `init_db` at start, which waits for the database and compares its stored Alembic revision with the script head; it raises `DatabaseNotAtHeadError`, naming both revisions, when they differ or the database is unversioned, never migrates and never stamps, and the orchestrator restarts the process until the head matches. A migration that fails leaves the old processes serving and the new ones restarting; the data is safe, because a failed migration rolls back fully, and recovery is a fixed release. Migrations stay expand-then-contract, so the old processes run against the migrated schema.

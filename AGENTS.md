@@ -37,7 +37,7 @@
 
 - `README.md`: read when installing, starting or backing up the live app.
 - `docs/VISION.md`: read when deciding what the product does.
-- `docs/architecture.md`: read when changing structure, routes or the co-writer turn.
+- `docs/ARCHITECTURE.md`, `docs/architecture.md`: read when changing structure, routes or the co-writer turn.
 - `docs/catalog.md`, `docs/generation.md`, `docs/library.md`, `docs/navigation.md`, `docs/sharing.md`, `docs/co-writer.md`: read when changing that area's ruled behaviour.
 - `docs/security.md`: read when touching sign-in, tokens, sharing, the agent front or the trust model.
 - `docs/acestep.md`: read when touching ACE-Step, its fork's pin and patches, or the workers.
