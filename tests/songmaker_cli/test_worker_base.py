@@ -316,11 +316,13 @@ class _QueueServingWorker(_DummyWorker):
         super().__init__(settings, readiness_file=readiness_file)
         self.queued_rows: list[str] = []
         self.claimed_rows: list[str] = []
+        self.serving_began = asyncio.Event()
 
     def servings(self) -> tuple[Coroutine[None, None, None], ...]:
         return (self._claim_queued_rows(),)
 
     async def _claim_queued_rows(self) -> None:
+        self.serving_began.set()
         while True:
             if self.queued_rows:
                 self.claimed_rows.append(self.queued_rows.pop(0))
@@ -329,6 +331,15 @@ class _QueueServingWorker(_DummyWorker):
 
 def _queue_serving_worker_on(redis_url: str, readiness_file: Path) -> _QueueServingWorker:
     return _QueueServingWorker(_settings_on(redis_url), readiness_file)
+
+
+async def _until_serving(worker: _QueueServingWorker, running: asyncio.Task[None]) -> None:
+    """Wait until the worker's start has ended, its lease held; a run that ends sooner raises."""
+    serving = asyncio.create_task(worker.serving_began.wait())
+    await asyncio.wait({running, serving}, return_when=asyncio.FIRST_COMPLETED)
+    serving.cancel()
+    if running.done():
+        running.result()
 
 
 def test_a_worker_rides_out_a_redis_outage_longer_than_its_lease_and_keeps_serving(
@@ -342,8 +353,8 @@ def test_a_worker_rides_out_a_redis_outage_longer_than_its_lease_and_keeps_servi
         async def cut_restore_and_queue_a_row() -> tuple[bool, str | None, str | None, list[str]]:
             running = asyncio.create_task(worker.run())
             try:
-                while (before := await _lease_generation(redis_url, worker.owner_id)) is None:
-                    await asyncio.sleep(0.1)
+                await _until_serving(worker, running)
+                before = await _lease_generation(redis_url, worker.owner_id)
                 proxy.refuse()
                 await asyncio.sleep(OWNER_LEASE_TTL_SECONDS + 2)
                 proxy.restore()
@@ -371,15 +382,17 @@ def test_a_worker_stopped_during_a_redis_outage_ends_within_seconds_with_its_dat
     send_stop_signal: Callable[[asyncio.Task[None]], bool],
     redis_url: str, readiness_file: Path,
 ) -> None:
+    """Only the start's first renewal ends ``run`` when it fails; a later one is retried.
+
+    So the outage begins once the start has ended, and the stop alone ends the run.
+    """
     with redis_proxy(redis_url) as proxy:
         worker = _queue_serving_worker_on(proxy.url, readiness_file)
 
         async def stop_during_the_outage() -> float:
             running = asyncio.create_task(worker.run())
-            while await _lease_generation(redis_url, worker.owner_id) is None:
-                await asyncio.sleep(0.1)
+            await _until_serving(worker, running)
             proxy.refuse()
-            await asyncio.sleep(1)
             started = time.monotonic()
             assert send_stop_signal(running), "run() ended on its own during the outage"
             async with asyncio.timeout(WORKER_STOP_BOUND_SECONDS):
