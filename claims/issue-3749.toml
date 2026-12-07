@@ -1,8 +1,0 @@
-claim_id = "57b1e347aaa146fb9d447f0f98865466"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
-role = "builder"
-base = "7b3796834cfd2a56f005df30b30bc28a98463b0b"
-branch = "claude/issue-3749-core-tests-import-no-adapter"
-scope = [".importlinter", "docs/architecture.md", "docs/testing.md", "pyproject.toml", "quality/baseline.toml", "tests"]
-opened_commit = "a3789848e1e27275f4dae90b344854790746c6ac"
-whole_reason = "Test moves, marks and the contract prove one another: without the contract the moves have no machine proof, and without the moves and marks the contract is red."
