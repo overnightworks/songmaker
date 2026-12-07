@@ -246,7 +246,7 @@ def test_a_request_with_no_signed_cookie_is_refused_without_reaching_the_store(
     assert response.status_code == _refusal_kind(accept)
 
 
-@pytest.mark.parametrize("address", [DEEP_LINK, "/api/songs"])
+@pytest.mark.parametrize("address", REFUSED_ADDRESSES.values(), ids=REFUSED_ADDRESSES)
 @pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
 @pytest.mark.parametrize("state", ["live", "dead"])
 def test_a_store_outage_answers_503_with_retry_after_and_no_shell_on_a_gated_address(
@@ -516,16 +516,24 @@ def test_the_two_manifest_routes_of_a_share_open_for_post_alone(
 # -- G, H, I: readiness, monitoring and worker registration ------------------------------
 
 
-def test_readiness_leaves_the_stored_expiry_of_a_live_session_alone(
-    gate_world: GateWorld,
+@pytest.mark.parametrize(
+    ("address", "status"),
+    [
+        pytest.param(HEALTH_PATH, 200, id="readiness"),
+        pytest.param(METRICS_PATH, 401, id="metrics"),
+        pytest.param(HEALTH_DETAILS_PATH, 401, id="monitoring details"),
+    ],
+)
+def test_readiness_and_monitoring_leave_the_stored_expiry_of_a_live_session_alone(
+    gate_world: GateWorld, address: str, status: int,
 ) -> None:
     cookies = gate_world.cookies("live")
     expiries = gate_world.stored_expiries()
     gate_world.advance_clock()
 
-    response = gate_world.client(cookies).get(HEALTH_PATH)
+    response = gate_world.client(cookies).get(address)
 
-    assert response.status_code == 200
+    assert response.status_code == status
     assert gate_world.stored_expiries() == expiries
 
 
@@ -535,14 +543,11 @@ def test_monitoring_answers_its_own_401_to_a_navigation_and_a_session_is_no_proo
     gate_world: GateWorld, address: str, state: str,
 ) -> None:
     cookies = gate_world.cookies(state)
-    expiries = gate_world.stored_expiries()
-    gate_world.advance_clock()
 
     response = gate_world.client(cookies).get(address, headers=NAVIGATION)
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
-    assert gate_world.stored_expiries() == expiries
 
 
 @pytest.mark.parametrize("accept", [NAVIGATION, FETCH], ids=["navigation", "fetch"])
