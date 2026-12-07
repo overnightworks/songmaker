@@ -95,6 +95,8 @@ from songmaker_cli.refusals import (
     refusal_handler,
 )
 from songmaker_cli.request_policies import (
+    API_PATH_PREFIX,
+    MEDIA_PATH_PREFIX,
     SHARED_PATH_PREFIX,
     SIGN_IN_PATHS,
     STATIC_ASSET_PREFIX,
@@ -388,7 +390,7 @@ def create_app(
 
     @app.exception_handler(404)
     def spa_fallback(request: Request, exc: HTTPException) -> HTMLResponse | JSONResponse:
-        if request.url.path.startswith(("/api/", "/audio/")):
+        if request.url.path.startswith((API_PATH_PREFIX, MEDIA_PATH_PREFIX)):
             return not_found_response(request, exc)
         if (
             not request.url.path.startswith((STATIC_ASSET_PREFIX, SHARED_PATH_PREFIX))

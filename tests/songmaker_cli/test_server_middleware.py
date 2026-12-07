@@ -266,7 +266,8 @@ def test_created_app_places_its_own_layers_in_the_two_slots_of_the_composition_c
     sit outside the stack, so they see every refusal with its headers and CORS answers a
     preflight itself; the metrics sit inside it, so they see only admitted requests. No layer
     reads the Host. CORS is registered for every configuration (`CORS_ORIGIN` only picks its
-    policy). The stack's own order is webauth's, driven by the refusal tests below.
+    policy). The stack's own order is webauth's, driven by the refusal tests below; the session
+    gate it carries is songmaker's (`build_session_gate`), driven by its own test module.
     """
     client, _ = make_test_app(tmp_path, factory=pg_factory)
 

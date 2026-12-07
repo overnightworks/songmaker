@@ -125,8 +125,8 @@ SIGN_IN_PATHS: Final = SignInPaths()
 
 # The two POST routes of a public share that answer its stream manifest, one pattern each.
 SHARED_STREAM_MANIFEST_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
-    re.compile(r"^/shared/[^/]+/stream\Z"),
-    re.compile(r"^/shared/playlist/[^/]+/stream\Z"),
+    re.compile(rf"^{re.escape(SHARED_PATH_PREFIX)}[^/]+/stream\Z"),
+    re.compile(rf"^{re.escape(SHARED_PATH_PREFIX)}playlist/[^/]+/stream\Z"),
 )
 
 # Large multipart uploads are a path-exact allowlist, never a suffix match:
