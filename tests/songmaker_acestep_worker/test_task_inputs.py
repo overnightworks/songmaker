@@ -30,6 +30,9 @@ from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, create_app
 from songmaker_cli.constants import USER_LORA_MAX_SAMPLES, USER_LORA_SAMPLE_MAX_BYTES
 
+pytestmark = pytest.mark.integration
+
+
 _INPUT_BOUND = 64
 _POOL_BOUND = 160
 

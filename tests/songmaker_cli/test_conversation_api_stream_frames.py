@@ -16,6 +16,9 @@ from songmaker_cli.api_models import (
 )
 from songmaker_cli.conversation_api import sse_format
 
+pytestmark = pytest.mark.integration
+
+
 STREAM_EVENTS = [
     (
         AssistantTextEvent(text="Let me look at that song."),

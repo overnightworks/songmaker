@@ -21,6 +21,9 @@ from songmaker_cli.db.models import (
     SONG_SLUG_MAX_LENGTH,
 )
 
+pytestmark = pytest.mark.integration
+
+
 VERSIONS = "songmaker_cli.db.migrations.versions."
 SONG_SLUG_REVISION = "b8e3f1c07a25"
 SONG_SLUG_UNIQUE_REVISION = "c9d4a2f18e37"

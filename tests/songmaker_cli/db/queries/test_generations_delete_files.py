@@ -5,8 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from support.audio_layouts import AudioLayout
 
 from songmaker_cli.db.queries.generations import delete_generation_files
+
+pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize(
@@ -71,3 +74,11 @@ def test_delete_generation_files_through_a_symlink_spares_files_outside(
 
     assert bystander.exists()
     assert not (audio_dir / "u1" / "g1.mp3").exists()
+
+
+def test_deleting_a_take_removes_its_file_only_when_it_lies_below_the_audio_folder(
+    layout: AudioLayout,
+) -> None:
+    delete_generation_files(layout.audio_dir, layout.requested)
+
+    assert layout.take_file.exists() is not layout.is_confined

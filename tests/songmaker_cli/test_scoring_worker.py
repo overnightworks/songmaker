@@ -22,6 +22,9 @@ from songmaker_cli.scoring.models import SongScores
 from songmaker_cli.scoring_worker import ScoringWorker
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 STOP_WITHIN_SECONDS = 10
 SHUTDOWN_HOLD_SECONDS = 0.5
 SCORER_WAIT_SECONDS = 10

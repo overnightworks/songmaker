@@ -18,6 +18,9 @@ from songmaker_cli.jobs.generation import (
     apply_repaint_overrides,
 )
 
+pytestmark = pytest.mark.integration
+
+
 # ── _apply_task_overrides ──────────────────────────────────────────
 
 

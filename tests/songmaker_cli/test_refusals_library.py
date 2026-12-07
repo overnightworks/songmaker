@@ -29,6 +29,9 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.words import Key
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 STRANGER_ID = "stranger"
 MISSING_ID = "no-such-id"

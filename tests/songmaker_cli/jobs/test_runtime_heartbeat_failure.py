@@ -9,6 +9,8 @@ from support.log_fields import logged_field_values
 
 from songmaker_cli.jobs._runtime import touch_heartbeat
 
+pytestmark = pytest.mark.integration
+
 
 def test_a_heartbeat_without_database_is_logged_as_an_error_and_does_not_raise(
     caplog: pytest.LogCaptureFixture,

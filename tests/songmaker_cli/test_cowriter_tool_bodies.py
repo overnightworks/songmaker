@@ -35,6 +35,8 @@ from songmaker_cli.db.models import (
 from songmaker_cli.db.queries.auth import create_session
 from songmaker_cli.mcp_server import auth, tools
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def db_session(tmp_path: Path, pg_factory) -> Session:

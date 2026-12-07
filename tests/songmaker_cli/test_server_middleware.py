@@ -23,6 +23,9 @@ from songmaker_cli.middleware.resource_stream_deadline import ResourceStreamDead
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 _LARGE_JSON_PAYLOAD = {"lyrics": "la " * 1000}
 _TINY_JSON_PAYLOAD = {"status": "ok"}
 _LARGE_AUDIO_BODY = b"\x00" * 4096

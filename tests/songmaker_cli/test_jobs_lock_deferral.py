@@ -23,6 +23,8 @@ from songmaker_cli.db.models import Generation, Job
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs import download_model_on_worker, run_generation_job
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("completed", [0, 1], ids=["first-take", "second-take"])
 def test_a_take_the_worker_refuses_as_held_requeues_the_job_and_fails_nothing(

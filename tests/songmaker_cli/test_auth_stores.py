@@ -35,6 +35,9 @@ from songmaker_cli.constants import AuditAction, ResourceType
 from songmaker_cli.db.engine import connect_db
 from songmaker_cli.db.models import AuditLog, ResourceEventCursor, User, UserSession
 
+pytestmark = pytest.mark.integration
+
+
 _SUBJECT = "7b3f0c1e-5d2a-4c88-9e51-0a1b2c3d4e5f"
 
 

@@ -10,6 +10,9 @@ from support.coherence_verdicts import add_take, save_verdict, seed_verdict_worl
 from songmaker_cli.db.models import Score, User
 from songmaker_cli.mcp_server import tools
 
+pytestmark = pytest.mark.integration
+
+
 LOCAL_SCORES = {"bpm_detected": 96.0, "text_accuracy": 86.2}
 SUMMARY = "Coherent verses; the bridge loops one phrase."
 

@@ -23,6 +23,9 @@ from songmaker_cli.db.models import (
 from songmaker_cli.db.queries.songs import create_song, update_song
 from songmaker_cli.mcp_server.tools import tool_rename_song, tool_update_song_lyrics
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "u1"
 OWNER_USER = make_authenticated_user(OWNER, username="owner")
 FILES = {name: f"{OWNER}/{REFERENCE_AUDIO_DIR}/{name}.wav" for name in "FGH"}

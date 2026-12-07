@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
 from alembic import command
 from sqlalchemy import text
 from support.migration_chain import seeded_then_upgraded
 from support.reference_link_migration import execute, seed_users
+
+pytestmark = pytest.mark.integration
+
 
 PREVIOUS_REVISION = "e8db38b3b46c"
 CHAT_REVISION = "c9fba1723c68"

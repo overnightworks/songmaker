@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import uuid
 
+import pytest
 from alembic import command
 from sqlalchemy import text
 from support.reference_link_migration import execute
 
 from songmaker_cli.constants import SETTING_REFERENCE_COUNTDOWN_VISIBLE_SINCE
+
+pytestmark = pytest.mark.integration
+
 
 PREVIOUS_REVISION = "b7d2f95a1c38"
 COUNTDOWN_REVISION = "e8db38b3b46c"

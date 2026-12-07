@@ -47,6 +47,8 @@ from songmaker_cli.job_types import AgentProblem, JobStatus, JobType
 from songmaker_cli.settings import UNKNOWN_COMMIT, UNRELEASED_TAG, get_settings
 from songmaker_cli.worker_liveness import WORKER_KINDS, every_worker_kind_leases
 
+pytestmark = pytest.mark.integration
+
 
 def test_health_and_metrics_report_background_loop_health(
     tmp_path: Path, monitoring_headers, pg_factory,

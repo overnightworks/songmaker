@@ -13,6 +13,8 @@ from support.web_app import make_test_app, sign_in_as
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 from songmaker_cli.library_pool import library_skip
 
+pytestmark = pytest.mark.integration
+
 
 def _seed_library_ordering_ties(session) -> None:
     moment = datetime(2026, 1, 1, tzinfo=timezone.utc)

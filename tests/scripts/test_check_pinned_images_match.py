@@ -18,21 +18,20 @@ DRIFTED_GARAGE_PIN = "dxflrs/garage:v2.6.0@sha256:" + "2" * 64
 
 
 def _write_compose(
-    directory: Path, postgres_image: str, redis_image: str, garage_image: str | None = GARAGE_PIN
+    directory: Path,
+    postgres_image: str | None,
+    redis_image: str | None,
+    garage_image: str | None = GARAGE_PIN,
 ) -> Path:
     path = directory / "docker-compose.test.yml"
-    garage_service = f"  garage:\n    image: {garage_image}\n" if garage_image else ""
+    images = {"redis": redis_image, "postgres": postgres_image, "garage": garage_image}
     path.write_text(
-        textwrap.dedent(
-            f"""\
-            services:
-              redis:
-                image: {redis_image}
-              postgres:
-                image: {postgres_image}
-            """
+        "services:\n"
+        + "".join(
+            f"  {service}:\n    image: {image}\n"
+            for service, image in images.items()
+            if image is not None
         )
-        + garage_service
     )
     return path
 
@@ -204,15 +203,28 @@ def test_platform_leg_fails_when_the_manifest_names_no_image(
     assert "no 'postgres' image" in capsys.readouterr().err
 
 
-def test_platform_leg_fails_when_the_compose_file_has_no_garage_service(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    "omitted_service",
+    [
+        pytest.param("postgres", id="postgres_checked_by_both_legs"),
+        pytest.param("redis", id="redis_checked_by_both_legs"),
+        pytest.param("garage", id="garage_checked_by_the_platform_leg_only"),
+    ],
+)
+def test_platform_leg_fails_with_one_message_when_the_compose_file_lacks_a_service(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], omitted_service: str
 ) -> None:
-    compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN, garage_image=None)
+    compose = _write_compose(
+        tmp_path,
+        None if omitted_service == "postgres" else POSTGRES_PIN,
+        None if omitted_service == "redis" else REDIS_PIN,
+        None if omitted_service == "garage" else GARAGE_PIN,
+    )
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
     manifests = _platform_manifests(POSTGRES_PIN, REDIS_PIN)
 
     assert checker.run(compose, workflow, manifests.__getitem__) == 1
-    assert capsys.readouterr().err.count("no 'garage' service image") == 1
+    assert capsys.readouterr().err.count(f"no '{omitted_service}' service image") == 1
 
 
 @pytest.mark.parametrize(

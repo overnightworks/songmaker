@@ -15,6 +15,9 @@ from support.web_app import refusal_body
 from songmaker_cli.agent.mcp import collect_route_tools
 from songmaker_cli.db.models import Generation
 
+pytestmark = pytest.mark.integration
+
+
 AGENTS = "agents"
 OTHER_AGENT_SUBJECT = "7c2e9d41-aaaa-4bbb-8ccc-00000000a9e2"
 SHARE_SONG = "/api/songs/{song_id}/share"

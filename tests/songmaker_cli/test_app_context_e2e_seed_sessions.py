@@ -8,6 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.integration
+
+
 SEEDER = Path(__file__).parents[2] / "frontend" / "e2e" / "support" / "seed_sessions.py"
 REQUEST_VARIABLE = "SEED_SESSIONS_REQUEST"
 SEEDER_SECONDS = 60

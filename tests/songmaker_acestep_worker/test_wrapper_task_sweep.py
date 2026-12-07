@@ -14,6 +14,9 @@ from songmaker_acestep_worker.models import GenerationTaskResult
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import create_app, lifespan
 
+pytestmark = pytest.mark.integration
+
+
 _MAX_YIELDS = 100
 
 

@@ -30,6 +30,9 @@ from songmaker_cli.reference_audio import (
     reconcile_reference_remnants,
 )
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "u1"
 REFERENCE_ID = "reference-1"
 STORED_NAME = "F.wav"

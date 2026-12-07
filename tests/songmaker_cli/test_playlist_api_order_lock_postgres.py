@@ -13,6 +13,9 @@ from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, Version
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner-1"
 TARGET = "target"
 TAKES = ("take-1", "take-2", "take-3", "take-4", "take-5", "take-6", "take-7")

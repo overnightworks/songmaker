@@ -25,6 +25,9 @@ from songmaker_cli.reference_audio import (
 )
 from songmaker_cli.settings import Settings
 
+pytestmark = pytest.mark.integration
+
+
 PRIVATE_NAME = "private-take-name"
 READ_ONLY_OWNER = "qzx81"
 

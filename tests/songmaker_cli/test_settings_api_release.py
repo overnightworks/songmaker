@@ -7,6 +7,8 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 
 from songmaker_cli.settings import UNKNOWN_COMMIT, UNRELEASED_TAG, get_settings
 
+pytestmark = pytest.mark.integration
+
 
 def test_release_is_refused_without_a_session(tmp_path, pg_factory) -> None:
     app = make_router_app(make_router_ctx(tmp_path, db=pg_factory))

@@ -15,6 +15,8 @@ from support.web_app import refusal_body
 from songmaker_cli.db.models import Job
 from songmaker_cli.job_types import JobStatus
 
+pytestmark = pytest.mark.integration
+
 
 def _started_in_the_browser(
     path: str, body: dict | None = None,

@@ -6,8 +6,12 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
+import pytest
 from support.app_processes import WebProcess, poll_until
 from support.web_cluster_world import SCRIPTED_REPLY, StandInCluster
+
+pytestmark = pytest.mark.integration
+
 
 PERSON_NAME = "pat"
 REFRESH_TOKEN = "refresh-token-of-pat"

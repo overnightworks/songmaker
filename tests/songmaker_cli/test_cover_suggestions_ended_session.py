@@ -16,6 +16,9 @@ from songmaker_cli.cover_suggestions import (
 )
 from songmaker_cli.db.models import Job, UserSession
 
+pytestmark = pytest.mark.integration
+
+
 _ENDED_SESSION_ID = "e" * 43
 
 

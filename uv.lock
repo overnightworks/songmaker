@@ -1512,8 +1512,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.57.0"
-source = { git = "https://github.com/overnightworks/webauth?rev=v0.57.0#8366fe49053cee6d5dfc6cd58932968efd68a4cc" }
+version = "0.58.0"
+source = { git = "https://github.com/overnightworks/webauth?rev=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
@@ -1535,8 +1535,8 @@ redis = [
 
 [[package]]
 name = "overnightworks-webauth-testing"
-version = "0.57.0"
-source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.57.0#8366fe49053cee6d5dfc6cd58932968efd68a4cc" }
+version = "0.58.0"
+source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
 dependencies = [
     { name = "cryptography" },
     { name = "overnightworks-webauth" },
@@ -2447,8 +2447,8 @@ requires-dist = [
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?rev=v1.14.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
     { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
-    { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?rev=v0.57.0" },
-    { name = "overnightworks-webauth-testing", marker = "extra == 'dev'", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.57.0" },
+    { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?rev=v0.58.0" },
+    { name = "overnightworks-webauth-testing", marker = "extra == 'dev'", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.58.0" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=24.1" },
     { name = "pillow", marker = "extra == 'image'", specifier = ">=13,<14" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'server'", specifier = ">=3.2,<4" },

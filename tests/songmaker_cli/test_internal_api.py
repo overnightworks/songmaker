@@ -10,6 +10,8 @@ from support.web_app import make_test_app
 
 from songmaker_cli.db.queries.workers import get_worker_identity, list_worker_identities
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def client(tmp_path: Path, pg_factory) -> TestClient:

@@ -16,6 +16,9 @@ from songmaker_cli.jobs.lora_training import (
 )
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 ORPHAN_WARNING = "lora_work_dirs.orphaned"
 
 

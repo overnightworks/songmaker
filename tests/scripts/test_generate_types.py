@@ -16,6 +16,8 @@ from songmaker_cli.api_models import BulkDeleteResponse
 from songmaker_cli.generation_params import BaseGenerationParams
 from songmaker_cli.whisper_cues import WhisperCue
 
+pytestmark = pytest.mark.integration
+
 
 class SeededChild(BaseModel):
     label: str

@@ -33,6 +33,8 @@ from songmaker_cli.queue_streams import (
     run_ffmpeg_concat,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _stored_manifest(client: TestClient, snapshot_id: str) -> dict:
     store = client.app.state.ctx.object_store

@@ -12,7 +12,8 @@ import fakeredis.aioredis
 import httpx
 import pytest
 from redis.asyncio import Redis
-from support.wrapper_deps import is_in_use, reserved_gpu_hold, settled_fake_redis
+from support.model_cache_use import is_in_use
+from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
 from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks
@@ -33,6 +34,9 @@ from songmaker_acestep_worker.wrapper import (
     renew_gpu_hold_until_done,
     run_train_lora_with_cleanup,
 )
+
+pytestmark = pytest.mark.integration
+
 
 _HEADERS = {"X-Internal-Token": "test-internal-token"}
 _GENERATE_BODY = {"mode": "sft", "config": {"prompt": "test", "lyrics": ""}}

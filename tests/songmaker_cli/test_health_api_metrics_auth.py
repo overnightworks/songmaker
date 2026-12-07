@@ -8,6 +8,9 @@ from support.web_app import hold_a_worker_lease, make_test_app
 from songmaker_cli.health_api import PROM_CONTENT_TYPE
 from songmaker_cli.worker_liveness import WORKER_KINDS
 
+pytestmark = pytest.mark.integration
+
+
 CONFIGURED_MONITORING_TOKEN = "scratch-monitoring-token"
 
 

@@ -17,6 +17,8 @@ from songmaker_cli.db.models import Generation
 from songmaker_cli.generation_params import CoverTaskParams
 from songmaker_cli.jobs import run_generation_job
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("job_fails", [False, True], ids=["completed", "failed"])
 def test_a_cover_job_leaves_no_source_copy_in_the_tmp_directory(

@@ -34,6 +34,9 @@ from songmaker_cli.db.models import (
     User,
 )
 
+pytestmark = pytest.mark.integration
+
+
 # ── fixtures ──────────────────────────────────────────────────────────
 
 

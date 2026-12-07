@@ -17,6 +17,9 @@ from support.migration_chain import (
 )
 from support.stored_message_contract import StoredMessageMigrationContract
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.a9d3f1b7c5e2_a_queue_wait_is_stored_as_a_message"
 )

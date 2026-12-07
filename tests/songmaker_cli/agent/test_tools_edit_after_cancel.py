@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 
+import pytest
 from agents.tools import Principal
 from sqlalchemy import text
 
@@ -12,6 +13,8 @@ from songmaker_cli.agent.tools import CallingTurn, bound_to_turn, cowriter_hand_
 from songmaker_cli.db.models import Album, Job, Song, User
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, update_job_status
 from songmaker_cli.job_types import JobStatus, JobType
+
+pytestmark = pytest.mark.integration
 
 
 def _seed_a_running_turn(factory) -> tuple[str, str]:

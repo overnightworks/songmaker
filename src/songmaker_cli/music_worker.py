@@ -15,7 +15,6 @@ from collections.abc import Coroutine
 from pathlib import Path
 
 from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
-from songmaker_cli.constants import WORKER_READINESS_FILE
 from songmaker_cli.cron_schedule import Cron, CronBody, serve_due_crons
 from songmaker_cli.job_payloads import (
     DownloadModelPayload,
@@ -38,6 +37,7 @@ from songmaker_cli.jobs import (
 )
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_base import WorkerBase, logged_job
+from songmaker_cli.worker_liveness import WorkerReadinessSettings
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ class MusicWorker(WorkerBase):
     job_types = queue.job_types
     lease_kind = WorkerLivenessSignal.MUSIC
 
-    def __init__(self, settings=None, *, readiness_file: Path = WORKER_READINESS_FILE) -> None:
+    def __init__(self, settings=None, *, readiness_file: Path) -> None:
         super().__init__(settings, readiness_file=readiness_file)
         self._places = asyncio.Semaphore(self._settings.music_max_jobs)
         self._run_logged = {
@@ -180,7 +180,8 @@ class MusicWorker(WorkerBase):
 
 
 def main() -> None:
-    asyncio.run(MusicWorker().run())
+    readiness_file = WorkerReadinessSettings().worker_readiness_file
+    asyncio.run(MusicWorker(readiness_file=readiness_file).run())
 
 
 if __name__ == "__main__":

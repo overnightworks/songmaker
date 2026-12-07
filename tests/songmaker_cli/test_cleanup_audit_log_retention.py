@@ -9,6 +9,9 @@ import pytest
 from songmaker_cli.cleanup import run_audit_log_retention
 from songmaker_cli.db.models import AuditLog, User
 
+pytestmark = pytest.mark.integration
+
+
 NOW = datetime(2026, 11, 26, 3, 0, tzinfo=UTC)
 
 

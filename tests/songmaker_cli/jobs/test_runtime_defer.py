@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
 from support.job_owner import an_owner
 
 from songmaker_cli.acestep_state import GpuHoldCause
@@ -21,6 +22,9 @@ from songmaker_cli.jobs.generation_request import GenerationJobRequest
 from songmaker_cli.jobs.generation_wait import requeue_generation
 from songmaker_cli.messages import message
 from songmaker_cli.timestamps import utcnow
+
+pytestmark = pytest.mark.integration
+
 
 REASON = message("jobWait.voiceTraining")
 WORKER = an_owner("worker")

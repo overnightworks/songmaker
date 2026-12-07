@@ -10,7 +10,6 @@ reports/backend-collected.txt and reports/backend-junit-<i>.xml for i from 1 to 
 
     python scripts/check_backend_shard_identity.py 4
 """
-# ruff: noqa: T201 - this check reports the shards' differences on stderr
 
 from __future__ import annotations
 

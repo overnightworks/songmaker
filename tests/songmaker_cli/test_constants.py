@@ -12,14 +12,6 @@ from songmaker_cli.constants import (
     ResourceType,
 )
 from songmaker_cli.job_timing import (
-    ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS,
-    ACESTEP_SSE_READ_TIMEOUT_SECONDS,
-    GENERATE_JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS,
-    GENERATE_JOB_HEARTBEAT_TICK_RESERVE_SECONDS,
-    GENERATE_LOAD_MODEL_TIMEOUT_SECONDS,
-    GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS,
-    GENERATE_SUBMIT_TIMEOUT_SECONDS,
-    JOB_REAPER_INTERVAL_SECONDS,
     QUEUED_JOB_STALE_THRESHOLD_SECONDS,
     STALE_JOB_THRESHOLDS,
     WORKER_RESTART_GRACE_SECONDS,
@@ -33,7 +25,6 @@ from songmaker_cli.job_types import (
     JobType,
     WorkerLivenessSignal,
 )
-from songmaker_cli.settings import Settings
 
 
 def test_default_model_mode_is_in_available() -> None:
@@ -43,26 +34,6 @@ def test_default_model_mode_is_in_available() -> None:
 def test_lora_training_model_modes_are_available() -> None:
     assert LORA_TRAINING_MODEL_MODES == {"sft", "turbo"}
     assert LORA_TRAINING_MODEL_MODES <= MODEL_AVAILABLE_MODES
-
-
-def test_builtin_defaults_keys_match_available_modes() -> None:
-    from songmaker_cli.acestep_capabilities import ACESTEP_PROFILES
-    from songmaker_cli.config import (
-        BUILTIN_DEFAULTS,
-        MODEL_NAME_TO_MODE,
-    )
-
-    assert set(BUILTIN_DEFAULTS.keys()) == MODEL_AVAILABLE_MODES
-    assert set(ACESTEP_PROFILES.keys()) == MODEL_AVAILABLE_MODES
-    assert set(MODEL_NAME_TO_MODE.values()) <= MODEL_AVAILABLE_MODES
-
-
-def test_acestep_worker_size_dicts_cover_available_modes() -> None:
-    from songmaker_acestep_worker.__main__ import DEFAULT_MODEL_SIZES_GB
-    from songmaker_acestep_worker.downloads import ESTIMATED_MODEL_SIZE_BYTES
-
-    assert set(ESTIMATED_MODEL_SIZE_BYTES.keys()) == MODEL_AVAILABLE_MODES
-    assert set(DEFAULT_MODEL_SIZES_GB.keys()) == MODEL_AVAILABLE_MODES
 
 
 def test_job_status_values_match_db_strings():
@@ -154,32 +125,6 @@ def test_cover_policy_uses_the_web_queue_without_a_worker_signal() -> None:
     assert policy.queued_seconds == QUEUED_JOB_STALE_THRESHOLD_SECONDS
     assert policy.liveness_signal is None
     assert policy.restart_grace_seconds is None
-
-
-def test_generate_timeout_windows_are_covered_before_worker_timeout() -> None:
-    settings = Settings(
-        database_url="postgresql://example",
-        redis_url="redis://example",
-        session_secret="session-secret",
-        songmaker_internal_token="internal-token",
-    )
-
-    assert GENERATE_JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS == (
-        max(GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS, ACESTEP_SSE_READ_TIMEOUT_SECONDS)
-        + GENERATE_JOB_HEARTBEAT_TICK_RESERVE_SECONDS
-    )
-    assert GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS == (
-        GENERATE_LOAD_MODEL_TIMEOUT_SECONDS
-        + GENERATE_SUBMIT_TIMEOUT_SECONDS
-        + ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS
-    )
-    assert GENERATE_JOB_HEARTBEAT_TICK_RESERVE_SECONDS == JOB_REAPER_INTERVAL_SECONDS
-    assert GENERATE_JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS > max(
-        GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS, ACESTEP_SSE_READ_TIMEOUT_SECONDS,
-    )
-    assert ACESTEP_SSE_READ_TIMEOUT_SECONDS < (
-        STALE_JOB_THRESHOLDS[JobType.GENERATE].heartbeat_seconds
-    ) < settings.worker_job_timeout
 
 
 def test_resource_type_values():

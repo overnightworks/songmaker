@@ -16,6 +16,9 @@ from songmaker_cli.db import database_url as database_url_module
 from songmaker_cli.db import engine as engine_module
 from songmaker_cli.db.database_url import password_from_secret_file
 
+pytestmark = pytest.mark.integration
+
+
 ENV_SCRIPT = Path(engine_module.MIGRATIONS_DIR) / "env.py"
 PASSWORD_WITH_SPECIALS = "p%a@s/s:w ord"
 

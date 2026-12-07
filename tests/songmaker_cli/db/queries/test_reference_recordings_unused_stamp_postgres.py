@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
 from httpx import Response
 from support.postgres_lock_harness import (
     WAIT_SECONDS,
@@ -25,6 +26,9 @@ from songmaker_cli.db.queries.reference_recordings import (
     mark_newly_unused,
 )
 from songmaker_cli.reference_audio import commit_unused_stamps, reconcile_unused_stamps
+
+pytestmark = pytest.mark.integration
+
 
 OWNER = "u1"
 REFERENCE_ID = "reference-1"

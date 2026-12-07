@@ -47,6 +47,8 @@ from songmaker_cli.worker_liveness import (
     worker_liveness_by_job_type,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _dead_process_time(now: datetime, threshold_seconds: int) -> datetime:
     """A timestamp old enough that its owning process looks dead."""

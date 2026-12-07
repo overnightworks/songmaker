@@ -35,6 +35,8 @@ from songmaker_cli.lifecycle import (
     resource_event_cleanup_loop,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _add_user(session: Session, user_id: str, username: str) -> None:
     session.add(User(id=user_id, username=username, role="user"))

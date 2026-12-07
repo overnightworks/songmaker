@@ -7,6 +7,9 @@ from fastapi.testclient import TestClient
 from support.signed_in_people import sign_in_people
 from support.web_app import make_router_app, make_router_ctx, web_client
 
+pytestmark = pytest.mark.integration
+
+
 THEME_URL = "/api/settings/theme"
 
 

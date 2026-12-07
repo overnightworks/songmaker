@@ -25,6 +25,9 @@ from songmaker_cli.constants import REDIS_KEY_PREFIX
 from songmaker_cli.queue_stream_build_lock import QUEUE_STREAM_BUILD_LOCK_FAMILY, build_lock
 from songmaker_cli.redis_client import create_async_redis
 
+pytestmark = pytest.mark.integration
+
+
 SHORT_LOCK_LASTS = timedelta(seconds=3)
 SHORT_EXTEND_EVERY = timedelta(milliseconds=500)
 KEY = "content-hash"

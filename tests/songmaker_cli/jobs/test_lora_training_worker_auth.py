@@ -26,6 +26,8 @@ from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs.lora_training import run_lora_training_job
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 class LoraAuthPeer:
     def __init__(self, token: str) -> None:

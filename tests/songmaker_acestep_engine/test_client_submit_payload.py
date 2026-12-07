@@ -7,6 +7,9 @@ import pytest
 from songmaker_acestep_engine.client import build_submit_payload
 from songmaker_acestep_engine.models import AceStepConfig
 
+pytestmark = pytest.mark.integration
+
+
 _OPTIONAL_KEYS = (
     "audio_cover_strength",
     "cover_noise_strength",

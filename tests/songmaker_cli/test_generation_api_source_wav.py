@@ -15,6 +15,9 @@ from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.job_types import JobType
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 TAKE_ID = "take"
 CONVERTED_WAV = "owner/take.wav"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 
+import pytest
 from alembic import command
 from sqlalchemy import inspect
 from support.migration_chain import (
@@ -15,6 +16,9 @@ from support.migration_chain import (
     seeded_then_upgraded,
 )
 from support.reference_link_migration import seed_users
+
+pytestmark = pytest.mark.integration
+
 
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.a7c3e5f19b24_jobs_remember_the_session_that_asked"
