@@ -13,9 +13,13 @@ POSTGRES_PIN = "postgres:16.15-alpine@sha256:" + "a" * 64
 REDIS_PIN = "redis:7.4.12-alpine@sha256:" + "c" * 64
 DRIFTED_POSTGRES_PIN = "postgres:16.16-alpine@sha256:" + "b" * 64
 DRIFTED_REDIS_PIN = "redis:7.4.13-alpine@sha256:" + "d" * 64
+GARAGE_PIN = "dxflrs/garage:v2.5.0@sha256:" + "1" * 64
+DRIFTED_GARAGE_PIN = "dxflrs/garage:v2.6.0@sha256:" + "2" * 64
 
 
-def _write_compose(directory: Path, postgres_image: str, redis_image: str) -> Path:
+def _write_compose(
+    directory: Path, postgres_image: str, redis_image: str, garage_image: str = GARAGE_PIN
+) -> Path:
     path = directory / "docker-compose.test.yml"
     path.write_text(
         textwrap.dedent(
@@ -25,6 +29,8 @@ def _write_compose(directory: Path, postgres_image: str, redis_image: str) -> Pa
                 image: {redis_image}
               postgres:
                 image: {postgres_image}
+              garage:
+                image: {garage_image}
             """
         )
     )
@@ -116,18 +122,21 @@ def test_missing_ci_service_fails(
     assert f"'{missing}'" in capsys.readouterr().err
 
 
-def _platform_manifests(postgres_image: str, redis_image: str) -> dict[str, str]:
+def _platform_manifests(
+    postgres_image: str, redis_image: str, garage_image: str = GARAGE_PIN
+) -> dict[str, str]:
     def statefulset(name: str, image: str) -> str:
         return (
             "apiVersion: apps/v1\nkind: StatefulSet\nspec:\n  template:\n    spec:\n"
             f"      containers:\n        - name: {name}\n"
-            f"          image: docker.io/library/{image}\n"
+            f"          image: docker.io/{image}\n"
         )
 
     return {
         checker.PLATFORM_MANIFESTS["postgres"]: "kind: Namespace\n---\n"
         + statefulset("postgres", postgres_image),
         checker.PLATFORM_MANIFESTS["redis"]: statefulset("redis", redis_image),
+        checker.PLATFORM_MANIFESTS["garage"]: statefulset("garage", garage_image),
     }
 
 
@@ -142,10 +151,17 @@ def test_platform_leg_passes_when_tags_match_whatever_the_digest(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("platform_postgres", "platform_redis", "drifted_service"),
+    ("platform_postgres", "platform_redis", "platform_garage", "drifted_service"),
     [
-        pytest.param(DRIFTED_POSTGRES_PIN, REDIS_PIN, "postgres", id="platform_postgres_ahead"),
-        pytest.param(POSTGRES_PIN, DRIFTED_REDIS_PIN, "redis", id="platform_redis_ahead"),
+        pytest.param(
+            DRIFTED_POSTGRES_PIN, REDIS_PIN, GARAGE_PIN, "postgres", id="platform_postgres_ahead"
+        ),
+        pytest.param(
+            POSTGRES_PIN, DRIFTED_REDIS_PIN, GARAGE_PIN, "redis", id="platform_redis_ahead"
+        ),
+        pytest.param(
+            POSTGRES_PIN, REDIS_PIN, DRIFTED_GARAGE_PIN, "garage", id="platform_garage_ahead"
+        ),
     ],
 )
 def test_platform_leg_fails_when_the_platform_runs_another_tag(
@@ -153,11 +169,12 @@ def test_platform_leg_fails_when_the_platform_runs_another_tag(
     capsys: pytest.CaptureFixture[str],
     platform_postgres: str,
     platform_redis: str,
+    platform_garage: str,
     drifted_service: str,
 ) -> None:
     compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
-    manifests = _platform_manifests(platform_postgres, platform_redis)
+    manifests = _platform_manifests(platform_postgres, platform_redis, platform_garage)
 
     assert checker.run(compose, workflow, manifests.__getitem__) == 1
     assert f"{drifted_service} differs from the platform" in capsys.readouterr().err
@@ -181,7 +198,7 @@ def test_platform_leg_fails_when_the_manifest_names_no_image(
     ],
     ids=["connect-error", "read-timeout"],
 )
-def test_platform_leg_fails_with_one_message_per_service_when_the_fetch_fails(
+def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: Exception
 ) -> None:
     compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
@@ -192,7 +209,7 @@ def test_platform_leg_fails_with_one_message_per_service_when_the_fetch_fails(
 
     assert checker.run(compose, workflow, unreachable) == 1
     messages = capsys.readouterr().err.splitlines()
-    assert len(messages) == len(checker.SERVICE_NAMES)
+    assert len(messages) == len(checker.PLATFORM_MANIFESTS)
     assert all("name resolution failed" in message for message in messages)
 
 
