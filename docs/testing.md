@@ -215,6 +215,8 @@ test, or a describe whose every test belongs to one shell, carries
 `ONLY_IN_SHELL.desktop` or `ONLY_IN_SHELL.mobile` from
 `frontend/e2e/helpers.ts`, and the other shell's project leaves it out.
 
+A third project, `webkit`, runs only `offline-route-load.spec.ts`, in its own job leg with WebKit installed: WebKit keeps the failed fetch of a preloaded route chunk as its answer, so a section opened offline stays on the error page after reconnect unless the error page fetches the chunks again, which neither Chromium project can show. The other specs stay in Chromium, where the 8-shard matrix runs them.
+
 What a flow proves that a unit test cannot: the album pick really plays (the
 transport offers Pause, not Retry), Now Playing opens on the judged take, a
 take reaches a playlist and can be reordered and pruned there, a playlist row

@@ -56,6 +56,13 @@ export default defineConfig({
 				isMobile: true,
 				hasTouch: true
 			}
+		},
+		{
+			// Only WebKit keeps a failed route import failed after the network is back, so only the
+			// cell that proves the error page recovers from it runs in WebKit.
+			name: 'webkit',
+			testMatch: /offline-route-load\.spec\.ts$/,
+			use: { browserName: 'webkit', viewport: DESKTOP_VIEWPORT }
 		}
 	]
 });
