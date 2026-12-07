@@ -21,7 +21,7 @@ jobs:
       checks: read
       contents: read
       pull-requests: read
-    uses: overnightworks/quality/.github/workflows/release-gate.yml@04127d6b24a4a4ab550fba475faaf831d5253be9 # v0.34.0
+    uses: overnightworks/quality/.github/workflows/release-gate.yml@293e613215b4d9c9c1bb631a29b6f43c8909bc32 # v0.35.0
     with:
       version: ${{ inputs.version }}
       form: YYYY.MM.DD.N
@@ -49,7 +49,7 @@ jobs:
       contents: read
       id-token: write
       packages: write
-    uses: overnightworks/quality/.github/workflows/image.yml@04127d6b24a4a4ab550fba475faaf831d5253be9 # v0.34.0
+    uses: overnightworks/quality/.github/workflows/image.yml@293e613215b4d9c9c1bb631a29b6f43c8909bc32 # v0.35.0
     with:
       image: ${{ matrix.image }}
       file: ${{ matrix.file }}
@@ -63,7 +63,7 @@ jobs:
     needs: [gate, image]
     permissions:
       contents: write
-    uses: overnightworks/quality/.github/workflows/release-tag.yml@04127d6b24a4a4ab550fba475faaf831d5253be9 # v0.34.0
+    uses: overnightworks/quality/.github/workflows/release-tag.yml@293e613215b4d9c9c1bb631a29b6f43c8909bc32 # v0.35.0
     with:
       version: ${{ inputs.version }}
       commit: ${{ needs.gate.outputs.commit }}

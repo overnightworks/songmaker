@@ -16,58 +16,6 @@
 "test_shared_playlist_audio_authorization_matches_presented_share_selection" = 17
 "test_shared_song_audio_authorization_matches_presented_share_selection" = 17
 
-[file_lines]
-"frontend/e2e/back-closes-overlay.spec.ts" = 1192
-"frontend/e2e/helpers.ts" = 815
-"frontend/e2e/library.spec.ts" = 1231
-"frontend/e2e/seed.ts" = 1173
-"frontend/e2e/song-versions.spec.ts" = 837
-"frontend/src/lib/components/CoWriterPanel.svelte" = 1310
-"frontend/src/lib/components/CoWriterPanel.test.ts" = 1772
-"frontend/src/lib/components/LibraryWall.test.ts" = 924
-"frontend/src/lib/components/LoraDetail.svelte" = 952
-"frontend/src/lib/components/NowPlaying.test.ts" = 1010
-"frontend/src/lib/components/NowPlayingFrame.svelte" = 1032
-"frontend/src/lib/components/PlayerBar.test.ts" = 1609
-"frontend/src/lib/components/SongDetailView.svelte" = 915
-"frontend/src/lib/components/SongDetailView.test.ts" = 1419
-"frontend/src/lib/components/WorkerPoolPanel.test.ts" = 919
-"frontend/src/lib/components/editor/TakesList.test.ts" = 1054
-"frontend/src/lib/history/historyController.test.ts" = 906
-"frontend/src/lib/history/historyController.ts" = 935
-"frontend/src/lib/services/audioPlayer.svelte.ts" = 1646
-"frontend/src/lib/services/audioPlayer.test.ts" = 3419
-"frontend/src/lib/share/sharePlayback.test.ts" = 684
-"frontend/src/lib/stores/jobs.test.ts" = 891
-"frontend/src/lib/stores/libraryContext.test.ts" = 2084
-"frontend/src/lib/stores/libraryContext.ts" = 1178
-"frontend/src/lib/stores/navigation.test.ts" = 2964
-"frontend/src/lib/stores/player.test.ts" = 4761
-"frontend/src/lib/stores/player.ts" = 1751
-"frontend/src/lib/stores/resourceSync.test.ts" = 2019
-"frontend/src/lib/stores/resourceSync.ts" = 1054
-"frontend/src/routes/layout.test.ts" = 1391
-"frontend/src/routes/settings/users/+page.svelte" = 918
-"src/songmaker_acestep_worker/wrapper.py" = 816
-"src/songmaker_cli/jobs/generation.py" = 906
-"src/songmaker_cli/jobs/lora_training.py" = 1376
-"tests/songmaker_acestep_worker/test_wrapper.py" = 1486
-"tests/songmaker_acestep_worker/test_wrapper_train_lora.py" = 1164
-"tests/songmaker_cli/jobs/test_lora_training.py" = 1706
-"tests/songmaker_cli/test_admin_api.py" = 908
-"tests/songmaker_cli/test_api.py" = 4309
-"tests/songmaker_cli/test_db.py" = 2404
-"tests/songmaker_cli/test_db_postgresql.py" = 831
-"tests/songmaker_cli/test_jobs.py" = 3000
-"tests/songmaker_cli/test_library_api.py" = 1611
-"tests/songmaker_cli/test_lora_api.py" = 1138
-"tests/songmaker_cli/test_playlist_api.py" = 1054
-"tests/songmaker_cli/test_queue_streams.py" = 1903
-"tests/songmaker_cli/test_resource_event_api.py" = 1098
-"tests/songmaker_cli/test_scheduler.py" = 1273
-"tests/songmaker_cli/test_server.py" = 1591
-"tests/songmaker_cli/test_sharing_api.py" = 2379
-
 [function_lines."frontend/e2e/helpers.ts"]
 "constructor" = 73
 
