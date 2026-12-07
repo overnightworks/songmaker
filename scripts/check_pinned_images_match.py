@@ -99,8 +99,6 @@ def _platform_mismatches(
 ) -> list[str]:
     compose_image = _compose_image(compose_file, service_name)
     if compose_image is None:
-        if service_name in SERVICE_NAMES:
-            return []  # reported by the compose leg
         return [f"{compose_file}: no '{service_name}' service image"]
     manifest_path = PLATFORM_MANIFESTS[service_name]
     try:
@@ -139,7 +137,7 @@ def run(
             for service_name in PLATFORM_MANIFESTS
             for message in _platform_mismatches(compose_file, service_name, platform_fetch)
         ]
-    for message in messages:
+    for message in dict.fromkeys(messages):  # both legs may report a missing compose service
         print(message, file=sys.stderr)
     return 1 if messages else 0
 

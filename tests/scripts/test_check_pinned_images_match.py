@@ -151,30 +151,44 @@ def test_platform_leg_passes_when_tags_match_whatever_the_digest(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("platform_postgres", "platform_redis", "platform_garage", "drifted_service"),
+    ("compose_garage", "platform_images", "drifted_service"),
     [
         pytest.param(
-            DRIFTED_POSTGRES_PIN, REDIS_PIN, GARAGE_PIN, "postgres", id="platform_postgres_ahead"
+            GARAGE_PIN,
+            (DRIFTED_POSTGRES_PIN, REDIS_PIN, GARAGE_PIN),
+            "postgres",
+            id="platform_postgres_ahead",
         ),
         pytest.param(
-            POSTGRES_PIN, DRIFTED_REDIS_PIN, GARAGE_PIN, "redis", id="platform_redis_ahead"
+            GARAGE_PIN,
+            (POSTGRES_PIN, DRIFTED_REDIS_PIN, GARAGE_PIN),
+            "redis",
+            id="platform_redis_ahead",
         ),
         pytest.param(
-            POSTGRES_PIN, REDIS_PIN, DRIFTED_GARAGE_PIN, "garage", id="platform_garage_ahead"
+            GARAGE_PIN,
+            (POSTGRES_PIN, REDIS_PIN, DRIFTED_GARAGE_PIN),
+            "garage",
+            id="platform_garage_ahead",
+        ),
+        pytest.param(
+            DRIFTED_GARAGE_PIN,
+            (POSTGRES_PIN, REDIS_PIN, GARAGE_PIN),
+            "garage",
+            id="compose_garage_ahead",
         ),
     ],
 )
 def test_platform_leg_fails_when_the_platform_runs_another_tag(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    platform_postgres: str,
-    platform_redis: str,
-    platform_garage: str,
+    compose_garage: str,
+    platform_images: tuple[str, str, str],
     drifted_service: str,
 ) -> None:
-    compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
+    compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN, compose_garage)
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
-    manifests = _platform_manifests(platform_postgres, platform_redis, platform_garage)
+    manifests = _platform_manifests(*platform_images)
 
     assert checker.run(compose, workflow, manifests.__getitem__) == 1
     assert f"{drifted_service} differs from the platform" in capsys.readouterr().err
