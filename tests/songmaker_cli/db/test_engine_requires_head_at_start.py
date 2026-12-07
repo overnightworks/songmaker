@@ -15,6 +15,9 @@ from support.repository_root import REPOSITORY_ROOT
 from songmaker_cli.db.engine import DatabaseNotAtHeadError, init_db
 from songmaker_cli.db.models import Base
 
+pytestmark = pytest.mark.integration
+
+
 BEHIND_REVISION = "ffffffffffff"
 # Alembic's `context` is a process-global proxy, so concurrent upgrades are separate processes,
 # like the init containers of two surge pods.

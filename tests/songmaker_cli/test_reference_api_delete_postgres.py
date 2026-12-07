@@ -16,6 +16,9 @@ from songmaker_cli.db.models import Generation, ReferenceRecording
 from songmaker_cli.jobs._runtime import REFERENCE_DELETED_DURING_TAKE
 from songmaker_cli.reference_audio import RemovalOutcome
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "u1"
 REFERENCE_ID = "reference-1"
 STORED_NAME = "F.wav"

@@ -35,6 +35,8 @@ from songmaker_acestep_worker.settings import DEFAULT_WORKER_BIND_HOST, WorkerSe
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.scheduler import worker_request_headers
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(autouse=True)
 def _local_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,6 +9,8 @@ from support.audio_layouts import AudioLayout
 
 from songmaker_cli.db.queries.generations import delete_generation_files
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("relative_name", "is_deleted"),

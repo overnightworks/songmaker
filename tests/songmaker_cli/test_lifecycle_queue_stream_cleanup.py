@@ -21,6 +21,8 @@ from songmaker_cli.health_types import (
 )
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 
+pytestmark = pytest.mark.integration
+
 
 def _run_loop_for_n_ticks(monkeypatch, app: SimpleNamespace, n: int) -> None:
     """Drive resource_event_cleanup_loop for exactly n sleep/tick cycles."""

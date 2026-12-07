@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from fastapi.testclient import TestClient
 from support.issuer_slot import Person
 from support.oidc_world import World
@@ -12,6 +13,9 @@ from support.web_app import TEST_ORIGIN
 from songmaker_cli.db.models import UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.settings import get_settings
+
+pytestmark = pytest.mark.integration
+
 
 MEMBER = "/apps/songmaker"
 SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"

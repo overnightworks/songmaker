@@ -13,6 +13,8 @@ from songmaker_acestep_engine.progress import AceStepPhase, AceStepProgress
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import default_generate_runner
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(("engine_error", "expected_state", "expected_error"), [
     (None, "done", None),

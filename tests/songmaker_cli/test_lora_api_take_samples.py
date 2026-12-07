@@ -14,6 +14,8 @@ from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import Generation, UserLoraSample
 from songmaker_cli.object_store import ObjectStore, ObjectStoreUnavailableError
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("leftover", ["nothing", "a directory"])
 def test_a_take_whose_audio_is_no_longer_a_file_adds_no_sample(

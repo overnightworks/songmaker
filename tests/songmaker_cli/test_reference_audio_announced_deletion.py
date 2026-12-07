@@ -27,6 +27,9 @@ from songmaker_cli.reference_audio import (
     reconcile_reference_remnants,
 )
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner"
 DAYS = 30
 HOUR = 3

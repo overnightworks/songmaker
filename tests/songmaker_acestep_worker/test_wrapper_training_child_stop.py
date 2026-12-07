@@ -35,6 +35,9 @@ from songmaker_acestep_worker.wrapper import (
     run_train_lora_with_cleanup,
 )
 
+pytestmark = pytest.mark.integration
+
+
 _HEADERS = {"X-Internal-Token": "test-internal-token"}
 _GENERATE_BODY = {"mode": "sft", "config": {"prompt": "test", "lyrics": ""}}
 _HANG_GUARD_SECONDS = 5

@@ -55,6 +55,9 @@ from songmaker_cli.db.queries.jobs import JobStatusUpdate, update_job_status
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 USER_ID = "u-test"
 OTHER_SONG = "s-other"
 

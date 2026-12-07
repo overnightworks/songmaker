@@ -55,6 +55,9 @@ from songmaker_acestep_worker.wrapper import (
     run_train_lora_with_cleanup,
 )
 
+pytestmark = pytest.mark.integration
+
+
 _OPEN_OPERATION = ("GET", "/health")
 _FRAMEWORK_PATHS = ["/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"]
 

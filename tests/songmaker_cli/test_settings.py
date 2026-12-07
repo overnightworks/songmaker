@@ -45,6 +45,9 @@ from songmaker_cli.settings import (
     get_settings,
 )
 
+pytestmark = pytest.mark.integration
+
+
 _REMOVED_COVER_KEYS = ("COVER_EXECUTOR", "COVER_JOB_BUDGET_SECONDS", "COVER_CLI_DEADLINE_SECONDS")
 _RETIRED_KEYS = (
     "POSTGRES_USER",

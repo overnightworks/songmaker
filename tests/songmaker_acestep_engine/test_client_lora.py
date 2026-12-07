@@ -15,6 +15,8 @@ from songmaker_acestep_engine.errors import TaskSubmissionError
 from songmaker_acestep_engine.models import AceStepConfig, AceStepResult
 from songmaker_acestep_engine.training_client import AceStepTrainingClient, TrainingResponseError
 
+pytestmark = pytest.mark.integration
+
 
 def _config(lora_path: str = "") -> AceStepConfig:
     return AceStepConfig(

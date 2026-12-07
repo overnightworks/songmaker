@@ -26,6 +26,9 @@ from songmaker_cli.settings import Settings
 from songmaker_cli.worker_base import WorkerBase
 from songmaker_cli.worker_liveness import owner_leases
 
+pytestmark = pytest.mark.integration
+
+
 WORKER_STOP_BOUND_SECONDS = 10
 
 

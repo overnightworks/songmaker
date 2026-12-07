@@ -66,6 +66,9 @@ from songmaker_cli.scoring.models import (
 )
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 # ── update_job ─────────────────────────────────────────────────────
 
 

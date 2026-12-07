@@ -18,6 +18,9 @@ from songmaker_cli.cleanup import run_cleanup_expired, run_generation_retention
 from songmaker_cli.covers import SONG_COVER_DIRNAME
 from songmaker_cli.db.models import Album, Generation, ReferenceRecording, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner"
 LONG_AGO = datetime.now(timezone.utc) - timedelta(days=3650)
 REFERENCES = ("r1", "r2")

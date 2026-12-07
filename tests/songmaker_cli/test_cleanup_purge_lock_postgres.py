@@ -30,6 +30,9 @@ from songmaker_cli.jobs.take_persistence import persist_generation_row
 from songmaker_cli.parser import AlbumMeta, SongMeta
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner-1"
 RETENTION_RUN = "/api/admin/generation-retention/run"
 TRASHED_LONG_AGO = timedelta(days=400)

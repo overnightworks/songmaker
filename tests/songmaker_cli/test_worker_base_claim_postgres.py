@@ -19,6 +19,8 @@ from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.scoring_worker import ScoringWorker
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def scoring_worker(workers_on_db):

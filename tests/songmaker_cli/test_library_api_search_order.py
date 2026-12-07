@@ -20,6 +20,9 @@ from songmaker_cli.constants import (
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 from songmaker_cli.library_cursor import decode_library_cursor
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "order-owner"
 QUERY = "mix"
 

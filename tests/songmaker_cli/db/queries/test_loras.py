@@ -23,6 +23,9 @@ from songmaker_cli.db.queries.loras import (
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 _USER_A = "u-a"
 _USER_B = "u-b"
 

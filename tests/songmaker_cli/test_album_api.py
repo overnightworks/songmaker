@@ -26,6 +26,9 @@ from songmaker_cli.db.models import (
     Version,
 )
 
+pytestmark = pytest.mark.integration
+
+
 _ADMIN_USER = "admin"
 
 

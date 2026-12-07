@@ -18,6 +18,9 @@ from support.reference_api_world import (
 
 from songmaker_cli.db.models import AuditLog, ReferenceRecording
 
+pytestmark = pytest.mark.integration
+
+
 OLD_STAMP = datetime(2020, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 
 

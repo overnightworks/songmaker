@@ -8,6 +8,8 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 
 from songmaker_cli.db.models import Album, User
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("authenticated", [False, True])
 def test_seeded_router_data_is_committed_before_authenticated_requests(

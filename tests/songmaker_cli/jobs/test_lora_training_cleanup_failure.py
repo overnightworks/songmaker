@@ -12,6 +12,8 @@ from songmaker_cli.jobs.lora_training import (
     completed_training_mode_path,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def test_a_training_mode_record_that_cannot_be_removed_is_logged_as_an_error_and_does_not_raise(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,

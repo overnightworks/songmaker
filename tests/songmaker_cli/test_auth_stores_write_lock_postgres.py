@@ -23,6 +23,8 @@ from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction
 from songmaker_cli.db.models import User, UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 
+pytestmark = pytest.mark.integration
+
 
 def _second_session_times_out_on_the_lock(pg_factory) -> None:
     with pg_factory() as other:

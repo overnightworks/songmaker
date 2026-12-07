@@ -20,7 +20,7 @@ from support.queue_stream_audio import shared_playlist_stream
 from songmaker_cli import queue_streams
 from songmaker_cli.queue_streams import write_concat_file
 
-pytestmark = pytest.mark.usefixtures("fake_queue_stream_build")
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("fake_queue_stream_build")]
 
 
 @dataclass

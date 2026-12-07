@@ -10,6 +10,9 @@ from support.web_app import make_test_app, web_client
 import songmaker_cli.constants as consts
 from songmaker_cli.shared_access import SHARED_RATE_LIMIT_REFUSAL
 
+pytestmark = pytest.mark.integration
+
+
 _BUDGET = 2
 
 

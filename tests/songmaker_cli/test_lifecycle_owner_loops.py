@@ -52,6 +52,9 @@ from songmaker_cli.worker_liveness import (
     worker_kind_leases,
 )
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "this-process"
 ANOTHER = "another-process"
 DEADLINE_SECONDS = 10

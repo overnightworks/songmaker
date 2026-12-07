@@ -39,6 +39,8 @@ from songmaker_cli.db.queries.songs import get_song, soft_delete_song
 from songmaker_cli.request_policies import build_body_size_policy
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 def _seed_owners(session) -> None:
     alice = seed_user(session, "alice", role="user")

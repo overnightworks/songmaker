@@ -19,6 +19,9 @@ from support.reference_link_migration import seed_users
 
 from songmaker_cli.db.models import Album, Generation, Score, Song, Version
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = (
     "songmaker_cli.db.migrations.versions.c4e8a1f72d95_stored_coherence_verdicts_are_deleted"
 )

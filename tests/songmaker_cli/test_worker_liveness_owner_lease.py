@@ -19,6 +19,9 @@ from songmaker_cli.worker_liveness import (
     owner_leases,
 )
 
+pytestmark = pytest.mark.integration
+
+
 LEASED = "leased-owner"
 ABSENT = "absent-owner"
 DEADLINE_SECONDS = 5

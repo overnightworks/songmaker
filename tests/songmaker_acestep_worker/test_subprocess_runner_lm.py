@@ -4,6 +4,8 @@ import pytest
 
 from songmaker_acestep_worker.subprocess_runner import LmInitFailedError, stop_acestep_subprocess
 
+pytestmark = pytest.mark.integration
+
 
 def test_start_stops_the_child_when_its_lm_is_missing(fake_uv) -> None:
     health = fake_uv.health(llm_initialized=False)

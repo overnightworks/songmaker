@@ -19,6 +19,8 @@ from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.errors import ValidationError
 from songmaker_cli.parser import SongMeta
 
+pytestmark = pytest.mark.integration
+
 
 def test_build_ace_config_basic() -> None:
     meta = SongMeta(

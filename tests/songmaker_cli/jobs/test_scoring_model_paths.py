@@ -14,6 +14,8 @@ from songmaker_cli.jobs.scoring import run_scoring_job
 from songmaker_cli.scoring.models import SongScores
 from songmaker_cli.scoring.pipeline import PipelineConfig
 
+pytestmark = pytest.mark.integration
+
 
 def _config_the_scoring_job_hands_the_scorers(seeded_db, tmp_path: Path) -> PipelineConfig:
     with seeded_db() as session:

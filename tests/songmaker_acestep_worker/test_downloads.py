@@ -18,6 +18,8 @@ from songmaker_acestep_worker.downloads import (
 from songmaker_acestep_worker.models import TaskResult
 from songmaker_acestep_worker.task_store import TaskStore
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

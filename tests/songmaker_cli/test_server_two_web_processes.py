@@ -22,6 +22,9 @@ from support.web_cluster_world import sign_in_person
 
 from songmaker_cli.request_policies import build_rate_limit_policy
 
+pytestmark = pytest.mark.integration
+
+
 SIGNED_IN_PATH = "/api/auth/me"
 PERSON_NAME = "pat"
 REQUEST_TIMEOUT_SECONDS = 10.0

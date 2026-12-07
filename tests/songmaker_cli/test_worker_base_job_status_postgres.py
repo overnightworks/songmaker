@@ -17,6 +17,9 @@ from songmaker_cli.job_types import JobFunction, JobStatus, JobType
 from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.scoring_worker import ScoringWorker
 
+pytestmark = pytest.mark.integration
+
+
 JOB_STATUS_UNREADABLE_EVENT = "queued_job.status_unreadable"
 
 

@@ -22,6 +22,9 @@ from songmaker_acestep_worker.lora_training import default_train_lora_runner
 from songmaker_acestep_worker.task_inputs import InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskSnapshot
 
+pytestmark = pytest.mark.integration
+
+
 _WEIGHTS = InputSuffix.SAFETENSORS
 _FAST = {"train_epochs": 1, "poll_interval_seconds": 0.001}
 

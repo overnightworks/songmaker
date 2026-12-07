@@ -19,6 +19,9 @@ from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_jo
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.words import Key
 
+pytestmark = pytest.mark.integration
+
+
 signed_in = reference_api_world.signed_in
 
 MISSING_ID = "no-such-id"

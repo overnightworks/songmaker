@@ -25,6 +25,8 @@ from songmaker_cli.redis_client import (
 )
 from songmaker_cli.server import create_app
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def fake_redis():

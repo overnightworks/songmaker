@@ -17,6 +17,8 @@ from songmaker_acestep_worker.registry_client import (
     default_retry_delays,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

@@ -12,6 +12,8 @@ from songmaker_cli.db.queries.jobs import create_job, get_job
 from songmaker_cli.job_payloads import JobPayload
 from songmaker_cli.job_types import JobType
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(("job_type", "payload"), PAYLOADS)
 def test_a_payload_reads_back_as_the_record_that_was_stored(

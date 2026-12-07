@@ -19,6 +19,9 @@ from songmaker_acestep_worker.heartbeat import GPU_HOLD_LASTS, gpu_hold_locks
 from songmaker_acestep_worker.wrapper import create_app
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
+pytestmark = pytest.mark.integration
+
+
 _LOWERED_TTL_SECONDS = 3
 _BOUND_SECONDS = 5
 

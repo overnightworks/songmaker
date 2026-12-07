@@ -6,6 +6,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 from support.job_owner import an_owner, create_job_of_owner
 from support.object_store import an_unreachable_object_store
 from support.web_app import (
@@ -27,6 +28,8 @@ from songmaker_cli.lifecycle import (
 )
 from songmaker_cli.messages import message
 from songmaker_cli.worker_liveness import owner_leases
+
+pytestmark = pytest.mark.integration
 
 
 def _create_stuck_lora(

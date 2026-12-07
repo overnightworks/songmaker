@@ -28,6 +28,9 @@ from webauth.ports import AuthenticatedUser
 from songmaker_cli.constants import LIBRARY_ITEM_ALBUM, LIBRARY_ITEM_SONG
 from songmaker_cli.db.models import Album, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 ADMIN_ID = "admin"
 

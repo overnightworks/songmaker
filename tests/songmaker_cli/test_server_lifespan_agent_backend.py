@@ -7,9 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from support.web_app import make_app_context, make_fake_redis
 
 from songmaker_cli.server import lifespan
+
+pytestmark = pytest.mark.integration
 
 
 def test_lifespan_closes_the_held_agent_backend_once_the_turns_and_loops_have_ended(

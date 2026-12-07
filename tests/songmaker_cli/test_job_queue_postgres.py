@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
+import pytest
 from support.job_owner import an_owner
 from support.score_jobs import queued_score_job
 from tandem.testing import FakeWakeBus
@@ -15,6 +16,9 @@ from tandem.testing import FakeWakeBus
 from songmaker_cli.db.queries.jobs import claim_next_queued_job, get_job
 from songmaker_cli.job_queue import JobQueue, publish_queue_wake, serve_queue
 from songmaker_cli.job_types import JobStatus, JobType
+
+pytestmark = pytest.mark.integration
+
 
 OWNER = an_owner("queue-worker")
 REACHED_WITHIN_SECONDS = 10

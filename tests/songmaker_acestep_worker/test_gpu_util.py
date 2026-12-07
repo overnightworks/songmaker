@@ -12,6 +12,8 @@ from songmaker_acestep_worker.gpu_util import (
     read_gpu_vram_stats,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture(autouse=True)
 def _clear_pynvml_module():

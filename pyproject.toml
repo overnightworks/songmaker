@@ -167,6 +167,9 @@ select = ["E", "F", "W", "I", "PLE2502"]
 testpaths = ["tests"]
 pythonpath = ["src", "tests", "scripts"]
 addopts = ["-p", "support.environment_defaults", "--durations=0", "--durations-min=1"]
+markers = [
+    "integration: the test module reaches a database, the network, a served app or a started program",
+]
 
 # ---------------------------------------------------------------
 # External tools (must be on system PATH):

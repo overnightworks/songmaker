@@ -12,6 +12,8 @@ from songmaker_cli.constants import LoraStatus
 from songmaker_cli.db.models import UserLora
 from songmaker_cli.messages import Message, message
 
+pytestmark = pytest.mark.integration
+
 
 def _failed_voice(error_message: Message | None) -> UserLora:
     return UserLora(
