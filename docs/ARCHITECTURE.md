@@ -42,7 +42,7 @@ flowchart LR
 
 *Which container does what, and who calls whom. Source: `docker/docker-compose.test.yml`.*
 
-- **PostgreSQL is the source of truth.** A job is a committed row; a Redis wake only tells a worker to look now, and a poll finds a row whose wake was lost.
+- **PostgreSQL is the source of truth.** A job is a committed row; [Persistence and jobs](#persistence-and-jobs) says how a worker finds it.
 - **The music worker holds no GPU.** It claims `generate` jobs, picks an online ACE-Step worker through the scheduler, and masters what comes back. The ACE-Step workers own the GPU, one per GPU, and their number is a deployment choice.
 - **Scoring is separate work.** The scoring worker claims `score` jobs and scores a take.
 - **The co-writer runs inside the web container.** Its turn calls the agent gateway.
@@ -112,7 +112,7 @@ The evidence anchor stamps one day at a time. For each past UTC day that has evi
 
 Every process, the evidence anchor included, writes only [logline](https://github.com/overnightworks/logline)'s JSON lines to stdout under its own service name (`songmaker-web`, `songmaker-music-worker`, `songmaker-scoring-worker`, `songmaker-acestep-worker`, `songmaker-anchor-evidence`). Each claimed job runs in a trace of its own and ends with one `queued_job.ended` line carrying `job_id`, `duration_ms` and `outcome`; the anchor ends with `cron_job.ended`. An alert on a failed job or cron reads those lines. A line names a person by `sub` and a duration by `duration_ms`, because logline drops fields named like its deny list.
 
-`/metrics` and `/health/details` sit behind the monitoring token. The platform's Prometheus scrapes them and owns every alert rule; this repository ships none. `songmaker_last_job_failure_timestamp_seconds` skips a co-writer turn or cover suggestion that ended with a named agent problem: the person reads that reason on the surface, and the gateway's owner watches the gateway.
+`/metrics` and `/health/details` sit behind the monitoring token. The platform's Prometheus scrapes `/metrics` and owns every alert rule; this repository ships none. `songmaker_last_job_failure_timestamp_seconds` skips a co-writer turn or cover suggestion that ended with a named agent problem: the person reads that reason on the surface, and the gateway's owner watches the gateway.
 
 `/health` is readiness and means this process can serve: it answers 503 exactly while PostgreSQL or Redis does not answer. A lease, a lock, a worker or an ACE-Step worker is contended across pods and never decides readiness, so a second pod turns Ready while the first holds them. A degraded status for such a cause stays a 200: a 503 would fail the web container's own healthcheck over another container's GPU and block a deploy for the length of the outage a fix is meant to end.
 
@@ -139,5 +139,5 @@ Every process, the evidence anchor included, writes only [logline](https://githu
 
 - **The GPU is shared with speech.** Its use is agreed with speech's head. Each ACE-Step worker bounds its loaded models by an LRU budget (`VRAM_BUDGET_GB`) and reports its use by heartbeat; scoring adds to the same card when `SCORING_DEVICE` is `cuda`. Too little memory fails a job with a reason the musician reads.
 - **A hung migration blocks every upgrade.** The advisory lock that serialises migrations has no `lock_timeout`.
-- **A Redis outage takes the web pods out of rotation.** Readiness needs Redis, so every pod reports not Ready until it answers, and the pods return on their own without a restart.
+- **A Redis outage takes the web pods out of rotation.** Every pod reports not Ready until Redis answers (see Observability) and returns on its own without a restart.
 - **A process that loses its lease while it lives has its jobs failed.** A Redis outage longer than the lease span lets a sibling fail them with the restart verdict; every later write to those jobs is refused.
