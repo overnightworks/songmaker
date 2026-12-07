@@ -251,6 +251,9 @@ stranger_client = [["tests/songmaker_cli/test_conversation_api_memory.py", "stra
 [clones."tests/songmaker_cli/test_cover_runner.py"]
 _png_bytes = [["tests/songmaker_cli/test_playlist_api.py", "_png_bytes"]]
 
+[adapter_imports]
+tests = 1
+
 [test_twins]
 "tests/conftest.py" = { helpers = 1 }
 "tests/scripts/test_check_backend_shard_identity.py" = { helpers = 1 }
