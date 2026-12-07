@@ -1,0 +1,7 @@
+claim_id = "a81269886dc44d028f6ffc8ada39741e"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "28399692b97a5ffdd6ab3ab96408ac9a76c09fb5"
+branch = "dependabot/docker_compose/docker/compose-images-ad6b3a22b6"
+scope = ["docker/docker-compose.test.yml"]
+opened_commit = "e042f3b92e5d7b27e31b1c9d2d3c4640c46539ca"
