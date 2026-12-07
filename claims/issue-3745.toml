@@ -1,7 +1,0 @@
-claim_id = "e60e2f10666946738bf8dc9ca0f7c285"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
-role = "builder"
-base = "ad5159a4ba62c3b8fca076d5e42b9550058d5c1c"
-branch = "claude/issue-3745-connectivity-first-read-flake"
-scope = ["frontend/src/lib/stores/connectivity.test.ts", "frontend/src/lib/stores/connectivity.ts", "frontend/src/lib/test-utils/network.ts"]
-opened_commit = "a7a9760658145cb1b3feefc8f17436b78f2e5b26"
