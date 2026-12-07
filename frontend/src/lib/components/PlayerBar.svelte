@@ -33,19 +33,10 @@
 		selectedPlaylistDetail
 	} from '#lib/stores/playlists.ts';
 	import { transportBarHidden } from '#lib/stores/transportBar.ts';
-	import {
-		audioPlayer,
-		transportIsBusy,
-		transportOffersPause
-	} from '#lib/services/audioPlayer.svelte.ts';
+	import { audioPlayer, transportIsBusy } from '#lib/services/audioPlayer.svelte.ts';
 	import { REDUCED_MOTION_MEDIA, MINI_PLAYER_WITHOUT_COVER_MEDIA } from '#lib/constants/media.ts';
 	import TransportBarFrame from './TransportBarFrame.svelte';
 	import OfflineStrip from './OfflineStrip.svelte';
-	import {
-		clearMediaSessionPositionState,
-		updateMediaSessionPlaybackState,
-		updateMediaSessionPositionState
-	} from '#lib/services/mediaSession.ts';
 	import { formatTime } from '#lib/utils/format.ts';
 	import { subscribeCompactLayout } from '#lib/utils/compact-layout.ts';
 	import {
@@ -148,18 +139,6 @@
 
 	$effect(() => {
 		if (!current) closeNowPlaying();
-	});
-
-	// A start paused from the lock screen stays there, paused, as a take would.
-	$effect(() => {
-		updateMediaSessionPlaybackState(
-			transportOffersPause(barTransport) ? 'playing' : presentation.holdsStart ? 'paused' : 'none'
-		);
-	});
-
-	$effect(() => {
-		if (shownTake) updateMediaSessionPositionState(shownTime, shownDuration);
-		else clearMediaSessionPositionState();
 	});
 
 	$effect(() => {

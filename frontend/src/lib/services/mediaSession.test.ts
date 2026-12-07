@@ -1,171 +1,109 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
-	clearMediaSessionPositionState,
-	setupMediaSessionHandlers,
-	updateMediaSessionMetadata,
-	updateMediaSessionPlaybackState,
-	updateMediaSessionPositionState
+	routeLockScreenActions,
+	showOnLockScreen,
+	type LockScreen,
+	type LockScreenActions,
+	type LockScreenTitle
 } from './mediaSession';
+import {
+	installMediaSession,
+	pressOnLockScreen,
+	type LockScreenAction
+} from './mediaSession-test-fixtures';
 
-type Action = 'play' | 'pause' | 'stop' | 'nexttrack' | 'previoustrack' | 'seekto';
+const NIGHT_DRIVE: LockScreenTitle = {
+	songTitle: 'Night Drive',
+	artist: 'The Makers',
+	albumTitle: 'After Dark'
+};
 
-interface FakeMediaSession {
-	handlers: Map<Action, MediaSessionActionHandler | null>;
-	metadata: MediaMetadata | null;
-	playbackState: MediaSessionPlaybackState;
-	// Every position state published; null clears it.
-	positionStates: (MediaPositionState | null)[];
-	setPositionState: (state?: MediaPositionState) => void;
-	setActionHandler: (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => void;
+function shown(overrides: Partial<LockScreen> = {}): LockScreen {
+	return { title: null, state: 'none', position: null, ...overrides };
 }
 
-function fakeMediaSession(rejectedAction?: Action): FakeMediaSession {
-	const handlers = new Map<Action, MediaSessionActionHandler | null>();
+function recordingActions(calls: string[]): LockScreenActions {
 	return {
-		handlers,
-		metadata: null,
-		playbackState: 'none',
-		positionStates: [],
-		setPositionState(state) {
-			this.positionStates.push(state ?? null);
-		},
-		setActionHandler(action, handler) {
-			if (action === rejectedAction) throw new Error('unsupported action');
-			handlers.set(action as Action, handler);
-		}
+		play: () => calls.push('play'),
+		pause: () => calls.push('pause'),
+		next: () => calls.push('next'),
+		prev: () => calls.push('prev'),
+		seekTo: (seconds) => calls.push(`seek:${seconds}`)
 	};
 }
 
-function installMediaSession(rejectedAction?: Action): FakeMediaSession {
-	const session = fakeMediaSession(rejectedAction);
-	vi.stubGlobal('navigator', { mediaSession: session });
-	class FakeMediaMetadata {
-		constructor(readonly values: MediaMetadataInit) {}
-	}
-	vi.stubGlobal('MediaMetadata', FakeMediaMetadata);
-	return session;
-}
-
-function callbacks(label: string, calls: string[]) {
-	return {
-		play: () => calls.push(`${label}:play`),
-		pause: () => calls.push(`${label}:pause`),
-		stop: () => calls.push(`${label}:stop`),
-		next: () => calls.push(`${label}:next`),
-		prev: () => calls.push(`${label}:prev`),
-		seekTo: (seconds: number) => calls.push(`${label}:seek:${seconds}`)
-	};
-}
-
-function invoke(
-	session: FakeMediaSession,
-	action: Action,
-	details: Partial<MediaSessionActionDetails> = {}
-): void {
-	session.handlers.get(action)?.(details as MediaSessionActionDetails);
-}
-
-afterEach(() => {
-	const removeCleanupHandlers = setupMediaSessionHandlers(callbacks('cleanup', []));
-	removeCleanupHandlers();
-	vi.unstubAllGlobals();
-	vi.restoreAllMocks();
-});
-
-describe('Media Session handlers', () => {
+describe('routeLockScreenActions', () => {
 	it.each([
 		['play', 'play'],
 		['pause', 'pause'],
-		['stop', 'stop'],
+		['stop', 'pause'],
 		['nexttrack', 'next'],
 		['previoustrack', 'prev']
-	] as const)('routes the %s action to the active player behaviour', (action, expected) => {
+	] as const)('routes the %s key to %s', (key, expected) => {
 		const session = installMediaSession();
 		const calls: string[] = [];
-		const remove = setupMediaSessionHandlers(callbacks('player', calls));
+		routeLockScreenActions(recordingActions(calls));
 
-		invoke(session, action);
+		pressOnLockScreen(session, key);
 
-		expect(calls).toEqual([`player:${expected}`]);
-		remove();
+		expect(calls).toEqual([expected]);
 	});
 
-	it('forwards seek positions but ignores seek actions without a position', () => {
+	it('forwards seek positions but ignores seek keys without a position', () => {
 		const session = installMediaSession();
 		const calls: string[] = [];
-		const remove = setupMediaSessionHandlers(callbacks('player', calls));
+		routeLockScreenActions(recordingActions(calls));
 
-		invoke(session, 'seekto', { seekTime: 42 });
-		invoke(session, 'seekto');
+		pressOnLockScreen(session, 'seekto', { seekTime: 42 });
+		pressOnLockScreen(session, 'seekto');
 
-		expect(calls).toEqual(['player:seek:42']);
-		remove();
+		expect(calls).toEqual(['seek:42']);
 	});
 
-	it('leaves the currently active owner in place when an older owner is removed', () => {
-		const session = installMediaSession();
-		const calls: string[] = [];
-		const removeBase = setupMediaSessionHandlers(callbacks('base', calls));
-		const removeTemporary = setupMediaSessionHandlers(callbacks('temporary', calls));
+	it.each(['play', 'stop', 'seekto'] as const)(
+		'keeps the other keys when the browser rejects the %s key',
+		(rejected: LockScreenAction) => {
+			const session = installMediaSession(rejected);
+			const calls: string[] = [];
+			routeLockScreenActions(recordingActions(calls));
 
-		removeBase();
-		invoke(session, 'pause');
-		removeTemporary();
-		invoke(session, 'pause');
+			pressOnLockScreen(session, 'pause');
 
-		expect(calls).toEqual(['temporary:pause']);
-	});
-
-	it('continues with supported actions when the browser rejects one action', () => {
-		const session = installMediaSession('stop');
-		const calls: string[] = [];
-		const remove = setupMediaSessionHandlers(callbacks('player', calls));
-
-		invoke(session, 'play');
-
-		expect(calls).toEqual(['player:play']);
-		remove();
-	});
-
-	it('does nothing when the browser has no Media Session API', () => {
-		vi.stubGlobal('navigator', {});
-		const calls: string[] = [];
-
-		expect(() => {
-			const remove = setupMediaSessionHandlers(callbacks('player', calls));
-			remove();
-			updateMediaSessionMetadata(null);
-			updateMediaSessionPlaybackState('playing');
-			updateMediaSessionPositionState(1, 2);
-		}).not.toThrow();
-		expect(calls).toEqual([]);
-	});
+			expect(calls).toEqual(['pause']);
+		}
+	);
 });
 
-describe('Media Session state', () => {
-	it('publishes playback metadata and clears it when nothing is playing', () => {
+describe('showOnLockScreen', () => {
+	it('names the playing take and clears the name when nothing plays', () => {
 		const session = installMediaSession();
 
-		updateMediaSessionMetadata({
-			songTitle: 'Night Drive',
-			artist: 'The Makers',
-			albumTitle: 'After Dark'
-		} as Parameters<typeof updateMediaSessionMetadata>[0]);
+		showOnLockScreen(shown({ title: NIGHT_DRIVE }));
+		const named = { title: session.metadata?.title, album: session.metadata?.album };
+		showOnLockScreen(shown());
 
-		expect((session.metadata as unknown as { values: MediaMetadataInit }).values).toEqual({
-			title: 'Night Drive',
-			artist: 'The Makers',
-			album: 'After Dark'
-		});
-		updateMediaSessionMetadata(null);
+		expect(named).toEqual({ title: 'Night Drive', album: 'After Dark' });
 		expect(session.metadata).toBeNull();
 	});
 
-	it.each(['none', 'paused', 'playing'] as const)('publishes the %s playback state', (state) => {
+	it('writes a name only when it differs from the one shown', () => {
 		const session = installMediaSession();
 
-		updateMediaSessionPlaybackState(state);
+		showOnLockScreen(shown({ title: NIGHT_DRIVE }));
+		showOnLockScreen(shown({ title: { ...NIGHT_DRIVE } }));
+		showOnLockScreen(shown());
+		showOnLockScreen(shown());
+		showOnLockScreen(shown({ title: { ...NIGHT_DRIVE, artist: 'Someone Else' } }));
+
+		expect(session.titleWrites).toEqual(['Night Drive', null, 'Night Drive']);
+	});
+
+	it.each(['none', 'paused', 'playing'] as const)('shows the %s play state', (state) => {
+		const session = installMediaSession();
+		session.playbackState = state === 'none' ? 'playing' : 'none';
+
+		showOnLockScreen(shown({ state }));
 
 		expect(session.playbackState).toBe(state);
 	});
@@ -174,10 +112,10 @@ describe('Media Session state', () => {
 		[-2, 10, { duration: 10, playbackRate: 1, position: 0 }],
 		[12, 10, { duration: 10, playbackRate: 1, position: 10 }],
 		[4, 10, { duration: 10, playbackRate: 1, position: 4 }]
-	])('limits a position of %s to the playable duration', (position, duration, expected) => {
+	])('limits a position of %s to the playable duration', (seconds, duration, expected) => {
 		const session = installMediaSession();
 
-		updateMediaSessionPositionState(position, duration);
+		showOnLockScreen(shown({ position: { seconds, duration } }));
 
 		expect(session.positionStates).toEqual([expected]);
 	});
@@ -187,29 +125,39 @@ describe('Media Session state', () => {
 		[1, Number.NaN],
 		[1, 0],
 		[1, -2]
-	])('does not publish an invalid position state for %s/%s', (position, duration) => {
+	])('shows no position for %s of %s', (seconds, duration) => {
 		const session = installMediaSession();
 
-		updateMediaSessionPositionState(position, duration);
+		showOnLockScreen(shown({ position: { seconds, duration } }));
 
 		expect(session.positionStates).toEqual([]);
 	});
 
 	it('clears the position a take left on the lock screen', () => {
 		const session = installMediaSession();
-		updateMediaSessionPositionState(4, 10);
+		showOnLockScreen(shown({ position: { seconds: 4, duration: 10 } }));
 
-		clearMediaSessionPositionState();
+		showOnLockScreen(shown());
 
 		expect(session.positionStates.at(-1)).toBeNull();
 	});
 
 	it('ignores a browser rejection of an otherwise valid position state', () => {
 		const session = installMediaSession();
-		session.setPositionState = () => {
+		session.setPositionState = vi.fn(() => {
 			throw new Error('unsupported position state');
-		};
+		});
 
-		expect(() => updateMediaSessionPositionState(1, 2)).not.toThrow();
+		expect(() => showOnLockScreen(shown({ position: { seconds: 1, duration: 2 } }))).not.toThrow();
+	});
+
+	it('does nothing when the browser has no Media Session API', () => {
+		const calls: string[] = [];
+
+		expect(() => {
+			routeLockScreenActions(recordingActions(calls));
+			showOnLockScreen(shown({ title: NIGHT_DRIVE, state: 'playing' }));
+		}).not.toThrow();
+		expect(calls).toEqual([]);
 	});
 });

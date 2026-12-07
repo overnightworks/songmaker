@@ -876,33 +876,41 @@ classic), classic per-track playback uses
 `audioPlayer.loadUrl(info, url)` — the URL-owning sibling of `load()` that lets
 classic share recovery/probing work against a `/shared/.../audio/...` URL instead
 of the app's `/audio/{mp3_path}` convention. `SharePlayback.start()` first calls
-`audioPlayer.unload()` while the app's callbacks are still installed, so a
-take the signed-in app was playing is gone — and the app's media session
-hears it go — before the share page shows anything (`SharedCollection` calls
-it untracked, so the player state those callbacks read never restarts the
-share and unloads what Play just started); it then installs its own
-`AudioPlayerCallbacks` via `audioPlayer.swapCallbacks()` (`onAuthLost: null`,
-`onCurrentChange` resyncing its own queue position and naming the playing
-song on the lock screen — title, artist and album only, no action handlers —
-while it holds the player; never the app's `windowEnded` store) and `stop()`
-clears that title, then calls `audioPlayer.restoreCallbacks()` and
-`audioPlayer.unload()`, so a logged-in
-tab that navigates into a share route and back never carries share state (or
-loses the app's callbacks) into the app. Both calls hand the player over
-through one place, which opens a new tenure (`audioPlayer.tenure`) and tells
-the owner it leaves (`onPlayerTaken`). The tenure decides whether work still
-waiting on the server may touch the player: the app's play starts and its
-restore of the last playback, and the share's track waiting on its stream,
-each keep the tenure they began in and load nothing once
-`audioPlayer.changedHandsSince(tenure)` — even after the player came back, so
-a request the app sent before a share link answers into neither the share
-nor the app the listener returned to. On `onPlayerTaken` the app aborts the
-requests and network waits still out, drops the Play pressed during a
-restore, and clears the lock screen's title and playing state; and
-`stores/player.ts` loads or readies a take (`loadQueueTake`,
-`preloadNextTake`) only while its own callbacks hold the player
-(`playsTheAppsTakes`), so the lock screen's Next, which runs the app's on a
-share page too, never puts a private take under a share page (#1391).
+`audioPlayer.unload()` while the app's owner is still seated, so a
+take the signed-in app was playing is gone — and the app hears it go — before
+the share page shows anything (`SharedCollection` calls it untracked, so the
+player state the app's owner reads never restarts the share and unloads what
+Play just started); it then seats its own `SeatedOwner` via
+`audioPlayer.seat()` (`onAuthLost: null`, `onCurrentChange` resyncing its own
+queue position; never the app's `windowEnded` store) and `stop()` calls the
+seat's `leave()` and `audioPlayer.unload()`, so a logged-in tab that navigates
+into a share route and back never carries share state (or loses the app's
+owner) into the app.
+
+One owner sits at the player at a time, and the seat it holds ends for good
+when another owner is seated: `seat()` hands the player over through one place
+and tells the owner it leaves (`onPlayerTaken`), and `leave()` seats again the
+owner the seat replaced. A seat decides whether work still waiting on the
+server may touch the player: the app's play starts and its restore of the last
+playback, and the share's track waiting on its stream, each keep the seat they
+began in and load nothing once it is no longer `held` — even after the player
+came back, so a request the app sent before a share link answers into neither
+the share nor the app the listener returned to. On `onPlayerTaken` the app
+aborts the requests and network waits still out and drops the Play pressed
+during a restore; and `stores/player.ts` loads or readies a take
+(`loadQueueTake`, `preloadNextTake`) only while its own owner is seated
+(`playsTheAppsTakes`), so what resumes or restores never puts a private take
+under a share page.
+
+The seated owner is also the lock screen's one source. `services/mediaSession.ts`
+is the only module that reads or writes `navigator.mediaSession`, and the
+engine (`audioPlayer.svelte.ts`) is its only caller: it routes the six keys
+(play, pause, stop, seek, Next, Previous) to whoever is seated when they are
+pressed, and follows the seated owner's `lockScreen()` (title, play state,
+position) with no component mounted, so the app's lock screen no longer
+depends on the bar being on the page. The app owner shows the song a waiting
+start will play, else the take loaded; a share owner shows the playing track
+and acts on its keys, per track or on the stream, with shuffle on or off.
 A share has an end (#1374 rule 7): `SharePlayback` marks each stream
 manifest it receives `windowed`, so the engine stops after the last track and
 signals `window-end` instead of wrapping, classic mode's `canNext`/`canPrev`

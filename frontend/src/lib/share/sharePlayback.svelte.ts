@@ -7,9 +7,10 @@
 import type { QueueStreamManifest, QueueStreamTrackItem } from '#lib/api/types.ts';
 import {
 	audioPlayer,
-	type AudioPlayerCallbacks,
+	lockScreenStateOf,
 	type PlaybackInfo,
-	type PlayerTenure
+	type Seat,
+	type SeatedOwner
 } from '#lib/services/audioPlayer.svelte.ts';
 import {
 	playableTracks,
@@ -17,7 +18,7 @@ import {
 	type PlayableTrack,
 	type SharedCollectionView
 } from './sharedCollection';
-import { updateMediaSessionMetadata } from '#lib/services/mediaSession.ts';
+import type { LockScreen } from '#lib/services/mediaSession.ts';
 import { shuffled } from '#lib/utils/shuffle.ts';
 import type { QueueRowItem, QueueViewModel } from '#lib/stores/queue.ts';
 
@@ -39,15 +40,6 @@ interface StreamPlace {
 	manifest: QueueStreamManifest;
 	track: QueueStreamTrackItem;
 }
-
-const NO_CALLBACKS: AudioPlayerCallbacks = {
-	onEnded: null,
-	onPlaybackStarted: null,
-	onAuthLost: null,
-	onStreamRebuild: null,
-	onCurrentChange: null,
-	networkFailureIsAnnounced: () => false
-};
 
 function shuffledAfterAnchor(
 	tracks: PlayableTrack[],
@@ -72,12 +64,11 @@ export class SharePlayback {
 	private activeIndex = $state(-1);
 	private manifest: QueueStreamManifest | null = $state(null);
 	private fetchStream: ShareStreamFetcher | null = null;
-	private previousCallbacks: AudioPlayerCallbacks = NO_CALLBACKS;
-	// The hold on the player start() was given. Each request that waits on
-	// the server keeps the tenure it began in, never this field: a share that
-	// gave the player back and was started again holds a new one, so nothing
-	// the earlier start asked for lands in the player or the manifest (#1391).
-	private tenure: PlayerTenure | null = null;
+	// The seat start() was given. Each request that waits on the server keeps
+	// the seat it began in, never this field: a share that gave the player
+	// back and was started again holds a new one, so nothing the earlier start
+	// asked for lands in the player or the manifest.
+	private seat: Seat | null = null;
 
 	readonly currentTrack = $derived(this.playOrder[this.activeIndex] ?? null);
 
@@ -119,11 +110,9 @@ export class SharePlayback {
 
 	// A share shows only what was shared: whatever the signed-in app was
 	// playing is dropped before the share takes the player over, while the
-	// app's own callbacks still hear that take go.
+	// app's own owner still hears that take go.
 	start(collection: SharedCollectionView, fetchStream: ShareStreamFetcher | null): void {
 		audioPlayer.unload();
-		// Reassigned right after the swap below, which is what creates this share's tenure.
-		let tenure = audioPlayer.tenure;
 		this.collection = collection;
 		this.baseTracks = playableTracks(collection.tracks);
 		this.playOrder = [...this.baseTracks];
@@ -132,7 +121,18 @@ export class SharePlayback {
 		this.shuffle = false;
 		this.ended = false;
 		this.fetchStream = fetchStream;
-		this.previousCallbacks = audioPlayer.swapCallbacks({
+		this.seat = audioPlayer.seat(this.ownerOf(fetchStream));
+	}
+
+	stop(): void {
+		this.seat?.leave();
+		audioPlayer.unload();
+	}
+
+	// What the lock screen shows and acts on while this share holds the
+	// player: the playing track's title, state and position, and its keys.
+	private ownerOf(fetchStream: ShareStreamFetcher | null): SeatedOwner {
+		return {
 			onEnded: (reason) => {
 				if (reason === 'window-end' || !this.canNext) this.ended = true;
 				else this.next();
@@ -141,18 +141,28 @@ export class SharePlayback {
 				this.ended = false;
 			},
 			onAuthLost: null,
-			onStreamRebuild: fetchStream ? () => this.rebuildManifest(fetchStream, tenure) : null,
-			onCurrentChange: (current) => this.resyncActiveIndex(current),
-			networkFailureIsAnnounced: () => false
-		});
-		tenure = audioPlayer.tenure;
-		this.tenure = tenure;
+			onStreamRebuild: fetchStream
+				? () => this.rebuildManifest(fetchStream, audioPlayer.seated)
+				: null,
+			onCurrentChange: (current) => this.locateActiveIndex(current),
+			networkFailureIsAnnounced: () => false,
+			lockScreen: () => this.lockScreen(),
+			play: () => audioPlayer.play(),
+			pause: () => audioPlayer.pause(),
+			next: () => this.next(),
+			prev: () => this.prev(),
+			seekTo: (seconds) => this.seek(seconds)
+		};
 	}
 
-	stop(): void {
-		if (this.holdsThePlayer()) updateMediaSessionMetadata(null);
-		audioPlayer.restoreCallbacks(this.previousCallbacks);
-		audioPlayer.unload();
+	private lockScreen(): LockScreen {
+		const track = this.currentTrack;
+		const collection = this.collection;
+		return {
+			title: collection && track ? trackPlaybackInfo(collection, track) : null,
+			state: lockScreenStateOf(audioPlayer.transport, track !== null),
+			position: track ? { seconds: audioPlayer.currentTime, duration: audioPlayer.duration } : null
+		};
 	}
 
 	// The share's one Play: it starts the first track, pauses or resumes the
@@ -222,14 +232,14 @@ export class SharePlayback {
 
 	private async playTrack(track: PlayableTrack, start: TrackStart = FROM_THE_TOP): Promise<void> {
 		const collection = this.collection;
-		const tenure = this.tenure;
-		if (!collection || tenure === null) return;
+		const seat = this.seat;
+		if (!collection || seat === null) return;
 		this.ended = false;
 		// Without a stream the track loads in the same task as the press, which
 		// a browser needs to let it sound.
 		const fetchStream = this.streamFetcher();
-		const place = fetchStream ? await this.streamPlaceOf(track, tenure, fetchStream) : null;
-		if (!this.stillHolds(tenure)) return;
+		const place = fetchStream ? await this.streamPlaceOf(track, seat, fetchStream) : null;
+		if (!seat.held) return;
 		if (place) {
 			audioPlayer.loadStream(place.manifest, place.track.index, {
 				autoplay: start.autoplay,
@@ -249,24 +259,16 @@ export class SharePlayback {
 	// had, or does not hold it.
 	private async streamPlaceOf(
 		track: PlayableTrack,
-		tenure: PlayerTenure,
+		seat: Seat,
 		fetchStream: ShareStreamFetcher
 	): Promise<StreamPlace | null> {
 		try {
-			const manifest = await this.ensureManifest(tenure, fetchStream);
+			const manifest = await this.ensureManifest(seat, fetchStream);
 			const streamTrack = manifest.tracks.find((t) => this.streamKeyOf(t) === track.key);
 			return streamTrack ? { manifest, track: streamTrack } : null;
 		} catch {
 			return null;
 		}
-	}
-
-	private stillHolds(tenure: PlayerTenure): boolean {
-		return !audioPlayer.changedHandsSince(tenure);
-	}
-
-	private holdsThePlayer(): boolean {
-		return this.tenure !== null && this.stillHolds(this.tenure);
 	}
 
 	private advanceClassic(direction: 1 | -1): void {
@@ -279,7 +281,7 @@ export class SharePlayback {
 	}
 
 	private async ensureManifest(
-		tenure: PlayerTenure,
+		seat: Seat,
 		fetchStream: ShareStreamFetcher
 	): Promise<QueueStreamManifest> {
 		if (
@@ -289,7 +291,7 @@ export class SharePlayback {
 			return this.manifest;
 		}
 		const manifest = await this.fetchWindowedStream(fetchStream);
-		if (this.stillHolds(tenure)) this.manifest = manifest;
+		if (seat.held) this.manifest = manifest;
 		return manifest;
 	}
 
@@ -301,11 +303,11 @@ export class SharePlayback {
 
 	private async rebuildManifest(
 		fetchStream: ShareStreamFetcher,
-		tenure: PlayerTenure
+		seat: Seat
 	): Promise<QueueStreamManifest | null> {
 		try {
 			const fresh = await this.fetchWindowedStream(fetchStream);
-			if (!this.stillHolds(tenure)) return null;
+			if (!seat.held) return null;
 			this.manifest = fresh;
 			return fresh;
 		} catch {
@@ -319,18 +321,6 @@ export class SharePlayback {
 
 	private streamTrackFor(track: PlayableTrack): QueueStreamTrackItem | undefined {
 		return this.manifest?.tracks.find((t) => this.streamKeyOf(t) === track.key);
-	}
-
-	private resyncActiveIndex(current: PlaybackInfo | null): void {
-		this.locateActiveIndex(current);
-		this.nameOnLockScreen();
-	}
-
-	private nameOnLockScreen(): void {
-		const track = this.currentTrack;
-		updateMediaSessionMetadata(
-			this.collection && track ? trackPlaybackInfo(this.collection, track) : null
-		);
 	}
 
 	private locateActiveIndex(current: PlaybackInfo | null): void {

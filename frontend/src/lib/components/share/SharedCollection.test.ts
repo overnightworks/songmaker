@@ -338,11 +338,12 @@ describe('SharedCollection player page (#1391)', () => {
 		'keeps playing a shared %s once Play is pressed, while the app still owned the player',
 		async (kind) => {
 			stubLayout(true);
-			// The app's own callbacks read the player's state when its take goes
+			// The app's own owner reads the player's state when its take goes
 			// (stores/player#handleCurrentChange), and the page takes the player
-			// over while they are installed.
-			const appCallbacks = audioPlayer.swapCallbacks({
-				...audioPlayer.currentCallbacks,
+			// over while it is seated.
+			const appOwner = audioPlayer.seated.owner;
+			audioPlayer.seat({
+				...appOwner,
 				onCurrentChange: () => void audioPlayer.status
 			});
 			const target = await renderSharedSong(kind);
@@ -352,7 +353,7 @@ describe('SharedCollection player page (#1391)', () => {
 			const playing = audioPlayer.current?.songTitle ?? null;
 			if (mounted) await unmount(mounted);
 			mounted = undefined;
-			audioPlayer.restoreCallbacks(appCallbacks);
+			audioPlayer.seat(appOwner);
 
 			expect(playing).toBe('Neon Tide');
 		}
