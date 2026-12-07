@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Final
@@ -16,13 +18,31 @@ JOB_ERROR_WORKER_STREAM_SILENT: Final[str] = "Worker stream went silent"
 HTTP_NOT_FOUND: Final[str] = "Not Found"
 AUDIO_FILE_NOT_FOUND: Final[str] = "Audio file not found"
 
-# The two PWA icon files SvelteKit's static build emits. Shared by
-# server.py (SPA-fallback 404 exclusion, see `_pwa_exact_paths`) and
-# rate_limit.py (per-IP budget exemption) so the two never drift.
-PWA_ICON_PATHS: Final[frozenset[str]] = frozenset({
-    "/icon-192.png",
-    "/icon-512.png",
-})
+
+@dataclass(frozen=True)
+class RootStaticFile:
+    """A file of the frontend build served at the site root under its own name."""
+
+    path: str
+    media_type: str
+    headers: Mapping[str, str] = field(default_factory=dict)
+
+
+# The one owner of the root static files: the routes, the SPA-fallback 404 exclusion and the
+# per-IP rate-limit exemption all read it.
+ROOT_STATIC_FILES: Final[tuple[RootStaticFile, ...]] = (
+    RootStaticFile("/favicon.svg", "image/svg+xml"),
+    RootStaticFile("/robots.txt", "text/plain"),
+    RootStaticFile("/manifest.webmanifest", "application/manifest+json"),
+    RootStaticFile("/icon-192.png", "image/png"),
+    RootStaticFile("/icon-512.png", "image/png"),
+    RootStaticFile(
+        "/service-worker.js", "application/javascript", {"Service-Worker-Allowed": "/"}
+    ),
+)
+ROOT_STATIC_PATHS: Final[frozenset[str]] = frozenset(
+    root_file.path for root_file in ROOT_STATIC_FILES
+)
 
 MODEL_AVAILABLE_MODES: Final[frozenset[str]] = frozenset({
     "turbo",

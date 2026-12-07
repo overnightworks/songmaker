@@ -32,6 +32,7 @@ from support.web_app import (
     web_client,
 )
 
+from songmaker_cli.constants import ROOT_STATIC_FILES, RootStaticFile
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, UserSession, Version
 from songmaker_cli.db.queries.auth import create_session as create_db_session
 from songmaker_cli.db.queries.jobs import create_job
@@ -1542,15 +1543,15 @@ def _pwa_test_app(tmp_path: Path, factory, *, create_files: bool) -> TestClient:
         (sk_dir / "manifest.webmanifest").write_text('{"name":"Songmaker"}')
         (sk_dir / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
         (sk_dir / "icon-512.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (sk_dir / "robots.txt").write_text("User-agent: *\nDisallow:\n")
+        (sk_dir / "favicon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
 
     ctx = make_app_context(db=factory, audio_dir=audio_dir, data_dir=data_dir)
     app = create_app(audio_dir, data_dir, tmp_path, ctx=ctx)
     return web_client(app)
 
 
-def test_service_worker_served_with_correct_mime_and_sw_allowed_header(
-    tmp_path: Path, pg_factory,
-) -> None:
+def test_service_worker_served_with_mime_and_sw_allowed_header(tmp_path: Path, pg_factory) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=True)
     resp = client.get("/service-worker.js")
     assert resp.status_code == 200
@@ -1558,29 +1559,22 @@ def test_service_worker_served_with_correct_mime_and_sw_allowed_header(
     assert resp.headers["Service-Worker-Allowed"] == "/"
 
 
-@pytest.mark.parametrize("path,expected_mime", [
-    ("/manifest.webmanifest", "application/manifest+json"),
-    ("/icon-192.png", "image/png"),
-    ("/icon-512.png", "image/png"),
-])
+@pytest.mark.parametrize("root_file", ROOT_STATIC_FILES, ids=lambda root_file: root_file.path)
 def test_pwa_static_served_with_correct_mime(
-    tmp_path: Path, path: str, expected_mime: str, pg_factory,
+    tmp_path: Path, root_file: RootStaticFile, pg_factory,
 ) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=True)
-    resp = client.get(path)
+    resp = client.get(root_file.path)
     assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith(expected_mime)
+    assert resp.headers["content-type"].startswith(root_file.media_type)
 
 
-@pytest.mark.parametrize("path", [
-    "/service-worker.js",
-    "/manifest.webmanifest",
-    "/icon-192.png",
-    "/icon-512.png",
-])
-def test_pwa_route_honest_404_when_file_missing(tmp_path: Path, path: str, pg_factory) -> None:
+@pytest.mark.parametrize("root_file", ROOT_STATIC_FILES, ids=lambda root_file: root_file.path)
+def test_pwa_route_honest_404_when_file_missing(
+    tmp_path: Path, root_file: RootStaticFile, pg_factory,
+) -> None:
     client = _pwa_test_app(tmp_path, pg_factory, create_files=False)
-    resp = client.get(path)
+    resp = client.get(root_file.path)
     assert resp.status_code == 404
     assert resp.headers.get("content-type", "").startswith("application/json")
     assert b"<html" not in resp.content

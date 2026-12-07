@@ -381,6 +381,9 @@ push to `/library` whose address has not moved yet, is read as written.
 `routes/addresses.ts` owning both paths: JSON cannot carry a comment, the value
 is Home by rule 31, and `server.py` and the service worker hold no route list
 that could follow `HOME_ROUTE_PATH`.
+The root static files of the build (favicon, `robots.txt`, manifest, icons, service worker) are one
+table, `ROOT_STATIC_FILES` in `constants.py`, with their media types: `server.py` serves each from it,
+and the rate-limit exemption reads the same paths. A missing file answers 404, never the SPA shell.
 `writeLibraryHistory` in
 `stores/libraryContext.ts` is the single owner of every library history
 write, and every write goes through SvelteKit's router (issue #1165), so each
