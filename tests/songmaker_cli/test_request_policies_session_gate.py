@@ -79,6 +79,11 @@ PUBLIC_PAGES = {
 MONITORING_PROBES = {
     "readiness": HEALTH_PATH, "metrics": METRICS_PATH, "monitoring details": HEALTH_DETAILS_PATH,
 }
+# What each probe answers without a monitoring token: readiness is open, the others refuse.
+MONITORING_PROBE_STATUS = {"readiness": 200, "metrics": 401, "monitoring details": 401}
+REFUSING_MONITORING_PROBES = [
+    address for name, address in MONITORING_PROBES.items() if MONITORING_PROBE_STATUS[name] == 401
+]
 # The methods each opened path refuses: a page opens for reading, a probe for GET alone.
 REFUSED_METHODS = [
     pytest.param(address, method, id=f"{name}-{method}")
@@ -519,9 +524,8 @@ def test_the_two_manifest_routes_of_a_share_open_for_post_alone(
 @pytest.mark.parametrize(
     ("address", "status"),
     [
-        pytest.param(HEALTH_PATH, 200, id="readiness"),
-        pytest.param(METRICS_PATH, 401, id="metrics"),
-        pytest.param(HEALTH_DETAILS_PATH, 401, id="monitoring details"),
+        pytest.param(address, MONITORING_PROBE_STATUS[name], id=name)
+        for name, address in MONITORING_PROBES.items()
     ],
 )
 def test_readiness_and_monitoring_leave_the_stored_expiry_of_a_live_session_alone(
@@ -538,7 +542,7 @@ def test_readiness_and_monitoring_leave_the_stored_expiry_of_a_live_session_alon
 
 
 @pytest.mark.parametrize("state", ["none", "live"])
-@pytest.mark.parametrize("address", [METRICS_PATH, HEALTH_DETAILS_PATH])
+@pytest.mark.parametrize("address", REFUSING_MONITORING_PROBES)
 def test_monitoring_answers_its_own_401_to_a_navigation_and_a_session_is_no_proof(
     gate_world: GateWorld, address: str, state: str,
 ) -> None:
