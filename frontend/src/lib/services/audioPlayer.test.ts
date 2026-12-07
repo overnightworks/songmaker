@@ -1,5 +1,4 @@
 import { makeGeneration as makeGen } from '#lib/test-utils/factories.ts';
-import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueStreamManifest } from '#lib/api/types.ts';
 import { words } from '#lib/words/en.ts';
@@ -2308,7 +2307,14 @@ describe('the lock screen', () => {
 		const session = installMediaSession();
 		vi.resetModules();
 		const fresh = await import('./audioPlayer.svelte');
-		return { session, player: fresh.audioPlayer, lockScreenStateOf: fresh.lockScreenStateOf };
+		// The player's effects run in the Svelte runtime it was built with.
+		const { flushSync } = await import('svelte');
+		return {
+			session,
+			flushSync,
+			player: fresh.audioPlayer,
+			lockScreenStateOf: fresh.lockScreenStateOf
+		};
 	}
 
 	const KEYS = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack', 'seekto'] as const;
@@ -2356,7 +2362,7 @@ describe('the lock screen', () => {
 	});
 
 	it('shows what the seated owner says, and follows a change of hands', async () => {
-		const { session, player, lockScreenStateOf } = await playerWithLockScreen();
+		const { session, flushSync, player, lockScreenStateOf } = await playerWithLockScreen();
 		const takeOwner = seatedOwner({
 			lockScreen: () => ({
 				title: player.current,
