@@ -17,6 +17,8 @@ from songmaker_cli.generate import (
 )
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
+pytestmark = pytest.mark.integration
+
 
 def test_decode_audio_success(make_stereo_wav_bytes: Callable[..., bytes]) -> None:
     from songmaker_acestep_engine.models import AceStepResult

@@ -10,6 +10,9 @@ from songmaker_cli.db.models import Job
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.messages import Message, message
 
+pytestmark = pytest.mark.integration
+
+
 NOW = datetime(2030, 1, 1, 0, 10, tzinfo=timezone.utc)
 
 

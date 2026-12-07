@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
 from support.mcp_tool_table import BOB
 from support.mcp_world import McpWorld
+
+pytestmark = pytest.mark.integration
 
 
 def test_a_second_preset_of_the_same_name_is_refused_with_its_sentence_and_key(

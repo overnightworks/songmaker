@@ -20,6 +20,9 @@ from support.reference_api_world import (
 from support.token_world import TokenWorld, make_token_world
 from support.web_app import TEST_ORIGIN
 
+pytestmark = pytest.mark.integration
+
+
 signed_in = reference_api_world.signed_in
 
 

@@ -30,6 +30,9 @@ from songmaker_acestep_worker.subprocess_runner import LmInitFailedError, Subpro
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload, create_app
 
+pytestmark = pytest.mark.integration
+
+
 _HEADERS = {"X-Internal-Token": "test-internal-token"}
 _WORKER_ID = "acestep-worker-0"
 _TAIL = "ValueError: LM weights missing"

@@ -29,6 +29,8 @@ from songmaker_cli.db.models import (
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.mcp_server import auth
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def ownership_factory(pg_factory):

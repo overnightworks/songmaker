@@ -22,6 +22,9 @@ from songmaker_cli.db.queries.playlists import enable_playlist_sharing
 from songmaker_cli.db.queries.songs import enable_song_sharing
 from songmaker_cli.db.soft_delete import include_deleted
 
+pytestmark = pytest.mark.integration
+
+
 _VERSION_COLUMNS = (
     "song_id", "version_number", "lyrics", "prompt", "bpm", "key_scale", "reference_recording_id",
 )

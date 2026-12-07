@@ -11,6 +11,8 @@ from songmaker_cli.db.models import Album, Generation, Rating, Score, Song, Vers
 from songmaker_cli.db.queries.generations import bulk_delete_generations, delete_generation
 from songmaker_cli.db.queries.versions import delete_version
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def session(pg_factory) -> Iterator[Session]:

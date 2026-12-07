@@ -22,6 +22,9 @@ from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lifecycle import reap_stale_jobs
 from songmaker_cli.worker_liveness import JobOwnerStamp
 
+pytestmark = pytest.mark.integration
+
+
 NOW = datetime(2030, 1, 1, tzinfo=timezone.utc)
 SESSION_ID = "s" * 43
 

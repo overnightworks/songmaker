@@ -38,6 +38,9 @@ from songmaker_cli.job_timing import (
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.worker_liveness import JobOwner
 
+pytestmark = pytest.mark.integration
+
+
 MARGIN_SECONDS = 5.0
 CRASH_DEADLINE_SECONDS = 30.0
 LOOP_FAILING_DEADLINE_SECONDS = 40.0

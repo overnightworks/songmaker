@@ -28,6 +28,8 @@ from songmaker_cli.db.queries.jobs import (
 )
 from songmaker_cli.job_types import JobStatus, JobType
 
+pytestmark = pytest.mark.integration
+
 
 def test_a_reaper_that_loses_its_race_leaves_the_competitors_row_and_session(
     pg_factory,

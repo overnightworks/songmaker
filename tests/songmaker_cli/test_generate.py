@@ -23,6 +23,8 @@ from songmaker_cli.generate import (
 )
 from songmaker_cli.parser import AlbumMeta, SongMeta
 
+pytestmark = pytest.mark.integration
+
 
 def _decoded_audio(
     left: list[float], right: list[float], sample_rate: int = 100,

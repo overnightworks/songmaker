@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from support.repository_root import REPOSITORY_ROOT
+
+pytestmark = pytest.mark.integration
 
 
 def test_every_revision_is_an_ancestor_of_the_one_head():

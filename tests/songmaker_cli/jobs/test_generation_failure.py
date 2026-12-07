@@ -19,6 +19,8 @@ from songmaker_cli.scheduler import (
     WorkerTaskFailed,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     "error_class",

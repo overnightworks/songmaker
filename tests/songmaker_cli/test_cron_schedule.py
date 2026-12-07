@@ -30,6 +30,9 @@ from songmaker_cli.cron_schedule import (
 )
 from songmaker_cli.redis_client import create_async_redis
 
+pytestmark = pytest.mark.integration
+
+
 DAILY = (
     Cron.AUDIT_LOG_RETENTION,
     Cron.GENERATION_RETENTION,

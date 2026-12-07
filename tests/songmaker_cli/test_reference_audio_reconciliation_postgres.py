@@ -17,6 +17,8 @@ from songmaker_cli.reference_audio import (
 )
 from songmaker_cli.settings import Settings
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def world(pg_factory, tmp_path):

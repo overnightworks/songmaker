@@ -31,6 +31,9 @@ from songmaker_cli.auth_dependencies import (
 )
 from songmaker_cli.db.queries.auth import create_session, get_session_with_user
 
+pytestmark = pytest.mark.integration
+
+
 _TEST_SECRET = b"a" * 64
 
 

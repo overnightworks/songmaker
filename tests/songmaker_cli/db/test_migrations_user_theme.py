@@ -12,6 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from support.migration_chain import column_names, seeded_then_upgraded
 from support.reference_link_migration import execute, seed_users
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION_MODULE = "songmaker_cli.db.migrations.versions.d8b4f2a6c1e9_users_choose_their_theme"
 PREVIOUS_REVISION = "e3a91c5d7f20"
 COLUMN = "theme"

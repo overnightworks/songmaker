@@ -14,6 +14,9 @@ from songmaker_cli.db.models import Album, Generation, ReferenceRecording, Song,
 from songmaker_cli.db.queries.reference_recordings import keep_reference, unkeep_reference
 from songmaker_cli.reference_audio import ReconciledStamps, reconcile_unused_stamps
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner"
 OLD_STAMP = datetime(2020, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 SECRET_NAME = "secret-reference"

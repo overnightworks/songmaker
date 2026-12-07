@@ -36,6 +36,8 @@ from songmaker_cli.db.models import (
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.mcp_server.tools import tool_create_song
 
+pytestmark = pytest.mark.integration
+
 
 def _seed(session, user_id: str) -> None:
     seed_user(session, f"user-{user_id}", "admin", user_id=user_id)

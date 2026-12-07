@@ -15,6 +15,8 @@ from support.web_app import sign_in_as
 
 from songmaker_cli.db.models import Conversation
 
+pytestmark = pytest.mark.integration
+
 
 def _conversations(world: McpWorld) -> set[tuple[str, str, bool]]:
     return {

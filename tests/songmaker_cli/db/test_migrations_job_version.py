@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 
+import pytest
 import sqlalchemy as sa
 from sqlalchemy import inspect
 from support.migration_chain import (
@@ -13,6 +14,9 @@ from support.migration_chain import (
     seeded_then_upgraded,
 )
 from support.reference_link_migration import execute, seed_users
+
+pytestmark = pytest.mark.integration
+
 
 MIGRATION_MODULE = "songmaker_cli.db.migrations.versions.e3a91c5d7f20_jobs_remember_their_version"
 PREVIOUS_REVISION = "c4d7e1a9b3f6"

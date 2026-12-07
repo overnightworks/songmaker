@@ -30,6 +30,8 @@ from songmaker_cli.library_cursor import (
     encode_library_cursor,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def test_cursor_roundtrip() -> None:
     cursor = LibraryCursor(

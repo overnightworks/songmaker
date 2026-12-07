@@ -16,6 +16,8 @@ from support.migration_chain import (
     seeded_then_upgraded,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @dataclass(frozen=True)
 class OwnerColumnMigration:

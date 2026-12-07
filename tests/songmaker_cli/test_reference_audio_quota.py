@@ -33,6 +33,8 @@ from songmaker_cli.reference_audio import (
 )
 from songmaker_cli.settings import Settings
 
+pytestmark = pytest.mark.integration
+
 
 def _context_with_owners(tmp_path, factory):
     ctx = make_router_ctx(tmp_path, db=factory)

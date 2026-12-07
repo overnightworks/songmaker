@@ -30,6 +30,9 @@ from songmaker_cli.agent.mcp import ToolEffect, agent_tool
 from songmaker_cli.api import router as api_router
 from songmaker_cli.db.models import AuditLog, User
 
+pytestmark = pytest.mark.integration
+
+
 RELAY_TOOL = "tell_relayed_call"
 
 

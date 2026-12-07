@@ -17,6 +17,9 @@ from support.reference_link_migration import seed_users
 
 from songmaker_cli.db.models import Album, Generation, Song, Version
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = (
     "songmaker_cli.db.migrations.versions.b7d2f95a1c38_stored_constrained_decoding_is_deleted"
 )

@@ -19,6 +19,8 @@ from songmaker_cli.db.queries.generations import (
     unpick_generation,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def retention_factory(tmp_path: Path, pg_factory):

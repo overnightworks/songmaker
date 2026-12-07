@@ -5,11 +5,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
 from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.constants import SETTING_GENERATION_RATE_LIMIT
 from songmaker_cli.db.models import RateLimitSetting
+
+pytestmark = pytest.mark.integration
+
 
 ADMIN = "admin-1"
 RATE_LIMITS_PATH = "/api/settings/rate-limits"

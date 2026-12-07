@@ -30,8 +30,20 @@
 #   except conversation_api.py, which also imports its `turn`.
 # pure-core-without-sign-in-and-agents: the code that runs without a server or a
 #   session (the engine packages, scoring and the framework-free leaf modules of
-#   songmaker_cli) imports neither webauth, agents nor agent_runtime_client; a new
-#   leaf module joins the list to join the core.
+#   songmaker_cli) imports neither webauth, agents nor agent_runtime_client.
+# core-imports-no-adapter: the core, whose tests need no database, network or
+#   running program, reaches no adapter, directly or through another in-tree module.
+#   An adapter is a module that touches a database, the network, a served port or a
+#   started process, and the libraries for sign-in, agents and managing the GPU. A
+#   module that only reads or writes files below a path it is handed is none, and
+#   neither is one that runs a model on the configured device; their tests use a
+#   temporary directory. A module that reaches no adapter and stands on neither list
+#   is reported, so a new module either joins the core here or takes a row among the
+#   adapters. The list sees service IO through the libraries it names, `socket` and
+#   `multiprocessing`, and through the three own modules that do it with the standard
+#   library; it does not see `subprocess`, `urllib.request` or `http.client`, so a
+#   core test that starts a process or opens a connection itself goes unseen
+#   (production code starts processes only in songmaker_acestep_engine.processes).
 [importlinter]
 include_external_packages = True
 root_packages =
@@ -180,3 +192,84 @@ forbidden_modules =
 allow_indirect_imports = True
 ignore_imports =
     songmaker_cli.timestamp_proofs -> opentimestamps
+
+[importlinter:contract:core-imports-no-adapter]
+name = The core imports no adapter
+type = forbidden
+source_modules =
+    songmaker_acestep_engine.constants
+    songmaker_acestep_engine.errors
+    songmaker_acestep_engine.models
+    songmaker_acestep_engine.progress
+    songmaker_acestep_engine.settings
+    songmaker_acestep_engine.thread_handoff
+    songmaker_acestep_worker.child_tasks
+    songmaker_acestep_worker.clock
+    songmaker_acestep_worker.constants
+    songmaker_acestep_worker.last_error
+    songmaker_acestep_worker.model_cache
+    songmaker_acestep_worker.settings
+    songmaker_audio_engine.constants
+    songmaker_audio_engine.errors
+    songmaker_audio_engine.mastering
+    songmaker_cli.acestep_capabilities
+    songmaker_cli.api_models.auth
+    songmaker_cli.api_models.fields
+    songmaker_cli.api_models.jobs
+    songmaker_cli.api_models.refusals
+    songmaker_cli.api_models.take_evidence
+    songmaker_cli.audio_files
+    songmaker_cli.audio_paths
+    songmaker_cli.constants
+    songmaker_cli.covers
+    songmaker_cli.env_override
+    songmaker_cli.errors
+    songmaker_cli.generation_params
+    songmaker_cli.health_types
+    songmaker_cli.invariants
+    songmaker_cli.job_payloads
+    songmaker_cli.jobs.generation_request
+    songmaker_cli.job_timing
+    songmaker_cli.job_types
+    songmaker_cli.messages
+    songmaker_cli.middleware.resource_stream_deadline
+    songmaker_cli.parser
+    songmaker_cli.scoring.audiobox_aesthetics
+    songmaker_cli.scoring.bpm_accuracy
+    songmaker_cli.scoring.emotional_dynamics
+    songmaker_cli.scoring.models
+    songmaker_cli.scoring.pipeline
+    songmaker_cli.scoring.registry
+    songmaker_cli.scoring.silence_detection
+    songmaker_cli.scoring.spectral_quality
+    songmaker_cli.scoring.text_accuracy
+    songmaker_cli.theme_types
+    songmaker_cli.timestamps
+    songmaker_cli.whisper_cues
+    songmaker_cli.words
+forbidden_modules =
+    songmaker_acestep_engine.http_transport
+    songmaker_acestep_engine.processes
+    songmaker_cli.scoring.subprocess_runner
+    songmaker_cli.db
+    sqlalchemy
+    psycopg
+    alembic
+    redis
+    tandem
+    boto3
+    botocore
+    httpx
+    httpx2
+    requests
+    urllib3
+    fastapi
+    starlette
+    uvicorn
+    webauth
+    agents
+    huggingface_hub
+    pynvml
+    opentimestamps
+    socket
+    multiprocessing

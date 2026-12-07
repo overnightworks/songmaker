@@ -9,6 +9,8 @@ import pytest
 
 from songmaker_cli.jobs.take_persistence import cleanup_orphaned_files
 
+pytestmark = pytest.mark.integration
+
 
 def test_an_orphaned_file_that_cannot_be_removed_is_logged_as_a_warning_and_does_not_raise(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,

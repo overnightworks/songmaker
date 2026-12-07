@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import functools
+import json
 import os
+import shlex
 import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
@@ -15,6 +17,7 @@ import yaml
 from support.repository_root import REPOSITORY_ROOT
 
 COMPOSE_CONFIG_TIMEOUT_SECONDS: Final = 60
+E2E_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "e2e.yml"
 
 
 @functools.cache
@@ -83,3 +86,52 @@ def read_compose_file(path: Path) -> dict[str, object]:
         loader.dispose()
     assert isinstance(compose, dict)
     return compose
+
+
+@functools.cache
+def _e2e_workflow_environment() -> dict[str, str]:
+    workflow = yaml.safe_load(E2E_WORKFLOW.read_text())
+    return {name: str(value) for name, value in workflow["env"].items()}
+
+
+def _e2e_workflow_compose_files() -> tuple[str, ...]:
+    return tuple(shlex.split(_e2e_workflow_environment()["COMPOSE_FILES"]))
+
+
+def _test_stacks() -> dict[str, tuple[str, ...]]:
+    workflow_files = _e2e_workflow_compose_files()
+    return {
+        "e2e-workflow": workflow_files,
+        "voices-e2e": (*workflow_files, "-f", "docker/docker-compose.e2e-voices.yml"),
+    }
+
+
+TEST_STACKS = _test_stacks()
+# The files e2e.yml's "Write the throwaway secret files" step writes at run time.
+E2E_WORKFLOW_SECRET_PATHS = {
+    "SONGMAKER_SECRETS_DIR": "/scratch/songmaker-secrets",
+    "KEYCLOAK_CLIENT_SECRET_FILE": "/scratch/keycloak-client-secret",
+    "GATEWAY_KEY_FILE": "/scratch/gateway-key",
+}
+
+
+@functools.cache
+def rendered_test_stack_services(
+    compose_files: tuple[str, ...], operator_environment: tuple[tuple[str, str], ...] = (),
+) -> dict[str, dict]:
+    """The test stack as Compose itself merges it, every profile active, under e2e.yml's env.
+
+    ``operator_environment`` adds what an operator's ``.env`` would set on top of it.
+    """
+    rendered = run_compose_config(
+        (*compose_files, "--profile", "*"),
+        ("--format", "json"),
+        env_file=Path(os.devnull),
+        environment={
+            **_e2e_workflow_environment(),
+            **E2E_WORKFLOW_SECRET_PATHS,
+            **dict(operator_environment),
+        },
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    return json.loads(rendered.stdout)["services"]

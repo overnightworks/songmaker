@@ -17,6 +17,9 @@ from songmaker_cli.db.queries.jobs import (
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 FIRST = an_owner("first-owner", "first-generation")
 SECOND = an_owner("second-owner", "second-generation")
 

@@ -14,6 +14,9 @@ from support.scorer_child_environment import (
 from songmaker_cli.constants import SECRET_ENV_KEYS
 from songmaker_cli.scoring.subprocess_runner import ShutdownRequest, spawn_scorer_child
 
+pytestmark = pytest.mark.integration
+
+
 _TEST_MARKER_KEY = "SONGMAKER_TEST_NON_SECRET_MARKER"
 
 

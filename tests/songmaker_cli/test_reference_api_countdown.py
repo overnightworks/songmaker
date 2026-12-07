@@ -24,6 +24,9 @@ from songmaker_cli.db.models import RateLimitSetting, ReferenceRecording
 from songmaker_cli.reference_audio import reference_deletes_at
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
+
 signed_in = reference_api_world.signed_in
 
 SHOWN_PATH = f"{REFERENCES_PATH}/countdown-shown"

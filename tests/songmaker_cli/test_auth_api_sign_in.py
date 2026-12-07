@@ -24,6 +24,9 @@ from support.web_app import TEST_ORIGIN, make_test_app, sign_in_as, web_client
 from songmaker_cli.db.models import USERNAME_MAX_LENGTH, AuditLog, UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 
+pytestmark = pytest.mark.integration
+
+
 MEMBER = "/apps/songmaker"
 ADMIN = "/apps/songmaker/admin"
 SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"

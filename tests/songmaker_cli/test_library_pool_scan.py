@@ -30,6 +30,8 @@ from songmaker_cli.api_models import LibraryPoolSkipResponse
 from songmaker_cli.db.models import Song, User
 from songmaker_cli.library_pool import shuffle_library_generations
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.usefixtures("stub_library_pool_probe")
 def test_library_pool_queue_returns_one_more_than_track_limit(tmp_path, monkeypatch, pg_factory):

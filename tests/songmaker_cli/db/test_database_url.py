@@ -13,6 +13,9 @@ from songmaker_cli.db.database_url import (
 )
 from songmaker_cli.settings import DATABASE_PASSWORD_SECRET_FILE
 
+pytestmark = pytest.mark.integration
+
+
 PASSWORD_WITH_SPECIALS = "p%a@s/s:w ord"
 
 

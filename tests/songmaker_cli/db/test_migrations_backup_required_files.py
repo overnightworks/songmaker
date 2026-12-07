@@ -31,6 +31,9 @@ from songmaker_cli.db.queries.loras import (
     update_user_lora,
 )
 
+pytestmark = pytest.mark.integration
+
+
 PREVIOUS_REVISION = "c9fba1723c68"
 BACKUP_REVISION = "7d41e0b9a3c5"
 VIEW = "backup_required_files"

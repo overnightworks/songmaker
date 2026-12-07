@@ -12,7 +12,8 @@ from typing import Any, NamedTuple
 import httpx
 import pytest
 from support.acestep_http import acestep_http
-from support.wrapper_deps import INTERNAL_HEADERS, is_in_use, make_deps, settled_fake_redis
+from support.model_cache_use import is_in_use
+from support.wrapper_deps import INTERNAL_HEADERS, make_deps, settled_fake_redis
 
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
 from songmaker_acestep_worker.lora_training import TrainingUploads

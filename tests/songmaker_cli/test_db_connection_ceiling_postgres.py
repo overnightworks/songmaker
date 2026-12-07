@@ -9,6 +9,8 @@ from sqlalchemy import text
 
 from songmaker_cli.db.engine import connect_db
 
+pytestmark = pytest.mark.integration
+
 
 def _backend_pid_of_new_session(factory) -> int:
     with factory() as session:

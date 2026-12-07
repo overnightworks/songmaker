@@ -9,6 +9,8 @@ from songmaker_cli.api_models.songs import RepaintRequest, ScoreRequest
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.scoring.registry import VALID_SCORER_NAMES
 
+pytestmark = pytest.mark.integration
+
 
 def _repaint_request(**overrides: object) -> RepaintRequest:
     fields: dict[str, object] = {

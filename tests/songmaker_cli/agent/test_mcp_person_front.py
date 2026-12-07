@@ -39,6 +39,9 @@ from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.db.models import Album, Generation, Job, Song
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 MARKED_TOOLS = {
     "list_albums", "create_album", "list_songs", "create_song", "get_song", "generate_song",
     "get_active_generation", "get_last_failed_generation", "get_album",

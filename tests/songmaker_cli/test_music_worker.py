@@ -40,6 +40,9 @@ from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 FOREVER_SECONDS = 3600
 RUN_WITHIN_SECONDS = 30
 RUNS_LONGER_THAN_ZERO_SECONDS = 1

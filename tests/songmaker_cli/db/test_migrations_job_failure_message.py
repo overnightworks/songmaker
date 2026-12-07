@@ -27,6 +27,9 @@ from support.stored_message_contract import (
 
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.c7e1a4d9b2f8_a_job_failure_is_stored_as_a_message"
 )
