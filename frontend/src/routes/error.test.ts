@@ -173,6 +173,31 @@ describe('route error page', () => {
 		expect(target.textContent).not.toContain('500');
 	});
 
+	it('skips the second opening of a retry that a newer retry superseded while the chunks were fetched', async () => {
+		preloadChunk('http://localhost/_app/immutable/nodes/19.js');
+		browserReportsOnline(false);
+		failNavigationWith(500, 'Internal Error');
+		await mountErrorPage();
+		let finishFetch: () => void = () => {};
+		vi.mocked(fetch).mockImplementationOnce(
+			() => new Promise<Response>((resolve) => (finishFetch = () => resolve(new Response())))
+		);
+		goto.mockImplementationOnce(async () => {});
+
+		browserReportsOnline(true);
+		await tick();
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		browserReportsOnline(false);
+		await tick();
+		browserReportsOnline(true);
+		await tick();
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(2));
+		finishFetch();
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(goto).toHaveBeenCalledTimes(2);
+	});
+
 	it('shows the status and message of a failure while online', async () => {
 		failNavigationWith(500, 'Internal Error');
 
