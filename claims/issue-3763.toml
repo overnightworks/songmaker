@@ -1,0 +1,7 @@
+claim_id = "fc3a7c369a1b4754be638758179012d0"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "46f68e08e37500ab4d751a270236f0b2b2ca57fb"
+branch = "claude/issue-3763-webauth-0-58"
+scope = ["pyproject.toml", "tests/songmaker_cli/test_auth_dependencies.py", "uv.lock"]
+opened_commit = "3162b3532297ae5cdf21ebcf696ecc0a4b0f6208"
