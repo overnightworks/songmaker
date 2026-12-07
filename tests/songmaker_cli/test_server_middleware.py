@@ -499,7 +499,7 @@ def test_csrf_refusals_spend_ip_budget_and_429_keeps_security_headers(
         ) as http:
             for expected in (403, 429):
                 foreign = {"Origin": "https://foreign.example"}
-                response = await http.post(SIGN_IN_PATHS.logout, headers=foreign)
+                response = await http.post(SIGN_IN_PATHS.logout_path, headers=foreign)
                 assert response.status_code == expected
                 assert response.headers["x-content-type-options"] == "nosniff"
                 assert response.headers["x-frame-options"] == "DENY"
@@ -622,7 +622,7 @@ def test_a_listed_host_named_over_http_is_refused_while_cookies_are_secure(
     assert status == expected
 
 
-@pytest.mark.parametrize("path", [SIGN_IN_PATHS.logout, "/api/security-proof"])
+@pytest.mark.parametrize("path", [SIGN_IN_PATHS.logout_path, "/api/security-proof"])
 def test_every_path_but_the_exempt_ones_rejects_foreign_origins(security_exchange, path):
     """K6 -- the logout is behind the origin check like every other write."""
     _, exchange = security_exchange

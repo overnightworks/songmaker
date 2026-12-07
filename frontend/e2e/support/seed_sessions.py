@@ -27,14 +27,12 @@ import secrets
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
-from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import SecretStr
-from starlette.responses import Response
 from webauth.config import WebAuthConfig
-from webauth.cookies import issue_session_cookies
+from webauth.cookies import session_cookie
 from webauth.ports import AccountKind
 
 from songmaker_cli.app_context import AppContext, build_web_auth_config
@@ -69,15 +67,6 @@ def _auth_config(session_factory, async_redis: AsyncRedis, wake_redis: AsyncRedi
     return build_web_auth_config(context, settings)
 
 
-def _issued_cookies(session_id: str, config: WebAuthConfig) -> SimpleCookie:
-    response = Response()
-    issue_session_cookies(response, session_id, config)
-    cookies = SimpleCookie()
-    for header in response.headers.getlist("set-cookie"):
-        cookies.load(header)
-    return cookies
-
-
 def _seed(session, config: WebAuthConfig, entry: dict[str, str]) -> dict[str, str]:
     accounts = DatabaseSubjectUserStore(session)
     user = get_user_by_username(session, entry["username"]) or accounts.create_for_subject(
@@ -94,12 +83,12 @@ def _seed(session, config: WebAuthConfig, entry: dict[str, str]) -> dict[str, st
         id_token=SecretStr(f"e2e-id-token-{user.username}"),
         account_language=None,
     )
-    cookies = _issued_cookies(record.id, config)
+    cookie = session_cookie(record.id, config)
     return {
         "user_id": user.id,
         "username": user.username,
-        "session_cookie_name": config.session_cookie_name,
-        "session_cookie_value": cookies[config.session_cookie_name].value,
+        "session_cookie_name": cookie.name,
+        "session_cookie_value": cookie.value,
         "secure": config.cookie_secure,
         "same_site": config.cookie_samesite,
     }
