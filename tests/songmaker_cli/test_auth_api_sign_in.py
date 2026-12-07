@@ -412,6 +412,9 @@ def test_a_cross_origin_logout_is_refused_and_keeps_the_session(oidc_world: Worl
 
 
 def test_logging_out_is_post_only(oidc_world: World) -> None:
+    oidc_world.seed(SUBJECT, "felix", "user")
+    sign_in_as(oidc_world.client, "felix")
+
     assert oidc_world.client.get(SIGN_IN_PATHS.logout_path).status_code == 405
 
 
