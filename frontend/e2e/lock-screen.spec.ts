@@ -1,4 +1,4 @@
-// The lock screen of the signed-in app (#3764): the playing song's title, its
+// The lock screen of the signed-in app: the playing song's title, its
 // play state and its position, and a Next and Previous that name the songs
 // beside it. A locked phone shows only what the page hands the media session,
 // so the flow reads that, never the page. The seeded takes last three seconds,

@@ -900,7 +900,7 @@ aborts the requests and network waits still out and drops the Play pressed
 during a restore; and `stores/player.ts` loads or readies a take
 (`loadQueueTake`, `preloadNextTake`) only while its own owner is seated
 (`playsTheAppsTakes`), so what resumes or restores never puts a private take
-under a share page (#1391).
+under a share page.
 
 The seated owner is also the lock screen's one source. `services/mediaSession.ts`
 is the only module that reads or writes `navigator.mediaSession`, and the

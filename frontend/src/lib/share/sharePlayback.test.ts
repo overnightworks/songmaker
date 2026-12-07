@@ -693,7 +693,7 @@ describe('the lock screen', () => {
 		});
 	});
 
-	it('#3672 shows the play state and the position of the playing song', () => {
+	it('shows the play state and the position of the playing song', () => {
 		const session = installMediaSession();
 		const playback = new SharePlayback();
 		const view = albumView();
@@ -713,7 +713,7 @@ describe('the lock screen', () => {
 		playback.stop();
 	});
 
-	it('#3672 shows no position before the first Play', () => {
+	it('shows no position before the first Play', () => {
 		const session = installMediaSession();
 		const playback = new SharePlayback();
 		playback.start(albumView(), null);
@@ -723,13 +723,13 @@ describe('the lock screen', () => {
 	});
 
 	it.each([false, true])(
-		'#3672 acts on play, pause, seek, next and previous with shuffle %s',
+		'acts on play, pause, seek, next and previous with shuffle %s',
 		(shuffle) => {
 			const playback = new SharePlayback();
 			const view = albumView();
 			playback.start(view, null);
-			playback.setShuffle(shuffle);
 			playFirstTrack(playback, view);
+			playback.setShuffle(shuffle);
 			const owner = audioPlayer.seated.owner;
 
 			owner.pause();

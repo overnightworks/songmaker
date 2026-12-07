@@ -67,7 +67,7 @@ export class SharePlayback {
 	// The seat start() was given. Each request that waits on the server keeps
 	// the seat it began in, never this field: a share that gave the player
 	// back and was started again holds a new one, so nothing the earlier start
-	// asked for lands in the player or the manifest (#1391).
+	// asked for lands in the player or the manifest.
 	private seat: Seat | null = null;
 
 	readonly currentTrack = $derived(this.playOrder[this.activeIndex] ?? null);

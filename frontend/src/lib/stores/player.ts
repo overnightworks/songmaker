@@ -1629,10 +1629,9 @@ function restoreMayLoad(seat: Seat): boolean {
 // A Play pressed after a reload, before the saved take is back, keeps its
 // intent: the transport reads Pause with its spinner, a second press
 // withdraws it, and the take plays from its saved position once it is back
-// (#1330). The restore under way is named by the seat it began in and is
-// over once the player changed hands, whatever its request still waits on:
-// a Play pressed in the app after that starts what the transport names
-// (#1391).
+// The restore under way is named by the seat it began in and is over once the
+// player changed hands, whatever its request still waits on: a Play pressed in
+// the app after that starts what the transport names.
 let restoringIn: Seat | null = null;
 
 function restoreIsUnderway(): boolean {
