@@ -18,7 +18,6 @@ and is not counted. A request the limiter refused is logged, since the request l
 sits outside it, but the refusal answers before routing and has no route, so the peak
 does not count it.
 """
-# ruff: noqa: T201 - this report prints the busiest rate-limit window
 
 from __future__ import annotations
 

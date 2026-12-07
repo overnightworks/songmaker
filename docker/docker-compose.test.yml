@@ -254,6 +254,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-songmaker}@postgres:5432/${POSTGRES_DB:-songmaker}
       REDIS_URL: redis://redis:6379/0
+      WORKER_READINESS_FILE: /tmp/worker-readiness
       FINAL_DELETION_DAYS:
       MUSIC_MAX_JOBS: "${MUSIC_MAX_JOBS:-2}"
       WORKER_JOB_TIMEOUT: "${WORKER_JOB_TIMEOUT:-1000}"
@@ -342,6 +343,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-songmaker}@postgres:5432/${POSTGRES_DB:-songmaker}
       REDIS_URL: redis://redis:6379/0
+      WORKER_READINESS_FILE: /tmp/worker-readiness
       SCORING_DEVICE: "${SCORING_DEVICE:-cpu}"
       SCORING_MAX_JOBS: "${SCORING_MAX_JOBS:-1}"
       SCORER_TIMEOUT_SECONDS: "${SCORER_TIMEOUT_SECONDS:-120}"

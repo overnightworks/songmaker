@@ -1631,7 +1631,8 @@ SIGKILLed and even the values the run did produce would be lost.
 - `MUSIC_MAX_JOBS` places, 2 by default (concurrent SSE consumers; the actual generation runs on the
   acestep-worker); each job runs within `WORKER_JOB_TIMEOUT`, a LoRA training within
   `LORA_TRAINING_JOB_TIMEOUT`
-- Started as `python -m songmaker_cli.music_worker`, which runs `MusicWorker().run()`. The
+- Started as `python -m songmaker_cli.music_worker`, which reads the required
+  `WORKER_READINESS_FILE` and runs a `MusicWorker` on it. The
   claiming loop and the crons are the tasks of one `asyncio.TaskGroup`, so a stop signal ends both
   (a running job drains within `WORKER_DRAIN_TIMEOUT`, which platform's grace period for
   music-worker and scoring-worker must stay above, together with the stop work, so a change moves
@@ -1672,7 +1673,8 @@ SIGKILLed and even the values the run did produce would be lost.
   Hugging Face Hub ([security](security.md))
 - Device configurable via `SCORING_DEVICE` env var (`cpu` or `cuda`)
 - One place by default, configurable via `SCORING_MAX_JOBS`
-- Started as `python -m songmaker_cli.scoring_worker`, which runs `ScoringWorker().run()`. Its
+- Started as `python -m songmaker_cli.scoring_worker`, which reads the required
+  `WORKER_READINESS_FILE` and runs a `ScoringWorker` on it. Its
   scorer subprocess manager exists before the claiming loop starts and is shut down after the loop
   has drained, before the lease ends. Its lease in the `scoring-worker` family says it lives
   ("Worker liveness and readiness" below)
@@ -1861,7 +1863,8 @@ first (`read_kind_rosters`) and pass them in. The `owner_lapses` loop serves the
 owner family's, so the holders and lapses of ended or expired leases leave Redis. The readiness
 probe `scripts/worker_readiness.py`, the same for both worker images, is ready only when this
 container start's own owner lease is live: `WorkerBase.start()` writes its owner id and PID 1's
-start ticks (field 22 of `/proc/1/stat`) to `WORKER_READINESS_FILE` as the first step of its
+start ticks (field 22 of `/proc/1/stat`) to the file the environment's `WORKER_READINESS_FILE`
+names (required, no default; the probe reads the same variable) as the first step of its
 start, and the probe requires the
 ticks to equal the current ones and `owner_leases(...).state({owner_id})` to read `alive`. A file
 left by an earlier start of the container carries other ticks, so the lease of a stopped worker,

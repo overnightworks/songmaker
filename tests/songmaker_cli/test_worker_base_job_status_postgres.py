@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from pathlib import Path
 
 import pytest
 from logline import current_traceparent
@@ -36,20 +37,24 @@ def job_rows(pg_factory, workers_on_db):
 @pytest.mark.parametrize(
     "row_status", [JobStatus.FAILED, JobStatus.COMPLETED, JobStatus.CANCELLED],
 )
-def test_job_status_reads_the_status_of_the_jobs_row(row_status, job_rows) -> None:
+def test_job_status_reads_the_status_of_the_jobs_row(
+    row_status, job_rows, readiness_file: Path,
+) -> None:
     from songmaker_cli.settings import get_settings
 
-    assert MusicWorker(get_settings()).job_status(job_rows(row_status)) is row_status
+    worker = MusicWorker(get_settings(), readiness_file=readiness_file)
+
+    assert worker.job_status(job_rows(row_status)) is row_status
 
 
 def test_fail_job_ends_the_row_failed_after_a_transient_database_error(
-    job_rows, monkeypatch,
+    job_rows, monkeypatch, readiness_file: Path,
 ) -> None:
     from songmaker_cli.messages import message
     from songmaker_cli.settings import get_settings
 
     job_id = job_rows(JobStatus.RUNNING)
-    worker = MusicWorker(get_settings())
+    worker = MusicWorker(get_settings(), readiness_file=readiness_file)
     real_factory = worker.get_db_factory()
     sessions_opened: list[None] = []
 
@@ -66,32 +71,40 @@ def test_fail_job_ends_the_row_failed_after_a_transient_database_error(
     assert worker.job_status(job_id) is JobStatus.FAILED
 
 
-def test_job_status_is_none_for_a_job_without_a_row(pg_factory, job_rows) -> None:
+def test_job_status_is_none_for_a_job_without_a_row(
+    pg_factory, job_rows, readiness_file: Path,
+) -> None:
     from songmaker_cli.settings import get_settings
 
-    assert MusicWorker(get_settings()).job_status("no-such-job") is None
+    worker = MusicWorker(get_settings(), readiness_file=readiness_file)
+
+    assert worker.job_status("no-such-job") is None
 
 
-def test_a_score_job_ends_its_line_failed_when_its_row_failed(job_rows, caplog) -> None:
+def test_a_score_job_ends_its_line_failed_when_its_row_failed(
+    job_rows, caplog, readiness_file: Path,
+) -> None:
     job_id = job_rows(JobStatus.FAILED)
     claimed = ClaimedJob(
         job_id, JobType.SCORE, ScorePayload(gen_id="generation", scorers=("scorer",)),
     )
 
     with caplog.at_level("INFO"):
-        asyncio.run(ScoringWorker().run_claimed(claimed))
+        asyncio.run(ScoringWorker(readiness_file=readiness_file).run_claimed(claimed))
 
     (ended,) = [record for record in caplog.records if record.getMessage() == JOB_ENDED_EVENT]
     assert (ended.job_function, ended.outcome) == (JobFunction.SCORE, "failed")
 
 
-def test_a_music_job_ends_its_line_failed_when_its_run_failed_the_row(job_rows, caplog) -> None:
+def test_a_music_job_ends_its_line_failed_when_its_run_failed_the_row(
+    job_rows, caplog, readiness_file: Path,
+) -> None:
     job_id = job_rows(JobStatus.RUNNING)
     claimed = ClaimedJob(
         job_id, JobType.LORA_TRAINING,
         LoraTrainingPayload(lora_id="missing-voice", user_id="user", target_mode="turbo"),
     )
-    worker = given_owner_redis(MusicWorker())
+    worker = given_owner_redis(MusicWorker(readiness_file=readiness_file))
 
     with caplog.at_level("INFO"):
         asyncio.run(worker.run_claimed(claimed))
@@ -113,8 +126,8 @@ def ended_lines(caplog):
 class ScriptedScoringWorker(ScoringWorker):
     """A scoring worker whose payload run is the test's own."""
 
-    def __init__(self, run=None) -> None:
-        super().__init__()
+    def __init__(self, run=None, *, readiness_file: Path) -> None:
+        super().__init__(readiness_file=readiness_file)
         self.payload_runs = 0
         self._run = run
 
@@ -145,10 +158,10 @@ def raise_private_content(_run_number: int) -> None:
     ids=["row-completed", "job-raised", "row-failed", "row-cancelled"],
 )
 def test_a_claimed_job_ends_with_one_line_carrying_its_id_and_outcome(
-    row_status, run, raises, outcome, reason, job_rows, caplog
+    row_status, run, raises, outcome, reason, job_rows, caplog, readiness_file: Path
 ) -> None:
     job_id = job_rows(row_status)
-    worker = ScriptedScoringWorker(run)
+    worker = ScriptedScoringWorker(run, readiness_file=readiness_file)
     claimed_run = worker.run_claimed(a_score_claim(job_id))
 
     with caplog.at_level("INFO"), raises:
@@ -190,7 +203,7 @@ def test_a_job_whose_row_status_cannot_be_read_ends_failed_and_finishes(
 
 
 def test_each_job_runs_in_a_trace_of_its_own_and_none_outlives_a_failed_job(
-    job_rows,
+    job_rows, readiness_file: Path,
 ) -> None:
     seen_traceparents = []
 
@@ -200,7 +213,7 @@ def test_each_job_runs_in_a_trace_of_its_own_and_none_outlives_a_failed_job(
             raise ValueError("deliberate failure")
 
     async def run_both() -> None:
-        worker = ScriptedScoringWorker(run)
+        worker = ScriptedScoringWorker(run, readiness_file=readiness_file)
         failing_claim = a_score_claim(job_rows(JobStatus.RUNNING))
         with pytest.raises(ValueError, match="deliberate failure"):
             await worker.run_claimed(failing_claim)
