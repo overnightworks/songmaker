@@ -1,0 +1,8 @@
+claim_id = "f621433248bc47b296c0684b08245b40"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "a2d36086c5bfc86081fdde08c074bc744195b5d8"
+branch = "claude/issue-3753-architecture-overview-part-1"
+scope = ["AGENTS.md", "README.md", "docs/ARCHITECTURE.md", "docs/VISION.md", "docs/architecture.md"]
+opened_commit = "b1e704911bb4da549e694741fa4c935f50f3edf6"
+whole_reason = "One document gains its first sections while the old one loses the same facts; split, a fact would have two homes or none."
