@@ -12,7 +12,18 @@ import {
 	whenBackOnline
 } from './connectivity';
 
+// A reload owner that was never disposed keeps its connection listener, and
+// with it the browser's cached network state, alive into the next test.
+const reloadOwners: ReturnType<typeof reloadWhileUnreachable>[] = [];
+
+function reloadsUnderTest(reload: () => void) {
+	const reloads = reloadWhileUnreachable(reload);
+	reloadOwners.push(reloads);
+	return reloads;
+}
+
 afterEach(() => {
+	reloadOwners.splice(0).forEach((reloads) => reloads.dispose());
 	resetConnectivityForTests();
 	vi.restoreAllMocks();
 	vi.useRealTimers();
@@ -105,7 +116,7 @@ describe('reloadWhileUnreachable', () => {
 			vi.useFakeTimers();
 			reportResourceStreamReachable(!offline);
 			const loaded: string[] = [];
-			const reloads = reloadWhileUnreachable(() => loaded.push('reloaded'));
+			const reloads = reloadsUnderTest(() => loaded.push('reloaded'));
 			if (moment === 'after failure') reloads.afterNetworkFailure();
 			reloads.dispose();
 			if (moment === 'late success') reloads.stop();
@@ -124,7 +135,7 @@ describe('reloadWhileUnreachable', () => {
 			vi.useFakeTimers();
 			reportResourceStreamReachable(!offline);
 			const loaded: string[] = [];
-			const reloads = reloadWhileUnreachable(() => loaded.push('reloaded'));
+			const reloads = reloadsUnderTest(() => loaded.push('reloaded'));
 			reloads.afterNetworkFailure();
 			reloads.stop();
 			reportResourceStreamReachable(true);
@@ -142,7 +153,7 @@ describe('reloadWhileUnreachable', () => {
 	it('while offline, reloads once when the connection is back', () => {
 		reportResourceStreamReachable(false);
 		const reload = vi.fn();
-		const reloads = reloadWhileUnreachable(reload);
+		const reloads = reloadsUnderTest(reload);
 
 		expect(reloads.afterNetworkFailure()).toBe('on-reconnect');
 		reportResourceStreamReachable(true);
@@ -155,7 +166,7 @@ describe('reloadWhileUnreachable', () => {
 	it('once its backoff is spent, still reloads when a dropped connection comes back', () => {
 		vi.useFakeTimers();
 		const reload = vi.fn();
-		const reloads = reloadWhileUnreachable(reload);
+		const reloads = reloadsUnderTest(reload);
 
 		const outcomes = UNREACHABLE_RELOAD_DELAYS_MS.map(() => reloads.afterNetworkFailure());
 		expect(outcomes).toEqual(UNREACHABLE_RELOAD_DELAYS_MS.map(() => 'scheduled'));
@@ -174,7 +185,7 @@ describe('reloadWhileUnreachable', () => {
 
 		it('names nothing for a lost network while a reload is still coming', () => {
 			vi.useFakeTimers();
-			const reloads = reloadWhileUnreachable(vi.fn());
+			const reloads = reloadsUnderTest(vi.fn());
 
 			expect(reloads.nameLoadFailure(lostNetwork(), FALLBACK)).toBeNull();
 			reportResourceStreamReachable(false);
@@ -183,7 +194,7 @@ describe('reloadWhileUnreachable', () => {
 
 		it('names the fallback, never the browser text, once the backoff is spent', () => {
 			vi.useFakeTimers();
-			const reloads = reloadWhileUnreachable(vi.fn());
+			const reloads = reloadsUnderTest(vi.fn());
 			UNREACHABLE_RELOAD_DELAYS_MS.forEach(() => reloads.afterNetworkFailure());
 
 			expect(reloads.nameLoadFailure(lostNetwork(), FALLBACK)).toBe(FALLBACK);
@@ -192,7 +203,7 @@ describe('reloadWhileUnreachable', () => {
 		it('hides a spent backoff while the strip shows and forgets it once the load runs again', () => {
 			vi.useFakeTimers();
 			const reload = vi.fn();
-			const reloads = reloadWhileUnreachable(reload);
+			const reloads = reloadsUnderTest(reload);
 			UNREACHABLE_RELOAD_DELAYS_MS.forEach(() => reloads.afterNetworkFailure());
 			reloads.nameLoadFailure(lostNetwork(), FALLBACK);
 			expect(get(reloads.loadFailure)).toBe(FALLBACK);
@@ -206,7 +217,7 @@ describe('reloadWhileUnreachable', () => {
 		});
 
 		it('keeps a server answer named while the strip shows', () => {
-			const reloads = reloadWhileUnreachable(vi.fn());
+			const reloads = reloadsUnderTest(vi.fn());
 			reloads.nameLoadFailure(serverRefusal('Database is migrating'), FALLBACK);
 
 			reportResourceStreamReachable(false);
@@ -220,7 +231,7 @@ describe('reloadWhileUnreachable', () => {
 		])('names a server answer with $answer and stops a pending reload', ({ err }) => {
 			vi.useFakeTimers();
 			const reload = vi.fn();
-			const reloads = reloadWhileUnreachable(reload);
+			const reloads = reloadsUnderTest(reload);
 			reloads.afterNetworkFailure();
 
 			expect(reloads.nameLoadFailure(err, FALLBACK)).toBe(err.detail || FALLBACK);
