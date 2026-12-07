@@ -1,5 +1,5 @@
 claim_id = "f621433248bc47b296c0684b08245b40"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
 role = "builder"
 base = "a2d36086c5bfc86081fdde08c074bc744195b5d8"
 branch = "claude/issue-3753-architecture-overview-part-1"
