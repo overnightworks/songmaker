@@ -1,5 +1,5 @@
 claim_id = "9671bf0041a64b368e4b754a9bbad35b"
-agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
 role = "builder"
 base = "5eea99bfd89f584fb86ce3cd9b6fe443a7be452b"
 branch = "claude/issue-3734-design-0-48-render-pass"
