@@ -4,7 +4,7 @@ import asyncio
 from typing import Any
 
 import pytest
-from support.wrapper_deps import is_in_use
+from support.model_cache_use import is_in_use
 
 from songmaker_acestep_worker.model_cache import (
     CapacityError,

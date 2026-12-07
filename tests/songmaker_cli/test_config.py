@@ -15,6 +15,7 @@ from songmaker_cli.config import (
     resolve_model_mode,
     save_generation_defaults,
 )
+from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.errors import ValidationError
 from songmaker_cli.parser import SongMeta
 
@@ -300,3 +301,15 @@ def test_build_ace_config_rejects_a_stored_default_with_an_unknown_field() -> No
 
     with pytest.raises(ValidationError):
         build_ace_config(meta, model_name="sft", global_defaults={"sft": {"infrence_steps": 50}})
+
+
+def test_builtin_defaults_keys_match_available_modes() -> None:
+    from songmaker_cli.acestep_capabilities import ACESTEP_PROFILES
+    from songmaker_cli.config import (
+        BUILTIN_DEFAULTS,
+        MODEL_NAME_TO_MODE,
+    )
+
+    assert set(BUILTIN_DEFAULTS.keys()) == MODEL_AVAILABLE_MODES
+    assert set(ACESTEP_PROFILES.keys()) == MODEL_AVAILABLE_MODES
+    assert set(MODEL_NAME_TO_MODE.values()) <= MODEL_AVAILABLE_MODES

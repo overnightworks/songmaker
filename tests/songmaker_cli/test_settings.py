@@ -9,11 +9,32 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
-from support.realm import ADMIN_GROUP, AGENT_GROUP, AI_GROUP, CLIENT_ID, LOGIN_GROUP, MCP_GROUP
+from support.compose_config import TEST_STACKS, rendered_test_stack_services
+from support.realm import (
+    ADMIN_GROUP,
+    AGENT_GROUP,
+    AI_GROUP,
+    CLIENT_ID,
+    LOGIN_GROUP,
+    MCP_GROUP,
+    REALM_ENVIRONMENT,
+)
 from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.api_models.songs import generation_expiry
 from songmaker_cli.db.database_url import connection_url_from_settings
+from songmaker_cli.job_timing import (
+    ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS,
+    ACESTEP_SSE_READ_TIMEOUT_SECONDS,
+    GENERATE_JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS,
+    GENERATE_JOB_HEARTBEAT_TICK_RESERVE_SECONDS,
+    GENERATE_LOAD_MODEL_TIMEOUT_SECONDS,
+    GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS,
+    GENERATE_SUBMIT_TIMEOUT_SECONDS,
+    JOB_REAPER_INTERVAL_SECONDS,
+    STALE_JOB_THRESHOLDS,
+)
+from songmaker_cli.job_types import JobType
 from songmaker_cli.settings import (
     UNKNOWN_COMMIT,
     UNRELEASED_TAG,
@@ -574,3 +595,48 @@ def test_a_process_finds_the_dotenv_by_walking_up_to_its_project_root(
         monkeypatch.chdir(tmp_path / start)
 
     assert find_env_file() == (tmp_path / found if found else None)
+
+
+def test_generate_timeout_windows_are_covered_before_worker_timeout() -> None:
+    settings = Settings(
+        database_url="postgresql://example",
+        redis_url="redis://example",
+        session_secret="session-secret",
+        songmaker_internal_token="internal-token",
+    )
+
+    assert GENERATE_JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS == (
+        max(GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS, ACESTEP_SSE_READ_TIMEOUT_SECONDS)
+        + GENERATE_JOB_HEARTBEAT_TICK_RESERVE_SECONDS
+    )
+    assert GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS == (
+        GENERATE_LOAD_MODEL_TIMEOUT_SECONDS
+        + GENERATE_SUBMIT_TIMEOUT_SECONDS
+        + ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS
+    )
+    assert GENERATE_JOB_HEARTBEAT_TICK_RESERVE_SECONDS == JOB_REAPER_INTERVAL_SECONDS
+    assert GENERATE_JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS > max(
+        GENERATE_PRE_FIRST_EVENT_TIMEOUT_SECONDS, ACESTEP_SSE_READ_TIMEOUT_SECONDS,
+    )
+    assert ACESTEP_SSE_READ_TIMEOUT_SECONDS < (
+        STALE_JOB_THRESHOLDS[JobType.GENERATE].heartbeat_seconds
+    ) < settings.worker_job_timeout
+
+
+@pytest.mark.parametrize("compose_files", TEST_STACKS.values(), ids=TEST_STACKS.keys())
+def test_settings_accept_the_gateway_and_its_group_the_web_service_is_rendered_with(
+    compose_files: tuple[str, ...], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    web_environment = rendered_test_stack_services(compose_files)["songmaker-web"]["environment"]
+    for name in REALM_ENVIRONMENT:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in web_environment.items():
+        if name.startswith(("AGENT__", "REALM_")):
+            monkeypatch.setenv(name, value)
+
+    settings = Settings(
+        _env_file=None, database_url="postgresql://x", redis_url="redis://x",
+        session_secret="s", songmaker_internal_token="t",
+    )
+    assert settings.agent is not None
+    RealmSettings().require_ai_group()
