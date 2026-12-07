@@ -389,17 +389,7 @@ def security_exchange(tmp_path: Path, pg_factory):
     return _security_exchange(tmp_path, pg_factory)
 
 
-def _security_exchange(tmp_path: Path, pg_factory):
-    """Drive the installed host stack without a TestClient worker thread, as a signed-in person.
-
-    An exchange that names its own `Cookie` header sends that one instead.
-    """
-    client, _ = make_test_app(
-        tmp_path, lambda session: seed_user(session, "felix", "user"), factory=pg_factory,
-    )
-    app = client.app
-    session_cookie = (b"cookie", sign_in_as(client, "felix").cookie_header.encode())
-
+def _add_security_proof_routes(app: FastAPI) -> None:
     @app.post("/api/internal/security-proof")
     async def read_body(request: Request) -> Response:
         await request.body()
@@ -416,6 +406,20 @@ def _security_exchange(tmp_path: Path, pg_factory):
     @app.get("/api/security-proof/validate")
     async def validate(count: int) -> Response:
         return Response(str(count))
+
+
+def _security_exchange(tmp_path: Path, pg_factory):
+    """Drive the installed host stack without a TestClient worker thread, as a signed-in person.
+
+    An exchange that names its own `Cookie` header sends that one instead.
+    """
+    client, _ = make_test_app(
+        tmp_path, lambda session: seed_user(session, "felix", "user"), factory=pg_factory,
+    )
+    app = client.app
+    session_cookie = (b"cookie", sign_in_as(client, "felix").cookie_header.encode())
+
+    _add_security_proof_routes(app)
 
     async def exchange(
         path="/api/internal/security-proof", method="POST", headers=(), body=b"",
