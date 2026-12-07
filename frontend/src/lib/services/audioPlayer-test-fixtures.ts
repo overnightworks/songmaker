@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import type { QueueStreamManifest } from '#lib/api/types.ts';
-import type { AudioPlayerCallbacks, PlaybackInfo } from './audioPlayer.svelte';
+import type { PlaybackInfo, SeatedOwner } from './audioPlayer.svelte';
 import { makeGeneration as makeGen } from '#lib/test-utils/factories.ts';
 
 // The doubles the player's tests share: a fake <audio> element, the continuous
@@ -130,7 +130,7 @@ export function continuousDeckModule() {
 
 export const NO_STRIP_SHOWN = (): boolean => false;
 
-export function callbacks(overrides: Partial<AudioPlayerCallbacks> = {}): AudioPlayerCallbacks {
+export function seatedOwner(overrides: Partial<SeatedOwner> = {}): SeatedOwner {
 	return {
 		onEnded: null,
 		onPlaybackStarted: null,
@@ -138,6 +138,12 @@ export function callbacks(overrides: Partial<AudioPlayerCallbacks> = {}): AudioP
 		onStreamRebuild: null,
 		onCurrentChange: null,
 		networkFailureIsAnnounced: NO_STRIP_SHOWN,
+		lockScreen: () => ({ title: null, state: 'none', position: null }),
+		play: () => {},
+		pause: () => {},
+		next: () => {},
+		prev: () => {},
+		seekTo: () => {},
 		...overrides
 	};
 }

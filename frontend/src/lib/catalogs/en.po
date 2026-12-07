@@ -3570,11 +3570,11 @@ msgid "No playable takes in scanned library window"
 msgstr ""
 
 msgctxt "libraryQueueRefusal.tooManyRequests"
-msgid "Too many queue stream requests"
+msgid "Too many library queue requests"
 msgstr ""
 
 msgctxt "libraryQueueRefusal.limiterUnavailable"
-msgid "Queue stream rate limiter unavailable"
+msgid "Library queue rate limiter unavailable"
 msgstr ""
 
 msgctxt "libraryRefusal.cursorInvalid"

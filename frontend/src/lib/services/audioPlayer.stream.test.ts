@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audioPlayer, STALL_RECOVERY_MS } from './audioPlayer.svelte';
 import {
-	callbacks,
+	seatedOwner,
 	makeInfo,
 	makeStreamManifest,
 	stubPlayerGlobals,
@@ -15,7 +15,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	({ fakeAudio, fetchMock } = stubPlayerGlobals());
 	audioPlayer.destroy();
-	audioPlayer.swapCallbacks(callbacks());
+	audioPlayer.seat(seatedOwner());
 });
 
 afterEach(() => {
@@ -98,7 +98,7 @@ describe('a queue stream', () => {
 	});
 
 	it('REQ-PLAYER-27: waits for the network instead of probing or reloading a stream that fails while it is gone', async () => {
-		audioPlayer.swapCallbacks(callbacks({ networkFailureIsAnnounced: () => true }));
+		audioPlayer.seat(seatedOwner({ networkFailureIsAnnounced: () => true }));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		startPlayingAt(12);
 		const sourceBefore = fakeAudio.src;

@@ -1,6 +1,5 @@
 import { vi } from 'vitest';
 import type { QueueStreamManifest, SharedAlbumSongPayload, WhisperCue } from '#lib/api/types.ts';
-import type { AudioPlayerCallbacks } from '#lib/services/audioPlayer.svelte.ts';
 import { fromSharedAlbum, fromSharedSong, type SharedCollectionView } from './sharedCollection';
 
 export class FakeAudio {
@@ -110,15 +109,6 @@ export function songView(): SharedCollectionView {
 		album_cover: null
 	});
 }
-
-export const NO_CALLBACKS: AudioPlayerCallbacks = {
-	onEnded: null,
-	onPlaybackStarted: null,
-	onAuthLost: null,
-	onStreamRebuild: null,
-	onCurrentChange: null,
-	networkFailureIsAnnounced: () => false
-};
 
 export function streamManifest(windowed: boolean): QueueStreamManifest {
 	return {

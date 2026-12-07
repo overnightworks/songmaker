@@ -28,6 +28,13 @@ import {
 	mockSongs,
 	mockSongTitle
 } from './share-album-fixtures';
+import {
+	lockScreenMoments,
+	lockScreenNow,
+	lockScreenPosition,
+	pressOnTheLockScreen,
+	watchTheLockScreen
+} from './lock-screen';
 import { readSeededLibrary } from './seed';
 
 const SEEDED_SONG_TITLES = ['Opening Move', 'Second Wind', 'Closing Time'];
@@ -389,6 +396,104 @@ test.describe('controls', () => {
 		);
 		await expectLyricsOf(page, mockSongTitle(3));
 		await expect(playingRow(page)).toHaveAccessibleName(nameStartingWith(mockSongTitle(3)));
+	});
+});
+
+test.describe('the lock screen', () => {
+	const SEEK_TARGET_SECONDS = 60;
+
+	test('REQ-SHARE-29: shows the playing song, its state and its position, and acts on play, pause, seek, Next and Previous, song by song', async ({
+		visitor
+	}) => {
+		const { page } = visitor;
+		await watchTheLockScreen(page);
+		await openMockAlbum(visitor);
+
+		await control(page, words['transport.play']).click();
+		await expect
+			.poll(() => lockScreenNow(page))
+			.toEqual({ title: mockSongTitle(1), state: 'playing' });
+		await expect
+			.poll(async () => (await lockScreenPosition(page))?.duration ?? 0)
+			.toBeGreaterThan(0);
+		const firstPosition = (await lockScreenPosition(page))?.position ?? 0;
+		await expect
+			.poll(async () => (await lockScreenPosition(page))?.position ?? 0)
+			.toBeGreaterThan(firstPosition);
+
+		await pressOnTheLockScreen(page, 'pause');
+		await expect
+			.poll(() => lockScreenNow(page))
+			.toEqual({ title: mockSongTitle(1), state: 'paused' });
+		await expect(control(page, words['transport.play'])).toBeVisible();
+		await pressOnTheLockScreen(page, 'play');
+		await expect
+			.poll(() => lockScreenNow(page))
+			.toEqual({ title: mockSongTitle(1), state: 'playing' });
+
+		await pressOnTheLockScreen(page, 'seekto', SEEK_TARGET_SECONDS);
+		await expect
+			.poll(async () => (await lockScreenPosition(page))?.position ?? 0)
+			.toBeGreaterThanOrEqual(SEEK_TARGET_SECONDS);
+
+		await pressOnTheLockScreen(page, 'nexttrack');
+		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(2));
+		await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
+		await pressOnTheLockScreen(page, 'previoustrack');
+		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(1));
+		await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+	});
+
+	test('REQ-SHARE-29: with shuffle on, Next lands on the row after the playing one in the shown list', async ({
+		visitor
+	}) => {
+		const { page } = visitor;
+		await watchTheLockScreen(page);
+		await openMockAlbum(visitor, mockSongs(6));
+		await songRow(page, mockSongTitle(3)).click();
+		await control(page, words['share.shuffle']).click();
+		await expect(control(page, words['share.disableShuffle'])).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		const rows = songs(page).locator('.queue-row');
+		const playingPlace = await rows.evaluateAll((all) =>
+			all.findIndex((row) => row.getAttribute('aria-current') === 'true')
+		);
+
+		await pressOnTheLockScreen(page, 'nexttrack');
+
+		await expect(rows.nth(playingPlace + 1)).toHaveAttribute('aria-current', 'true');
+		const onLockScreen = (await lockScreenNow(page))?.title ?? '';
+		await expect(rows.nth(playingPlace + 1)).toHaveAccessibleName(nameStartingWith(onLockScreen));
+	});
+
+	test('REQ-SHARE-29: on the real stream, Next and Previous from a paused lock screen name the songs beside the one it paused on', async ({
+		visitor
+	}) => {
+		const { page } = visitor;
+		await watchTheLockScreen(page);
+		await openSeededAlbum(visitor);
+		const lastPlace = SEEDED_SONG_TITLES.length - 1;
+
+		await control(page, words['transport.play']).click();
+		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
+		await pressOnTheLockScreen(page, 'pause');
+		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('paused');
+		const place = SEEDED_SONG_TITLES.indexOf((await lockScreenNow(page))?.title ?? '');
+		expect(place).toBeGreaterThanOrEqual(0);
+		expect(place).toBeLessThan(lastPlace);
+		const titlesShownSince = async (since: number) =>
+			(await lockScreenMoments(page)).slice(since).map((moment) => moment.title);
+
+		const beforeNext = (await lockScreenMoments(page)).length;
+		await pressOnTheLockScreen(page, 'nexttrack');
+		await expect.poll(() => titlesShownSince(beforeNext)).toContain(SEEDED_SONG_TITLES[place + 1]);
+		const beforePrevious = (await lockScreenMoments(page)).length;
+		await pressOnTheLockScreen(page, 'previoustrack');
+		await expect.poll(() => titlesShownSince(beforePrevious)).toContain(SEEDED_SONG_TITLES[place]);
+		await pressOnTheLockScreen(page, 'play');
+		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
 	});
 });
 

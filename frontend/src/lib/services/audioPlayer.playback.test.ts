@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audioPlayer, STALL_RECOVERY_MS } from './audioPlayer.svelte';
 import {
-	callbacks,
+	seatedOwner,
 	makeInfo,
 	recoveryUrlOf,
 	stubPlayerGlobals,
@@ -15,7 +15,7 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	({ fakeAudio } = stubPlayerGlobals());
 	audioPlayer.destroy();
-	audioPlayer.swapCallbacks(callbacks());
+	audioPlayer.seat(seatedOwner());
 });
 
 afterEach(() => {
