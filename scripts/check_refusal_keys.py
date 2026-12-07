@@ -494,7 +494,7 @@ def _set_problems(
 
 
 def _commit_id(text: str) -> str | None:
-    """The full commit id ``text`` spells, rebuilt from its number so no raw argument reaches git."""
+    """The full commit id ``text`` spells, rebuilt from its number so no raw argument hits git."""
     if not re.fullmatch(COMMIT_ID_PATTERN, text):
         return None
     return f"{int(text, 16):0{len(text)}x}"
