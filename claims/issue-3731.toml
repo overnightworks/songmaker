@@ -1,0 +1,8 @@
+claim_id = "0820c1a3ab2c4071bbb93c11f21d497d"
+agent = "Claude b614c09d-bf09-4c85-a22f-d66236a40a05"
+role = "builder"
+base = "a9bf99022f7ef80608927fee65f97f8df45e1a28"
+branch = "claude/issue-3731-webauth-0-57"
+scope = ["frontend/e2e/support/seed_sessions.py", "pyproject.toml", "scripts/e2e_rate_window.py", "src/songmaker_cli/refusals.py", "tests", "uv.lock"]
+opened_commit = "7045cccd897368a9db504d6d70f00b2cd3c11aca"
+whole_reason = "One pin move whose renamed fields are read across the test tree; split, the tree would not pass against either pin."
