@@ -91,7 +91,7 @@ dev = [
     "overnightworks-webauth-testing",
     "pytest>=7.0,<10",
     "coverage>=7.10,<8",
-    "pytest-randomly>=3.15,<5",
+    "pytest-randomly>=3.15,<6",
     "pytest-xdist>=3.8,<4",
     "trustme>=1.2,<2",
     "packaging>=24.1",
