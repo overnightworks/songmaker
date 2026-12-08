@@ -118,28 +118,6 @@ function loadTake(songTitle?: string): void {
 	audioPlayer.load(barTake(songTitle), { autoplay: false });
 }
 
-interface FakeLockScreen {
-	playbackState: MediaSessionPlaybackState;
-	// Every position state the lock screen was given; null clears it.
-	positions: (MediaPositionState | null)[];
-	setPositionState: (state?: MediaPositionState) => void;
-}
-
-function installLockScreen(): FakeLockScreen {
-	const lockScreen: FakeLockScreen = {
-		playbackState: 'none',
-		positions: [],
-		setPositionState(state) {
-			this.positions.push(state ?? null);
-		}
-	};
-	Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: lockScreen });
-	onTestFinished(() => {
-		Reflect.deleteProperty(navigator, 'mediaSession');
-	});
-	return lockScreen;
-}
-
 const NOW_PLAYING_BUTTON = `button[aria-label="${words['transport.nowPlaying']}"]`;
 const WAITING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
 
@@ -271,29 +249,23 @@ describe('PlayerBar stream boundaries', () => {
 		}
 	);
 
-	it("a start waiting over a take paused partway shows none of that take's position, on the phone's progress line or the lock screen (#1330)", async () => {
-		const lockScreen = installLockScreen();
+	it("a start waiting over a take paused partway shows none of that take's position on the phone's progress line (#1330)", async () => {
 		loadPausedTake();
 		component = mount(PlayerBar, { target });
 		audio.currentTime = 5;
 		audio.fire('loadedmetadata');
 		audio.fire('timeupdate');
 		await tick();
-		const positionShown = () => ({
-			progressLine: target.querySelector<HTMLElement>('.mobile-progress-fill')?.style.width,
-			lockScreen: lockScreen.positions.at(-1)
-		});
-		const overThePausedTake = positionShown();
+		const progressLine = () =>
+			target.querySelector<HTMLElement>('.mobile-progress-fill')?.style.width;
+		const overThePausedTake = progressLine();
 
 		holdAlbumStart('awaiting-network');
 		await tick();
 
-		expect({ overThePausedTake, whileTheStartWaits: positionShown() }).toEqual({
-			overThePausedTake: {
-				progressLine: '25%',
-				lockScreen: { duration: 20, playbackRate: 1, position: 5 }
-			},
-			whileTheStartWaits: { progressLine: '0%', lockScreen: null }
+		expect({ overThePausedTake, whileTheStartWaits: progressLine() }).toEqual({
+			overThePausedTake: '25%',
+			whileTheStartWaits: '0%'
 		});
 	});
 
@@ -432,28 +404,6 @@ describe('PlayerBar stream boundaries', () => {
 			}
 		);
 	});
-
-	it.each([
-		{
-			start: 'waits for the network, like the bar (#1288)',
-			notice: 'awaiting-network',
-			reads: 'playing'
-		},
-		{
-			start: 'was paused from the lock screen, like a paused take (#1330)',
-			notice: 'idle',
-			reads: 'paused'
-		}
-	] as const)(
-		'the lock screen reads $reads while an album start $start',
-		async ({ notice, reads }) => {
-			const lockScreen = installLockScreen();
-			holdAlbumStart(notice);
-			await mountPlayerBar();
-
-			expect(lockScreen.playbackState).toBe(reads);
-		}
-	);
 
 	it('idle Play copy follows an open album interior', async () => {
 		openCollection.set({ kind: 'album', id: 'a1' });
@@ -1419,11 +1369,10 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 		await mountPlayerBar();
 	}
 
-	function transportFacts(lockScreen: Pick<MediaSession, 'playbackState'>) {
+	function transportFacts() {
 		return {
 			main: playButton(target).getAttribute('aria-label'),
-			spinner: playButton(target).querySelector('.spinner') !== null,
-			lockScreen: lockScreen.playbackState
+			spinner: playButton(target).querySelector('.spinner') !== null
 		};
 	}
 
@@ -1433,14 +1382,9 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 	])(
 		'an offline $start shows the waiting transport from the tap: Pause with its spinner (#1312)',
 		async ({ tap }) => {
-			const lockScreen = installLockScreen();
 			await tap();
 
-			expect(transportFacts(lockScreen)).toEqual({
-				main: words['transport.pause'],
-				spinner: true,
-				lockScreen: 'playing'
-			});
+			expect(transportFacts()).toEqual({ main: words['transport.pause'], spinner: true });
 		}
 	);
 
@@ -1514,28 +1458,6 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 			});
 		}
 	);
-
-	it.each([
-		{ moment: 'while it buffers', reach: () => vi.advanceTimersByTimeAsync(0) },
-		{
-			moment: 'while a recovery reload runs',
-			reach: () => vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS)
-		},
-		{ moment: 'while it waits for the network', reach: () => giveUpWhileOfflineAfterStall() }
-	])('the lock screen offers Pause $moment, like the bar', async ({ reach }) => {
-		const lockScreen = installLockScreen();
-		await stallWhilePlaying();
-		await reach();
-		await tick();
-		const whileWaiting = lockScreen.playbackState;
-
-		await clickAndSettle();
-
-		expect({ whileWaiting, afterPause: lockScreen.playbackState }).toEqual({
-			whileWaiting: 'playing',
-			afterPause: 'paused'
-		});
-	});
 
 	it.each([
 		// The lock screen's pause action is the player's own pause (stores/player.ts).

@@ -72,6 +72,7 @@ import { ensureLastPlayedRead, resetLibraryOrderForTests } from './libraryOrder'
 import {
 	pendingStart,
 	playStartNotice,
+	setPendingStart,
 	transportOfTheStart,
 	waitingStartOf
 } from './playStartState';
@@ -120,7 +121,12 @@ import {
 	windowEnded
 } from './player';
 import { buildQueueViewModel, libraryQueueSkippedComplete, queueContext } from './queue';
-import { audioPlayer, RECOVERY_DEADLINE_MS } from '#lib/services/audioPlayer.svelte.ts';
+import {
+	audioPlayer,
+	RECOVERY_DEADLINE_MS,
+	STALL_RECOVERY_MS
+} from '#lib/services/audioPlayer.svelte.ts';
+import { makeInfo, stubPlayerGlobals } from '#lib/services/audioPlayer-test-fixtures.ts';
 import { recordSongListen } from '#lib/api/songs.ts';
 import { SharePlayback } from '#lib/share/sharePlayback.svelte.ts';
 import { fromSharedSong, type SharedCollectionView } from '#lib/share/sharedCollection.ts';
@@ -4679,6 +4685,127 @@ describe('collection transport', () => {
 			expect(get(pendingStart)).toBeNull();
 			expect(get(playStartNotice)).toBe('idle');
 			expect(get(shuffleEnabled)).toBe(true);
+		}
+	);
+});
+
+describe('what the lock screen shows of the app', () => {
+	const WAITING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
+	const PAST_THE_RECOVERY_DEADLINE_MS = 3 * 60 * 1000;
+
+	// An album start that could not read its takes offline, as the store holds it.
+	function holdAlbumStart(notice: 'awaiting-network' | 'gave-up-on-network' | 'idle'): void {
+		setPendingStart({ albumId: 'a1', songId: null, song: WAITING_SONG });
+		playStartNotice.set(notice);
+		onTestFinished(() => {
+			setPendingStart(null);
+		});
+	}
+
+	// The real engine on browser doubles, so a take's own stall drives the transport.
+	function playOnTheRealEngine() {
+		vi.mocked(audioPlayer.load).mockRestore();
+		const { fakeAudio } = stubPlayerGlobals();
+		vi.useFakeTimers({
+			toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+		});
+		onTestFinished(() => {
+			audioPlayer.destroy();
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		});
+		return fakeAudio;
+	}
+
+	async function stallWhilePlaying(): Promise<void> {
+		const fakeAudio = playOnTheRealEngine();
+		audioPlayer.load(makeInfo(), { autoplay: false });
+		await fakeAudio.play();
+		fakeAudio.fire('playing');
+		fakeAudio.fire('waiting');
+		flushSync();
+	}
+
+	it("a start waiting over a take paused partway shows none of that take's position (#1330)", () => {
+		loadPausedTakeOfAnotherAlbum('Earlier Song');
+		audioPlayer.currentTime = 5;
+		audioPlayer.duration = 20;
+		const lockScreen = watchLockScreen();
+		flushSync();
+		const overThePausedTake = lockScreen.session.positionStates.at(-1);
+
+		holdAlbumStart('awaiting-network');
+		flushSync();
+
+		expect({
+			overThePausedTake,
+			whileTheStartWaits: lockScreen.session.positionStates.at(-1)
+		}).toEqual({
+			overThePausedTake: { duration: 20, playbackRate: 1, position: 5 },
+			whileTheStartWaits: null
+		});
+	});
+
+	it.each([
+		{
+			start: 'waits for the network, like the bar (#1288)',
+			notice: 'awaiting-network',
+			reads: 'playing'
+		},
+		{
+			start: 'was paused from the lock screen, like a paused take (#1330)',
+			notice: 'idle',
+			reads: 'paused'
+		}
+	] as const)('the lock screen reads $reads while an album start $start', ({ notice, reads }) => {
+		const { session } = watchLockScreen();
+
+		holdAlbumStart(notice);
+		flushSync();
+
+		expect(session.playbackState).toBe(reads);
+	});
+
+	it('an offline take row start offers Pause on the lock screen from the tap (#1312)', () => {
+		const { session } = watchLockScreen();
+		reportResourceStreamReachable(false);
+		playOnTheRealEngine();
+
+		audioPlayer.load(makeInfo());
+		flushSync();
+
+		expect(session.playbackState).toBe('playing');
+	});
+
+	it.each([
+		{ moment: 'while it buffers', reach: () => vi.advanceTimersByTimeAsync(0) },
+		{
+			moment: 'while a recovery reload runs',
+			reach: () => vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS)
+		},
+		{
+			moment: 'while it waits for the network',
+			reach: async () => {
+				reportResourceStreamReachable(false);
+				await vi.advanceTimersByTimeAsync(PAST_THE_RECOVERY_DEADLINE_MS);
+			}
+		}
+	])(
+		'the lock screen offers Pause $moment, and reads Paused once it is paused',
+		async ({ reach }) => {
+			const { session } = watchLockScreen();
+			await stallWhilePlaying();
+			await reach();
+			flushSync();
+			const whileWaiting = session.playbackState;
+
+			pressLockScreenPause();
+			flushSync();
+
+			expect({ whileWaiting, afterPause: session.playbackState }).toEqual({
+				whileWaiting: 'playing',
+				afterPause: 'paused'
+			});
 		}
 	);
 });
