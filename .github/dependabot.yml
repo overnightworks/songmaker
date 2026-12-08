@@ -12,7 +12,13 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
+      exclude: ["overnightworks-*"]
     ignore:
+      # torch, torchaudio and torchcodec move together by hand; CI's venv has no torch, so a widened torch range stays green
+      - dependency-name: "torch"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       # torchcodec's minor tracks torch's, which pyproject pins to one minor
       - dependency-name: "torchcodec"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
@@ -51,6 +57,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
+      exclude: ["overnightworks/quality*"]
   # A major or minor move of an image (python 3.13) is its own change; postgres, redis
   # and garage follow the platform's versions (check_pinned_images_match.py --platform).
   - package-ecosystem: docker
@@ -62,7 +71,6 @@ updates:
     groups:
       docker-images:
         patterns: ["*"]
-        update-types: ["patch"]
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: "*"
