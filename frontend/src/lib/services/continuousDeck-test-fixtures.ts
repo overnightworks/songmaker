@@ -239,9 +239,9 @@ class FakeNetwork {
 	readonly answers: Answer[] = [];
 	private readonly files = new Map<string, Uint8Array>();
 	private readonly cuts = new Map<string, Cut[]>();
-	private readonly refusals = new Map<string, number>();
+	private readonly refusals = new Map<string, { status: number; remaining: number }>();
 	private readonly refusalsWithAnErroredBody = new Set<string>();
-	private readonly rangeAnswers = new Map<string, RangeAnswer>();
+	private readonly rangeAnswers = new Map<string, { answer: RangeAnswer; remaining: number }>();
 	private pieceBytes = PIECE;
 
 	slowLink(): void {
@@ -262,13 +262,15 @@ class FakeNetwork {
 		this.cutAt(url, filePositions, true);
 	}
 
-	refuse(url: string, status: number, { bodyErrored = false } = {}): void {
-		this.refusals.set(url, status);
+	// Answers the next `times` requests for the url with the status, then serves its file.
+	refuse(url: string, status: number, { bodyErrored = false, times = Infinity } = {}): void {
+		this.refusals.set(url, { status, remaining: times });
 		if (bodyErrored) this.refusalsWithAnErroredBody.add(url);
 	}
 
-	answerRanges(url: string, answer: RangeAnswer): void {
-		this.rangeAnswers.set(url, answer);
+	// Answers the next `times` resumes of the url as given, then answers them from the byte asked for.
+	answerRanges(url: string, answer: RangeAnswer, { times = Infinity } = {}): void {
+		this.rangeAnswers.set(url, { answer, remaining: times });
 	}
 
 	readonly fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -283,14 +285,14 @@ class FakeNetwork {
 		const range = new Headers(init?.headers).get('Range');
 		this.requests.push({ url, range });
 		if (init?.signal) this.signals.push(init.signal);
-		const refusal = this.refusals.get(url);
+		const refusal = used(this.refusals.get(url));
 		if (refusal)
 			return new Response(this.refusalsWithAnErroredBody.has(url) ? erroredBody() : null, {
-				status: refusal
+				status: refusal.status
 			});
 		const file = this.files.get(url);
 		if (!file) throw new TypeError(`no file served at ${url}`);
-		const rangeAnswer = range ? this.rangeAnswers.get(url) : undefined;
+		const rangeAnswer = range ? used(this.rangeAnswers.get(url))?.answer : undefined;
 		const from =
 			range && !rangeAnswer?.fromTheStart ? Number(/^bytes=(\d+)-$/.exec(range)?.[1]) : 0;
 		const status = rangeAnswer?.status ?? (range ? 206 : 200);
@@ -320,6 +322,15 @@ class FakeNetwork {
 			...filePositions.map((at) => ({ at, stalls }))
 		]);
 	}
+}
+
+// One use of a scripted answer, or undefined once it has none left.
+function used<Scripted extends { remaining: number }>(
+	scripted: Scripted | undefined
+): Scripted | undefined {
+	if (!scripted || scripted.remaining === 0) return undefined;
+	scripted.remaining -= 1;
+	return scripted;
 }
 
 function requestedUrl(input: RequestInfo | URL): string {

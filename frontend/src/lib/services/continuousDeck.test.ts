@@ -275,7 +275,6 @@ describe('ContinuousDeck', () => {
 			refusal: 'Content-Range mismatch: asked from byte 300000'
 		},
 		{ answer: { status: 200 }, refusal: 'ignored Range' },
-		{ answer: { status: 503 }, refusal: 'answered 503' },
 		{ answer: { status: 206, withoutContentRange: true }, refusal: 'missing Content-Range' }
 	])(
 		'refuses a resume answered $answer as $refusal, stops its download and appends nothing twice',
@@ -296,6 +295,60 @@ describe('ContinuousDeck', () => {
 			expect(firstDifferingByte(appended, file.subarray(0, appended.byteLength))).toBeNull();
 		}
 	);
+
+	it.each([
+		{
+			case: '429 at the start',
+			answerOnce: (network: Rig['network']) => network.refuse('/audio/take.mp3', 429, { times: 1 }),
+			requests: [null, null]
+		},
+		{
+			case: '503 at the start',
+			answerOnce: (network: Rig['network']) => network.refuse('/audio/take.mp3', 503, { times: 1 }),
+			requests: [null, null]
+		},
+		{
+			case: '503 on a resume',
+			answerOnce: (network: Rig['network']) => {
+				network.breakAt('/audio/take.mp3', 300_000);
+				network.answerRanges('/audio/take.mp3', { status: 503 }, { times: 1 });
+			},
+			requests: [null, 'bytes=300000-', 'bytes=300000-']
+		}
+	])(
+		'asks again for a take answered for now, appends the whole file once it answers and never refuses it: $case',
+		async ({ answerOnce, requests }) => {
+			const { deck, buffer, network } = openDeck();
+			const file = network.serve('/audio/take.mp3', 0.75 * MEGABYTE);
+			answerOnce(network);
+
+			await deck.appendTake('take', '/audio/take.mp3');
+
+			expect(network.requests.map((request) => request.range)).toEqual(requests);
+			expect(concatenated(buffer.appended).byteLength).toBe(file.byteLength);
+			expect(firstDifferingByte(concatenated(buffer.appended), file)).toBeNull();
+		}
+	);
+
+	it('parks a take every ask of which is answered 429 and asks again on retryDownload', async () => {
+		const { deck, buffer, network } = openDeck();
+		const file = network.serve('/audio/take.mp3', MEGABYTE / 4);
+		network.refuse('/audio/take.mp3', 429, { times: 3 });
+
+		const take = deck.appendTake('take', '/audio/take.mp3');
+		const taken = settlement(take);
+		await quiet();
+
+		expect(taken.settled).toBe(false);
+		expect(deck.appending).toBe(true);
+		expect(network.requests).toHaveLength(3);
+
+		deck.retryDownload();
+		await take;
+
+		expect(network.requests).toHaveLength(4);
+		expect(firstDifferingByte(concatenated(buffer.appended), file)).toBeNull();
+	});
 
 	it('parks a take whose download fails on the network and resumes it from the bytes received, the next take waiting behind it', async () => {
 		const { deck, buffer, network } = openDeck();
