@@ -112,7 +112,7 @@ test.describe('with the service worker installed', () => {
 	// The worker answers navigations from its cache when the network fails; the server's redirect is no failure.
 	test.use({ serviceWorkers: 'allow' });
 
-	test('a protected address still reaches the issuer through the sign-in start', async ({
+	test('a protected address still reaches the sign-in start with its own address', async ({
 		page,
 		context
 	}) => {
@@ -120,13 +120,22 @@ test.describe('with the service worker installed', () => {
 		await page.goto('/login');
 		await waitForServiceWorkerControl(page);
 
-		// The worker hands the server's redirects to the browser, which follows them out of the
-		// page's sight; the pending login the start leaves and the issuer's address show them.
-		await page.goto('/library');
+		// The worker fetches for the page and passes the redirects on to the browser, which follows
+		// them out of the page's sight; the context reports every request, no answer.
+		const signInStarts: string[] = [];
+		const sessionRequests: string[] = [];
+		context.on('request', (request) => {
+			const { pathname, search } = new URL(request.url());
+			if (pathname === SIGN_IN_START_PATH) signInStarts.push(search);
+			if (pathname === '/api/auth/me') sessionRequests.push(request.url());
+		});
 
+		await openAddressThatSendsToSignIn(page, '/library');
+
+		expect(signInStarts).toEqual(['?next=%2Flibrary']);
 		expect(leftTheApp(page)).toBe(true);
 		expect(new URL(page.url()).pathname.endsWith(AUTHORIZATION_ENDPOINT_SUFFIX)).toBe(true);
-		expect((await context.cookies()).some((cookie) => /oidc_pending/.test(cookie.name))).toBe(true);
+		expect(sessionRequests, 'no cached shell booted to ask who is signed in').toEqual([]);
 		guard.assertClean();
 	});
 });
