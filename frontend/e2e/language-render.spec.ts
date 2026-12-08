@@ -1,17 +1,16 @@
 // The render pass of every further language (design's languages standard): each surface
-// opens once per language a browser asks for, at the phone width and at a desktop width, and the
-// page names that language, shows no catalog key and no unrendered value, and no text runs out of
-// its box. Behaviour stays with the other specs, which run in the source language.
+// opens once per language a browser asks for, at each of design's standard sizes, and design's
+// check finds nothing wrong with the page. Behaviour stays with the other specs, which run in the
+// source language.
 
+import { assertRenderPass, standardSizes } from 'overnightworks-design/testing';
 import { expect, test, type Page } from './coverage-test';
+import { COMPACT_LAYOUT_MAX_PX } from '../src/lib/constants/media';
 import { words, type Key } from '../src/lib/words/en';
 import { languages, loadWords, sourceLanguage, type Language } from '../src/lib/words/index';
-import { escapeForRegExp, shellOf, workspace } from './helpers';
+import { escapeForRegExp, ONLY_IN_SHELL, workspace, type Shell } from './helpers';
 import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
 import { readSeededLibrary, seedPlaylist, type SeededLibrary } from './seed';
-
-/** A desktop width narrower than the desktop project's own, so a longer translation meets less room. */
-const RENDER_PASS_DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 
 /** What a page shows while it loads, in the language's own words: the pass reads a page once it has loaded. */
 async function stillLoading(language: Language): Promise<RegExp> {
@@ -22,6 +21,23 @@ async function stillLoading(language: Language): Promise<RegExp> {
 		.map(([, text]) => escapeForRegExp(text as string));
 	return new RegExp(`^(${loadingTexts.join('|')})$`);
 }
+
+/** Regions allowed to overflow, each the child that sticks out of its container and the reason it may. */
+const allowedOverflows = [
+	{
+		selector: 'button.editable-title-display',
+		reason:
+			"the title's edit chip has padding and a border that hang 4 px past the title on both sides"
+	},
+	{
+		selector: 'button.rail-collapse',
+		reason: "the collapse tab hangs over the rail's right edge, on the page beside the rail"
+	},
+	{
+		selector: 'input.rail-resize',
+		reason: 'the range input is an 8 px grab strip whose slider thumb is wider than the strip'
+	}
+];
 
 interface Surface {
 	name: string;
@@ -75,7 +91,7 @@ const surfaces: Surface[] = [
 			await expect(
 				bar.getByRole('button', { name: text['transport.pause'], exact: true })
 			).toBeVisible();
-			const isPhone = (page.viewportSize()?.width ?? 0) <= 768;
+			const isPhone = (page.viewportSize()?.width ?? 0) <= COMPACT_LAYOUT_MAX_PX;
 			await openNowPlayingFromBar(
 				page,
 				isPhone ? 'mobile' : 'desktop',
@@ -121,92 +137,43 @@ const surfaces: Surface[] = [
 	}
 ];
 
-interface RenderFaults {
-	keys: string[];
-	unrendered: string[];
-	overflowing: string[];
-}
-
-/** Every catalog key shown as text or in a human-readable attribute, every unrendered value, and every text element wider than its box. */
-function renderFaults(keys: string[]): RenderFaults {
-	const readable = (element: Element) =>
-		[
-			...Array.from(element.childNodes)
-				.filter((node) => node.nodeType === Node.TEXT_NODE)
-				.map((node) => node.textContent ?? ''),
-			...['aria-label', 'title', 'placeholder', 'alt'].map(
-				(name) => element.getAttribute(name) ?? ''
-			)
-		]
-			.join(' ')
-			.trim();
-	const describe = (element: Element) =>
-		`<${element.localName}> "${readable(element).slice(0, 60)}"`;
-	const shown = Array.from(document.body.querySelectorAll('*')).filter(
-		(element) =>
-			element.getClientRects().length > 0 &&
-			getComputedStyle(element).visibility !== 'hidden' &&
-			readable(element) !== ''
-	);
-	const keySet = new Set(keys);
-	const faults: RenderFaults = { keys: [], unrendered: [], overflowing: [] };
-	for (const element of shown) {
-		const text = readable(element);
-		for (const token of text.split(/[\s"“”„',:;()]+/)) {
-			if (keySet.has(token)) faults.keys.push(`${token} in ${describe(element)}`);
-		}
-		if (/\[object \w+\]|=>|function\s*\(/.test(text)) faults.unrendered.push(describe(element));
-		const style = getComputedStyle(element);
-		const scrollsByDesign = ['auto', 'scroll'].includes(style.overflowX);
-		const truncatesByDesign = style.textOverflow === 'ellipsis';
-		// A container whose child hangs out by design (the rail's resize handle) is no text that runs out.
-		const holdsText = Array.from(element.childNodes).some(
-			(node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() !== ''
-		);
-		if (
-			holdsText &&
-			!scrollsByDesign &&
-			!truncatesByDesign &&
-			element.clientWidth > 1 &&
-			element.scrollWidth > element.clientWidth + 1
-		) {
-			faults.overflowing.push(
-				`${describe(element)} ${element.scrollWidth}px in ${element.clientWidth}px`
-			);
-		}
-	}
-	return faults;
-}
-
 for (const language of languages.filter((offered) => offered !== sourceLanguage)) {
 	test.describe(`the interface in ${language}`, () => {
 		test.use({ locale: language });
 
-		test.beforeEach(async ({ page }, testInfo) => {
-			if (shellOf(testInfo) === 'desktop') await page.setViewportSize(RENDER_PASS_DESKTOP_VIEWPORT);
-		});
+		for (const size of standardSizes) {
+			// The phone's size runs in the phone project and the desktop's in the desktop project.
+			const shell: Shell = size.width <= COMPACT_LAYOUT_MAX_PX ? 'mobile' : 'desktop';
 
-		for (const surface of surfaces) {
-			test.describe(surface.name, () => {
-				if (surface.signedOut) test.use({ storageState: { cookies: [], origins: [] } });
+			test.describe(`at ${size.width} px`, () => {
+				test.beforeEach(async ({ page }) => page.setViewportSize(size));
 
-				test(`renders whole in ${language}`, async ({ page }) => {
-					await surface.open(page, readSeededLibrary(), language);
+				for (const surface of surfaces) {
+					test.describe(surface.name, () => {
+						if (surface.signedOut) test.use({ storageState: { cookies: [], origins: [] } });
 
-					await expect(page.locator('html')).toHaveAttribute('lang', language);
-					await expect(page.getByText(await stillLoading(language))).toHaveCount(0);
-					const text = await loadWords(language);
-					for (const key of surface.says ?? []) {
-						await expect(page.getByText(text[key] as string, { exact: true })).toBeVisible();
-					}
-					await expect
-						.poll(() => page.evaluate(renderFaults, Object.keys(words)))
-						.toEqual({
-							keys: [],
-							unrendered: [],
-							overflowing: []
-						});
-				});
+						test(
+							`renders whole in ${language}`,
+							{ tag: ONLY_IN_SHELL[shell] },
+							async ({ page }) => {
+								await surface.open(page, readSeededLibrary(), language);
+
+								await expect(page.getByText(await stillLoading(language))).toHaveCount(0);
+								const text = await loadWords(language);
+								for (const key of surface.says ?? []) {
+									await expect(page.getByText(text[key] as string, { exact: true })).toBeVisible();
+								}
+								await expect(() =>
+									assertRenderPass(page, {
+										language,
+										keys: Object.keys(words),
+										allowOverflow: allowedOverflows.map(({ selector }) => selector)
+									})
+								).toPass();
+							}
+						);
+					});
+				}
 			});
 		}
 	});

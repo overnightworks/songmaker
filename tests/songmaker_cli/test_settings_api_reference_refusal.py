@@ -5,6 +5,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.integration
+
+
 PRESETS = "/api/settings/presets"
 DEFAULTS = "/api/settings/generation-defaults"
 

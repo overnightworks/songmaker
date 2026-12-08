@@ -23,6 +23,9 @@ from songmaker_cli.request_policies import (
 )
 from songmaker_cli.settings import Settings
 
+pytestmark = pytest.mark.integration
+
+
 RUN_START = datetime.fromisoformat("2026-10-17T10:00:00.000000Z")
 RUNNER_IP = "172.18.0.1"
 

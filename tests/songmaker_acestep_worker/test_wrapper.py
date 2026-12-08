@@ -16,12 +16,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.routing import BaseRoute
+from support.model_cache_use import is_in_use
 from support.wrapper_deps import (
     INTERNAL_HEADERS,
     INTERNAL_TOKEN,
     INTERNAL_TOKEN_HEADER,
     gpu_hold_generation,
-    is_in_use,
     make_deps,
     reserved_gpu_hold,
     run,
@@ -54,6 +54,9 @@ from songmaker_acestep_worker.wrapper import (
     renew_gpu_hold_until_done,
     run_train_lora_with_cleanup,
 )
+
+pytestmark = pytest.mark.integration
+
 
 _OPEN_OPERATION = ("GET", "/health")
 _FRAMEWORK_PATHS = ["/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"]

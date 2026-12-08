@@ -19,6 +19,9 @@ from songmaker_cli.db.models import Album, Generation, ReferenceRecording, Song,
 from songmaker_cli.db.queries.reference_recordings import linked_reference_ids, mark_newly_unused
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner"
 EARLIER = utcnow() - timedelta(days=3)
 

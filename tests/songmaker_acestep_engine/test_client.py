@@ -29,6 +29,8 @@ from songmaker_acestep_engine.errors import (
 )
 from songmaker_acestep_engine.models import AceStepConfig
 
+pytestmark = pytest.mark.integration
+
 
 def test_submit_task_success() -> None:
     client = AceStepClient(host="localhost", port=8001)

@@ -37,6 +37,9 @@ from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.mcp_server.tools import tool_rename_song, tool_update_song_lyrics
 from songmaker_cli.worker_liveness import every_worker_kind_leases, owner_leases
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 OWNER = make_authenticated_user(OWNER_ID, username="owner")
 TERMINAL_STATUSES = [

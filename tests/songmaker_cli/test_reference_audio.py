@@ -19,6 +19,8 @@ from songmaker_cli.reference_audio import (
 )
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
 
 def _write_ref(root: Path, user_id: str, name: str, data: bytes = b"RIFF") -> Path:
     dest = root / user_id / REFERENCE_AUDIO_DIR / name

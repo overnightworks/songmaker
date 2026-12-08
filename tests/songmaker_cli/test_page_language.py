@@ -16,6 +16,9 @@ from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER, PageShell, PageShe
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.words import SOURCE_LANGUAGE, Language, text
 
+pytestmark = pytest.mark.integration
+
+
 SHELL = f'<html lang="{LANGUAGE_PLACEHOLDER}"><head></head><body>Songmaker</body></html>'
 ENGLISH_SHELL = '<html lang="en"><head></head><body>Songmaker</body></html>'
 A_PAGE = "/albums/a-song"

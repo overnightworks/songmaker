@@ -48,7 +48,6 @@ interface PlaybackPresentation {
 	waitingSong: LockScreenTitle | null;
 	blockedNotice: string | null;
 	loadingLabel: string | null;
-	holdsStart: boolean;
 	startLine: (idleLabel: string) => StartLine | null;
 	// The words Now Playing shows in place of the take's while a start waits or
 	// is blocked; null while the take speaks for itself.
@@ -103,7 +102,6 @@ export const playbackPresentation: Readable<() => PlaybackPresentation> = derive
 				waitingSong,
 				blockedNotice,
 				loadingLabel,
-				holdsStart: current !== null || $pending !== null,
 				startLine: (idleLabel) =>
 					startLineOf($notice, waitingSong, blockedNotice, loadingLabel, idleLabel),
 				startWords,

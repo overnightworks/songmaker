@@ -58,7 +58,7 @@ Every database test runs on a real PostgreSQL; no test uses another database eng
 
 **Running.** `scripts/test_postgresql.sh <files and pytest arguments>` starts a disposable container of Compose's PostgreSQL image, one of Compose's Redis image and one of Compose's Garage image, runs pytest against them and removes all three. Tests that need a Redis server (`tests/songmaker_cli/test_acestep_state_redis.py`) run this way too: the script exports the Redis container's address as `TEST_REDIS_URL`, and `tests/support/redis_server.py` gives each xdist worker its own Redis database on it, flushed before every case; a run without `TEST_REDIS_URL`, or with more workers than the server has databases, fails every Redis test. The Garage container serves the object store tests (`tests/songmaker_cli/test_object_store.py`, `tests/songmaker_cli/test_stored_files.py`, the queue-stream cache and share tests, and every audio route): the script makes its bucket with `docker/scripts/make_garage_bucket.sh` and exports `TEST_S3_BUCKET` and the `AWS_*` variables the client reads; `tests/support/object_store.py` gives each case a queue-stream and a stored-file key prefix of its own in the shared bucket, and the `backend-shard` jobs get the same store from platform's garage action. It needs Docker and `.venv`, refuses to start under high machine load, caps the run and the container's lifetime, and does not use `probe-run`. Its header owns the limits and their values.
 
-**Writing.** A test needs no marker: the case record (see CI PostgreSQL tests) decides from the fixture closure that it is a database test. Pick the fixture by what the test needs:
+**Writing.** The database selection needs no marker: the case record (see CI PostgreSQL tests) decides from the fixture closure that a test is a database test. The `integration` mark of [Core and integration tests](#core-and-integration-tests) is a separate statement about imports. Pick the fixture by what the test needs:
 - `pg_factory`: a session factory on this worker's migrated database; the fixture disposes its engine before the reset.
 - `db_factory` and `seeded_db` (`tests/support/generation_job_world.py`): `pg_factory` together with `fresh_settings`, and on it a seeded user, album and song.
 - `extra_pg_factory`: builds further migrated databases for a test that needs more than one; each is dropped afterwards.
@@ -90,7 +90,7 @@ GitHub workflows (`.github/workflows/ci.yml` and `code-scanning.yml`) run on pus
 | Quality | `quality / verdict`: `quality check`, Sonar findings, mandatory jobs and both coverage reports |
 | Frontend | `pnpm check` · `pnpm lint` · `pnpm test:coverage` · `pnpm build` |
 | E2E | Boots the CI stack (`docker/docker-compose.test.yml`: Postgres, Redis, web and the music worker; the stores start first, then the web image's `alembic upgrade head` runs against the empty database as platform's migrate init container runs it and `alembic_version` must equal the image's single head, then the apps boot in one `up --wait`, so a worker image that cannot start fails the boot), curl-smokes it (the anonymous `/health` answers only its status), then drives the library flows in Chromium against it, in shard jobs per Playwright project (`desktop`, `mobile`), the count being `SHARD_TOTAL` in `.github/workflows/e2e.yml`; each job cuts the project's files by `--shard` and has its own runner, stack and rate-limit window. `E2E / Browser suite` waits for every shard job of both projects, runs even when one fails, is cancelled or is skipped, and is red unless all succeeded; it also lists each project's tests and is red unless the newest attempt of every shard reported exactly the listed tests, each once. |
-| Render pass | Mandatory, and quality's `[languages] render_pass`: green only when the E2E run passed and `frontend/e2e/language-render.spec.ts`, which renders every surface in each further language at the phone width and at 1280 px inside the E2E legs, lists a test in both projects |
+| Render pass | Mandatory, and quality's `[languages] render_pass`: green only when the E2E run passed and `frontend/e2e/language-render.spec.ts`, which runs design's `assertRenderPass` on every surface in each further language at design's standard sizes inside the E2E legs, lists a test in both projects |
 | Security | runs inside `quality / verdict`: quality's `python-security` rule (ruff's `S` rules; known false positives carry a `# noqa: S…` with its reason) · Python lockfiles are covered by quality's advisory rule (the frontend has only devDependencies, so no production audit applies, and its `pnpm-lock.yaml` is not audited until quality's advisory rule reads it) |
 
 ### No-silent-fallbacks check
@@ -344,11 +344,11 @@ frontend/src/
 │                                  (hello/snapshot interleavings, replay, stale fetch,
 │                                  bootstrap disconnect, resync, focus, retry, cleanup),
 │                                  navigation, LoRA, player, playlists, toast
-├── lib/services/*.test.ts         Audio player service tests (incl. swapCallbacks/restoreCallbacks,
-│                                  loadUrl, unload); lyrics alignment transport (latest take wins,
+├── lib/services/*.test.ts         Audio player service tests (incl. the seat, the lock screen's
+│                                  routing and following, loadUrl, unload); lyrics alignment transport (latest take wins,
 │                                  synchronous fallback where the platform has no Worker)
 ├── lib/share/*.test.ts            Pure sharedCollection adapters; SharePlayback's classic/stream
-│                                  dispatch, shuffle, and callback ownership
+│                                  dispatch, shuffle, seat ownership, and the share's lock screen
 ├── lib/utils/*.test.ts            Chat context, contrast, diff, and format helpers
 └── routes/share/**/page.test.ts   Album/playlist/song/take share pages through their real
                                    +page.svelte entry points (loading/error/retry, stream vs
@@ -370,6 +370,10 @@ The auth library's own tests are not in this repository. They moved with
 in #879 and run in that repository's CI; songmaker installs its pinned git tag
 and proves the auth surface it builds on it through `test_auth_api_sign_in.py`,
 `test_auth_api.py`, `test_auth_dependencies.py`, `test_server_middleware.py`, and `e2e/auth-flows.spec.ts`.
+
+### Core and integration tests
+
+A core test belongs to code that `core-imports-no-adapter` in `.importlinter` lists as core. It runs without a database, network or running program and reaches no adapter, directly or through a support module it imports. A test module that does reach an adapter carries `pytestmark = pytest.mark.integration` at module level, after its imports; a mark on a class or a test, or one a conftest sets, does not count, and a module that binds `pytestmark` already keeps its marks in that one list. Quality's `adapter-import` rule reports a core test that reaches an adapter and `integration-marker` an unmarked test that does. When one reports a test, move the adapter part into a module named after its adapter, or into a support module only if that module stays free of adapters, or give the module the mark. A core test that cannot lose its adapter takes `imports_adapter`, which `quality/baseline.toml` counts and only lets fall.
 
 ## Two-process tests
 
@@ -468,3 +472,4 @@ middleware and lifecycle tests continue to use `make_test_app`.
 2. Add API tests if new endpoints are added (use `TestClient` fixture in test_api.py)
 3. Run the coverage command above to verify no gaps in new code
 4. Frontend: add store tests for new state, component tests for new UI logic
+5. A backend test module that reaches a database, the network, a served app or a started program takes the `integration` mark (see [Core and integration tests](#core-and-integration-tests))

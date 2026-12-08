@@ -30,6 +30,9 @@ from songmaker_cli.db.queries.playlists import (
 )
 from songmaker_cli.db.queries.songs import soft_delete_song
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner-1"
 OTHER = "other-1"
 SOURCE = "source"

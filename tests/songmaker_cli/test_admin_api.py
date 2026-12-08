@@ -19,6 +19,9 @@ from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
 from songmaker_cli.db.queries.loras import create_user_lora
 
+pytestmark = pytest.mark.integration
+
+
 ONLINE_WORKER_HEARTBEAT = {"gpu_healthy": True, "available_modes": []}
 
 

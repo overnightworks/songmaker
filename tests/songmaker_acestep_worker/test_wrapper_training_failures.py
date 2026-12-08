@@ -26,6 +26,9 @@ from songmaker_acestep_worker.models import TrainLoraRequest
 from songmaker_acestep_worker.task_store import TaskSnapshot, TaskStore
 from songmaker_acestep_worker.wrapper import create_app
 
+pytestmark = pytest.mark.integration
+
+
 _WORKSPACE_PARENT = Path("safe-root") / "training"
 
 

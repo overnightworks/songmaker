@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 from support.job_owner import given_owner_redis
@@ -19,16 +20,18 @@ from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.scoring_worker import ScoringWorker
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
-def scoring_worker(workers_on_db):
+def scoring_worker(workers_on_db, readiness_file: Path):
     """A scoring worker on this test's database."""
-    return ScoringWorker()
+    return ScoringWorker(readiness_file=readiness_file)
 
 
-def _scoring_worker_with_one_place(audio_dir) -> ScoringWorker:
+def _scoring_worker_with_one_place(audio_dir, readiness_file: Path) -> ScoringWorker:
     settings = get_settings().model_copy(update={"audio_dir": audio_dir, "scoring_max_jobs": 1})
-    return ScoringWorker(settings)
+    return ScoringWorker(settings, readiness_file=readiness_file)
 
 
 def _score_job_with_payload(pg_factory, payload: ScorePayload | None) -> str:
@@ -58,9 +61,9 @@ def test_a_worker_with_no_due_job_claims_nothing(scoring_worker) -> None:
 
 
 def test_a_claimed_score_job_asks_the_scorer_for_the_scorers_its_row_names(
-    workers_on_db, pg_factory, scorer_requests, tmp_path,
+    workers_on_db, pg_factory, scorer_requests, tmp_path, readiness_file,
 ) -> None:
-    scoring_worker = _scoring_worker_with_one_place(tmp_path)
+    scoring_worker = _scoring_worker_with_one_place(tmp_path, readiness_file)
     take = a_scoreable_take(pg_factory, tmp_path)
     job_id = _score_job_with_payload(pg_factory, ScorePayload(gen_id=take, scorers=("silence",)))
 
@@ -86,23 +89,25 @@ def test_a_claimed_score_job_without_a_score_payload_fails_and_runs_nothing(
 
 @pytest.mark.parametrize("job_type", MusicWorker.job_types)
 def test_a_music_worker_claims_a_due_job_of_each_music_type(
-    job_type, workers_on_db, pg_factory,
+    job_type, workers_on_db, pg_factory, readiness_file: Path,
 ) -> None:
     with pg_factory() as session:
         job_id = create_job(session, job_type).id
         session.commit()
 
-    claimed = MusicWorker().claim_next_job()
+    claimed = MusicWorker(readiness_file=readiness_file).claim_next_job()
 
     assert claimed == ClaimedJob(job_id, job_type, None)
 
 
-def test_a_music_worker_leaves_the_jobs_of_other_queues_alone(workers_on_db, pg_factory) -> None:
+def test_a_music_worker_leaves_the_jobs_of_other_queues_alone(
+    workers_on_db, pg_factory, readiness_file: Path,
+) -> None:
     with pg_factory() as session:
         create_job(session, JobType.SCORE)
         session.commit()
 
-    assert MusicWorker().claim_next_job() is None
+    assert MusicWorker(readiness_file=readiness_file).claim_next_job() is None
 
 
 @pytest.mark.parametrize("written_before_rows_carried_arguments", [False, True])
@@ -113,6 +118,7 @@ def test_a_music_worker_leaves_the_jobs_of_other_queues_alone(workers_on_db, pg_
 )
 def test_a_claimed_job_without_a_payload_fails_with_a_setup_error(
     worker_class, job_type, written_before_rows_carried_arguments, workers_on_db, pg_factory,
+    readiness_file: Path,
 ) -> None:
     with pg_factory() as session:
         job = create_job(session, job_type)
@@ -120,7 +126,7 @@ def test_a_claimed_job_without_a_payload_fails_with_a_setup_error(
             job.run_after = None
         session.commit()
         job_id = job.id
-    worker = given_owner_redis(worker_class())
+    worker = given_owner_redis(worker_class(readiness_file=readiness_file))
 
     asyncio.run(worker.run_claimed(worker.claim_next_job()))
 

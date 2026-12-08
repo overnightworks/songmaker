@@ -10,6 +10,9 @@ from support.signed_in_people import sign_in_people
 from songmaker_cli.db.models import GenerationPreset, User
 from songmaker_cli.db.queries.auth import require_user
 
+pytestmark = pytest.mark.integration
+
+
 DEFAULT_CONFIG_URL = "/api/settings/default-config"
 PRESETS_URL = "/api/settings/presets"
 DEAD_PRESET_ID = "00000000-0000-0000-0000-00000000dead"

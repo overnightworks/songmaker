@@ -14,6 +14,8 @@ from support.lock_owners import (
     seed_committed_owner,
 )
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def session(pg_factory):

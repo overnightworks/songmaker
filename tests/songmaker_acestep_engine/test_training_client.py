@@ -22,6 +22,8 @@ from songmaker_acestep_engine.training_client import (
     TrainingStatus,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _resp(payload: dict) -> MagicMock:
     return mock_http_response(json.dumps(payload).encode())

@@ -8,6 +8,9 @@ from support.signed_in_people import sign_in_people
 from songmaker_cli.constants import SETTING_GENERATION_RATE_LIMIT, SETTING_SCORING_RATE_LIMIT
 from songmaker_cli.db.models import RateLimitSetting
 
+pytestmark = pytest.mark.integration
+
+
 RATE_LIMITS_URL = "/api/settings/rate-limits"
 
 

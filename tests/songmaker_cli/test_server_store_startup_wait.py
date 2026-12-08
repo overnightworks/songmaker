@@ -14,6 +14,9 @@ from songmaker_cli.constants import STORE_STARTUP_WAIT_SECONDS
 from songmaker_cli.db.engine import wait_for_database
 from songmaker_cli.redis_client import wait_for_redis
 
+pytestmark = pytest.mark.integration
+
+
 SECRET_URL = "postgresql://user:hunter2@db.example:5432/songs"
 
 

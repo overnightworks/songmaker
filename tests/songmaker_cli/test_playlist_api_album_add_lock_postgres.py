@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 from httpx import Response
 from support.postgres_lock_harness import (
     StatementPause,
@@ -17,6 +18,9 @@ from support.postgres_lock_harness import (
 from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, Version
+
+pytestmark = pytest.mark.integration
+
 
 OWNER = "owner-1"
 PLAYLIST = "playlist-1"

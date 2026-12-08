@@ -12,6 +12,8 @@ from webauth.config import installed_web_auth_config
 
 from songmaker_cli.db.models import UserSession
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def client(tmp_path: Path, pg_factory) -> TestClient:

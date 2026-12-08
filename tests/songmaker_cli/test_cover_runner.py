@@ -44,6 +44,9 @@ from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwnerStamp
 
+pytestmark = pytest.mark.integration
+
+
 HANG_GUARD_SECONDS: Final = 30
 OWNER: Final = "u1"
 

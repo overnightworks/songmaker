@@ -23,6 +23,9 @@ from songmaker_cli.db.models import Album, AvailableModel, Generation, Song, Ver
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.words import SOURCE_LANGUAGE, Key, text
 
+pytestmark = pytest.mark.integration
+
+
 GAP_WITH_MARKUP = "<i>{braces}</i> & 'quotes'"
 OWNER = "owner"
 

@@ -19,6 +19,8 @@ from songmaker_cli.db.models import (
     Version,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _seed_takes(session, *, take_count: int) -> None:
     session.add(User(id="user-a", username="usera"))

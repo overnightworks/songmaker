@@ -35,6 +35,8 @@ from songmaker_cli.db.queries.resource_events import create_generation_created_e
 from songmaker_cli.redis_client import SlotReleases
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def token_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory) -> TokenWorld:

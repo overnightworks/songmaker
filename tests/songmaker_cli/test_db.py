@@ -95,6 +95,8 @@ from songmaker_cli.messages import message
 from songmaker_cli.timestamps import aware_timestamp
 from songmaker_cli.worker_liveness import JobOwnerStamp, WorkerLiveness
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("offset", [None, timezone.utc, timezone(timedelta(hours=5, minutes=30))])
 def test_aware_timestamp_preserves_explicit_offsets_and_interprets_naive_as_utc(offset) -> None:

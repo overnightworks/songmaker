@@ -38,6 +38,8 @@ For anyone building or reviewing public shares and administration: the ruled pro
 
 - REQ-SHARE-28: A public share without a playable take, song, album or playlist alike, shows its cover, title, AI mark, a dimmed Play and the no-audio sentence on the player page, with no song list or now-playing line.
 
+- REQ-SHARE-29: A public share's lock screen shows the playing song's title, its play state and its position, and acts on play, pause, seek, Next and Previous in every order, with shuffle on or off.
+
 - REQ-ADMIN-01: A user has exactly one role: administrator or user.
 
 - REQ-ADMIN-05: A user cannot create another user.

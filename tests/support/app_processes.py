@@ -48,7 +48,11 @@ from songmaker_cli.db.models import Job
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER
 from songmaker_cli.settings import Settings
-from songmaker_cli.worker_liveness import owner_leases, worker_kind_leases
+from songmaker_cli.worker_liveness import (
+    WorkerReadinessSettings,
+    owner_leases,
+    worker_kind_leases,
+)
 
 T = TypeVar("T")
 
@@ -216,11 +220,14 @@ class WebProcesses:
         with patch.dict(os.environ, self._shared_environment):
             return Settings()
 
+    def _process_directory(self, name: str) -> Path:
+        return self.root / name
+
     def _launch(
         self, name: str, arguments: list[str], *, environment: dict[str, str],
     ) -> tuple[subprocess.Popen[bytes], IO[bytes], Path]:
         """Start `python <arguments>` in a directory of its own; it dies with the test process."""
-        directory = self.root / name
+        directory = self._process_directory(name)
         directory.mkdir()
         (directory / "pyproject.toml").write_text("[project]\nname = 'test'\n", encoding="utf-8")
         (directory / "frontend" / "build").mkdir(parents=True)
@@ -279,8 +286,20 @@ class WebProcesses:
         return self._start_worker(name, SCORING_WORKER_COMMAND)
 
     def launch_worker(self, name: str, command: list[str]) -> WorkerProcess:
-        """Start a worker's `python <command>` and return it at once, ready or not."""
-        process, log, log_path = self._launch(name, command, environment={})
+        """Start a worker's `python <command>` and return it at once, ready or not.
+
+        The worker writes its readiness to a file of its own directory, as no worker shares one.
+        """
+        readiness_file = self._process_directory(name) / "readiness"
+        process, log, log_path = self._launch(
+            name,
+            command,
+            environment={
+                environment_name(WorkerReadinessSettings, "worker_readiness_file"): str(
+                    readiness_file,
+                ),
+            },
+        )
         worker = WorkerProcess(name, process, log, log_path, owner_id="")
         self._processes.append(worker)
         return worker

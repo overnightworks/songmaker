@@ -24,6 +24,9 @@ from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.db.models import UserLoraSample
 from songmaker_cli.object_store import ObjectStore, ObjectStoreUnavailableError
 
+pytestmark = pytest.mark.integration
+
+
 CLAIM = StoredFilePlace.CLAIM
 BUCKET = StoredFilePlace.BUCKET
 CLAIM_BYTES = b"claim take bytes"

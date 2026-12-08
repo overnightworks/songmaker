@@ -12,6 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from support.migration_chain import rows_in, seeded_then_upgraded
 from support.reference_link_migration import execute, insert_evidence_record, seed_a_take
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.d4b8e6a2c915_each_day_of_evidence_is_anchored"
 )

@@ -47,6 +47,9 @@ from songmaker_cli.server import create_app, run_server
 from songmaker_cli.settings import UNKNOWN_COMMIT, UNRELEASED_TAG, get_settings
 from songmaker_cli.worker_liveness import WORKER_KINDS
 
+pytestmark = pytest.mark.integration
+
+
 _ADMIN_ID = "admin-user-id"
 _PROXY_NETWORK = "172.16.0.0/12"
 _TRUSTED_PEER = "172.18.0.1"

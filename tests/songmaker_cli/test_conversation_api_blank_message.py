@@ -11,6 +11,8 @@ from support.cowriter_gateway import attach_cowriter_gateway
 
 from songmaker_cli.db.models import ChatMessage, Job, User
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def client(tmp_path: Path, pg_factory):

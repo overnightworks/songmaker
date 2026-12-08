@@ -50,6 +50,9 @@ from songmaker_cli.settings import Settings
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import WorkerLiveness
 
+pytestmark = pytest.mark.integration
+
+
 TEST_SETTINGS = Settings(
     database_url="postgresql://example",
     redis_url="redis://example",

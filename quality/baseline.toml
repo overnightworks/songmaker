@@ -129,9 +129,6 @@
 [function_lines."tests/songmaker_cli/test_cover_runner_accounting.py"]
 "test_postgresql_serializes_publication_and_cancellation" = 83
 
-[function_lines."tests/songmaker_cli/test_covers_song.py"]
-"test_cleanup_expired_unlinks_covers_and_logs_deletions_only_after_commit" = 79
-
 [function_lines."tests/songmaker_cli/test_db_postgresql.py"]
 "test_alembic_migrations_on_postgresql" = 114
 "test_an_admins_own_records_round_trip_into_listen_and_write_on_postgresql" = 65
@@ -147,6 +144,9 @@
 "test_shared_audio_authorization_matches_presented_share_selection" = 61
 "test_shared_playlist_audio_authorization_matches_presented_share_selection" = 79
 "test_shared_song_audio_authorization_matches_presented_share_selection" = 78
+
+[function_lines."tests/songmaker_cli/test_song_api_covers.py"]
+"test_cleanup_expired_unlinks_covers_and_logs_deletions_only_after_commit" = 79
 
 [clones."scripts/archive_e2e_albums.py"]
 main = [["scripts/seed_e2e_filler_albums.py", "main"]]
@@ -226,6 +226,12 @@ test_list_albums_picked_count_zero_when_no_picks = [["tests/songmaker_cli/test_s
 "test_unarchive_other_users_album_is_404._seed" = [["tests/songmaker_cli/test_request_policies_upload_limits.py", "_seed_owner"]]
 "test_update_album_metadata_other_user_blocked._seed" = [["tests/songmaker_cli/test_request_policies_upload_limits.py", "_seed_owner"]]
 
+[clones."tests/songmaker_cli/test_album_api_covers.py"]
+test_foreign_album_cover_is_404 = [["tests/songmaker_cli/test_song_api_covers.py", "test_foreign_song_cover_is_404"]]
+test_soft_delete_album_keeps_cover_files = [["tests/songmaker_cli/test_song_api_covers.py", "test_soft_delete_song_keeps_cover_files"]]
+test_unknown_variant_is_422 = [["tests/songmaker_cli/test_song_api_covers.py", "test_unknown_variant_is_422"]]
+test_upload_rejects_svg = [["tests/songmaker_cli/test_song_api_covers.py", "test_upload_rejects_svg_and_webp"]]
+
 [clones."tests/songmaker_cli/test_api.py"]
 test_create_album_duplicate_gets_suffix = [["tests/songmaker_cli/test_lora_api.py", "test_create_lora_slug_collision_appends_suffix"]]
 test_create_album_slugifies_unicode = [["tests/songmaker_cli/test_lora_api.py", "test_create_lora_slug_collision_appends_suffix"]]
@@ -245,20 +251,8 @@ stranger_client = [["tests/songmaker_cli/test_conversation_api_memory.py", "stra
 [clones."tests/songmaker_cli/test_cover_runner.py"]
 _png_bytes = [["tests/songmaker_cli/test_playlist_api.py", "_png_bytes"]]
 
-[clones."tests/songmaker_cli/test_covers_album.py"]
-"_png_header.chunk" = [["tests/songmaker_cli/test_covers_song.py", "_png_header.chunk"]]
-test_foreign_album_cover_is_404 = [["tests/songmaker_cli/test_covers_song.py", "test_foreign_song_cover_is_404"]]
-test_remove_album_cover_files_does_not_rmtree_audio_dir = [["tests/songmaker_cli/test_covers_song.py", "test_remove_song_cover_files_does_not_rmtree_audio_dir"]]
-test_remove_album_cover_files_rejects_unsafe_album_ids = [["tests/songmaker_cli/test_covers_song.py", "test_remove_song_cover_files_rejects_unsafe_song_ids"]]
-test_resolve_cover_file_rejects_unsafe_album_ids = [["tests/songmaker_cli/test_covers_song.py", "test_resolve_song_cover_file_rejects_unsafe_song_ids"]]
-test_soft_delete_album_keeps_cover_files = [["tests/songmaker_cli/test_covers_song.py", "test_soft_delete_song_keeps_cover_files"]]
-test_unknown_variant_is_422 = [["tests/songmaker_cli/test_covers_song.py", "test_unknown_variant_is_422"]]
-test_upload_rejects_svg = [["tests/songmaker_cli/test_covers_song.py", "test_upload_rejects_svg_and_webp"]]
-test_write_album_cover_rejects_unsafe_album_ids = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_rejects_unsafe_song_ids"]]
-test_write_album_cover_replaces_when_leftover_old_exists = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_replaces_when_leftover_old_exists"]]
-test_write_album_cover_restores_live_dir_if_publish_rename_fails = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_live_dir_if_publish_rename_fails"]]
-"test_write_album_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish" = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_live_dir_if_publish_rename_fails.rename_fails_staging_publish"]]
-test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker_cli/test_covers_song.py", "test_write_song_cover_restores_orphaned_old_before_replace"]]
+[adapter_imports]
+tests = 1
 
 [test_twins]
 "tests/conftest.py" = { helpers = 1 }
@@ -298,6 +292,8 @@ test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker
 "tests/songmaker_cli/test_acestep_state.py" = { twins = 1 }
 "tests/songmaker_cli/test_admin_api.py" = { twins = 4, helpers = 1 }
 "tests/songmaker_cli/test_album_api.py" = { twins = 3 }
+"tests/songmaker_cli/test_album_api_cover_confinement.py" = { helpers = 1 }
+"tests/songmaker_cli/test_album_api_covers.py" = { helpers = 1 }
 "tests/songmaker_cli/test_api.py" = { twins = 27, helpers = 4 }
 "tests/songmaker_cli/test_auth_api.py" = { helpers = 1 }
 "tests/songmaker_cli/test_auth_dependencies.py" = { twins = 1 }
@@ -309,9 +305,6 @@ test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker
 "tests/songmaker_cli/test_conversation_api_memory.py" = { helpers = 1 }
 "tests/songmaker_cli/test_conversation_api_takes.py" = { helpers = 1 }
 "tests/songmaker_cli/test_cover_runner_through_gateway.py" = { helpers = 1 }
-"tests/songmaker_cli/test_covers_album.py" = { helpers = 2 }
-"tests/songmaker_cli/test_covers_confinement.py" = { helpers = 1 }
-"tests/songmaker_cli/test_covers_song.py" = { helpers = 2 }
 "tests/songmaker_cli/test_db.py" = { twins = 2, helpers = 2 }
 "tests/songmaker_cli/test_health_api_readiness_across_processes.py" = { helpers = 1 }
 "tests/songmaker_cli/test_internal_api.py" = { helpers = 1 }
@@ -351,6 +344,7 @@ test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker
 "tests/songmaker_cli/test_settings.py" = { twins = 2 }
 "tests/songmaker_cli/test_sharing_api.py" = { twins = 2 }
 "tests/songmaker_cli/test_song_api.py" = { twins = 2 }
+"tests/songmaker_cli/test_song_api_covers.py" = { helpers = 1 }
 "tests/songmaker_cli/test_worker_base.py" = { helpers = 2 }
 "tests/songmaker_cli/test_worker_liveness.py" = { twins = 1 }
 "tests/songmaker_cli/test_worker_liveness_readiness.py" = { helpers = 2 }

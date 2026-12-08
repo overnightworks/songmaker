@@ -9,12 +9,16 @@ import wave
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from support.web_app import make_test_app
 from support.wrapper_deps import input_ref, settled_fake_redis
 
 from songmaker_acestep_worker.heartbeat import worker_state_key
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
+
+pytestmark = pytest.mark.integration
+
 
 _FIXTURE_PATH = Path(__file__).parents[1] / "support" / "fake_training_worker.py"
 _fixture_spec = importlib.util.spec_from_file_location("fake_training_worker", _FIXTURE_PATH)

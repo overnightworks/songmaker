@@ -23,6 +23,9 @@ from songmaker_cli.db.models import (
     Version,
 )
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner-1"
 SONG = "song-1"
 ALBUM = "album-1"

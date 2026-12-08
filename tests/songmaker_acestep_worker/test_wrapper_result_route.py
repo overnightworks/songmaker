@@ -24,6 +24,9 @@ from songmaker_acestep_worker.settings import WorkerSettings
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, create_app
 
+pytestmark = pytest.mark.integration
+
+
 _TAKE_BYTES = b"RIFF-the-take"
 
 

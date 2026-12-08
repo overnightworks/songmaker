@@ -44,6 +44,8 @@ from songmaker_cli.db.models import Album, AlbumCoverSuggestion, AuditLog, Job, 
 from songmaker_cli.db.queries.albums import get_album
 from songmaker_cli.job_types import JobStatus, JobType
 
+pytestmark = pytest.mark.integration
+
 
 def _png_bytes() -> bytes:
     from io import BytesIO

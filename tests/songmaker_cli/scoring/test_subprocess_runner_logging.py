@@ -16,6 +16,8 @@ from support.log_fields import logged_events
 from songmaker_cli.scoring.pipeline import PipelineConfig
 from songmaker_cli.scoring.subprocess_runner import ScorerProcess, cleanup_gpu_and_exit
 
+pytestmark = pytest.mark.integration
+
 
 def test_a_scorer_failing_in_the_child_is_one_json_line_with_its_exception(
     tmp_path: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch,

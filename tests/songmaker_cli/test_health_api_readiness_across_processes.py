@@ -8,6 +8,9 @@ from redis import Redis
 from support.app_processes import HEALTH_PATH, WebProcess, leased_owner_ids, poll_until
 from support.web_cluster_world import start_owner
 
+pytestmark = pytest.mark.integration
+
+
 REQUEST_TIMEOUT_SECONDS = 10.0
 READINESS_DEADLINE_SECONDS = 20.0
 

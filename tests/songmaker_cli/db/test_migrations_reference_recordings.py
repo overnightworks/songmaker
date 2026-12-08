@@ -13,6 +13,9 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = "songmaker_cli.db.migrations.versions.5b2e9d4a7c31_reference_recordings_are_records"
 PREVIOUS_REVISION = "c4e8a1f72d95"
 TABLE = "reference_recordings"

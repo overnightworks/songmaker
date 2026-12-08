@@ -6,6 +6,8 @@ import pytest
 
 from songmaker_acestep_engine.http_transport import HttpRequest
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     "url",

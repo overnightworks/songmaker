@@ -55,6 +55,9 @@ from songmaker_cli.scheduler import (
     pick_worker,
 )
 
+pytestmark = pytest.mark.integration
+
+
 # Beyond any scheduling delay: only a hung peer times out. Timeout outcomes are
 # scripted by the peer raising the transport error, never by waiting.
 _PEER_TIMEOUT_SECONDS = 60.0

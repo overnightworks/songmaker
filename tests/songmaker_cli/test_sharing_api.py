@@ -36,6 +36,9 @@ from songmaker_cli.covers import (
 )
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, User
 
+pytestmark = pytest.mark.integration
+
+
 # The four share endpoints require PUBLIC_BASE_URL (#339); conftest.py sets
 # the test-wide default ("Required env vars for Settings construction at
 # module-import time"). Tests that pin the PUBLIC_BASE_URL contract itself

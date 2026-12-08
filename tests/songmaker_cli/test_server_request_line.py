@@ -9,6 +9,9 @@ from logline.testing import configured
 from support.request_lines import request_lines
 from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
+pytestmark = pytest.mark.integration
+
+
 _PROXY_PEER = "172.18.0.1"
 _STRANGER = "198.51.100.9"
 _FORWARDED_CLIENT = "203.0.113.7"

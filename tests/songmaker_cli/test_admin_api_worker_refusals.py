@@ -15,6 +15,9 @@ from support.web_app import make_test_app, seed_user, sign_in_as
 from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.db.queries.workers import register_worker
 
+pytestmark = pytest.mark.integration
+
+
 WORKER_ID = "w1"
 
 

@@ -10,6 +10,9 @@ from songmaker_cli.config import get_builtin_defaults
 from songmaker_cli.constants import AuditAction, ResourceType
 from songmaker_cli.db.models import AuditLog, AvailableModel
 
+pytestmark = pytest.mark.integration
+
+
 BUILTINS_URL = "/api/settings/generation-builtins"
 ACTIVE_MODELS_URL = "/api/settings/models"
 ALL_MODELS_URL = "/api/settings/models/all"
