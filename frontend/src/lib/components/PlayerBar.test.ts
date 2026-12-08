@@ -249,7 +249,7 @@ describe('PlayerBar stream boundaries', () => {
 		}
 	);
 
-	it("a start waiting over a take paused partway shows none of that take's position on the phone's progress line (#1330)", async () => {
+	it("a start waiting over a take paused partway shows none of that take's position on the phone's progress line", async () => {
 		loadPausedTake();
 		component = mount(PlayerBar, { target });
 		audio.currentTime = 5;

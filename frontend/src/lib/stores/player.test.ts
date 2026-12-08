@@ -4690,7 +4690,7 @@ describe('collection transport', () => {
 
 describe('what the lock screen shows of the app', () => {
 	const WAITING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
-	const PAST_THE_RECOVERY_DEADLINE_MS = 3 * 60 * 1000;
+	const PAST_THE_RECOVERY_DEADLINE_MS = RECOVERY_DEADLINE_MS + 1;
 
 	// An album start that could not read its takes offline, as the store holds it.
 	function holdAlbumStart(notice: 'awaiting-network' | 'gave-up-on-network' | 'idle'): void {
@@ -4725,10 +4725,13 @@ describe('what the lock screen shows of the app', () => {
 		flushSync();
 	}
 
-	it("a start waiting over a take paused partway shows none of that take's position (#1330)", () => {
+	it("a start waiting over a take paused partway shows none of that take's position", () => {
 		loadPausedTakeOfAnotherAlbum('Earlier Song');
 		audioPlayer.currentTime = 5;
 		audioPlayer.duration = 20;
+		onTestFinished(() => {
+			audioPlayer.duration = 0;
+		});
 		const lockScreen = watchLockScreen();
 		flushSync();
 		const overThePausedTake = lockScreen.session.positionStates.at(-1);
@@ -4747,12 +4750,12 @@ describe('what the lock screen shows of the app', () => {
 
 	it.each([
 		{
-			start: 'waits for the network, like the bar (#1288)',
+			start: 'waits for the network, like the bar',
 			notice: 'awaiting-network',
 			reads: 'playing'
 		},
 		{
-			start: 'was paused from the lock screen, like a paused take (#1330)',
+			start: 'was paused from the lock screen, like a paused take',
 			notice: 'idle',
 			reads: 'paused'
 		}
@@ -4765,7 +4768,7 @@ describe('what the lock screen shows of the app', () => {
 		expect(session.playbackState).toBe(reads);
 	});
 
-	it('an offline take row start offers Pause on the lock screen from the tap (#1312)', () => {
+	it('an offline take row start offers Pause on the lock screen from the tap', () => {
 		const { session } = watchLockScreen();
 		reportResourceStreamReachable(false);
 		playOnTheRealEngine();
