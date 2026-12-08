@@ -171,10 +171,10 @@ export function handleSessionLost(): Promise<void> {
 // A lost session loads the address history stands on afresh once history has
 // come to rest -- the album a tap in the library list opened, whichever of its
 // requests the server refused first -- so nothing of the signed-in page stays
-// in memory (#1340, ruling A). The session gate answers that load with the
+// in memory. The session gate answers that load with the
 // redirect to `/auth/start?next=…`, carrying the address back, before the shell is
 // served. Over an open overlay's entry the load replaces it, so nothing steps back
-// on the way (#1230).
+// on the way.
 async function reactToSessionLost(): Promise<void> {
 	if (!hasSessionToLose()) return;
 	await reloadAfresh();

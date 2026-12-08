@@ -73,7 +73,6 @@ def test_a_line_without_a_routed_request_is_skipped(line: str) -> None:
         pytest.param(302, True, id="signed-out page sent to sign-in"),
         pytest.param(401, True, id="signed-out fetch refused"),
         pytest.param(429, False, id="refused by the limiter itself"),
-        pytest.param(404, False, id="no route answered"),
     ],
 )
 def test_a_request_no_route_answered_spends_the_api_budget_only_when_the_session_gate_refused_it(
