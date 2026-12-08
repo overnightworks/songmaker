@@ -3910,7 +3910,6 @@ describe('restoring the last playback after a reload', () => {
 			`playbackResume:${LISTENER.id}`,
 			JSON.stringify({
 				source: QUEUES.album.source,
-				audioUrl: '/audio/take.mp3',
 				songId: savedSong.id,
 				generationId: savedTake.id,
 				position: SAVED_POSITION,

@@ -1346,7 +1346,8 @@ function continuableEntry(
 
 // A take built outside the queue (a song row, a queue rebuilt around the
 // playing take) names no place the deck was handed, so its audio and its id
-// tell which take it means: two places of one take carry different ids.
+// tell which take it means. A share's places of one take carry different
+// ids; the app's own places of one take still share the take's id.
 function isTheSameTake(session: DeckSession, held: PlaybackInfo, take: PlaybackInfo): boolean {
 	if (wasHandedTo(session, take)) return take === held;
 	return take.audioUrl === held.audioUrl && take.generation.id === held.generation.id;
