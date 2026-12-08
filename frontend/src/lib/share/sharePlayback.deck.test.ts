@@ -9,6 +9,7 @@ import {
 	type FakeAudio
 } from '#lib/services/audioPlayer-test-fixtures.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
+import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import { SharePlayback } from './sharePlayback.svelte';
 import { albumView, playlistView, tracksOf } from './sharePlayback-test-fixtures';
 
@@ -66,7 +67,7 @@ describe('a share on the continuous deck', () => {
 		playback.stop();
 	});
 
-	it('shuffle leaves the playing song playing and hands the deck the new next song', () => {
+	it('shuffle leaves the playing song playing, on its deck and its row', () => {
 		const view = albumView();
 		const playback = new SharePlayback();
 		playback.start(view);
@@ -84,6 +85,8 @@ describe('a share on the continuous deck', () => {
 	});
 
 	it('shuffle hands the deck the song that now follows the playing one', () => {
+		// A raw draw of 0 swaps the last two places, so the next place always changes.
+		pinRawDraw(0);
 		const view = playlistView();
 		const playback = new SharePlayback();
 		playback.start(view);
@@ -94,7 +97,10 @@ describe('a share on the continuous deck', () => {
 		const playing = audioPlayer.current;
 		const after = playing ? (audioPlayer.seated.owner.takeAfter?.(playing) ?? null) : null;
 
-		expect(after).toBe(attachedDeck().requests.at(-1)?.take);
+		expect({
+			handed: takesHandedToTheDeck(),
+			lastHandedIsTheOneAfter: after === attachedDeck().requests.at(-1)?.take
+		}).toEqual({ handed: ['X', 'Y', 'X'], lastHandedIsTheOneAfter: true });
 		playback.stop();
 	});
 
