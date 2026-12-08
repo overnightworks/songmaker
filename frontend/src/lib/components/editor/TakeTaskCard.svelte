@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { takeAudioUrl } from '#lib/api/audio.ts';
 	import type { GenerationItem } from '#lib/api/types.ts';
 	import type { RepaintMode } from '#lib/stores/recipe.ts';
 	import { generateAction, isGenerateBusy, runSourceTask } from '#lib/stores/generateAction.ts';
@@ -89,7 +90,7 @@
 				{pageText('takeTask.range')} <small>{pageText('takeTask.rangeCaption')}</small>
 			</div>
 			<WaveformRangePicker
-				audioUrl={`/audio/${gen.mp3_path}`}
+				audioUrl={takeAudioUrl(gen.mp3_path)}
 				{duration}
 				startPercent={$repaintStart}
 				endPercent={$repaintEnd}

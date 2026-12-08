@@ -1,6 +1,5 @@
 import { makeGeneration as makeGen } from '#lib/test-utils/factories.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { QueueStreamManifest } from '#lib/api/types.ts';
 import { words } from '#lib/words/en.ts';
 import {
 	audioPlayer,
@@ -17,7 +16,6 @@ import {
 	continuousDecks,
 	FakeAudio,
 	makeInfo,
-	makeStreamManifest,
 	recoveryUrlOf,
 	stubPlayerGlobals,
 	takeInfo,
@@ -190,12 +188,6 @@ describe('load()', () => {
 		);
 
 		expect(statuses).toEqual([['g2', 'loading']]);
-
-		fakeAudio.fire('play');
-		statuses.length = 0;
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-
-		expect(statuses).toEqual([['g1', 'loading']]);
 	});
 
 	it('clears prior error state on new load', () => {
@@ -413,14 +405,6 @@ describe('frozen-clock watchdog', () => {
 		expect(fakeAudio.currentTime).toBe(39.25);
 	});
 
-	const playbackModes = [
-		{ mode: 'a single take', loadMode: () => {} },
-		{
-			mode: 'a queue stream',
-			loadMode: () => audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false })
-		}
-	];
-
 	async function freezeAgainAndAgain(playOnSeconds: number, forSeconds: number): Promise<void> {
 		startPlayingAt(40);
 		for (let elapsed = 0; elapsed < forSeconds; elapsed += 5 + playOnSeconds) {
@@ -434,24 +418,18 @@ describe('frozen-clock watchdog', () => {
 		await vi.advanceTimersByTimeAsync(0);
 	}
 
-	it.each(
-		playbackModes.flatMap(({ mode, loadMode }) => [
-			{
-				name: `recovers ${mode} by itself for as long as it plays on steadily between freezes`,
-				loadMode,
-				playOnSeconds: 10,
-				afterThreeMinutes: { status: 'loading', error: null }
-			},
-			{
-				name: `offers Retry once ${mode} has frozen again and again for two minutes, playing only briefly in between`,
-				loadMode,
-				playOnSeconds: 2,
-				afterThreeMinutes: { status: 'error', error: STALLED }
-			}
-		])
-	)('$name', async ({ loadMode, playOnSeconds, afterThreeMinutes }) => {
-		loadMode();
-
+	it.each([
+		{
+			name: 'recovers a take by itself for as long as it plays on steadily between freezes',
+			playOnSeconds: 10,
+			afterThreeMinutes: { status: 'loading', error: null }
+		},
+		{
+			name: 'offers Retry once a take has frozen again and again for two minutes, playing only briefly in between',
+			playOnSeconds: 2,
+			afterThreeMinutes: { status: 'error', error: STALLED }
+		}
+	])('$name', async ({ playOnSeconds, afterThreeMinutes }) => {
 		await freezeAgainAndAgain(playOnSeconds, 3 * 60);
 
 		expect({ status: audioPlayer.status, error: audioPlayer.error }).toEqual(afterThreeMinutes);
@@ -479,51 +457,39 @@ describe('frozen-clock watchdog', () => {
 		await vi.advanceTimersByTimeAsync(RECOVERY_DEADLINE + 10 * SECOND);
 	}
 
-	it.each(playbackModes)(
-		'never pauses $mode when it gives up, so a late answer plays on',
-		async ({ loadMode }) => {
-			loadMode();
-			await freezeUntilTheDeadlinePasses();
+	it('never pauses a take when it gives up, so a late answer plays on', async () => {
+		await freezeUntilTheDeadlinePasses();
 
-			expect({
-				status: audioPlayer.status,
-				transport: audioPlayer.transport,
-				paused: fakeAudio.paused
-			}).toEqual({ status: 'error', transport: 'failed', paused: false });
-		}
-	);
+		expect({
+			status: audioPlayer.status,
+			transport: audioPlayer.transport,
+			paused: fakeAudio.paused
+		}).toEqual({ status: 'error', transport: 'failed', paused: false });
+	});
 
-	it.each(playbackModes)(
-		'clears the stalled state when $mode plays on by itself after giving up',
-		async ({ loadMode }) => {
-			loadMode();
-			await freezeUntilTheDeadlinePasses();
+	it('clears the stalled state when a take plays on by itself after giving up', async () => {
+		await freezeUntilTheDeadlinePasses();
 
-			startPlayingAt(fakeAudio.currentTime);
+		startPlayingAt(fakeAudio.currentTime);
 
-			expect({ status: audioPlayer.status, error: audioPlayer.error }).toEqual({
-				status: 'playing',
-				error: null
-			});
-		}
-	);
+		expect({ status: audioPlayer.status, error: audioPlayer.error }).toEqual({
+			status: 'playing',
+			error: null
+		});
+	});
 
-	it.each(playbackModes)(
-		'keeps $mode paused by an outside pause after it played on by itself after giving up',
-		async ({ loadMode }) => {
-			loadMode();
-			await freezeUntilTheDeadlinePasses();
-			startPlayingAt(fakeAudio.currentTime);
+	it('keeps a take paused by an outside pause after it played on by itself after giving up', async () => {
+		await freezeUntilTheDeadlinePasses();
+		startPlayingAt(fakeAudio.currentTime);
 
-			fakeAudio.pause();
-			fakeAudio.fire('canplay');
+		fakeAudio.pause();
+		fakeAudio.fire('canplay');
 
-			expect({ status: audioPlayer.status, paused: fakeAudio.paused }).toEqual({
-				status: 'ready',
-				paused: true
-			});
-		}
-	);
+		expect({ status: audioPlayer.status, paused: fakeAudio.paused }).toEqual({
+			status: 'ready',
+			paused: true
+		});
+	});
 
 	it.each([
 		{ action: 'Retry', leaveGivenUpState: () => audioPlayer.play() },
@@ -551,57 +517,49 @@ describe('frozen-clock watchdog', () => {
 		});
 	});
 
-	it.each(playbackModes)(
-		'keeps reloading $mode when no reload answers, then offers Retry once two minutes have passed',
-		async ({ loadMode }) => {
-			loadMode();
-			startPlayingAt(40);
-			advanceSeconds(5);
-			await vi.advanceTimersByTimeAsync(0);
-			const firstReloadUrl = fakeAudio.src;
+	it('keeps reloading a take when no reload answers, then offers Retry once two minutes have passed', async () => {
+		startPlayingAt(40);
+		advanceSeconds(5);
+		await vi.advanceTimersByTimeAsync(0);
+		const firstRecoveredSrc = fakeAudio.src;
 
-			await vi.advanceTimersByTimeAsync(RECOVERY_DEADLINE - 10 * SECOND);
-			const beforeTheDeadline = {
-				status: audioPlayer.status,
-				retried: fakeAudio.src !== firstReloadUrl
-			};
-			await vi.advanceTimersByTimeAsync(10 * SECOND);
+		await vi.advanceTimersByTimeAsync(RECOVERY_DEADLINE - 10 * SECOND);
+		const beforeTheDeadline = {
+			status: audioPlayer.status,
+			retried: fakeAudio.src !== firstRecoveredSrc
+		};
+		await vi.advanceTimersByTimeAsync(10 * SECOND);
 
-			expect({
-				beforeTheDeadline,
-				afterTheDeadline: { status: audioPlayer.status, error: audioPlayer.error }
-			}).toEqual({
-				beforeTheDeadline: { status: 'loading', retried: true },
-				afterTheDeadline: { status: 'error', error: STALLED }
-			});
-		}
-	);
+		expect({
+			beforeTheDeadline,
+			afterTheDeadline: { status: audioPlayer.status, error: audioPlayer.error }
+		}).toEqual({
+			beforeTheDeadline: { status: 'loading', retried: true },
+			afterTheDeadline: { status: 'error', error: STALLED }
+		});
+	});
 
-	it.each(playbackModes)(
-		'keeps $mode given up when the late error of its last reload arrives',
-		async ({ loadMode }) => {
-			loadMode();
-			await freezeUntilTheDeadlinePasses();
-			const srcWhenGivenUp = fakeAudio.src;
-			fetchMock.mockClear();
+	it('keeps a take given up when the late error of its last reload arrives', async () => {
+		await freezeUntilTheDeadlinePasses();
+		const srcWhenGivenUp = fakeAudio.src;
+		fetchMock.mockClear();
 
-			fakeAudio.error = { code: MediaError.MEDIA_ERR_NETWORK } as MediaError;
-			fakeAudio.fire('error');
-			await vi.advanceTimersByTimeAsync(5 * SECOND);
+		fakeAudio.error = { code: MediaError.MEDIA_ERR_NETWORK } as MediaError;
+		fakeAudio.fire('error');
+		await vi.advanceTimersByTimeAsync(5 * SECOND);
 
-			expect({
-				status: audioPlayer.status,
-				error: audioPlayer.error,
-				probed: fetchMock.mock.calls.length > 0,
-				reloaded: fakeAudio.src !== srcWhenGivenUp
-			}).toEqual({ status: 'error', error: STALLED, probed: false, reloaded: false });
-		}
-	);
+		expect({
+			status: audioPlayer.status,
+			error: audioPlayer.error,
+			probed: fetchMock.mock.calls.length > 0,
+			reloaded: fakeAudio.src !== srcWhenGivenUp
+		}).toEqual({ status: 'error', error: STALLED, probed: false, reloaded: false });
+	});
 
 	it('keeps waiting on a reload whose data still arrives', () => {
 		startPlayingAt(40);
 		advanceSeconds(5);
-		const reloadUrl = fakeAudio.src;
+		const reloadedSrc = fakeAudio.src;
 
 		for (let tick = 0; tick < 4; tick += 1) {
 			fakeAudio.bufferedUntil += 0.25;
@@ -610,7 +568,7 @@ describe('frozen-clock watchdog', () => {
 
 		expect({ status: audioPlayer.status, src: fakeAudio.src }).toEqual({
 			status: 'loading',
-			src: reloadUrl
+			src: reloadedSrc
 		});
 	});
 
@@ -636,16 +594,6 @@ describe('frozen-clock watchdog', () => {
 
 		expect(fakeAudio.src).toMatch(recoveryUrlOf('/audio/a1/song_v1.mp3'));
 		expect(fakeAudio.src).not.toBe(firstRecoveryUrl);
-	});
-
-	it('recovers a frozen stream in place', async () => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		startPlayingAt(5);
-
-		await vi.advanceTimersByTimeAsync(5 * SECOND);
-
-		expect(audioPlayer.mode).toBe('stream');
-		expect(fakeAudio.src).toMatch(recoveryUrlOf('/shared/queue-streams/snap/audio'));
 	});
 
 	it.each([
@@ -753,17 +701,19 @@ describe('patient recovery while the screen is off', () => {
 
 	it('a HEAD probe that never answers gives up after its timeout', async () => {
 		fetchMock.mockImplementation(hangUntilAborted);
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		startPlayingAt(12);
-		fakeAudio.fire('stalled');
+		audioPlayer.load(makeInfo(), { autoplay: false });
+		fakeAudio.currentTime = 12;
+		fakeAudio.fire('timeupdate');
+		fakeAudio.error = { code: MediaError.MEDIA_ERR_NETWORK } as MediaError;
+		fakeAudio.fire('error');
 
-		await vi.advanceTimersByTimeAsync(5 * SECOND);
-		const whileProbing = { status: audioPlayer.status, src: fakeAudio.src };
-		await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT);
+		await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT - 1);
+		const whileProbing = fakeAudio.src;
+		await vi.advanceTimersByTimeAsync(1);
 
 		expect({ whileProbing, afterTheTimeout: fakeAudio.src }).toEqual({
-			whileProbing: { status: 'loading', src: '/shared/queue-streams/snap/audio' },
-			afterTheTimeout: expect.stringMatching(recoveryUrlOf('/shared/queue-streams/snap/audio'))
+			whileProbing: '/audio/a1/song_v1.mp3',
+			afterTheTimeout: expect.stringMatching(recoveryUrlOf('/audio/a1/song_v1.mp3'))
 		});
 	});
 
@@ -1008,74 +958,6 @@ describe('patient recovery while the screen is off', () => {
 		});
 
 		it.each([
-			{ answer: 'the stream still serves', probe: { ok: true, status: 200 } },
-			{ answer: 'its snapshot expired', probe: { ok: false, status: 404 } }
-		])(
-			'Pause while a stalled stream is probed has the last word when $answer',
-			async ({ probe }) => {
-				let answerProbe: (answer: { ok: boolean; status: number }) => void = () => {};
-				fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerProbe = resolve)));
-				audioPlayer.seat(
-					seatedOwner({ onStreamRebuild: vi.fn().mockResolvedValue(makeStreamManifest()) })
-				);
-				audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-				startPlayingAt(12);
-				fakeAudio.fire('stalled');
-				await vi.advanceTimersByTimeAsync(5 * SECOND);
-				const whileProbing = audioPlayer.transport;
-				const load = vi.spyOn(fakeAudio, 'load');
-
-				audioPlayer.toggle();
-				answerProbe(probe);
-				await vi.advanceTimersByTimeAsync(60 * SECOND);
-
-				expect({
-					whileProbing,
-					transport: audioPlayer.transport,
-					reloads: load.mock.calls.length
-				}).toEqual({ whileProbing: 'recovering', transport: 'paused', reloads: 0 });
-			}
-		);
-
-		it.each([
-			{
-				interruption: 'Pause is pressed',
-				interrupt: () => audioPlayer.toggle(),
-				afterwards: { song: 'Second', transport: 'paused' }
-			},
-			{
-				interruption: 'another take loads',
-				interrupt: () =>
-					audioPlayer.load(makeInfo({ songTitle: 'Next take' }), { autoplay: false }),
-				afterwards: { song: 'Next take', transport: 'paused' }
-			}
-		])(
-			'a snapshot rebuild that answers after $interruption leaves the player alone',
-			async ({ interrupt, afterwards }) => {
-				let answerRebuild: (fresh: QueueStreamManifest) => void = () => {};
-				fetchMock.mockResolvedValueOnce({ ok: false, status: 404 });
-				audioPlayer.seat(
-					seatedOwner({
-						onStreamRebuild: () => new Promise((resolve) => (answerRebuild = resolve))
-					})
-				);
-				audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-				startPlayingAt(12);
-				fakeAudio.fire('stalled');
-				await vi.advanceTimersByTimeAsync(5 * SECOND);
-
-				interrupt();
-				answerRebuild(makeStreamManifest());
-				await vi.advanceTimersByTimeAsync(0);
-
-				expect({
-					song: audioPlayer.current?.songTitle,
-					transport: audioPlayer.transport
-				}).toEqual(afterwards);
-			}
-		);
-
-		it.each([
 			{ strip: 'the offline strip says so', announced: true, givenUp: 'waiting-for-network' },
 			{ strip: 'nothing says so', announced: false, givenUp: 'failed' }
 		])('a take given up when $strip shows $givenUp', async ({ announced, givenUp }) => {
@@ -1189,123 +1071,18 @@ describe('patient recovery while the screen is off', () => {
 	});
 });
 
-describe('stream playback', () => {
-	it('leaves the current playback alone when an empty stream has no start track', () => {
-		audioPlayer.load(makeInfo(), { autoplay: false });
-		const current = audioPlayer.current;
-
-		audioPlayer.loadStream({ ...makeStreamManifest(), tracks: [] }, 0, { autoplay: false });
-
-		expect(audioPlayer.mode).toBe('classic');
-		expect(audioPlayer.current).toBe(current);
-	});
-
-	it('loads a queue stream at the requested track boundary', () => {
-		const manifest = makeStreamManifest();
-		audioPlayer.loadStream(manifest, 1, { autoplay: false });
-		fakeAudio.fire('loadedmetadata');
-		fakeAudio.fire('canplay');
-
-		expect(audioPlayer.mode).toBe('stream');
-		expect(fakeAudio.src).toBe('/shared/queue-streams/snap/audio');
-		expect(fakeAudio.currentTime).toBe(10);
-		expect(audioPlayer.current?.songTitle).toBe('Second');
-		expect(audioPlayer.duration).toBe(20);
-	});
-
-	it('keeps a stream paused when its caller disables autoplay', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('canplay');
-
-		expect(fakeAudio.playMock).not.toHaveBeenCalled();
-		expect(audioPlayer.status).toBe('ready');
-	});
-
-	it('maps absolute stream time to the active track time', () => {
-		const manifest = makeStreamManifest();
-		audioPlayer.loadStream(manifest, 0, { autoplay: false });
-
-		fakeAudio.currentTime = 12.5;
-		fakeAudio.fire('timeupdate');
-
-		expect(audioPlayer.current?.songTitle).toBe('Second');
-		expect(audioPlayer.currentTime).toBe(2.5);
-		expect(audioPlayer.duration).toBe(20);
-	});
-
-	it('notifies the owner when a running stream crosses into another track', () => {
-		const onCurrentChange = vi.fn();
-		audioPlayer.seat(seatedOwner({ onCurrentChange }));
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('play');
-		onCurrentChange.mockClear();
-
-		fakeAudio.currentTime = 12.5;
-		fakeAudio.fire('timeupdate');
-
-		expect(onCurrentChange).toHaveBeenCalledOnce();
-		expect(onCurrentChange).toHaveBeenCalledWith(
-			expect.objectContaining({ generation: expect.objectContaining({ id: 'g2' }) })
-		);
-	});
-
-	it('seeks next and previous tracks inside the stream', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-
-		expect(audioPlayer.nextStreamTrack()).toBe(true);
-		expect(fakeAudio.currentTime).toBe(10);
-		expect(audioPlayer.current?.songTitle).toBe('Second');
-
-		expect(audioPlayer.prevStreamTrack()).toBe(true);
-		expect(fakeAudio.currentTime).toBe(0);
-		expect(audioPlayer.current?.songTitle).toBe('First');
-	});
-
-	it.each([
-		['before an audio element exists', () => audioPlayer.destroy()],
-		['while classic playback is active', () => audioPlayer.load(makeInfo(), { autoplay: false })]
-	])('rejects stream navigation %s', (_caseName, prepare) => {
-		prepare();
-
-		expect(audioPlayer.seekToStreamTrack(0)).toBe(false);
-		expect(audioPlayer.nextStreamTrack()).toBe(false);
-		expect(audioPlayer.prevStreamTrack()).toBe(false);
-	});
-
-	it('does not move to an invalid stream track', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-
-		expect(audioPlayer.seekToStreamTrack(99)).toBe(false);
-		expect(audioPlayer.current?.generation.id).toBe('g1');
-	});
-
-	it('advances and resumes when the stream audio element ends', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('loadedmetadata');
-		fakeAudio.fire('canplay');
-		fakeAudio.fire('play');
-		fakeAudio.playMock.mockClear();
-
-		fakeAudio.fire('ended');
-
-		expect(audioPlayer.current?.songTitle).toBe('Second');
-		expect(fakeAudio.currentTime).toBe(10);
-		expect(fakeAudio.playMock).toHaveBeenCalled();
-	});
-
-	it('ends a windowed stream once without wrapping the final track', () => {
+describe('the end of a take', () => {
+	it('signals each end once, and a take that plays again can end again', () => {
 		const onEnded = vi.fn();
 		const onPlaybackStarted = vi.fn();
 		audioPlayer.seat(seatedOwner({ onEnded, onPlaybackStarted }));
-		audioPlayer.loadStream({ ...makeStreamManifest(), windowed: true }, 1, { autoplay: false });
+		audioPlayer.load(makeInfo(), { autoplay: false });
 
 		fakeAudio.fire('ended');
 		fakeAudio.fire('ended');
 
-		expect(audioPlayer.current?.songTitle).toBe('Second');
 		expect(audioPlayer.status).toBe('idle');
 		expect(onEnded).toHaveBeenCalledTimes(1);
-		expect(onEnded).toHaveBeenCalledWith('window-end');
 
 		fakeAudio.fire('play');
 		fakeAudio.fire('playing');
@@ -1314,189 +1091,17 @@ describe('stream playback', () => {
 		expect(onEnded).toHaveBeenCalledTimes(2);
 	});
 
-	it('keeps modulo navigation for a non-windowed stream', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 1, { autoplay: false });
-
-		expect(audioPlayer.nextStreamTrack()).toBe(true);
-		expect(audioPlayer.current?.songTitle).toBe('First');
-	});
-
-	it('resets the terminal end guard on destroy', () => {
+	it('resets the end guard on destroy', () => {
 		const onEnded = vi.fn();
 		audioPlayer.seat(seatedOwner({ onEnded }));
-		audioPlayer.loadStream({ ...makeStreamManifest(), windowed: true }, 1, { autoplay: false });
+		audioPlayer.load(makeInfo(), { autoplay: false });
 		fakeAudio.fire('ended');
 
 		audioPlayer.destroy();
-		audioPlayer.loadStream({ ...makeStreamManifest(), windowed: true }, 1, { autoplay: false });
+		audioPlayer.load(makeInfo(), { autoplay: false });
 		activeDeck().fire('ended');
 
 		expect(onEnded).toHaveBeenCalledTimes(2);
-	});
-
-	it('starts at the clicked track once metadata arrives, not track one', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 1, { autoplay: false, restart: true });
-		// Before metadata the element must NOT have consumed the start seek.
-		fakeAudio.currentTime = 0;
-		fakeAudio.fire('loadedmetadata');
-		expect(fakeAudio.currentTime).toBe(10);
-		expect(audioPlayer.current?.songTitle).toBe('Second');
-	});
-
-	it('recovers a stalled stream in place, never falling back to classic', async () => {
-		vi.useFakeTimers();
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('play');
-		fakeAudio.currentTime = 12;
-		fakeAudio.fire('timeupdate');
-
-		fakeAudio.fire('stalled');
-		await vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS);
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(audioPlayer.mode).toBe('stream');
-		expect(fakeAudio.src).toMatch(recoveryUrlOf('/shared/queue-streams/snap/audio'));
-		fakeAudio.fire('loadedmetadata');
-		// Resumes just behind the stalled position (seek-back margin).
-		expect(fakeAudio.currentTime).toBeCloseTo(12 - 0.75, 2);
-	});
-
-	it('asks a stalled stream one HEAD probe at a time, whatever else asks for recovery meanwhile', async () => {
-		vi.useFakeTimers();
-		let answerProbe: (answer: { ok: boolean; status: number }) => void = () => {};
-		fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerProbe = resolve)));
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('play');
-		fakeAudio.currentTime = 12;
-		fakeAudio.fire('timeupdate');
-		fakeAudio.fire('stalled');
-		await vi.advanceTimersByTimeAsync(5 * SECOND);
-		const load = vi.spyOn(fakeAudio, 'load');
-
-		fakeAudio.error = { code: MediaError.MEDIA_ERR_NETWORK } as MediaError;
-		fakeAudio.fire('error');
-		audioPlayer.resumeAfterNetworkReturn();
-		await vi.advanceTimersByTimeAsync(SECOND);
-		answerProbe({ ok: true, status: 200 });
-		await vi.advanceTimersByTimeAsync(0);
-
-		expect({ probes: fetchMock.mock.calls.length, reloads: load.mock.calls.length }).toEqual({
-			probes: 1,
-			reloads: 1
-		});
-	});
-
-	it('names a lost session on a stalled stream and asks for sign-in', async () => {
-		vi.useFakeTimers();
-		fetchMock.mockResolvedValue({ ok: false, status: 401 });
-		const onAuthLost = vi.fn();
-		audioPlayer.seat(seatedOwner({ onAuthLost }));
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('play');
-		fakeAudio.currentTime = 12;
-		fakeAudio.fire('timeupdate');
-
-		fakeAudio.fire('stalled');
-		await vi.advanceTimersByTimeAsync(5 * SECOND);
-
-		expect({
-			signInAsked: onAuthLost.mock.calls.length > 0,
-			status: audioPlayer.status,
-			error: audioPlayer.error,
-			src: fakeAudio.src
-		}).toEqual({
-			signInAsked: true,
-			status: 'error',
-			error: words['transport.playbackFailed'],
-			src: '/shared/queue-streams/snap/audio'
-		});
-	});
-
-	it('rebuilds an expired stream snapshot and resumes at position', async () => {
-		vi.useFakeTimers();
-		fetchMock.mockResolvedValue({ ok: false, status: 404 });
-		const fresh = makeStreamManifest();
-		const onStreamRebuild = vi.fn().mockResolvedValue(fresh);
-		audioPlayer.seat(seatedOwner({ onStreamRebuild }));
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('play');
-		fakeAudio.currentTime = 12;
-		fakeAudio.fire('timeupdate');
-
-		fakeAudio.fire('stalled');
-		await vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS);
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(onStreamRebuild).toHaveBeenCalledWith(
-			expect.objectContaining({ trackIndex: 1, trackTime: 2 })
-		);
-		expect(audioPlayer.mode).toBe('stream');
-		fakeAudio.fire('loadedmetadata');
-		expect(fakeAudio.currentTime).toBe(12);
-	});
-
-	it('surfaces a missing-stream error when its snapshot cannot be rebuilt', async () => {
-		vi.useFakeTimers();
-		fetchMock.mockResolvedValue({ ok: false, status: 404 });
-		const onStreamRebuild = vi.fn().mockResolvedValue(null);
-		audioPlayer.seat(seatedOwner({ onStreamRebuild }));
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		fakeAudio.fire('play');
-		fakeAudio.currentTime = 12;
-		fakeAudio.fire('timeupdate');
-
-		fakeAudio.fire('stalled');
-		await vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS);
-		await Promise.resolve();
-
-		expect(onStreamRebuild).toHaveBeenCalledOnce();
-		expect(audioPlayer.mode).toBe('stream');
-		expect(audioPlayer.status).toBe('error');
-		expect(audioPlayer.error).toMatch(/not found/i);
-	});
-
-	it('resumes the same generation after a rebuilt snapshot rotates order', async () => {
-		vi.useFakeTimers();
-		fetchMock.mockResolvedValue({ ok: false, status: 404 });
-		const original = makeStreamManifest();
-		const rotated: QueueStreamManifest = {
-			...makeStreamManifest(),
-			snapshot_id: 'snap-rotated',
-			stream_url: '/shared/queue-streams/snap-rotated/audio',
-			tracks: [
-				{
-					...original.tracks[1],
-					index: 0,
-					start_offset: 0,
-					end_offset: 20
-				},
-				{
-					...original.tracks[0],
-					index: 1,
-					start_offset: 20,
-					end_offset: 30
-				}
-			]
-		};
-		audioPlayer.seat(seatedOwner({ onStreamRebuild: vi.fn().mockResolvedValue(rotated) }));
-		audioPlayer.loadStream(original, 1, { autoplay: false });
-		fakeAudio.fire('loadedmetadata');
-		fakeAudio.fire('play');
-		fakeAudio.currentTime = 12;
-		fakeAudio.fire('timeupdate');
-
-		fakeAudio.fire('stalled');
-		await vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS);
-		await Promise.resolve();
-		await Promise.resolve();
-		await Promise.resolve();
-
-		expect(audioPlayer.current?.generation.id).toBe('g2');
-		fakeAudio.fire('loadedmetadata');
-		expect(fakeAudio.currentTime).toBe(2);
 	});
 });
 
@@ -1604,7 +1209,7 @@ describe('error handling', () => {
 		fakeAudio.fire('timeupdate');
 		fakeAudio.fire('error');
 		await vi.advanceTimersByTimeAsync(0);
-		const firstReloadUrl = fakeAudio.src;
+		const firstRecoveredSrc = fakeAudio.src;
 
 		fakeAudio.fire('error');
 		await vi.advanceTimersByTimeAsync(0);
@@ -1616,12 +1221,12 @@ describe('error handling', () => {
 		await vi.advanceTimersByTimeAsync(0);
 
 		expect({
-			firstReloadUrl,
+			firstRecoveredSrc,
 			afterItsOwnError,
 			afterTwoAndAHalfMinutes: { status: audioPlayer.status, error: audioPlayer.error }
 		}).toEqual({
-			firstReloadUrl: expect.stringMatching(recoveryUrlOf('/audio/a1/song_v1.mp3')),
-			afterItsOwnError: firstReloadUrl,
+			firstRecoveredSrc: expect.stringMatching(recoveryUrlOf('/audio/a1/song_v1.mp3')),
+			afterItsOwnError: firstRecoveredSrc,
 			afterTwoAndAHalfMinutes: { status: 'error', error: STALLED }
 		});
 	});
@@ -1874,20 +1479,6 @@ describe('toggle / play / pause', () => {
 		expect(fakeAudio.currentTime).toBe(39.25);
 	});
 
-	it('retries a failed stream in stream mode', async () => {
-		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
-		audioPlayer.status = 'error';
-
-		audioPlayer.play();
-		await vi.waitFor(() =>
-			expect(fakeAudio.src).toMatch(recoveryUrlOf('/shared/queue-streams/snap/audio'))
-		);
-
-		expect(audioPlayer.mode).toBe('stream');
-		expect(audioPlayer.status).toBe('loading');
-		expect(fakeAudio.src).toMatch(recoveryUrlOf('/shared/queue-streams/snap/audio'));
-	});
-
 	it('toggle with no current does nothing', () => {
 		audioPlayer.destroy();
 		expect(() => audioPlayer.toggle()).not.toThrow();
@@ -2042,14 +1633,6 @@ describe('seek()', () => {
 			startsAt: 40
 		});
 	});
-
-	it('seeks within the active stream track', () => {
-		audioPlayer.loadStream(makeStreamManifest(), 1, { autoplay: false });
-
-		audioPlayer.seek(5);
-
-		expect(fakeAudio.currentTime).toBe(15);
-	});
 });
 
 describe('load() same gen with autoplay restarts play', () => {
@@ -2114,45 +1697,36 @@ describe('getElement()', () => {
 	});
 });
 
-describe('loadUrl()', () => {
-	it('loads the given URL directly instead of the /audio/ prefix', () => {
-		const info = makeInfo();
-		audioPlayer.loadUrl(info, '/shared/slug/audio/first.mp3');
+describe('a take that carries its own address', () => {
+	const shared = '/shared/slug/audio/first.mp3';
+
+	it('loads the address it carries', () => {
+		audioPlayer.load(makeInfo({ audioUrl: shared }));
 		expect(audioPlayer.current?.songTitle).toBe('Song');
 		expect(audioPlayer.status).toBe('loading');
-		expect(fakeAudio.src).toBe('/shared/slug/audio/first.mp3');
+		expect(fakeAudio.src).toBe(shared);
 	});
 
-	it('does not reload when the same generation and URL are loaded again', () => {
-		const info = makeInfo();
-		audioPlayer.loadUrl(info, '/shared/slug/audio/first.mp3');
+	it('does not reload when the same generation and address are loaded again', () => {
+		audioPlayer.load(makeInfo({ audioUrl: shared }));
 		fakeAudio.fire('canplay');
 		fakeAudio.fire('play');
 		const initialSrc = fakeAudio.src;
-		audioPlayer.loadUrl(
-			makeInfo({
-				generation: makeGen({
-					mp3_path: 'a1/song_v1.mp3',
-					wav_path: 'a1/song_v1.wav',
-					seed: 42,
-					model_mode: 'sft',
-					created_at: '2026-01-01T00:00:00Z'
-				})
-			}),
-			'/shared/slug/audio/first.mp3'
-		);
+
+		audioPlayer.load(makeInfo({ audioUrl: shared }));
+
 		expect(fakeAudio.src).toBe(initialSrc);
 	});
 
-	it('reloads when the URL differs even for the same generation id', () => {
-		audioPlayer.loadUrl(makeInfo(), '/shared/slug/audio/first.mp3');
-		audioPlayer.loadUrl(makeInfo(), '/shared/other-slug/audio/first.mp3');
+	it('reloads when the address differs even for the same generation id', () => {
+		audioPlayer.load(makeInfo({ audioUrl: shared }));
+		audioPlayer.load(makeInfo({ audioUrl: '/shared/other-slug/audio/first.mp3' }));
 		expect(fakeAudio.src).toBe('/shared/other-slug/audio/first.mp3');
 	});
 
-	it('recovers a stalled classic load against the loadUrl URL, not /audio/', () => {
+	it('recovers a stalled load against the address it carries', () => {
 		vi.useFakeTimers();
-		audioPlayer.loadUrl(makeInfo(), '/shared/slug/audio/first.mp3', { autoplay: false });
+		audioPlayer.load(makeInfo({ audioUrl: shared }), { autoplay: false });
 		fakeAudio.fire('play');
 		fakeAudio.currentTime = 40;
 		fakeAudio.fire('timeupdate');
@@ -2160,21 +1734,21 @@ describe('loadUrl()', () => {
 		fakeAudio.fire('stalled');
 		vi.advanceTimersByTime(STALL_RECOVERY_MS);
 
-		expect(fakeAudio.src).toMatch(recoveryUrlOf('/shared/slug/audio/first.mp3'));
+		expect(fakeAudio.src).toMatch(recoveryUrlOf(shared));
 	});
 
-	it("probes the loadUrl URL on a media error and never calls a previous owner's onAuthLost after swapping in null", async () => {
+	it("probes the address it carries on a media error and never calls a previous owner's onAuthLost after swapping in null", async () => {
 		fetchMock.mockResolvedValueOnce({ ok: false, status: 401 });
 		const appOnAuthLost = vi.fn();
 		audioPlayer.seat(seatedOwner({ onAuthLost: appOnAuthLost }));
 		audioPlayer.seat(seatedOwner({ onAuthLost: null }));
 
-		audioPlayer.loadUrl(makeInfo(), '/shared/slug/audio/first.mp3', { autoplay: false });
+		audioPlayer.load(makeInfo({ audioUrl: shared }), { autoplay: false });
 		fakeAudio.fire('error');
 		await new Promise((r) => setTimeout(r, 0));
 
 		expect(fetchMock).toHaveBeenCalledWith(
-			'/shared/slug/audio/first.mp3',
+			shared,
 			expect.objectContaining({ method: 'HEAD', credentials: 'include' })
 		);
 		expect(audioPlayer.status).toBe('error');
@@ -2716,7 +2290,7 @@ describe('continuous deck (#1187 M2)', () => {
 	});
 	const third = takeInfo('g3', 'a1/third.mp3');
 	let onCurrentChange: ReturnType<typeof vi.fn<(current: PlaybackInfo | null) => void>>;
-	let onEnded: ReturnType<typeof vi.fn<(reason: 'normal' | 'window-end') => void>>;
+	let onEnded: ReturnType<typeof vi.fn<() => void>>;
 
 	beforeEach(() => {
 		continuousDecks.supported = true;

@@ -1,19 +1,13 @@
 import { toStore } from 'svelte/store';
-import type { QueueStreamManifest } from '#lib/api/types.ts';
 import { pageText, type TextKey } from '#lib/utils/page-words.ts';
 import { bufferedUntil, decodeMediaError, ranOutOfAudio } from './audioElement';
 import { ContinuousDeck, TakeNotAppended, type DeckEntry } from './continuousDeck';
-import {
-	routeLockScreenActions,
-	showOnLockScreen,
-	type LockScreen,
-	type LockScreenActions
-} from './mediaSession';
+import { routeLockScreenActions, showOnLockScreen } from './mediaSession';
 import type { PlaybackInfo } from './playbackTypes';
-import { QueueStreamEngine, type StreamFallbackState } from './queueStreamEngine';
+import { NO_OWNER, OwnerSeat, type Seat, type SeatedOwner } from './seat';
 
 export type { PlaybackInfo } from './playbackTypes';
-export type { StreamFallbackState } from './queueStreamEngine';
+export type { Seat, SeatedOwner } from './seat';
 
 type PlayerStatus = 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'buffering' | 'error';
 
@@ -93,8 +87,6 @@ const TRANSPORT_OF_SETTLED_STATUS: Readonly<
 	buffering: 'recovering'
 };
 
-type StreamEndReason = 'normal' | 'window-end';
-
 type StallReason = 'stall-timeout' | 'frozen-clock' | 'network-return';
 
 type RecoveryReason = StallReason | 'media-error';
@@ -126,88 +118,6 @@ interface DeckSession {
 	tail: PlaybackInfo;
 }
 
-// One typed owner of the singleton audioPlayer at a time (the logged-in app
-// via stores/player.ts, a share route via sharePlayback). seat() moves the
-// whole owner atomically so a new owner never inherits — or silently drops —
-// a stray handler from the previous one, and app-only side effects (the
-// app's windowEnded store) never fire for a caller that never opted into
-// them. The owner also says what the lock screen shows and acts on its keys.
-export interface SeatedOwner extends LockScreenActions {
-	onEnded: ((reason: StreamEndReason) => void) | null;
-	onPlaybackStarted: (() => void) | null;
-	onAuthLost: (() => void | Promise<void>) | null;
-	onStreamRebuild: ((state: StreamFallbackState) => Promise<QueueStreamManifest | null>) | null;
-	onCurrentChange: ((current: PlaybackInfo | null) => void) | null;
-	// Only the owner's queue knows which take follows one the continuous deck
-	// could not fetch; an owner that never plays a queue on that deck (a share
-	// route) has no answer to give.
-	takeAfter?: (take: PlaybackInfo) => PlaybackInfo | null;
-	// The continuous deck skips a take it could not fetch while the next one
-	// plays; only the owner can tell the listener which take that was.
-	onTakeSkipped?: (take: PlaybackInfo) => void;
-	// Only the owner knows whether its page shows the offline strip; a page
-	// without one needs the player's own failure line.
-	networkFailureIsAnnounced: () => boolean;
-	// Another owner took the player: whatever this one still has under way —
-	// a start waiting on the server, a retry waiting on the network — must
-	// not land in it now. An owner that never starts anything late (a share
-	// route) has nothing to drop.
-	onPlayerTaken?: () => void;
-	// Read reactively: the lock screen follows whatever it reads.
-	lockScreen: () => LockScreen;
-}
-
-// One owner's unbroken hold on the player, from the seating that gave it the
-// player to the next one. Work an owner started that waits on the server
-// keeps the seat it began in and touches the player only while the seat is
-// held: an owner that lost the player and got it back holds a new seat, so
-// nothing it began before lands in the player now.
-export interface Seat {
-	readonly owner: SeatedOwner;
-	// False for good once another owner is seated.
-	readonly held: boolean;
-	// Seats again the owner this seat replaced.
-	leave(): void;
-}
-
-// With nobody seated, a key press does nothing and the lock screen is bare.
-const NO_OWNER: SeatedOwner = {
-	onEnded: null,
-	onPlaybackStarted: null,
-	onAuthLost: null,
-	onStreamRebuild: null,
-	onCurrentChange: null,
-	networkFailureIsAnnounced: () => false,
-	lockScreen: () => ({ title: null, state: 'none', position: null }),
-	play: () => {},
-	pause: () => {},
-	next: () => {},
-	prev: () => {},
-	seekTo: () => {}
-};
-
-interface SeatingPlayer {
-	readonly seated: Seat;
-	seat(owner: SeatedOwner): Seat;
-}
-
-class OwnerSeat implements Seat {
-	constructor(
-		readonly owner: SeatedOwner,
-		private readonly replaced: SeatedOwner,
-		private readonly player: SeatingPlayer
-	) {}
-
-	get held(): boolean {
-		return this.player.seated === this;
-	}
-
-	leave(): void {
-		this.player.seat(this.replaced);
-	}
-}
-
-const AUDIO_URL_PREFIX = '/audio/';
 // How often a stalled take is looked at again and, unless the owner reports
 // the network gone, reloaded.
 export const STALL_RECOVERY_MS = 5000;
@@ -235,7 +145,6 @@ class AudioPlayer {
 	// Raw, so the take the player holds is the very object it was handed,
 	// which is how a queue tells one take's two places apart.
 	current = $state.raw<PlaybackInfo | null>(null);
-	mode = $state<'classic' | 'stream'>('classic');
 	private failure = $state<Failure | null>(null);
 
 	get error(): string | null {
@@ -268,7 +177,6 @@ class AudioPlayer {
 	private standbyUrl: string | null = null;
 	private deckSession: DeckSession | null = null;
 	private autoplayPending = $state(false);
-	private readonly streamEngine = new QueueStreamEngine();
 	private stallRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
 	private recoveryStartedAt = $state<number | null>(null);
 	private pendingRecoverySeek: number | null = null;
@@ -279,11 +187,8 @@ class AudioPlayer {
 	private steadyChecks = 0;
 	private frozenClockNudged = false;
 	private recoveryUrlSerial = 0;
-	private streamProbe: Promise<ProbeAnswer> | null = null;
 	private pauseRequestedByApp = false;
-	private streamEndSignaled = false;
-	private streamCanNext = $state(false);
-	private streamCanPrev = $state(false);
+	private endSignaled = false;
 	private audioGraph: { context: AudioContext; analyser: AnalyserNode } | null = null;
 
 	// The player is the one writer of the lock screen: its keys act on
@@ -304,14 +209,6 @@ class AudioPlayer {
 	// a seat once left never comes back.
 	get seated(): Seat {
 		return this.seatedNow;
-	}
-
-	get canNextStreamTrack(): boolean {
-		return this.streamCanNext;
-	}
-
-	get canPrevStreamTrack(): boolean {
-		return this.streamCanPrev;
 	}
 
 	getElement(): HTMLAudioElement | null {
@@ -396,7 +293,7 @@ class AudioPlayer {
 	// continuous deck, and a take that deck already holds is reached by a seek.
 	// A take the second deck stands ready with is promoted, as everywhere else.
 	load(info: PlaybackInfo, opts: LoadOptions = {}): void {
-		const url = audioUrlOf(info);
+		const url = info.audioUrl;
 		if (this.continueCurrentTake(info, url, opts)) return;
 		if (this.deckSession && this.seekWithinDeck(this.deckSession, info, url, opts)) return;
 		if (!ContinuousDeck.isSupported() || this.standbyReadyFor(url)) {
@@ -404,16 +301,6 @@ class AudioPlayer {
 			return;
 		}
 		this.startTake(info, url, opts, (el) => this.attachDeck(el, info, url));
-	}
-
-	// Classic per-track playback from a URL the caller already resolved
-	// (share routes have no `/audio/{mp3_path}` endpoint of their own — see
-	// `docs/architecture.md`'s share section). `load()` is `loadUrl()` with
-	// the app's own URL convention plugged in; both funnel through the same
-	// resolved-URL state so recovery and the auth probe never have to choose
-	// between two URL sources.
-	loadUrl(info: PlaybackInfo, url: string, opts: LoadOptions = {}): void {
-		this.loadFromUrl(info, url, opts);
 	}
 
 	// Readies the take a later load() is expected to ask for: on the continuous
@@ -430,7 +317,7 @@ class AudioPlayer {
 			this.clearStandby();
 			return;
 		}
-		const url = audioUrlOf(info);
+		const url = info.audioUrl;
 		if (this.standbyUrl === url) return;
 		const el = this.standby ?? this.createStandby();
 		this.standbyUrl = url;
@@ -443,11 +330,23 @@ class AudioPlayer {
 	// what it holds or waits to append after the playing take, which preload(null)
 	// leaves in place.
 	withdrawPreload(): void {
+		if (this.deckSession) this.dropAheadOnTheDeck(this.deckSession);
+		else this.clearStandby();
+	}
+
+	// An owner whose queue the deck follows, with no standby to ready, asks for
+	// the take after the playing one to be appended behind it, or for whatever
+	// stood there to go once none is. The two decks are never touched.
+	followTheQueueOnTheDeck(): void {
 		const session = this.deckSession;
-		if (!session) {
-			this.clearStandby();
-			return;
-		}
+		if (!session) return;
+		const playing = session.playing?.take ?? this.current;
+		const next = playing ? (this.seated.owner.takeAfter?.(playing) ?? null) : null;
+		if (next) this.appendAhead(session, next);
+		else this.dropAheadOnTheDeck(session);
+	}
+
+	private dropAheadOnTheDeck(session: DeckSession): void {
 		const playing = session.playing?.take ?? this.current;
 		if (session.tail === playing) return;
 		if (playing) session.tail = playing;
@@ -470,17 +369,11 @@ class AudioPlayer {
 	}
 
 	// A load of the take already playing plays on where it is, unless it is
-	// asked to restart; any load leaves a queue stream. On the deck the take
-	// playing stays the object the deck holds, so that its crossings and
-	// failures are still told apart by identity.
+	// asked to restart. On the deck the take playing stays the object the deck
+	// holds, so that its crossings and failures are still told apart by identity.
 	private continueCurrentTake(info: PlaybackInfo, url: string, opts: LoadOptions): boolean {
-		const sameTake = !this.streamEngine.active && this.isCurrentTake(info, url);
-
-		this.streamEngine.clear();
-		this.syncStreamBoundaries();
-		this.mode = 'classic';
-
-		if (!sameTake || !this.audio || this.status === 'error' || opts.restart) return false;
+		if (!this.isCurrentTake(info, url) || !this.audio || this.status === 'error' || opts.restart)
+			return false;
 		if (!this.deckSession) this.setCurrent(info);
 		this.currentUrl = url;
 		this.failure = null;
@@ -561,7 +454,7 @@ class AudioPlayer {
 	private appendAhead(session: DeckSession, info: PlaybackInfo): void {
 		if (session.tail === info) return;
 		session.tail = info;
-		this.handToDeck(session, session.deck.appendNext(info, audioUrlOf(info)));
+		this.handToDeck(session, session.deck.appendNext(info, info.audioUrl));
 	}
 
 	private handToDeck(session: DeckSession, appended: Promise<void>): void {
@@ -610,7 +503,7 @@ class AudioPlayer {
 	private enterDeckEntry(session: DeckSession, entry: Readonly<DeckEntry<PlaybackInfo>>): void {
 		session.playing = entry;
 		if (entry.take === this.current) return;
-		this.currentUrl = audioUrlOf(entry.take);
+		this.currentUrl = entry.take.audioUrl;
 		this.setCurrent(entry.take);
 	}
 
@@ -665,39 +558,11 @@ class AudioPlayer {
 		const el = this.audio;
 		const info = this.current;
 		if (!el || !info) return;
-		this.loadFromUrl(info, audioUrlOf(info), {
+		this.loadFromUrl(info, info.audioUrl, {
 			restart: true,
 			startAt: this.currentTime,
 			autoplay: this.autoplayPending || !el.paused
 		});
-	}
-
-	loadStream(
-		manifest: QueueStreamManifest,
-		startIndex = 0,
-		opts: { autoplay?: boolean; restart?: boolean; resumeAt?: number } = {}
-	): void {
-		const autoplay = opts.autoplay ?? true;
-		const streamState = this.streamEngine.start(manifest, startIndex);
-		if (!streamState) return;
-		this.syncStreamBoundaries();
-		if (opts.resumeAt !== undefined) this.streamEngine.resumeAt(opts.resumeAt);
-		this.clearStandby();
-		const el = this.ensureAudio();
-		this.resetTakeState();
-		this.mode = 'stream';
-		this.autoplayPending = autoplay;
-		this.status = 'loading';
-		this.pauseElement(el);
-		this.setCurrent(streamState.info);
-		this.currentUrl = manifest.stream_url;
-		this.currentTime = streamState.currentTime;
-		this.duration = streamState.duration;
-		this.loadSource(el, manifest.stream_url);
-		// The start-track seek is applied on loadedmetadata, never eagerly:
-		// browsers accept a currentTime assignment before metadata without
-		// error, then reset it to 0 when metadata arrives — which silently
-		// started every stream at track 1.
 	}
 
 	// Never waits for canplay: a deck with future data has already passed it,
@@ -820,10 +685,6 @@ class AudioPlayer {
 
 	seek(seconds: number): void {
 		if (!this.audio || this.duration <= 0) return;
-		if (this.streamEngine.active) {
-			this.streamEngine.seekLocal(this.audio, seconds);
-			return;
-		}
 		if (this.pendingRecoverySeek !== null) {
 			this.startLoadingTakeAt(Math.max(0, Math.min(seconds, this.duration)));
 			return;
@@ -850,49 +711,7 @@ class AudioPlayer {
 		else el.currentTime = seconds;
 	}
 
-	seekToStreamTrack(index: number, opts: { autoplay?: boolean } = {}): boolean {
-		if (!this.audio || !this.streamEngine.active) return false;
-		const autoplay = opts.autoplay ?? !this.audio.paused;
-		const streamState = this.streamEngine.seekToTrack(this.audio, index);
-		if (!streamState) return false;
-		this.syncStreamBoundaries();
-		this.setCurrent(streamState.info);
-		this.currentTime = streamState.currentTime;
-		this.duration = streamState.duration;
-		this.lastObservedTime = streamState.absoluteTime;
-		if (autoplay) this.play();
-		return true;
-	}
-
-	nextStreamTrack(opts: { autoplay?: boolean } = {}): boolean {
-		if (!this.audio || !this.streamEngine.active) return false;
-		const streamState = this.streamEngine.nextTrack(this.audio);
-		this.syncStreamBoundaries();
-		if (!streamState) return false;
-		this.setCurrent(streamState.info);
-		this.currentTime = streamState.currentTime;
-		this.duration = streamState.duration;
-		this.lastObservedTime = streamState.absoluteTime;
-		if (opts.autoplay ?? !this.audio.paused) this.play();
-		return true;
-	}
-
-	prevStreamTrack(opts: { autoplay?: boolean } = {}): boolean {
-		if (!this.audio || !this.streamEngine.active) return false;
-		const autoplay = opts.autoplay ?? !this.audio.paused;
-		const streamState = this.streamEngine.prevTrack(this.audio);
-		this.syncStreamBoundaries();
-		if (!streamState) return false;
-		this.setCurrent(streamState.info);
-		this.currentTime = streamState.currentTime;
-		this.duration = streamState.duration;
-		this.lastObservedTime = streamState.absoluteTime;
-		if (autoplay) this.play();
-		return true;
-	}
-
-	// Resets playback state (pause, drop the current track, clear the stream
-	// session) but keeps the underlying <audio> element and its listeners —
+	// Resets playback state (pause, drop the current take) but keeps the underlying <audio> element and its listeners —
 	// unlike destroy(), which is a full teardown. A share route calls this on
 	// unmount, after leaving the seat, so a listener who navigates back
 	// into the logged-in app never finds a synthetic share PlaybackInfo still
@@ -929,13 +748,12 @@ class AudioPlayer {
 		this.clearStallRecoveryTimer();
 		this.stopProgressWatchdog();
 		this.recoveryStartedAt = null;
-		this.streamProbe = null;
 		this.stillChecks = 0;
 		this.frozenClockNudged = false;
 		this.pendingRecoverySeek = null;
 		this.lastObservedTime = 0;
 		this.autoplayPending = false;
-		this.streamEndSignaled = false;
+		this.endSignaled = false;
 		this.failure = null;
 		this.currentTime = 0;
 		this.duration = 0;
@@ -953,9 +771,6 @@ class AudioPlayer {
 		this.status = 'idle';
 		this.setCurrent(null);
 		this.currentUrl = null;
-		this.mode = 'classic';
-		this.streamEngine.clear();
-		this.syncStreamBoundaries();
 	}
 
 	private ensureAudio(): HTMLAudioElement {
@@ -986,13 +801,8 @@ class AudioPlayer {
 			this.failure = null;
 		});
 		on('loadedmetadata', () => {
-			if (this.streamEngine.active) {
-				this.duration = this.streamEngine.activeDuration;
-				this.applyPendingStreamSeek(el);
-			} else {
-				this.duration = this.deckTakeDuration(el) ?? (el.duration || 0);
-				this.applyPendingRecoverySeek(el);
-			}
+			this.duration = this.deckTakeDuration(el) ?? (el.duration || 0);
+			this.applyPendingRecoverySeek(el);
 		});
 		on('canplay', () => {
 			// A late answer takes the given-up message back and plays on unless the
@@ -1000,11 +810,8 @@ class AudioPlayer {
 			if (this.gaveUpOnStall) this.failure = null;
 			else if (this.status === 'error') return;
 			this.clearStallRecoveryTimer();
-			if (this.streamEngine.active) this.applyPendingStreamSeek(el);
-			else this.applyPendingRecoverySeek(el);
-			this.duration = this.streamEngine.active
-				? this.streamEngine.activeDuration
-				: (this.deckTakeDuration(el) ?? (el.duration || this.duration));
+			this.applyPendingRecoverySeek(el);
+			this.duration = this.deckTakeDuration(el) ?? (el.duration || this.duration);
 			if (this.autoplayPending) {
 				this.playTheAskedForSound(el);
 				return;
@@ -1012,10 +819,6 @@ class AudioPlayer {
 			this.status = el.paused ? 'ready' : 'playing';
 		});
 		on('timeupdate', () => {
-			if (this.streamEngine.active) {
-				this.updateStreamPosition(el.currentTime);
-				return;
-			}
 			if (this.pendingRecoverySeek !== null) return;
 			const position = this.deckSession
 				? this.followDeckPlayhead(this.deckSession, el)
@@ -1032,7 +835,7 @@ class AudioPlayer {
 		});
 		on('play', () => {
 			this.autoplayPending = false;
-			this.streamEndSignaled = false;
+			this.endSignaled = false;
 			if (this.status !== 'error') this.status = 'playing';
 			this.startProgressWatchdog(el);
 		});
@@ -1069,14 +872,11 @@ class AudioPlayer {
 		on('ended', () => {
 			this.clearStallRecoveryTimer();
 			this.stopProgressWatchdog();
-			if (this.streamEngine.active && this.nextStreamTrack({ autoplay: true })) return;
-			const reason: StreamEndReason =
-				this.streamEngine.active && this.streamEngine.windowed ? 'window-end' : 'normal';
 			this.status = 'idle';
 			this.currentTime = 0;
-			if (!this.streamEndSignaled) {
-				this.streamEndSignaled = true;
-				this.seated.owner.onEnded?.(reason);
+			if (!this.endSignaled) {
+				this.endSignaled = true;
+				this.seated.owner.onEnded?.();
 			}
 		});
 		// A take already given up keeps that state: the late error of its last
@@ -1085,10 +885,6 @@ class AudioPlayer {
 			if (!this.currentUrl || this.gaveUpOnStall) return;
 			if (this.deckSession) {
 				this.fallBackToTwoDecks();
-				return;
-			}
-			if (this.streamEngine.active) {
-				void this.recoverStream('media-error');
 				return;
 			}
 			void this.recoverFromMediaError(el.error);
@@ -1127,10 +923,6 @@ class AudioPlayer {
 	}
 
 	private recoverFromStall(reason: StallReason): void {
-		if (this.streamEngine.active) {
-			void this.recoverStream(reason);
-			return;
-		}
 		if (!this.recoverPlayback(reason)) this.giveUpOnStall();
 	}
 
@@ -1236,10 +1028,6 @@ class AudioPlayer {
 	private recoverOnPlay(el: HTMLAudioElement, reason: 'media-error' | 'frozen-clock'): void {
 		this.recoveryStartedAt = null;
 		this.clearStallRecoveryTimer();
-		if (this.streamEngine.active) {
-			void this.recoverStream(reason);
-			return;
-		}
 		if (!this.deckSession) this.reloadAt(this.reachedPosition(el));
 		else if (!this.recoverOnTheDeck(this.deckSession, el, reason))
 			el.play().catch((err) => this.handlePlayRejection(err));
@@ -1278,7 +1066,7 @@ class AudioPlayer {
 	}
 
 	// A take that fails part-way through is asked first whether the server
-	// still serves it, as a stream is: a lost session or a deleted take is
+	// still serves it: a lost session or a deleted take is
 	// named at once instead of being reloaded until the deadline. While the
 	// owner reports the network gone the probe could only fail too. A pause
 	// or a failure that lands while the probe is out has the last word.
@@ -1307,8 +1095,7 @@ class AudioPlayer {
 
 	private recoverPlayback(reason: RecoveryReason): boolean {
 		const el = this.audio;
-		if (this.streamEngine.active || !this.current || !el || !this.currentUrl || el.ended)
-			return false;
+		if (!this.current || !el || !this.currentUrl || el.ended) return false;
 		if (reason === 'media-error' && !this.failedPartWayThrough(el)) return false;
 		const reachedTime = this.reachedPosition(el);
 
@@ -1435,110 +1222,6 @@ class AudioPlayer {
 		}
 	}
 
-	private applyPendingStreamSeek(el: HTMLAudioElement): void {
-		const seekTime = this.streamEngine.applyPendingSeek(el);
-		if (seekTime === null) {
-			// Some browsers reject early seeks until stream metadata is available.
-			return;
-		}
-		this.lastObservedTime = seekTime;
-		this.updateStreamPosition(seekTime);
-	}
-
-	private updateStreamPosition(absoluteTime: number): void {
-		const streamState = this.streamEngine.updatePosition(absoluteTime);
-		if (!streamState) return;
-		this.syncStreamBoundaries();
-		if (this.current?.generation.id !== streamState.info.generation.id) {
-			this.setCurrent(streamState.info);
-		}
-		this.duration = streamState.duration;
-		this.currentTime = streamState.currentTime;
-		this.lastObservedTime = absoluteTime;
-		this.clearStallRecoveryTimer();
-		if (this.status === 'buffering') this.status = 'playing';
-	}
-
-	private syncStreamBoundaries(): void {
-		this.streamCanNext = this.streamEngine.canNext;
-		this.streamCanPrev = this.streamEngine.canPrev;
-	}
-
-	// Stream recovery never falls back to per-track playback: the per-track
-	// path is the mode locked phones kill, so reinstating it on a blip would
-	// resurrect the exact defect stream mode exists to fix. Recovery is
-	// status-aware and stays in-stream.
-	// While a probe is out, whatever else asks for recovery — the element's
-	// error, the network's return — is answered by that probe's reload. A
-	// pause, a failure or another take that lands while the probe or the
-	// rebuild is out has the last word.
-	private async recoverStream(reason: RecoveryReason): Promise<void> {
-		const el = this.audio;
-		if (!el || !this.streamEngine.active || this.streamProbe !== null) return;
-		const target = this.current;
-		const state = this.streamEngine.fallbackState(this.currentTime, el.currentTime);
-		if (!state) return;
-		const step = this.nextRecoveryStep(reason);
-		if (step === 'give-up') {
-			this.giveUpOnStall();
-			return;
-		}
-		if (step === 'wait') {
-			this.keepWaiting();
-			return;
-		}
-		this.stillChecks = 0;
-		this.clearStallRecoveryTimer();
-		this.status = 'loading';
-		this.failure = null;
-		this.autoplayPending = true;
-
-		const track = state.manifest.tracks[state.trackIndex];
-		const absoluteTime = Math.max(
-			0,
-			track.start_offset + state.trackTime - RECOVERY_SEEK_BACK_SECONDS
-		);
-		const probe = await this.probeStream(state.manifest.stream_url);
-		if (probe === null || this.streamRecoveryInterrupted(target)) return;
-
-		if (probe.status === 404) {
-			// Snapshot reaped server-side (TTL) — rebuild it from the manifest's
-			// own track list and resume at the same track position.
-			const fresh = await this.seated.owner.onStreamRebuild?.(state);
-			if (this.streamRecoveryInterrupted(target)) return;
-			if (fresh && fresh.tracks.length > 0) {
-				const currentId = track.generation_id;
-				const matched = fresh.tracks.findIndex((item) => item.generation_id === currentId);
-				const index = Math.max(0, matched);
-				const freshTrack = fresh.tracks[index];
-				const trackTime = Math.min(state.trackTime, freshTrack.duration);
-				this.loadStream(fresh, index, {
-					autoplay: true,
-					resumeAt: freshTrack.start_offset + trackTime
-				});
-				return;
-			}
-		}
-		if (await this.answeredARefusal(probe)) return;
-
-		this.streamEngine.resumeAt(absoluteTime);
-		this.reloadSource(el, state.manifest.stream_url);
-	}
-
-	private streamRecoveryInterrupted(target: PlaybackInfo | null): boolean {
-		return this.current !== target || this.status !== 'loading';
-	}
-
-	// Null when the take changed while the probe was out: its answer is stale.
-	private async probeStream(url: string): Promise<ProbeAnswer | null> {
-		const probe = this.probeUrl(url);
-		this.streamProbe = probe;
-		const answer = await probe;
-		if (this.streamProbe !== probe) return null;
-		this.streamProbe = null;
-		return answer;
-	}
-
 	private async probeUrl(url: string): Promise<ProbeAnswer> {
 		try {
 			const resp = await fetch(url, {
@@ -1633,12 +1316,6 @@ function clearDeck(el: HTMLAudioElement): void {
 	el.removeAttribute('src');
 }
 
-// The one place a take's URL is spelled: preload() and load() must agree on it
-// exactly, or a standby deck is never promoted.
-function audioUrlOf(info: PlaybackInfo): string {
-	return AUDIO_URL_PREFIX + info.generation.mp3_path;
-}
-
 // The take's own length, not the stretch of it appended so far.
 function takeDuration(entry: Readonly<DeckEntry<PlaybackInfo>>): number {
 	return entry.take.generation.audio_duration_sec ?? entry.duration;
@@ -1668,10 +1345,11 @@ function continuableEntry(
 }
 
 // A take built outside the queue (a song row, a queue rebuilt around the
-// playing take) names no place the deck was handed, so only its audio can
-// tell which take it means.
+// playing take) names no place the deck was handed, so its audio and its id
+// tell which take it means: two places of one take carry different ids.
 function isTheSameTake(session: DeckSession, held: PlaybackInfo, take: PlaybackInfo): boolean {
-	return wasHandedTo(session, take) ? take === held : audioUrlOf(take) === audioUrlOf(held);
+	if (wasHandedTo(session, take)) return take === held;
+	return take.audioUrl === held.audioUrl && take.generation.id === held.generation.id;
 }
 
 function wasHandedTo(session: DeckSession, take: PlaybackInfo): boolean {

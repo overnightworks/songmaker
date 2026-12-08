@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import {
 		fetchSharedCollection,
-		fetchSharedStream,
 		sharedCollectionFailure,
 		type SharedCollectionFailure
 	} from '#lib/api/shared.ts';
@@ -46,11 +45,4 @@
 	>
 </svelte:head>
 
-<SharedCollection
-	{loading}
-	{errorKind}
-	resource="album"
-	onretry={() => fetchAlbum(slug)}
-	{view}
-	fetchStream={() => fetchSharedStream('album', slug)}
-/>
+<SharedCollection {loading} {errorKind} resource="album" onretry={() => fetchAlbum(slug)} {view} />

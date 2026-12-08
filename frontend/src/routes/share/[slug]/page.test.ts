@@ -1,12 +1,7 @@
 import { mount, tick, unmount } from 'svelte';
 import { words } from '#lib/words/en.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type {
-	QueueStreamManifest,
-	SharedAlbumPayload,
-	SharedAlbumSongPayload,
-	WhisperCue
-} from '#lib/api/types.ts';
+import type { SharedAlbumPayload, SharedAlbumSongPayload, WhisperCue } from '#lib/api/types.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import { hangsUntilAborted } from '#lib/test-utils/network.ts';
 
@@ -91,43 +86,6 @@ const album: SharedAlbumPayload = {
 		albumSong('s2', 'Second', 2, '/audio/second.mp3')
 	]
 };
-
-function manifest(windowed: boolean): QueueStreamManifest {
-	return {
-		snapshot_id: 'shared-stream',
-		stream_url: '/shared-stream.mp3',
-		expires_at: '2099-01-01T00:00:00Z',
-		total_duration: 20,
-		windowed,
-		skipped: [],
-		skipped_complete: true,
-		// shared_views_api.py's stream builder skips songs without a pick, so a
-		// manifest only ever carries playable tracks.
-		tracks: album.songs
-			.filter(
-				(song): song is SharedAlbumSongPayload & { audio_url: string } => song.audio_url !== null
-			)
-			.map((song, index) => ({
-				key: song.id,
-				index,
-				entry_id: null,
-				generation_id: `g${index + 1}`,
-				song_id: song.id,
-				song_title: song.title,
-				artist: album.artist,
-				album_title: album.title,
-				lyrics: null,
-				generation_number: 1,
-				mp3_path: `${song.id}.mp3`,
-				audio_url: song.audio_url,
-				seed: null,
-				model_mode: 'sft',
-				duration: 10,
-				start_offset: index * 10,
-				end_offset: (index + 1) * 10
-			}))
-	};
-}
 
 let component: ReturnType<typeof mount> | undefined;
 let audio: FakeAudio;
@@ -264,18 +222,15 @@ describe('shared album page', () => {
 		expect(target.textContent).not.toContain('Unpicked');
 	});
 
-	it('follows the sung words in stream mode, where the manifest redacts the lyrics', async () => {
-		mockFetch
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album })
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => manifest(false) });
+	it('follows the sung words of the playing song', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
 		component = mount(Page, { target });
 		await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
 
 		target.querySelectorAll<HTMLButtonElement>('.queue-row')[0].click();
-		await vi.waitFor(() => expect(audioPlayer.mode).toBe('stream'));
-		expect(audioPlayer.current?.lyrics).toBeNull();
+		await vi.waitFor(() => expect(audioPlayer.current).not.toBeNull());
 
 		await vi.waitFor(() => expect(document.querySelector('.lyrics-synced')).not.toBeNull());
 		audioPlayer.currentTime = 7.5;
@@ -287,17 +242,15 @@ describe('shared album page', () => {
 		expect(active).toEqual([SECOND_LINE]);
 	});
 
-	it('#1374 rule 7: an album stream stops at its last song and Play again starts song 1', async () => {
-		mockFetch
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album })
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => manifest(false) });
+	it('#1374 rule 7: an album stops at its last song and Play again starts song 1', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
 		component = mount(Page, { target });
 		await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
 
 		target.querySelectorAll<HTMLButtonElement>('.queue-row')[1].click();
-		await vi.waitFor(() => expect(audioPlayer.mode).toBe('stream'));
+		await vi.waitFor(() => expect(audioPlayer.current).not.toBeNull());
 		audio.fire('ended');
 		await tick();
 
@@ -360,17 +313,15 @@ describe('shared album page', () => {
 		expect(target.querySelector('h1')?.textContent).toBe('Shared album');
 	});
 
-	it('1374_rule_2 opens the player page with its manifest queue', async () => {
-		mockFetch
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album })
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => manifest(false) });
+	it('1374_rule_2 opens the player page with the album queue', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
 		component = mount(Page, { target });
 		await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
 
 		target.querySelectorAll<HTMLButtonElement>('.queue-row')[0].click();
-		await vi.waitFor(() => expect(audioPlayer.mode).toBe('stream'));
+		await vi.waitFor(() => expect(audioPlayer.current).not.toBeNull());
 
 		expect(target.querySelector('.now-playing')).not.toBeNull();
 		const queueTitles = Array.from(target.querySelectorAll('.queue-title')).map(
@@ -380,16 +331,14 @@ describe('shared album page', () => {
 	});
 
 	it('never shows an internal take number to a public listener', async () => {
-		mockFetch
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album })
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => manifest(false) });
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
 		component = mount(Page, { target });
 		await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
 
 		target.querySelectorAll<HTMLButtonElement>('.queue-row')[0].click();
-		await vi.waitFor(() => expect(audioPlayer.mode).toBe('stream'));
+		await vi.waitFor(() => expect(audioPlayer.current).not.toBeNull());
 		await tick();
 		await tick();
 
@@ -398,16 +347,14 @@ describe('shared album page', () => {
 	});
 
 	it('1374_rule_2 keeps the player in the page without a modal or an always-visible bar', async () => {
-		mockFetch
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album })
-			.mockResolvedValueOnce({ ok: true, status: 200, json: async () => manifest(false) });
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
 		component = mount(Page, { target });
 		await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
 
 		target.querySelectorAll<HTMLButtonElement>('.queue-row')[0].click();
-		await vi.waitFor(() => expect(audioPlayer.mode).toBe('stream'));
+		await vi.waitFor(() => expect(audioPlayer.current).not.toBeNull());
 		await tick();
 
 		const surface = target.querySelector('.now-playing');

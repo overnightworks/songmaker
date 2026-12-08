@@ -16,7 +16,7 @@ import type {
 	SharedSongPayload,
 	WhisperCue
 } from '#lib/api/types.ts';
-import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
+import type { PlaybackInfo, TakeShown } from '#lib/services/playbackTypes.ts';
 
 export type {
 	SharedAlbumPayload,
@@ -152,16 +152,11 @@ export function playableTracks(tracks: SharedTrack[]): PlayableTrack[] {
 const SHARE_GENERATION_NUMBER = 1;
 const SHARE_MODEL_MODE = 'sft';
 
-// A synthetic PlaybackInfo for classic (non-stream) share playback: audioPlayer
-// only needs a stable identity (generation.id) and display fields, never a
-// real generation row — see audioPlayer.loadUrl(), which takes the audio URL
-// directly instead of resolving one from generation.mp3_path. The lyrics and
-// cues are the shared take's own, so Now Playing follows the words on a share
-// page exactly as it does in the app.
-export function trackPlaybackInfo(
-	collection: SharedCollectionView,
-	track: SharedTrack
-): PlaybackInfo {
+// What a share shows of one track: a synthetic take that needs only a stable
+// identity (generation.id) and display fields, never a real generation row.
+// The lyrics and cues are the shared take's own, so Now Playing follows the
+// words on a share page exactly as it does in the app.
+export function trackShown(collection: SharedCollectionView, track: SharedTrack): TakeShown {
 	const albumTitle =
 		collection.kind === 'album'
 			? collection.title
@@ -200,6 +195,16 @@ export function trackPlaybackInfo(
 	};
 }
 
+// What the player plays for one place of a share. generation.id is the place's
+// key (a song id, or a playlist entry id), not the take's: the engine tells two
+// places of one take apart by it, so a jump between them plays the one chosen.
+export function trackPlaybackInfo(
+	collection: SharedCollectionView,
+	track: PlayableTrack
+): PlaybackInfo {
+	return { ...trackShown(collection, track), audioUrl: track.audioUrl };
+}
+
 // The stand-in for a collection with nothing to play: one take named like the
 // collection, so the player page shows its cover and title and the unplayable
 // state. An album's line under the title is the one its playable share shows
@@ -207,8 +212,8 @@ export function trackPlaybackInfo(
 export function unplayableCollectionInfo(
 	collection: SharedCollectionView,
 	albumSubtitle: string
-): PlaybackInfo {
-	const info = trackPlaybackInfo(collection, {
+): TakeShown {
+	const info = trackShown(collection, {
 		key: collection.kind,
 		title: collection.title,
 		subtitle: null,

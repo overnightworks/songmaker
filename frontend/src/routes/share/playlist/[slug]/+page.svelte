@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import {
 		fetchSharedCollection,
-		fetchSharedStream,
 		sharedCollectionFailure,
 		type SharedCollectionFailure
 	} from '#lib/api/shared.ts';
@@ -51,5 +50,4 @@
 	resource="playlist"
 	onretry={() => fetchData(slug)}
 	{view}
-	fetchStream={() => fetchSharedStream('playlist', slug)}
 />
