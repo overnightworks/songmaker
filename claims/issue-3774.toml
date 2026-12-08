@@ -1,8 +1,0 @@
-claim_id = "a2c4acb0f0d64d32bf28ca7672791aeb"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
-role = "builder"
-base = "1815fca9a06b40b9a575d8c71815116970b6786f"
-branch = "claude/issue-3774-songmaker-takes-quality-v0-36-0-and-pins"
-scope = [".github/dependabot.yml", ".github/workflows", "pyproject.toml", "quality", "uv.lock"]
-opened_commit = "a7dc0a82ea9cf584cc602bb3c556253de704daea"
-whole_reason = "One quality pin move: the pin, the fleet-source form it checks, the lock and the Dependabot entry change together."
