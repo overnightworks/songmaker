@@ -30,6 +30,10 @@ jobs:
       matrix:
         project: [desktop, mobile]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        include:
+          # The webkit project lists one test, which its first shard holds; no other leg installs WebKit.
+          - project: webkit
+            shard: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.x
         with:
@@ -159,9 +163,18 @@ jobs:
       # libraries, and the package mirror can hang. The browser download takes seconds,
       # so past 5 min the step is a hang and must not eat the job's ceiling.
       - name: Install Playwright Chromium
+        if: ${{ matrix.project != 'webkit' }}
         working-directory: frontend
         timeout-minutes: 5
         run: pnpm exec playwright install chromium
+
+      # The apt fetch of the libraries gets a longer limit than the Chromium download.
+      - name: Install Playwright WebKit
+        if: ${{ matrix.project == 'webkit' }}
+        working-directory: frontend
+        timeout-minutes: 10
+        # runtime-install: the runner image carries no WebKit system libraries, and only this leg needs them
+        run: pnpm exec playwright install --with-deps webkit
 
       - name: Library flows (${{ matrix.project }}, shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
         working-directory: frontend

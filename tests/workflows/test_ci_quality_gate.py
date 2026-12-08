@@ -440,7 +440,7 @@ def test_every_upload_of_a_leg_is_named_by_shard_and_attempt_and_never_overwrite
             assert all(
                 "${{ " + context + " }}" in upload["with"]["name"]
                 for context in (
-                    *(f"matrix.{axis}" for axis in leg["strategy"]["matrix"]),
+                    *(f"matrix.{axis}" for axis in leg["strategy"]["matrix"] if axis != "include"),
                     "github.run_attempt",
                 )
             ), upload["with"]["name"]

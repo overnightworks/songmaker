@@ -35,16 +35,28 @@ async function mountErrorPage(): Promise<HTMLElement> {
 	return target;
 }
 
+function preloadChunk(href: string): void {
+	const preload = document.createElement('link');
+	preload.rel = 'modulepreload';
+	preload.href = href;
+	document.head.append(preload);
+}
+
 beforeEach(() => {
 	goto.mockReset();
-	goto.mockResolvedValue(undefined);
+	goto.mockImplementation(async () => {
+		page.status = 200;
+	});
+	vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response()));
 });
 
 afterEach(async () => {
 	if (mounted) await unmount(mounted);
 	mounted = undefined;
 	document.body.replaceChildren();
+	document.head.querySelectorAll('link[rel="modulepreload"]').forEach((link) => link.remove());
 	resetConnectivityForTests();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	await loadPageWords(sourceLanguage);
 });
@@ -86,19 +98,57 @@ describe('route error page', () => {
 		expect(target.textContent).not.toContain('Internal Error');
 	});
 
-	it('shows the plain status once a retry fails while the browser is online', async () => {
+	it('fetches the preloaded chunks again between two openings when the retry ends on a failed load while online', async () => {
+		preloadChunk('http://localhost/_app/immutable/nodes/19.js');
 		browserReportsOnline(false);
 		failNavigationWith(500, 'Internal Error');
 		const target = await mountErrorPage();
-		let failRetry: () => void = () => {};
-		goto.mockReturnValue(new Promise<void>((resolve) => (failRetry = resolve)));
+		const order: string[] = [];
+		goto.mockImplementation(async () => {
+			order.push('goto');
+			if (order.filter((step) => step === 'goto').length === 2) page.status = 200;
+		});
+		vi.mocked(fetch).mockImplementation(async (address) => {
+			order.push(`fetch ${address}`);
+			return new Response();
+		});
 
 		browserReportsOnline(true);
 		await tick();
-		failRetry();
+		await vi.waitFor(() => expect(order).toHaveLength(3));
+
+		expect(order).toEqual(['goto', 'fetch http://localhost/_app/immutable/nodes/19.js', 'goto']);
+		expect(target.textContent).not.toContain('500');
+	});
+
+	it('fetches nothing again when the retry opens the page', async () => {
+		preloadChunk('http://localhost/_app/immutable/nodes/19.js');
+		browserReportsOnline(false);
+		failNavigationWith(500, 'Internal Error');
+		await mountErrorPage();
+
+		browserReportsOnline(true);
+		await tick();
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(fetch).not.toHaveBeenCalled();
+		expect(goto).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows the plain status once the second opening also fails while the browser is online, and tries nothing more', async () => {
+		browserReportsOnline(false);
+		failNavigationWith(500, 'Internal Error');
+		const target = await mountErrorPage();
+		goto.mockResolvedValue(undefined);
+
+		browserReportsOnline(true);
+		await tick();
 		await vi.waitFor(() => expect(target.textContent).toContain('500'));
+		await new Promise((resolve) => setTimeout(resolve));
 
 		expect(target.textContent).not.toContain(OFFLINE_SENTENCE);
+		expect(goto).toHaveBeenCalledTimes(2);
 	});
 
 	it('keeps the offline state while only an earlier, superseded retry has finished', async () => {
@@ -121,6 +171,31 @@ describe('route error page', () => {
 		expect(goto).toHaveBeenCalledTimes(2);
 		expect(target.textContent).toContain(OFFLINE_SENTENCE);
 		expect(target.textContent).not.toContain('500');
+	});
+
+	it('skips the second opening of a retry that a newer retry superseded while the chunks were fetched', async () => {
+		preloadChunk('http://localhost/_app/immutable/nodes/19.js');
+		browserReportsOnline(false);
+		failNavigationWith(500, 'Internal Error');
+		await mountErrorPage();
+		let finishFetch: () => void = () => {};
+		vi.mocked(fetch).mockImplementationOnce(
+			() => new Promise<Response>((resolve) => (finishFetch = () => resolve(new Response())))
+		);
+		goto.mockImplementationOnce(async () => {});
+
+		browserReportsOnline(true);
+		await tick();
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+		browserReportsOnline(false);
+		await tick();
+		browserReportsOnline(true);
+		await tick();
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(2));
+		finishFetch();
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(goto).toHaveBeenCalledTimes(2);
 	});
 
 	it('shows the status and message of a failure while online', async () => {

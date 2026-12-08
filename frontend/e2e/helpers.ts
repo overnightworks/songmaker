@@ -151,12 +151,17 @@ export const OFFLINE_FLOW_API_REQUEST_BUDGET = 30;
 export const OFFLINE_RUNNING_TAKE_FLOW_API_REQUEST_BUDGET = 34;
 
 const API_PATH_PREFIX = '/api';
-// How Chromium fails a request while `loseNetwork` holds the network away.
-const NETWORK_LOST_ERROR = 'net::ERR_INTERNET_DISCONNECTED';
+// How Chromium and WebKit fail a request while `loseNetwork` holds the network away.
+const NETWORK_LOST_ERRORS = [
+	'net::ERR_INTERNET_DISCONNECTED',
+	'WebKit encountered an internal error'
+];
 const ISSUER_UNRESOLVED_ERROR = 'net::ERR_NAME_NOT_RESOLVED';
 // How it reports a load `loseNetwork` found still in flight and ended.
 const LOAD_STOPPED_ERROR = 'net::ERR_ABORTED';
 const ROUTE_CSS_LOST_CONSOLE_MESSAGE = /^Error: Unable to preload CSS/;
+// What WebKit's router logs when its retry of a route the lost network failed meets that failure again.
+const ROUTE_IMPORT_LOST_CONSOLE_MESSAGE = 'TypeError: Importing a module script failed.';
 const pagesWithoutNetwork = new WeakSet<Page>();
 const JOB_STREAM_PATH = /^\/api\/jobs\/[^/]+\/stream$/;
 
@@ -266,12 +271,13 @@ export async function regainNetwork(page: Page, context: BrowserContext): Promis
 // Whether a load in flight when the network went, or started while it is away, failed only
 // because `loseNetwork` took it: which loads are still in flight then is a race.
 function failedWithTheNetwork(page: Page, errorText: string): boolean {
-	if (errorText === NETWORK_LOST_ERROR) return true;
+	if (NETWORK_LOST_ERRORS.includes(errorText)) return true;
 	return errorText === LOAD_STOPPED_ERROR && pagesWithoutNetwork.has(page);
 }
 
 function consoleLostWithTheNetwork(page: Page, text: string): boolean {
-	if (text.includes(NETWORK_LOST_ERROR)) return true;
+	if (NETWORK_LOST_ERRORS.some((error) => text.includes(error))) return true;
+	if (text === ROUTE_IMPORT_LOST_CONSOLE_MESSAGE) return true;
 	return pagesWithoutNetwork.has(page) && ROUTE_CSS_LOST_CONSOLE_MESSAGE.test(text);
 }
 
