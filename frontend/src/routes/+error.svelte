@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { refetchAsset } from '#lib/api/fetch.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { pageText } from '#lib/utils/page-words.ts';
 	import { offline, whenBackOnline } from '#lib/stores/connectivity.ts';
@@ -20,13 +21,34 @@
 	let retrying = $state(false);
 	let retryAttempts = 0;
 
+	// WebKit keeps the failed fetch of a preloaded chunk as that address's answer, so the
+	// router's import of the route keeps failing after the network is back until the chunk
+	// has been fetched again.
+	async function fetchPreloadedChunksAgain(): Promise<void> {
+		const preloads = document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]');
+		await Promise.allSettled([...preloads].map((preload) => refetchAsset(preload.href)));
+	}
+
+	function reopenAddress(): Promise<void> {
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- re-runs the failed navigation to the address kit already resolved
+		return goto(page.url.href, { replace: true, refreshAll: true });
+	}
+
+	// The retry comes first; only when it ends on a failed load while the browser is online are the
+	// chunks fetched again and the address opened once more, never a third time.
+	async function retryOnce(thisAttempt: number): Promise<void> {
+		await reopenAddress();
+		if (thisAttempt !== retryAttempts || page.status !== LOAD_FAILED_STATUS) return;
+		await fetchPreloadedChunksAgain();
+		if (thisAttempt === retryAttempts) await reopenAddress();
+	}
+
 	$effect(() => {
 		if (!waitsForNetwork) return;
 		return whenBackOnline(() => {
 			const thisAttempt = ++retryAttempts;
 			retrying = true;
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- re-runs the failed navigation to the address kit already resolved
-			void goto(page.url.href, { replace: true, refreshAll: true }).finally(() => {
+			void retryOnce(thisAttempt).finally(() => {
 				// A newer retry supersedes this one: kit resolves the superseded goto early.
 				if (thisAttempt === retryAttempts) retrying = false;
 			});
