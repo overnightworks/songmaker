@@ -1,0 +1,7 @@
+claim_id = "197b26cde7014775b9b9abd2630a78a5"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "7e770460a69244378c365889d65d1f9384ce6057"
+branch = "claude/issue-3781-dependabot-moves-every-image-s-base-dige"
+scope = [".github/dependabot.yml"]
+opened_commit = "838fa0342f56caeb37e0ff6960ca9abdc10fef9c"
