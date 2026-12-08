@@ -46,6 +46,8 @@ from songmaker_cli.request_policies import (
 )
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 NAVIGATION = {"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
 FETCH = {"Accept": "application/json"}
 EVENT_STREAM = {"Accept": "text/event-stream"}
