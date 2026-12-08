@@ -44,6 +44,9 @@ from songmaker_cli.worker_liveness import (
     owner_leases,
 )
 
+pytestmark = pytest.mark.integration
+
+
 GONE = "owner-gone"
 HERE = "owner-here"
 UNREAD = "owner-unread"

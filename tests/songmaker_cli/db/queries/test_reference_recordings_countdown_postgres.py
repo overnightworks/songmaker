@@ -6,6 +6,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
+import pytest
 from sqlalchemy import text
 
 from songmaker_cli.constants import SETTING_REFERENCE_COUNTDOWN_VISIBLE_SINCE
@@ -13,6 +14,9 @@ from songmaker_cli.db.queries.reference_recordings import (
     acknowledge_countdown_shown,
     get_countdown_publication,
 )
+
+pytestmark = pytest.mark.integration
+
 
 FIRST_SHOWN = datetime(2026, 11, 7, 10, 0, tzinfo=timezone.utc)
 LATER_SHOWN = datetime(2026, 11, 7, 10, 5, tzinfo=timezone.utc)

@@ -36,6 +36,9 @@ from songmaker_cli.object_store import (
 )
 from songmaker_cli.settings import Settings
 
+pytestmark = pytest.mark.integration
+
+
 PAYLOAD = bytes(range(256)) * 40
 
 

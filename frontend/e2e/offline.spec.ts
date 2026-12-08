@@ -26,6 +26,12 @@ import {
 	HOME_PATH
 } from './helpers';
 import {
+	lockScreenMoments,
+	lockScreenNow,
+	pressOnTheLockScreen,
+	watchTheLockScreen
+} from './lock-screen';
+import {
 	advanceGenerationJobPhase,
 	completeGenerationJobWithoutEvent,
 	readSeededLibrary,
@@ -134,83 +140,6 @@ async function answerOnceAndDrop(route: Route): Promise<void> {
 		contentType: 'text/event-stream',
 		body: `data: ${JSON.stringify(job)}\n\n`
 	});
-}
-
-interface LockScreenMoment {
-	title: string | null;
-	state: MediaSessionPlaybackState;
-}
-
-interface LockScreenWindow {
-	lockScreen: { moments: LockScreenMoment[]; press: (action: MediaSessionAction) => void };
-}
-
-// A locked phone shows only the page's media session: the page writes down
-// every title and state it hands the session, and keeps the actions it
-// installs there so the flow can press them as the lock screen would.
-async function watchTheLockScreen(page: Page): Promise<void> {
-	await page.addInitScript(() => {
-		const session = navigator.mediaSession;
-		const prototype = Object.getPrototypeOf(session) as MediaSession;
-		const metadata = Object.getOwnPropertyDescriptor(prototype, 'metadata');
-		const state = Object.getOwnPropertyDescriptor(prototype, 'playbackState');
-		if (!metadata?.get || !metadata.set || !state?.get || !state.set)
-			throw new Error('The media session has no metadata or playbackState accessors');
-		const readMetadata = metadata.get;
-		const writeMetadata = metadata.set;
-		const readState = state.get;
-		const writeState = state.set;
-		const moments: LockScreenMoment[] = [];
-		const noteTheMoment = () =>
-			moments.push({
-				title: (readMetadata.call(session) as MediaMetadata | null)?.title ?? null,
-				state: readState.call(session) as MediaSessionPlaybackState
-			});
-		Object.defineProperty(session, 'metadata', {
-			configurable: true,
-			get: () => readMetadata.call(session),
-			set: (value: MediaMetadata | null) => {
-				writeMetadata.call(session, value);
-				noteTheMoment();
-			}
-		});
-		Object.defineProperty(session, 'playbackState', {
-			configurable: true,
-			get: () => readState.call(session),
-			set: (value: MediaSessionPlaybackState) => {
-				writeState.call(session, value);
-				noteTheMoment();
-			}
-		});
-		const actions = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
-		const setActionHandler = session.setActionHandler.bind(session);
-		session.setActionHandler = (action, handler) => {
-			actions.set(action, handler);
-			setActionHandler(action, handler);
-		};
-		(window as unknown as LockScreenWindow).lockScreen = {
-			moments,
-			press: (action) => {
-				const handler = actions.get(action);
-				if (!handler) throw new Error(`The page installed no lock-screen ${action}`);
-				handler({ action });
-			}
-		};
-	});
-}
-
-function lockScreenMoments(page: Page): Promise<LockScreenMoment[]> {
-	return page.evaluate(() => (window as unknown as LockScreenWindow).lockScreen.moments);
-}
-
-async function lockScreenNow(page: Page): Promise<LockScreenMoment | undefined> {
-	return (await lockScreenMoments(page)).at(-1);
-}
-
-function pressOnTheLockScreen(page: Page, action: MediaSessionAction): Promise<void> {
-	return page.evaluate((pressed) => {
-		(window as unknown as LockScreenWindow).lockScreen.press(pressed);
-	}, action);
 }
 
 async function serverReturns(page: Page): Promise<void> {

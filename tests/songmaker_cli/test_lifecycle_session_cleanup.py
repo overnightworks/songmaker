@@ -17,6 +17,8 @@ from songmaker_cli.health_types import (
 from songmaker_cli.lifecycle import cleanup_sessions, session_cleanup_loop
 from songmaker_cli.lifecycle import log as lifecycle_logger
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def cleanup_context(tmp_path, pg_factory):

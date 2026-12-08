@@ -32,7 +32,10 @@ from songmaker_acestep_worker.gpu_util import GpuHealth
 from songmaker_acestep_worker.lm_failure import LM_FAILURE_EXIT_CODE
 from songmaker_acestep_worker.model_cache import CapacityError, LoadedModel, VramStats
 from songmaker_acestep_worker.settings import DEFAULT_WORKER_BIND_HOST, WorkerSettings
+from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.scheduler import worker_request_headers
+
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(autouse=True)
@@ -327,3 +330,11 @@ def test_xl_turbo_fits_an_empty_cache_on_an_idle_card_at_the_default_budget(
 
     assert result.evicted == []
     assert loaded == ["xl-turbo"]
+
+
+def test_acestep_worker_size_dicts_cover_available_modes() -> None:
+    from songmaker_acestep_worker.__main__ import DEFAULT_MODEL_SIZES_GB
+    from songmaker_acestep_worker.downloads import ESTIMATED_MODEL_SIZE_BYTES
+
+    assert set(ESTIMATED_MODEL_SIZE_BYTES.keys()) == MODEL_AVAILABLE_MODES
+    assert set(DEFAULT_MODEL_SIZES_GB.keys()) == MODEL_AVAILABLE_MODES

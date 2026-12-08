@@ -9,6 +9,9 @@ from alembic import command
 from alembic.runtime.migration import MigrationContext
 from support.migration_chain import insert_bare_job, job_count
 
+pytestmark = pytest.mark.integration
+
+
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.b8d3f6a2c915_music_jobs_wait_only_in_postgresql"
 )

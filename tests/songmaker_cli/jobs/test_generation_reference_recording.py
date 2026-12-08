@@ -42,6 +42,9 @@ from songmaker_cli.jobs._runtime import ReferenceDeletedDuringTake
 from songmaker_cli.messages import Message, message
 from songmaker_cli.scheduler import WorkerGpuOutOfMemory, WorkerTaskFailed
 
+pytestmark = pytest.mark.integration
+
+
 REFERENCE_A = "u1/refs/aaaaaaaa-0000-0000-0000-000000000001.wav"
 REFERENCE_B = "u1/refs/bbbbbbbb-0000-0000-0000-000000000002.wav"
 

@@ -51,6 +51,8 @@ from songmaker_cli.lifecycle import (
 )
 from songmaker_cli.worker_liveness import WORKER_KINDS
 
+pytestmark = pytest.mark.integration
+
 
 async def _failing_loop_tick(registry: BackgroundLoopRegistry) -> None:
     try:

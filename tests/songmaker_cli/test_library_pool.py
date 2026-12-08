@@ -42,6 +42,8 @@ from songmaker_cli.library_pool import (
     probe_audio_duration,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def test_probe_audio_duration_reports_what_audio_files_measures(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

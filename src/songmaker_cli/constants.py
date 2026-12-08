@@ -5,14 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from pathlib import Path
 from typing import Final
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS as MODEL_CONFIG_PATHS
 
 APP_NAME = "Hallucinai"
 
-INTERNAL_TOKEN_HEADER = "X-Internal-Token"  # noqa: S105 - the name of an HTTP header and no secret
+INTERNAL_TOKEN_HEADER = "X-Internal-Token"
 
 JOB_ERROR_WORKER_STREAM_SILENT: Final[str] = "Worker stream went silent"
 HTTP_NOT_FOUND: Final[str] = "Not Found"
@@ -126,7 +125,7 @@ WHISPER_BEAM_SIZE = 5
 WHISPER_TEMPERATURE = 0.0
 
 SETTING_REFERENCE_COUNTDOWN_VISIBLE_SINCE: Final = "reference_countdown_visible_since"
-SETTING_COWRITER_TAIL_TOKEN_BUDGET = "cowriter_tail_token_budget"  # noqa: S105 - a setting key for an LLM token budget and no secret
+SETTING_COWRITER_TAIL_TOKEN_BUDGET = "cowriter_tail_token_budget"
 
 MEMORY_SCOPE_USER = "user"
 MEMORY_SCOPE_SONG = "song"
@@ -233,11 +232,6 @@ CRON_STOP_WAIT_SECONDS: Final = CRON_CLAIM_FOR_SECONDS * 2 / 3
 
 SCORING_SERVICE_NAME: Final = "songmaker-scoring-worker"
 WORKER_LAST_ALIVE_TTL_SECONDS: Final[int] = 7 * 24 * 60 * 60
-# A worker writes it at its start, its readiness probe reads it: both run in one container;
-# /tmp, the pod's writable mount, is the only writable path of its read-only root.
-WORKER_READINESS_FILE: Final = Path(
-    "/tmp/worker-readiness",  # noqa: S108 - a per-container file the probe reads  # NOSONAR(S5443) One fixed file, shared by the worker and its probe, on the pod's emptyDir.
-)
 
 # Score backfill (issue #222): catches up generations that predate
 # auto-scoring, or that an auto-score attempt could not reach (worker down,

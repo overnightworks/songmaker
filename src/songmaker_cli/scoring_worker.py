@@ -13,7 +13,7 @@ import asyncio
 import logging
 from pathlib import Path
 
-from songmaker_cli.constants import SCORING_SERVICE_NAME, WORKER_READINESS_FILE
+from songmaker_cli.constants import SCORING_SERVICE_NAME
 from songmaker_cli.job_payloads import ScorePayload
 from songmaker_cli.job_queue import ClaimedJob, JobQueue
 from songmaker_cli.job_types import JobFunction, WorkerLivenessSignal
@@ -21,6 +21,7 @@ from songmaker_cli.jobs import run_scoring_job
 from songmaker_cli.messages import message
 from songmaker_cli.scoring.subprocess_runner import ScorerProcess, set_scorer_process
 from songmaker_cli.worker_base import WorkerBase, logged_job
+from songmaker_cli.worker_liveness import WorkerReadinessSettings
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,7 @@ class ScoringWorker(WorkerBase):
 
     def __init__(
         self, settings=None, *, scorer: ScorerProcess | None = None,
-        readiness_file: Path = WORKER_READINESS_FILE,
+        readiness_file: Path,
     ) -> None:
         super().__init__(settings, readiness_file=readiness_file)
         self._places = asyncio.Semaphore(self._settings.scoring_max_jobs)
@@ -84,7 +85,8 @@ class ScoringWorker(WorkerBase):
 
 
 def main() -> None:
-    asyncio.run(ScoringWorker().run())
+    readiness_file = WorkerReadinessSettings().worker_readiness_file
+    asyncio.run(ScoringWorker(readiness_file=readiness_file).run())
 
 
 if __name__ == "__main__":

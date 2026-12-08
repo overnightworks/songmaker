@@ -21,6 +21,8 @@ from support.web_app import (
 from songmaker_cli.api_models import ChatTurnV2Request
 from songmaker_cli.db.models import Album, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
 
 def _seed(session, user_id: str) -> None:
     seed_rock_album(session, user_id, thunder_lyrics="thunder lyrics", rain_lyrics="rain lyrics")

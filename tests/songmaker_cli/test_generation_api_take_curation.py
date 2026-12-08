@@ -10,6 +10,9 @@ from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.db.models import Album, Generation, Song, Version
 
+pytestmark = pytest.mark.integration
+
+
 OWNER = "owner"
 
 

@@ -13,6 +13,9 @@ from support.web_cluster_world import StandInCluster
 from songmaker_cli.db.models import Album, Job, Song, Version
 from songmaker_cli.job_types import JobStatus, JobType
 
+pytestmark = pytest.mark.integration
+
+
 PERSON_NAME = "pat"
 REFRESH_TOKEN = "refresh-token-of-pat"
 REQUEST_TIMEOUT_SECONDS = 10.0

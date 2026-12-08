@@ -10,6 +10,9 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 
 from songmaker_cli.db.models import Album, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
+
 _OWNER_ID = "owner"
 _STRANGER_ID = "stranger"
 

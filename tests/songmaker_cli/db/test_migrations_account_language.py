@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import importlib
 
+import pytest
 from alembic import command
 from sqlalchemy import inspect, text
 from support.migration_chain import column_names, seeded_then_upgraded
 from support.reference_link_migration import execute, seed_users
+
+pytestmark = pytest.mark.integration
+
 
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.c4e8a2d6f913_session_row_keeps_the_account_language",

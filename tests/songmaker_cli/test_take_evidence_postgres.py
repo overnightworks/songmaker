@@ -43,6 +43,9 @@ from songmaker_cli.parser import AlbumMeta, SongMeta
 from songmaker_cli.take_evidence import anchored_record_document
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner-id"
 OTHER_ID = "other-id"
 ADMIN_ID = "admin-id"

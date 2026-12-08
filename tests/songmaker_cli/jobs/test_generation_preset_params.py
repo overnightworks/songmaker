@@ -17,6 +17,9 @@ from songmaker_cli.config import get_builtin_defaults
 from songmaker_cli.db.models import GenerationPreset, User
 from songmaker_cli.jobs import run_generation_job
 
+pytestmark = pytest.mark.integration
+
+
 DEFAULT_PRESET_STEPS = 20
 OWN_PRESET_STEPS = 30
 DEAD_PRESET_ID = "00000000-0000-0000-0000-00000000dead"

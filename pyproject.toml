@@ -56,7 +56,7 @@ server = [
     # git pins by tag: a release-asset wheel in the resolved tree makes a uv Dependabot
     # run fail as a whole. Integrity is the commit uv.lock records for the tag, which
     # `uv sync --frozen` installs; the three images carry git for it.
-    "overnightworks-webauth[postgres,redis] @ git+https://github.com/overnightworks/webauth@v0.57.0",
+    "overnightworks-webauth[postgres,redis] @ git+https://github.com/overnightworks/webauth@v0.58.0",
     # Bare: Settings imports the client's AgentConfig in every process, and both worker images
     # install this extra. Its HTTP backend sits in the agent extra, which only the web image installs.
     "overnightworks-agents @ git+https://github.com/overnightworks/agents@v0.101.0",
@@ -88,7 +88,7 @@ acestep-worker = [
     "nvidia-ml-py3>=7.352,<8",
 ]
 dev = [
-    "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.57.0#subdirectory=packages/testing",
+    "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.58.0#subdirectory=packages/testing",
     "pytest>=7.0,<10",
     "coverage>=7.10,<8",
     "pytest-randomly>=3.15,<5",
@@ -106,7 +106,7 @@ dev = [
     "pyyaml>=6.0,<7",
     # Brings the catalog generator `design-catalogs`; the git tag pin builds the package from source,
     # installed in CI and local checks only, never in an image.
-    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",
+    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.49.0",
 ]
 
 [project.scripts]
@@ -167,6 +167,10 @@ select = ["E", "F", "W", "I", "PLE2502"]
 testpaths = ["tests"]
 pythonpath = ["src", "tests", "scripts"]
 addopts = ["-p", "support.environment_defaults", "--durations=0", "--durations-min=1"]
+markers = [
+    "integration: the test module reaches a database, the network, a served app or a started program",
+    "imports_adapter: a core test that imports an adapter and is counted in quality/baseline.toml",
+]
 
 # ---------------------------------------------------------------
 # External tools (must be on system PATH):

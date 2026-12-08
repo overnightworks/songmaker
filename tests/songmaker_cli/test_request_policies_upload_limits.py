@@ -22,6 +22,8 @@ from songmaker_cli.db.queries.loras import create_user_lora
 from songmaker_cli.request_policies import build_body_size_policy
 from songmaker_cli.settings import get_settings
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("path", [
     "/api/loras/abc-id/samples/extra",

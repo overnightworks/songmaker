@@ -12,6 +12,8 @@ from songmaker_acestep_worker.model_cache import LoadedModel
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
 from songmaker_cli.scheduler import worker_request_headers, worker_response_cause
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

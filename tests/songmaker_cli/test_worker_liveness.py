@@ -21,6 +21,8 @@ from songmaker_cli.worker_liveness import (
     worker_liveness_by_job_type,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def test_worker_liveness_maps_each_job_type_to_its_real_execution_signal() -> None:
     liveness = worker_liveness_by_job_type(

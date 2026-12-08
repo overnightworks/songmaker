@@ -7,12 +7,13 @@ import {
 	STALL_RECOVERY_MS,
 	transportAction,
 	transportIsBusy,
-	type AudioPlayerCallbacks,
-	type PlaybackInfo
+	type PlaybackInfo,
+	type SeatedOwner
 } from './audioPlayer.svelte';
 import { TakeNotAppended } from './continuousDeck';
+import { installMediaSession, pressOnLockScreen } from './mediaSession-test-fixtures';
 import {
-	callbacks,
+	seatedOwner,
 	continuousDecks,
 	FakeAudio,
 	makeInfo,
@@ -53,7 +54,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
 	({ fakeAudio, createdAudios, fetchMock } = stubPlayerGlobals());
 	audioPlayer.destroy();
-	audioPlayer.swapCallbacks(callbacks());
+	audioPlayer.seat(seatedOwner());
 });
 
 afterEach(() => {
@@ -161,8 +162,8 @@ describe('load()', () => {
 
 	it('publishes replacement takes while loading', () => {
 		const statuses: Array<[string, string]> = [];
-		audioPlayer.swapCallbacks(
-			callbacks({
+		audioPlayer.seat(
+			seatedOwner({
 				onCurrentChange: (current) => {
 					if (current) statuses.push([current.generation.id, audioPlayer.status]);
 				}
@@ -248,7 +249,7 @@ describe('event handling', () => {
 
 	it('notifies playback started only after media starts playing', () => {
 		const onPlaybackStarted = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onPlaybackStarted }));
+		audioPlayer.seat(seatedOwner({ onPlaybackStarted }));
 
 		fakeAudio.fire('play');
 		fakeAudio.fire('error');
@@ -366,7 +367,7 @@ describe('event handling', () => {
 
 	it('ended fires onEnded callback', () => {
 		const onEnded = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onEnded }));
+		audioPlayer.seat(seatedOwner({ onEnded }));
 		fakeAudio.fire('ended');
 		expect(onEnded).toHaveBeenCalled();
 		expect(audioPlayer.status).toBe('idle');
@@ -374,7 +375,7 @@ describe('event handling', () => {
 	});
 
 	it('ended without onEnded does not throw', () => {
-		audioPlayer.swapCallbacks(callbacks());
+		audioPlayer.seat(seatedOwner());
 		expect(() => fakeAudio.fire('ended')).not.toThrow();
 	});
 });
@@ -775,9 +776,7 @@ describe('patient recovery while the screen is off', () => {
 
 	function loseTheNetworkWhilePlayingAt(seconds: number, announced: boolean): void {
 		networkGone = false;
-		audioPlayer.swapCallbacks(
-			callbacks({ networkFailureIsAnnounced: () => announced && networkGone })
-		);
+		audioPlayer.seat(seatedOwner({ networkFailureIsAnnounced: () => announced && networkGone }));
 		audioPlayer.load(makeInfo(), { autoplay: false });
 		startPlayingAt(seconds);
 		networkGone = true;
@@ -1016,8 +1015,8 @@ describe('patient recovery while the screen is off', () => {
 			async ({ probe }) => {
 				let answerProbe: (answer: { ok: boolean; status: number }) => void = () => {};
 				fetchMock.mockReturnValueOnce(new Promise((resolve) => (answerProbe = resolve)));
-				audioPlayer.swapCallbacks(
-					callbacks({ onStreamRebuild: vi.fn().mockResolvedValue(makeStreamManifest()) })
+				audioPlayer.seat(
+					seatedOwner({ onStreamRebuild: vi.fn().mockResolvedValue(makeStreamManifest()) })
 				);
 				audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 				startPlayingAt(12);
@@ -1055,8 +1054,8 @@ describe('patient recovery while the screen is off', () => {
 			async ({ interrupt, afterwards }) => {
 				let answerRebuild: (fresh: QueueStreamManifest) => void = () => {};
 				fetchMock.mockResolvedValueOnce({ ok: false, status: 404 });
-				audioPlayer.swapCallbacks(
-					callbacks({
+				audioPlayer.seat(
+					seatedOwner({
 						onStreamRebuild: () => new Promise((resolve) => (answerRebuild = resolve))
 					})
 				);
@@ -1158,7 +1157,7 @@ describe('patient recovery while the screen is off', () => {
 
 	describe('a take asked for while the offline strip says the network is gone (#1312)', () => {
 		beforeEach(() => {
-			audioPlayer.swapCallbacks(callbacks({ networkFailureIsAnnounced: () => true }));
+			audioPlayer.seat(seatedOwner({ networkFailureIsAnnounced: () => true }));
 			audioPlayer.load(makeInfo());
 		});
 
@@ -1236,7 +1235,7 @@ describe('stream playback', () => {
 
 	it('notifies the owner when a running stream crosses into another track', () => {
 		const onCurrentChange = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onCurrentChange }));
+		audioPlayer.seat(seatedOwner({ onCurrentChange }));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		fakeAudio.fire('play');
 		onCurrentChange.mockClear();
@@ -1297,7 +1296,7 @@ describe('stream playback', () => {
 	it('ends a windowed stream once without wrapping the final track', () => {
 		const onEnded = vi.fn();
 		const onPlaybackStarted = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onEnded, onPlaybackStarted }));
+		audioPlayer.seat(seatedOwner({ onEnded, onPlaybackStarted }));
 		audioPlayer.loadStream({ ...makeStreamManifest(), windowed: true }, 1, { autoplay: false });
 
 		fakeAudio.fire('ended');
@@ -1324,7 +1323,7 @@ describe('stream playback', () => {
 
 	it('resets the terminal end guard on destroy', () => {
 		const onEnded = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onEnded }));
+		audioPlayer.seat(seatedOwner({ onEnded }));
 		audioPlayer.loadStream({ ...makeStreamManifest(), windowed: true }, 1, { autoplay: false });
 		fakeAudio.fire('ended');
 
@@ -1392,7 +1391,7 @@ describe('stream playback', () => {
 		vi.useFakeTimers();
 		fetchMock.mockResolvedValue({ ok: false, status: 401 });
 		const onAuthLost = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onAuthLost }));
+		audioPlayer.seat(seatedOwner({ onAuthLost }));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		fakeAudio.fire('play');
 		fakeAudio.currentTime = 12;
@@ -1419,7 +1418,7 @@ describe('stream playback', () => {
 		fetchMock.mockResolvedValue({ ok: false, status: 404 });
 		const fresh = makeStreamManifest();
 		const onStreamRebuild = vi.fn().mockResolvedValue(fresh);
-		audioPlayer.swapCallbacks(callbacks({ onStreamRebuild }));
+		audioPlayer.seat(seatedOwner({ onStreamRebuild }));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		fakeAudio.fire('play');
 		fakeAudio.currentTime = 12;
@@ -1443,7 +1442,7 @@ describe('stream playback', () => {
 		vi.useFakeTimers();
 		fetchMock.mockResolvedValue({ ok: false, status: 404 });
 		const onStreamRebuild = vi.fn().mockResolvedValue(null);
-		audioPlayer.swapCallbacks(callbacks({ onStreamRebuild }));
+		audioPlayer.seat(seatedOwner({ onStreamRebuild }));
 		audioPlayer.loadStream(makeStreamManifest(), 0, { autoplay: false });
 		fakeAudio.fire('play');
 		fakeAudio.currentTime = 12;
@@ -1482,7 +1481,7 @@ describe('stream playback', () => {
 				}
 			]
 		};
-		audioPlayer.swapCallbacks(callbacks({ onStreamRebuild: vi.fn().mockResolvedValue(rotated) }));
+		audioPlayer.seat(seatedOwner({ onStreamRebuild: vi.fn().mockResolvedValue(rotated) }));
 		audioPlayer.loadStream(original, 1, { autoplay: false });
 		fakeAudio.fire('loadedmetadata');
 		fakeAudio.fire('play');
@@ -1583,7 +1582,7 @@ describe('error handling', () => {
 			vi.useFakeTimers();
 			fetchMock.mockResolvedValue({ ok: false, status: answer });
 			const onAuthLost = vi.fn();
-			audioPlayer.swapCallbacks(callbacks({ onAuthLost }));
+			audioPlayer.seat(seatedOwner({ onAuthLost }));
 
 			failPartWayThrough();
 			await vi.advanceTimersByTimeAsync(5 * SECOND);
@@ -1630,7 +1629,7 @@ describe('error handling', () => {
 	it('401 probe response triggers onAuthLost', async () => {
 		fetchMock.mockResolvedValueOnce({ ok: false, status: 401 });
 		const onAuthLost = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onAuthLost }));
+		audioPlayer.seat(seatedOwner({ onAuthLost }));
 		fakeAudio.fire('error');
 		await new Promise((r) => setTimeout(r, 0));
 		expect(onAuthLost).toHaveBeenCalled();
@@ -1657,7 +1656,7 @@ describe('error handling', () => {
 	])(
 		'adds no text of its own after $loss when the owner strip already says it',
 		async ({ arrange }) => {
-			audioPlayer.swapCallbacks(callbacks({ networkFailureIsAnnounced: () => true }));
+			audioPlayer.seat(seatedOwner({ networkFailureIsAnnounced: () => true }));
 			arrange();
 			fakeAudio.fire('error');
 			await new Promise((r) => setTimeout(r, 0));
@@ -1668,7 +1667,7 @@ describe('error handling', () => {
 
 	describe('once the network is back', () => {
 		async function loseNetworkAtTheStart(announced: boolean): Promise<void> {
-			audioPlayer.swapCallbacks(callbacks({ networkFailureIsAnnounced: () => announced }));
+			audioPlayer.seat(seatedOwner({ networkFailureIsAnnounced: () => announced }));
 			fakeAudio.error = { code: MediaError.MEDIA_ERR_NETWORK } as MediaError;
 			fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 			fakeAudio.fire('error');
@@ -2167,8 +2166,8 @@ describe('loadUrl()', () => {
 	it("probes the loadUrl URL on a media error and never calls a previous owner's onAuthLost after swapping in null", async () => {
 		fetchMock.mockResolvedValueOnce({ ok: false, status: 401 });
 		const appOnAuthLost = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onAuthLost: appOnAuthLost }));
-		audioPlayer.swapCallbacks(callbacks({ onAuthLost: null }));
+		audioPlayer.seat(seatedOwner({ onAuthLost: appOnAuthLost }));
+		audioPlayer.seat(seatedOwner({ onAuthLost: null }));
 
 		audioPlayer.loadUrl(makeInfo(), '/shared/slug/audio/first.mp3', { autoplay: false });
 		fakeAudio.fire('error');
@@ -2228,31 +2227,30 @@ describe('unload()', () => {
 	});
 });
 
-describe('swapCallbacks() / restoreCallbacks()', () => {
+describe('seat()', () => {
 	beforeEach(() => {
 		audioPlayer.load(makeInfo(), { autoplay: false });
 	});
 
-	it('returns the previous callback set and installs the new one', () => {
+	it('hands the player events to the owner seated last', () => {
 		const appOnEnded = vi.fn();
-		const previous = audioPlayer.swapCallbacks(callbacks({ onEnded: appOnEnded }));
-		expect(previous).toEqual(callbacks());
+		audioPlayer.seat(seatedOwner({ onEnded: appOnEnded }));
 
 		const shareOnEnded = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onEnded: shareOnEnded }));
+		audioPlayer.seat(seatedOwner({ onEnded: shareOnEnded }));
 		fakeAudio.fire('ended');
 
 		expect(shareOnEnded).toHaveBeenCalled();
 		expect(appOnEnded).not.toHaveBeenCalled();
 	});
 
-	it('restoreCallbacks reinstates the exact previous set after a visiting owner is done', () => {
+	it('gives the seat back to the owner it replaced when the visitor leaves', () => {
 		const appOnEnded = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onEnded: appOnEnded }));
+		audioPlayer.seat(seatedOwner({ onEnded: appOnEnded }));
 
 		const shareOnEnded = vi.fn();
-		const appCallbacks = audioPlayer.swapCallbacks(callbacks({ onEnded: shareOnEnded }));
-		audioPlayer.restoreCallbacks(appCallbacks);
+		const shareSeat = audioPlayer.seat(seatedOwner({ onEnded: shareOnEnded }));
+		shareSeat.leave();
 
 		fakeAudio.fire('ended');
 
@@ -2261,17 +2259,16 @@ describe('swapCallbacks() / restoreCallbacks()', () => {
 	});
 
 	it('tells only the owner it leaves that the player was taken, once the new owner holds it', () => {
-		const holdersWhenTaken: { owner: string; holder: AudioPlayerCallbacks }[] = [];
-		const ownedBy = (owner: string): AudioPlayerCallbacks =>
-			callbacks({
-				onPlayerTaken: () => holdersWhenTaken.push({ owner, holder: audioPlayer.currentCallbacks })
+		const holdersWhenTaken: { owner: string; holder: SeatedOwner }[] = [];
+		const ownedBy = (owner: string): SeatedOwner =>
+			seatedOwner({
+				onPlayerTaken: () => holdersWhenTaken.push({ owner, holder: audioPlayer.seated.owner })
 			});
 		const app = ownedBy('app');
 		const share = ownedBy('share');
-		audioPlayer.swapCallbacks(app);
+		audioPlayer.seat(app);
 
-		audioPlayer.swapCallbacks(share);
-		audioPlayer.restoreCallbacks(app);
+		audioPlayer.seat(share).leave();
 
 		expect(holdersWhenTaken).toEqual([
 			{ owner: 'app', holder: share },
@@ -2279,23 +2276,123 @@ describe('swapCallbacks() / restoreCallbacks()', () => {
 		]);
 	});
 
-	it('ends a tenure only when the player changes hands, and never brings it back', () => {
-		const app = callbacks();
-		audioPlayer.swapCallbacks(app);
-		const appBefore = audioPlayer.tenure;
+	it('ends a seat only when the player changes hands, and never brings it back', () => {
+		const app = seatedOwner();
+		const appBefore = audioPlayer.seat(app);
 
-		audioPlayer.swapCallbacks(app);
-		const keptBySwappingInTheSameOwner = !audioPlayer.changedHandsSince(appBefore);
-		const shareCallbacks = callbacks();
-		audioPlayer.swapCallbacks(shareCallbacks);
-		const share = audioPlayer.tenure;
-		audioPlayer.restoreCallbacks(app);
+		const keptBySeatingTheSameOwner = audioPlayer.seat(app) === appBefore && appBefore.held;
+		const share = audioPlayer.seat(seatedOwner());
+		const shareHeld = share.held;
+		share.leave();
 
 		expect({
-			keptBySwappingInTheSameOwner,
-			appBeforeEnded: audioPlayer.changedHandsSince(appBefore),
-			shareEnded: audioPlayer.changedHandsSince(share)
-		}).toEqual({ keptBySwappingInTheSameOwner: true, appBeforeEnded: true, shareEnded: true });
+			keptBySeatingTheSameOwner,
+			shareHeld,
+			appBeforeHeld: appBefore.held,
+			shareHeldAfterLeaving: share.held,
+			appHoldsAgain: audioPlayer.seated.owner === app
+		}).toEqual({
+			keptBySeatingTheSameOwner: true,
+			shareHeld: true,
+			appBeforeHeld: false,
+			shareHeldAfterLeaving: false,
+			appHoldsAgain: true
+		});
+	});
+});
+
+describe('the lock screen', () => {
+	// Keys are routed once, when the player is built, so each case builds its own.
+	async function playerWithLockScreen() {
+		const session = installMediaSession();
+		vi.resetModules();
+		const fresh = await import('./audioPlayer.svelte');
+		// The player's effects run in the Svelte runtime it was built with.
+		const { flushSync } = await import('svelte');
+		return {
+			session,
+			flushSync,
+			player: fresh.audioPlayer,
+			lockScreenStateOf: fresh.lockScreenStateOf
+		};
+	}
+
+	const KEYS = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack', 'seekto'] as const;
+
+	it('does nothing when a key is pressed with nobody seated', async () => {
+		const { session, player } = await playerWithLockScreen();
+
+		for (const key of KEYS) pressOnLockScreen(session, key, { seekTime: 3 });
+
+		expect({ status: player.status, current: player.current }).toEqual({
+			status: 'idle',
+			current: null
+		});
+	});
+
+	it('acts on the owner seated when the key is pressed', async () => {
+		const { session, player } = await playerWithLockScreen();
+		const pressed: string[] = [];
+		const ownerNamed = (name: string) =>
+			seatedOwner({
+				play: () => pressed.push(`${name}:play`),
+				pause: () => pressed.push(`${name}:pause`),
+				next: () => pressed.push(`${name}:next`),
+				prev: () => pressed.push(`${name}:prev`),
+				seekTo: (seconds) => pressed.push(`${name}:seek:${seconds}`)
+			});
+		player.seat(ownerNamed('app'));
+
+		pressOnLockScreen(session, 'play');
+		const share = player.seat(ownerNamed('share'));
+		for (const key of KEYS) pressOnLockScreen(session, key, { seekTime: 7 });
+		share.leave();
+		pressOnLockScreen(session, 'nexttrack');
+
+		expect(pressed).toEqual([
+			'app:play',
+			'share:play',
+			'share:pause',
+			'share:pause',
+			'share:next',
+			'share:prev',
+			'share:seek:7',
+			'app:next'
+		]);
+	});
+
+	it('shows what the seated owner says, and follows a change of hands', async () => {
+		const { session, flushSync, player, lockScreenStateOf } = await playerWithLockScreen();
+		const takeOwner = seatedOwner({
+			lockScreen: () => ({
+				title: player.current,
+				state: lockScreenStateOf(player.transport, player.current !== null),
+				position: player.current ? { seconds: player.currentTime, duration: player.duration } : null
+			})
+		});
+		const visitor = seatedOwner({
+			lockScreen: () => ({
+				title: { songTitle: 'Visitor', artist: 'A', albumTitle: 'B' },
+				state: 'playing',
+				position: null
+			})
+		});
+		player.seat(takeOwner);
+
+		player.load(makeInfo(), { autoplay: false });
+		flushSync();
+		const takeShown = { title: session.metadata?.title, state: session.playbackState };
+		const share = player.seat(visitor);
+		flushSync();
+		const visitorShown = { title: session.metadata?.title, state: session.playbackState };
+		share.leave();
+		flushSync();
+
+		expect({ takeShown, visitorShown, back: session.metadata?.title }).toEqual({
+			takeShown: { title: 'Song', state: 'paused' },
+			visitorShown: { title: 'Visitor', state: 'playing' },
+			back: 'Song'
+		});
 	});
 });
 
@@ -2395,7 +2492,7 @@ describe('standby deck', () => {
 	it('events from the standby never change status, error or current', async () => {
 		const onEnded = vi.fn();
 		const onPlaybackStarted = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onEnded, onPlaybackStarted }));
+		audioPlayer.seat(seatedOwner({ onEnded, onPlaybackStarted }));
 		playFirst();
 		onPlaybackStarted.mockClear();
 		const standby = preloadReady(next);
@@ -2627,7 +2724,7 @@ describe('continuous deck (#1187 M2)', () => {
 		vi.stubGlobal('MediaSource', vi.fn());
 		onCurrentChange = vi.fn();
 		onEnded = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onCurrentChange, onEnded }));
+		audioPlayer.seat(seatedOwner({ onCurrentChange, onEnded }));
 	});
 
 	afterEach(() => {
@@ -2750,7 +2847,7 @@ describe('continuous deck (#1187 M2)', () => {
 		it('follows a dropped take between the two places with the second place, then the take after it', async () => {
 			const takeAfter = (take: PlaybackInfo): PlaybackInfo | null =>
 				take === second ? firstAgain : null;
-			audioPlayer.swapCallbacks(callbacks({ onCurrentChange, onEnded, takeAfter }));
+			audioPlayer.seat(seatedOwner({ onCurrentChange, onEnded, takeAfter }));
 			playFirstWithSecondAppended();
 
 			deck().requests[1].fail(
@@ -2999,7 +3096,7 @@ describe('continuous deck (#1187 M2)', () => {
 		}
 	])('at the end of what it holds, the deck $name', ({ next, after }) => {
 		const takeAfter = (take: PlaybackInfo): PlaybackInfo | null => (take === second ? next : null);
-		audioPlayer.swapCallbacks(callbacks({ onCurrentChange, onEnded, takeAfter }));
+		audioPlayer.seat(seatedOwner({ onCurrentChange, onEnded, takeAfter }));
 		playFirstWithSecondAppended();
 		playTo(29.9);
 		fakeAudio.bufferedUntil = 30;
@@ -3014,7 +3111,7 @@ describe('continuous deck (#1187 M2)', () => {
 		const takeAfter = (take: PlaybackInfo): PlaybackInfo | null => (take === second ? third : null);
 		const skipped: PlaybackInfo[] = [];
 		const onTakeSkipped = (take: PlaybackInfo) => skipped.push(take);
-		audioPlayer.swapCallbacks(callbacks({ onCurrentChange, onEnded, takeAfter, onTakeSkipped }));
+		audioPlayer.seat(seatedOwner({ onCurrentChange, onEnded, takeAfter, onTakeSkipped }));
 		playFirstWithSecondAppended();
 		const heard = heardEvents();
 
@@ -3042,7 +3139,7 @@ describe('continuous deck (#1187 M2)', () => {
 
 	it('asks for no further take when one comes after the end of the stream', async () => {
 		const takeAfter = vi.fn((): PlaybackInfo | null => first);
-		audioPlayer.swapCallbacks(callbacks({ onCurrentChange, onEnded, takeAfter }));
+		audioPlayer.seat(seatedOwner({ onCurrentChange, onEnded, takeAfter }));
 		playFirstWithSecondAppended();
 		deck().ended = true;
 
@@ -3156,7 +3253,7 @@ describe('continuous deck (#1187 M2)', () => {
 		vi.useFakeTimers();
 		const takeAfter = (take: PlaybackInfo): PlaybackInfo | null => (take === first ? second : null);
 		const onTakeSkipped = vi.fn();
-		audioPlayer.swapCallbacks(callbacks({ onCurrentChange, onEnded, takeAfter, onTakeSkipped }));
+		audioPlayer.seat(seatedOwner({ onCurrentChange, onEnded, takeAfter, onTakeSkipped }));
 		playFirstWithSecondAppended();
 		holds([first, 0, 10]);
 		deck().appending = true;
@@ -3247,8 +3344,8 @@ describe('continuous deck (#1187 M2)', () => {
 		'$action after giving up resumes the deck download and plays on from the element position',
 		async ({ networkAnnouncedGone, retry }) => {
 			let networkGone = networkAnnouncedGone;
-			audioPlayer.swapCallbacks(
-				callbacks({ onCurrentChange, onEnded, networkFailureIsAnnounced: () => networkGone })
+			audioPlayer.seat(
+				seatedOwner({ onCurrentChange, onEnded, networkFailureIsAnnounced: () => networkGone })
 			);
 			await giveUpOnTheDeckAt(6);
 			const retriesWhenGivenUp = deck().retries;
@@ -3381,8 +3478,8 @@ describe('continuous deck (#1187 M2)', () => {
 	});
 
 	it('opens a fresh deck at the take and position on the same element when the clock is still frozen at the next look', () => {
-		audioPlayer.swapCallbacks(
-			callbacks({
+		audioPlayer.seat(
+			seatedOwner({
 				onEnded,
 				onCurrentChange: (current) => {
 					if (current?.generation.id === first.generation.id) audioPlayer.preload(second);

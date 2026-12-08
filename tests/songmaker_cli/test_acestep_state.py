@@ -37,6 +37,8 @@ from songmaker_cli.acestep_state import (
 )
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def event_loop():

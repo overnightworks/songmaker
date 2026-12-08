@@ -35,6 +35,9 @@ from songmaker_cli.acestep_state import (
 from songmaker_cli.lifecycle import JOB_REAPER_LOCK_NAME, tick_locks
 from songmaker_cli.redis_client import create_async_redis
 
+pytestmark = pytest.mark.integration
+
+
 WORKER = "acestep-worker-0"
 SHORT_LOCK_LASTS = timedelta(seconds=3)
 SHORT_EXTEND_EVERY = timedelta(milliseconds=500)

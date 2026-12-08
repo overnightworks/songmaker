@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import httpx
+import pytest
 from redis import Redis
 from support.web_cluster_world import StandInCluster, start_owner
 
 from songmaker_cli.db.models import Album, Job
 from songmaker_cli.job_types import JobStatus
+
+pytestmark = pytest.mark.integration
+
 
 PERSON_NAME = "pat"
 REFRESH_TOKEN = "refresh-token-of-pat"

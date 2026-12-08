@@ -19,6 +19,9 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.job_types import JobType
 
+pytestmark = pytest.mark.integration
+
+
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 

@@ -24,6 +24,9 @@ from support.web_app import make_test_app, sign_in_as
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
 from songmaker_cli.db.queries.songs import list_songs
 
+pytestmark = pytest.mark.integration
+
+
 _ADMIN_USER = "admin"
 
 

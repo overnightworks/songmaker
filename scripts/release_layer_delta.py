@@ -12,7 +12,6 @@ line; the layers come from the registry through ``docker buildx imagetools``.
 
 Exit 0 when the table printed, 1 when the registry or its answer fails, 2 on usage.
 """
-# ruff: noqa: T201 - this script prints the layer table of a release image
 
 from __future__ import annotations
 

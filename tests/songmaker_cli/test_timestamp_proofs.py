@@ -31,6 +31,9 @@ from songmaker_cli.timestamp_proofs import (
     upgrade_proof,
 )
 
+pytestmark = pytest.mark.integration
+
+
 LEAVES = [hashlib.sha256(bytes([number])).hexdigest() for number in range(2)]
 WHITELISTED_CALENDARS = (ALICE, BOB, CAROL)
 

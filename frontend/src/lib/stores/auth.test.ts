@@ -41,7 +41,8 @@ import {
 } from '#lib/history/historyController.ts';
 import { notifyRateLimited } from '#lib/stores/rateLimitNotice.ts';
 import { followPlaybackForResume } from '#lib/stores/playbackResume.ts';
-import { audioPlayer, type AudioPlayerCallbacks } from '#lib/services/audioPlayer.svelte.ts';
+import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
+import { seatedOwner } from '#lib/services/audioPlayer-test-fixtures.ts';
 import { holdRouteLoads } from '#lib/test-utils/app-navigation.ts';
 import { documentLoads } from '#lib/test-utils/document-loads.ts';
 import { makeAuthUser, makeGeneration, makeSong } from '#lib/test-utils/factories.ts';
@@ -311,14 +312,6 @@ describe('a request refused as a lost session', () => {
 		{ client: 'apiFetch', request: throughApiFetch },
 		{ client: 'sseFetch', request: throughSseFetch }
 	];
-	const noOtherCallbacks: AudioPlayerCallbacks = {
-		onEnded: null,
-		onPlaybackStarted: null,
-		onAuthLost: null,
-		onStreamRebuild: null,
-		onCurrentChange: null,
-		networkFailureIsAnnounced: () => false
-	};
 	const aTake = {
 		generation: makeGeneration({ id: 'g-refused', song_id: 's-refused' }),
 		songId: 's-refused',
@@ -426,10 +419,8 @@ describe('a request refused as a lost session', () => {
 			sessionLost: enterThenForward('transport'),
 			rateLimited: () => undefined
 		});
-		const previousOwner = audioPlayer.swapCallbacks({
-			...noOtherCallbacks,
-			onAuthLost: enterThenForward('media probe')
-		});
+		const previousOwner = audioPlayer.seated.owner;
+		audioPlayer.seat(seatedOwner({ onAuthLost: enterThenForward('media probe') }));
 		const releaseRouteLoads = holdRouteLoads();
 		const albumOpened = openingTheAlbum();
 		const albumRead = apiFetch('/api/albums/b2').catch(() => undefined);
@@ -455,7 +446,7 @@ describe('a request refused as a lost session', () => {
 		} finally {
 			releaseRouteLoads();
 			await Promise.allSettled([albumOpened, albumRead, ...loadedWhenWaitsEnded]);
-			audioPlayer.restoreCallbacks(previousOwner);
+			audioPlayer.seat(previousOwner);
 			audioPlayer.unload();
 			uninstall();
 			localStorage.removeItem(`playbackResume:${KNOWN_USER.id}`);

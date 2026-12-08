@@ -24,6 +24,8 @@ from songmaker_acestep_worker.models import (
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import build_router, create_app
 
+pytestmark = pytest.mark.integration
+
 
 def _run(coro):
     return asyncio.run(coro)

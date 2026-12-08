@@ -26,6 +26,9 @@ from songmaker_cli.settings import Settings
 from songmaker_cli.worker_base import WorkerBase
 from songmaker_cli.worker_liveness import owner_leases
 
+pytestmark = pytest.mark.integration
+
+
 WORKER_STOP_BOUND_SECONDS = 10
 
 
@@ -55,8 +58,8 @@ def database_engine() -> Iterator[DatabaseEngine]:
 # ── get_db_factory caches per instance ────────────────────────────
 
 
-def test_get_db_factory_caches(database_engine: DatabaseEngine) -> None:
-    worker = _DummyWorker()
+def test_get_db_factory_caches(database_engine: DatabaseEngine, readiness_file: Path) -> None:
+    worker = _DummyWorker(readiness_file=readiness_file)
 
     result1 = worker.get_db_factory()
     result2 = worker.get_db_factory()
@@ -65,9 +68,11 @@ def test_get_db_factory_caches(database_engine: DatabaseEngine) -> None:
     database_engine.init_db.assert_called_once()
 
 
-def test_get_db_factory_independent_per_instance(database_engine: DatabaseEngine) -> None:
-    a = _DummyWorker()
-    b = _DummyWorker()
+def test_get_db_factory_independent_per_instance(
+    database_engine: DatabaseEngine, readiness_file: Path,
+) -> None:
+    a = _DummyWorker(readiness_file=readiness_file)
+    b = _DummyWorker(readiness_file=readiness_file)
 
     a.get_db_factory()
     b.get_db_factory()
@@ -403,15 +408,15 @@ def test_a_worker_stopped_during_a_redis_outage_ends_within_seconds_with_its_dat
         database_engine.engine.dispose.assert_called_once_with()
 
 
-def test_a_worker_that_never_started_shuts_down_without_a_lease() -> None:
-    _run(_DummyWorker().stop())
+def test_a_worker_that_never_started_shuts_down_without_a_lease(readiness_file: Path) -> None:
+    _run(_DummyWorker(readiness_file=readiness_file).stop())
 
 
 # ── audit_orphaned_files ──────────────────────────────────────────
 
 
 def test_audit_reports_only_files_no_take_owns(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, pg_factory,
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, pg_factory, readiness_file: Path,
 ) -> None:
     with pg_factory() as session:
         session.add(Album(id="u1", title="Album", artist="Artist"))
@@ -427,7 +432,7 @@ def test_audit_reports_only_files_no_take_owns(
     names = ("g1.mp3", "g1.wav", "g1.raw.wav", "g9.raw.wav")
     for name in names:
         (audio_dir / "u1" / name).write_bytes(b"fake")
-    worker = _DummyWorker()
+    worker = _DummyWorker(readiness_file=readiness_file)
     worker.audio_dir = lambda: audio_dir
     worker.get_db_factory = lambda: pg_factory
 

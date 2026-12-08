@@ -12,6 +12,9 @@ from songmaker_cli.health_types import BackgroundLoopRegistry
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.messages import message
 
+pytestmark = pytest.mark.integration
+
+
 JOB_ID = "job-1"
 
 

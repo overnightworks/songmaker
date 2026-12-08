@@ -24,6 +24,9 @@ from support.web_app import TEST_ORIGIN, make_test_app, sign_in_as, web_client
 from songmaker_cli.db.models import USERNAME_MAX_LENGTH, AuditLog, UserSession
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 
+pytestmark = pytest.mark.integration
+
+
 MEMBER = "/apps/songmaker"
 ADMIN = "/apps/songmaker/admin"
 SUBJECT = "6f1d2c3b-aaaa-4bbb-8ccc-0123456789ab"
@@ -626,7 +629,7 @@ def test_a_setting_webauth_refuses_stops_the_web_app_naming_the_setting_not_the_
 
 
 def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secret_file(
-    monkeypatch: pytest.MonkeyPatch, fresh_settings,
+    monkeypatch: pytest.MonkeyPatch, fresh_settings, readiness_file: Path,
 ) -> None:
     for variable in ("OIDC_ISSUER", *REALM_ENVIRONMENT, "OIDC_CLIENT_SECRET_FILE"):
         monkeypatch.delenv(variable)
@@ -639,8 +642,8 @@ def test_the_music_and_scoring_workers_start_without_any_realm_variable_or_secre
     settings = get_settings()
 
     assert (settings.oidc_issuer, settings.oidc_client_secret_file) == (None, None)
-    assert MusicWorker(settings).queue
-    assert ScoringWorker(settings).queue
+    assert MusicWorker(settings, readiness_file=readiness_file).queue
+    assert ScoringWorker(settings, readiness_file=readiness_file).queue
 
 
 def test_the_secret_is_in_no_log_and_no_response_of_the_sign_in(oidc_world: World, caplog) -> None:

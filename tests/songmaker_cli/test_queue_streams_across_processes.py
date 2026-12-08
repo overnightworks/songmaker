@@ -17,6 +17,9 @@ from tandem.testing import aged_epoch
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
+
 ALBUM_SLUG = "open-windows"
 OWNER_ID = "owner-of-open-windows"
 TAKE_PATH = f"{OWNER_ID}/take.mp3"

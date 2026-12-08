@@ -19,6 +19,8 @@ from support.reference_link_migration import (
     upgraded_after_seeding,
 )
 
+pytestmark = pytest.mark.integration
+
 
 def _seed_recording(engine, *, recording_owner="u1", recording_path=RECORDING_PATH) -> None:
     execute(

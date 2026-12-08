@@ -59,6 +59,9 @@ from songmaker_cli.db.queries.activity import record_song_edit, record_song_play
 from songmaker_cli.db.queries.songs import record_playlist_listen
 from songmaker_cli.job_types import JobType
 
+pytestmark = pytest.mark.integration
+
+
 _NOT_FOUND = {403, 404}
 BOBS_LYRICS = "a verse only the member wrote"
 

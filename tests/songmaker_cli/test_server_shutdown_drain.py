@@ -21,6 +21,9 @@ from songmaker_cli.jobs_api import SSE_POLL_INTERVAL_SECONDS
 from songmaker_cli.messages import message
 from songmaker_cli.settings import Settings
 
+pytestmark = pytest.mark.integration
+
+
 PERSON_NAME = "pat"
 REFRESH_TOKEN = "refresh-token-of-pat"
 DRAIN_SECONDS = 6

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 
+import pytest
 import sqlalchemy as sa
 from alembic import command
 from sqlalchemy.engine import Engine
@@ -14,6 +15,9 @@ from support.migration_chain import (
     insert_bare_job,
     seeded_then_upgraded,
 )
+
+pytestmark = pytest.mark.integration
+
 
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.a8c4f2d6e913_jobs_lose_the_worker_process_id"

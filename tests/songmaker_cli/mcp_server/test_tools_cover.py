@@ -12,6 +12,8 @@ from songmaker_cli.db.queries.auth import create_session
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.mcp_server import tools
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def db_session(pg_factory):

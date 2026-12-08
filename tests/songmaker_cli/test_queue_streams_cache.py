@@ -24,6 +24,9 @@ from songmaker_cli.queue_streams import (
     track_source_from_generation,
 )
 
+pytestmark = pytest.mark.integration
+
+
 OTHER_SNAPSHOT_ID = "f" * 32
 PAST_ORPHAN_AGE = QUEUE_STREAM_ORPHAN_MAX_AGE + timedelta(hours=1)
 

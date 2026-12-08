@@ -66,6 +66,9 @@ from songmaker_cli.scoring.models import (
 )
 from songmaker_cli.timestamps import utcnow
 
+pytestmark = pytest.mark.integration
+
+
 # ── update_job ─────────────────────────────────────────────────────
 
 
@@ -235,7 +238,7 @@ def test_generation_hold_defers_before_building_temporary_context(
     ids=["generate", "repaint", "cover"],
 )
 def test_a_generation_the_hold_requeues_twice_keeps_the_arguments_of_its_row(
-    seeded_db, tmp_path: Path, seed, repaint_params, cover_params,
+    seeded_db, tmp_path: Path, seed, repaint_params, cover_params, readiness_file: Path,
 ) -> None:
     from songmaker_cli.job_queue import ClaimedJob
     from songmaker_cli.music_worker import MusicWorker
@@ -248,7 +251,7 @@ def test_a_generation_the_hold_requeues_twice_keeps_the_arguments_of_its_row(
     with seeded_db() as session:
         get_job(session, "j1").payload = payload
         session.commit()
-    worker = MusicWorker()
+    worker = MusicWorker(readiness_file=readiness_file)
     worker.owner = an_owner(worker.owner_id)
     given_owner_redis(worker, MagicMock())
     with (

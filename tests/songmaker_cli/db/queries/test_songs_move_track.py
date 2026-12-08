@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from songmaker_cli.db.models import Album, Generation, Song, Version
 from songmaker_cli.db.queries.songs import move_song
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def session(pg_factory) -> Session:

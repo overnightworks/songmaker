@@ -3,9 +3,12 @@
 import asyncio
 from pathlib import Path
 
+import pytest
 from support.web_app import BUILT_SHELL, make_app_context, make_fake_redis, web_client
 
 from songmaker_cli.server import create_app
+
+pytestmark = pytest.mark.integration
 
 
 def _end_loop_as_asyncio_run_does(loop: asyncio.AbstractEventLoop) -> None:

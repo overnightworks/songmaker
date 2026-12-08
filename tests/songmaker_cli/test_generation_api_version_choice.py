@@ -13,6 +13,9 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 
 from songmaker_cli.db.models import Album, AvailableModel, Generation, Job, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
+
 OWNER_ID = "owner"
 SONG_TITLE = "Private working title"
 LINKED_TAKE_ID = "linked-take"

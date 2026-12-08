@@ -35,6 +35,9 @@ from songmaker_cli.db.queries.loras import add_user_lora_sample, create_user_lor
 from songmaker_cli.job_queue import JobQueue
 from songmaker_cli.job_types import JobStatus
 
+pytestmark = pytest.mark.integration
+
+
 # ── Create ────────────────────────────────────────────────────────────
 
 

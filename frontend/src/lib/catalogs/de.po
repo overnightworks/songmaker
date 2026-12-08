@@ -3678,12 +3678,12 @@ msgid "No playable takes in scanned library window"
 msgstr "Keine abspielbaren Takes im durchsuchten Ausschnitt der Bibliothek"
 
 msgctxt "libraryQueueRefusal.tooManyRequests"
-msgid "Too many queue stream requests"
-msgstr "Zu viele Anfragen an den Warteschlangen-Stream"
+msgid "Too many library queue requests"
+msgstr "Zu viele Anfragen an die Bibliotheks-Warteschlange"
 
 msgctxt "libraryQueueRefusal.limiterUnavailable"
-msgid "Queue stream rate limiter unavailable"
-msgstr "Das Ratenlimit des Warteschlangen-Streams ist nicht verfügbar"
+msgid "Library queue rate limiter unavailable"
+msgstr "Das Ratenlimit der Bibliotheks-Warteschlange ist nicht verfügbar"
 
 msgctxt "libraryRefusal.cursorInvalid"
 msgid "Invalid library cursor"

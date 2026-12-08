@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import functools
 import ipaddress
 import itertools
 import json
@@ -18,22 +17,22 @@ from importlib.metadata import packages_distributions
 from pathlib import Path
 
 import pytest
-import yaml
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
-from support.compose_config import read_compose_file, run_compose_config
+from support.compose_config import (
+    TEST_STACKS,
+    read_compose_file,
+    rendered_test_stack_services,
+    run_compose_config,
+)
 from support.dockerfile_stages import dockerfile_instructions, final_stage_instructions
-from support.realm import REALM_ENVIRONMENT
 from support.repository_root import REPOSITORY_ROOT
-
-from songmaker_cli.settings import RealmSettings, Settings
 
 SOURCE_ROOT = REPOSITORY_ROOT / "src"
 DOCKER_ROOT = REPOSITORY_ROOT / "docker"
 UV_INSTALLED_ENVIRONMENT_FLAGS = frozenset({"--no-sync", "--frozen", "--no-build"})
 IMAGE_VIRTUALENV_BIN = "/app/.venv/bin/"
 WEB_ENTRYPOINT_SCRIPT = "/app/start_web_server.sh"
-E2E_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "e2e.yml"
 TEST_STACK_COMPOSE_FILE = DOCKER_ROOT / "docker-compose.test.yml"
 DOCKER_DEFAULT_RESTART_POLICY = "no"
 WEB_SERVER_MODULE = "songmaker_cli.server"
@@ -147,16 +146,6 @@ def _declared_named_volumes() -> frozenset[str]:
     return frozenset(volumes)
 
 
-@functools.cache
-def _e2e_workflow_environment() -> dict[str, str]:
-    workflow = yaml.safe_load(E2E_WORKFLOW.read_text())
-    return {name: str(value) for name, value in workflow["env"].items()}
-
-
-def _e2e_workflow_compose_files() -> tuple[str, ...]:
-    return tuple(shlex.split(_e2e_workflow_environment()["COMPOSE_FILES"]))
-
-
 def _compose_file_arguments(compose_arguments: tuple[str, ...]) -> tuple[str, ...]:
     """The files a Compose command line names, whatever other options it carries."""
     return tuple(
@@ -164,45 +153,6 @@ def _compose_file_arguments(compose_arguments: tuple[str, ...]) -> tuple[str, ..
         for flag, argument in itertools.pairwise(compose_arguments)
         if flag in ("-f", "--file")
     )
-
-
-def _test_stacks() -> dict[str, tuple[str, ...]]:
-    workflow_files = _e2e_workflow_compose_files()
-    return {
-        "e2e-workflow": workflow_files,
-        "voices-e2e": (*workflow_files, "-f", "docker/docker-compose.e2e-voices.yml"),
-    }
-
-
-TEST_STACKS = _test_stacks()
-# The files e2e.yml's "Write the throwaway secret files" step writes at run time.
-E2E_WORKFLOW_SECRET_PATHS = {
-    "SONGMAKER_SECRETS_DIR": "/scratch/songmaker-secrets",
-    "KEYCLOAK_CLIENT_SECRET_FILE": "/scratch/keycloak-client-secret",
-    "GATEWAY_KEY_FILE": "/scratch/gateway-key",
-}
-
-
-@functools.cache
-def _rendered_test_stack_services(
-    compose_files: tuple[str, ...], operator_environment: tuple[tuple[str, str], ...] = (),
-) -> dict[str, dict]:
-    """The test stack as Compose itself merges it, every profile active, under e2e.yml's env.
-
-    ``operator_environment`` adds what an operator's ``.env`` would set on top of it.
-    """
-    rendered = run_compose_config(
-        (*compose_files, "--profile", "*"),
-        ("--format", "json"),
-        env_file=Path(os.devnull),
-        environment={
-            **_e2e_workflow_environment(),
-            **E2E_WORKFLOW_SECRET_PATHS,
-            **dict(operator_environment),
-        },
-    )
-    assert rendered.returncode == 0, rendered.stderr
-    return json.loads(rendered.stdout)["services"]
 
 
 def _binds_loopback_only(host_ip: str) -> bool:
@@ -604,7 +554,7 @@ def _render_services(compose_args: tuple[str, ...], env_file: Path) -> dict[str,
 
 @pytest.mark.parametrize("stack", TEST_STACKS, ids=str)
 def test_no_stack_binds_an_agent_cli_or_a_login(stack: str) -> None:
-    services = _rendered_test_stack_services(TEST_STACKS[stack])
+    services = rendered_test_stack_services(TEST_STACKS[stack])
 
     assert _agent_login_binds(services) == []
 
@@ -674,7 +624,7 @@ def _confinement_replacements(services: dict) -> dict[str, str]:
 def test_no_test_stack_service_replaces_dockers_default_confinement(
     compose_files: tuple[str, ...],
 ) -> None:
-    assert not _confinement_replacements(_rendered_test_stack_services(compose_files))
+    assert not _confinement_replacements(rendered_test_stack_services(compose_files))
 
 
 @pytest.mark.parametrize("compose_files", TEST_STACKS.values(), ids=TEST_STACKS.keys())
@@ -684,7 +634,7 @@ def test_a_test_stack_publishes_its_ports_on_loopback_only(
     """Docker-published ports bypass ufw, so any other host IP reaches the LAN (#1355)."""
     published_ports = [
         (service_name, port)
-        for service_name, service in _rendered_test_stack_services(compose_files).items()
+        for service_name, service in rendered_test_stack_services(compose_files).items()
         for port in service.get("ports", [])
     ]
     assert published_ports, "the test stack publishes no port"
@@ -704,7 +654,7 @@ def test_no_test_stack_service_comes_back_after_a_reboot(
     """A test stack nobody tore down must not restart with the machine (#1355)."""
     restart_policies = {
         service_name: service.get("restart", DOCKER_DEFAULT_RESTART_POLICY)
-        for service_name, service in _rendered_test_stack_services(compose_files).items()
+        for service_name, service in rendered_test_stack_services(compose_files).items()
     }
     assert restart_policies == dict.fromkeys(restart_policies, "no")
 
@@ -716,7 +666,7 @@ def test_only_the_web_service_holds_the_secret_the_edge_and_hal_own(
 ) -> None:
     holders = {
         service_name
-        for service_name, service in _rendered_test_stack_services(compose_files).items()
+        for service_name, service in rendered_test_stack_services(compose_files).items()
         if secret_name in {s["source"] for s in service.get("secrets", [])}
     }
     assert holders == {"songmaker-web"}
@@ -726,28 +676,9 @@ def test_only_the_web_service_holds_the_secret_the_edge_and_hal_own(
 def test_the_web_gateway_key_file_is_where_compose_mounts_the_gateway_key(
     compose_files: tuple[str, ...],
 ) -> None:
-    web = _rendered_test_stack_services(compose_files)["songmaker-web"]
+    web = rendered_test_stack_services(compose_files)["songmaker-web"]
     mount_targets = {secret["source"]: secret["target"] for secret in web["secrets"]}
     assert web["environment"]["AGENT__GATEWAY__KEY_FILE"] == mount_targets["gateway_key"]
-
-
-@pytest.mark.parametrize("compose_files", TEST_STACKS.values(), ids=TEST_STACKS.keys())
-def test_settings_accept_the_gateway_and_its_group_the_web_service_is_rendered_with(
-    compose_files: tuple[str, ...], monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    web_environment = _rendered_test_stack_services(compose_files)["songmaker-web"]["environment"]
-    for name in REALM_ENVIRONMENT:
-        monkeypatch.delenv(name, raising=False)
-    for name, value in web_environment.items():
-        if name.startswith(("AGENT__", "REALM_")):
-            monkeypatch.setenv(name, value)
-
-    settings = Settings(
-        _env_file=None, database_url="postgresql://x", redis_url="redis://x",
-        session_secret="s", songmaker_internal_token="t",
-    )
-    assert settings.agent is not None
-    RealmSettings().require_ai_group()
 
 
 @pytest.mark.parametrize("compose_files", TEST_STACKS.values(), ids=TEST_STACKS.keys())
@@ -756,7 +687,7 @@ def test_only_the_web_app_holds_the_monitoring_token(
 ) -> None:
     holders = {
         service_name
-        for service_name, service in _rendered_test_stack_services(compose_files).items()
+        for service_name, service in rendered_test_stack_services(compose_files).items()
         if "songmaker_monitoring_token" in {s["source"] for s in service.get("secrets", [])}
     }
     assert holders == {"songmaker-web"}
@@ -768,7 +699,7 @@ def test_the_web_host_check_admits_the_names_the_stack_calls_it_by(
     compose_files: tuple[str, ...], operator_hosts: str | None,
 ) -> None:
     operator_environment = () if operator_hosts is None else (("ALLOWED_HOSTS", operator_hosts),)
-    web = _rendered_test_stack_services(compose_files, operator_environment)["songmaker-web"]
+    web = rendered_test_stack_services(compose_files, operator_environment)["songmaker-web"]
     admitted = set(web["environment"]["ALLOWED_HOSTS"].split(","))
     assert {"localhost", "127.0.0.1", "songmaker-web"} <= admitted
     assert operator_hosts is None or operator_hosts in admitted

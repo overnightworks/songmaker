@@ -51,10 +51,13 @@ with warnings.catch_warnings():
         _VENDORED_IMPORT_ERROR = ""
 
 # Per test, not for the module, so every test is collected and reported as skipped by its node id.
-pytestmark = pytest.mark.skipif(
-    not _VENDORED_IMPORTABLE,
-    reason=f"vendored acestep package not importable: {_VENDORED_IMPORT_ERROR}",
-)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _VENDORED_IMPORTABLE,
+        reason=f"vendored acestep package not importable: {_VENDORED_IMPORT_ERROR}",
+    ),
+]
 
 try:
     parse_release_task_request = importlib.import_module(

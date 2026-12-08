@@ -15,6 +15,8 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.models import ResourceEvent
 
+pytestmark = pytest.mark.integration
+
 
 class _FakeClock:
     def __init__(self) -> None:

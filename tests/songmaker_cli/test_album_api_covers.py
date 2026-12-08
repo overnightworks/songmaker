@@ -2,27 +2,18 @@
 
 from __future__ import annotations
 
-import struct
-import zlib
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from support.cover_escape import (
-    SIBLING_DIRECTORY,
-    assert_escape_markers_survive,
-    cover_escape_layout,
-    unsafe_cover_id,
-)
 from support.cover_refusals import (
     COVER_TOO_MANY_PIXELS,
     COVER_UNSUPPORTED_TYPE,
     COVER_VARIANT_UNKNOWN,
 )
-from support.image_files import jpeg_bytes, png_bytes
+from support.image_files import jpeg_bytes, png_bytes, png_header
 from support.web_app import authed_test_app, seed_user, web_client
 
 from songmaker_cli.cleanup import run_cleanup_expired
@@ -30,25 +21,15 @@ from songmaker_cli.constants import (
     COVER_MAX_BYTES,
     COVER_UPLOAD_BODY_MAX_BYTES,
     COVER_VARIANT_CARD,
-    COVER_VARIANT_DETAIL,
     JSON_REQUEST_BODY_MAX_BYTES,
 )
 from songmaker_cli.covers import (
-    ALBUM_COVERS,
     COVER_DIRNAME,
     COVER_JPEG_EXTENSION,
     COVER_JPEG_MAGIC,
-    COVER_KEY_PNG,
     COVER_MAX_PIXELS,
-    COVER_OLD_DIRNAME_SUFFIX,
     COVER_PNG_EXTENSION,
-    COVER_STAGING_DIRNAME_SUFFIX,
     COVER_VARIANT_ORIGINAL,
-    CoverRejectedError,
-    CoverRejection,
-    decode_cover_image,
-    remove_claim_cover_files,
-    resolve_cover_file,
     write_album_cover,
 )
 from songmaker_cli.db.models import Album
@@ -56,26 +37,7 @@ from songmaker_cli.db.queries.albums import get_album, soft_delete_album
 from songmaker_cli.request_policies import build_body_size_policy
 from songmaker_cli.settings import get_settings
 
-UNSAFE_COVER_ALBUM_IDS = ("", ".", "..", SIBLING_DIRECTORY, "a/b")
-
-
-def _png_header(width: int, height: int) -> bytes:
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IEND", b"")
-
-
-def _jpeg_with_orientation(orientation: int) -> bytes:
-    img = Image.new("RGB", (20, 10), (255, 0, 0))
-    img.putpixel((0, 0), (0, 0, 255))
-    exif = img.getexif()
-    exif[274] = orientation
-    buf = BytesIO()
-    img.save(buf, format="JPEG", exif=exif)
-    return buf.getvalue()
+pytestmark = pytest.mark.integration
 
 
 def _seed_owners(session) -> None:
@@ -102,80 +64,6 @@ def test_only_the_album_cover_post_route_gets_the_cover_budget() -> None:
     assert policy.max_bytes("/api/albums//cover", "POST") == JSON_REQUEST_BODY_MAX_BYTES
     assert COVER_UPLOAD_BODY_MAX_BYTES > JSON_REQUEST_BODY_MAX_BYTES
     assert COVER_UPLOAD_BODY_MAX_BYTES > COVER_MAX_BYTES
-
-
-def test_decode_rejects_svg_and_webp() -> None:
-    with pytest.raises(CoverRejectedError) as rejected:
-        decode_cover_image(b'<svg xmlns="http://www.w3.org/2000/svg"></svg>')
-    assert rejected.value.reason == CoverRejection.UNSUPPORTED_TYPE
-    with pytest.raises(CoverRejectedError) as rejected:
-        decode_cover_image(b"RIFF\x00\x00\x00\x00WEBPVP8 ")
-    assert rejected.value.reason == CoverRejection.UNSUPPORTED_TYPE
-
-
-def test_decode_rejects_oversize_bytes() -> None:
-    payload = COVER_JPEG_MAGIC + b"\x00" * COVER_MAX_BYTES
-    with pytest.raises(CoverRejectedError) as rejected:
-        decode_cover_image(payload)
-    assert rejected.value.reason == CoverRejection.TOO_LARGE
-
-
-def test_decode_rejects_image_bomb() -> None:
-    width = COVER_MAX_PIXELS + 1
-    payload = _png_header(width, 1)
-    with pytest.raises(CoverRejectedError) as rejected:
-        decode_cover_image(payload)
-    assert rejected.value.reason == CoverRejection.TOO_MANY_PIXELS
-
-
-@pytest.mark.parametrize(
-    ("payload", "reason"),
-    [
-        pytest.param(b"", CoverRejection.UNREADABLE, id="empty-payload"),
-        pytest.param(_png_header(0, 1), CoverRejection.UNREADABLE, id="zero-width-header"),
-        pytest.param(_png_header(1, 0), CoverRejection.UNREADABLE, id="zero-height-header"),
-        pytest.param(
-            _png_header(COVER_MAX_PIXELS * 9, 1), CoverRejection.TOO_MANY_PIXELS,
-            id="header-past-pillows-own-bomb-limit",
-        ),
-        pytest.param(png_bytes()[:-30], CoverRejection.UNREADABLE, id="truncated-png"),
-    ],
-)
-def test_decode_rejects_unreadable_or_oversized_headers(
-    payload: bytes, reason: CoverRejection,
-) -> None:
-    with pytest.raises(CoverRejectedError) as rejected:
-        decode_cover_image(payload)
-    assert rejected.value.reason == reason
-
-
-@pytest.mark.parametrize(
-    ("mode", "decoded_mode"), [("P", "RGB"), ("LA", "RGBA"), ("I;16", "RGB")],
-)
-def test_decode_turns_other_png_modes_into_rgb_or_rgba(mode: str, decoded_mode: str) -> None:
-    source = BytesIO()
-    Image.new(mode, (4, 4)).save(source, format="PNG")
-    image, fmt = decode_cover_image(source.getvalue())
-    assert fmt == "png"
-    assert image.mode == decoded_mode
-    image.save(BytesIO(), format="PNG")
-
-
-def test_decode_applies_exif_orientation_and_strips_it() -> None:
-    image, fmt = decode_cover_image(_jpeg_with_orientation(6))
-    assert fmt == "jpeg"
-    assert image.size == (10, 20)
-    assert image.getexif().get(274) in (None, 1)
-
-
-def test_write_album_cover_creates_original_and_derivatives(tmp_path: Path) -> None:
-    audio_dir = tmp_path / "audio"
-    cover_key = write_album_cover(audio_dir, "alice-album", png_bytes())
-    assert cover_key.endswith(f".{COVER_KEY_PNG}")
-    album_dir = audio_dir / COVER_DIRNAME / "alice-album"
-    assert (album_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").is_file()
-    assert (album_dir / f"{COVER_VARIANT_CARD}{COVER_JPEG_EXTENSION}").is_file()
-    assert (album_dir / f"{COVER_VARIANT_DETAIL}{COVER_JPEG_EXTENSION}").is_file()
 
 
 def test_upload_jpeg_cover_and_get_variants(alice_app: tuple[TestClient, object]) -> None:
@@ -237,7 +125,7 @@ def test_upload_rejects_too_many_pixels(alice_app: tuple[TestClient, object]) ->
     client, _ = alice_app
     resp = client.post(
         "/api/albums/alice-album/cover",
-        files={"file": ("bomb.png", _png_header(COVER_MAX_PIXELS + 1, 1), "image/png")},
+        files={"file": ("bomb.png", png_header(COVER_MAX_PIXELS + 1, 1), "image/png")},
     )
     assert resp.status_code == 422
     assert resp.json()["detail"] == COVER_TOO_MANY_PIXELS
@@ -429,158 +317,3 @@ def test_cleanup_expired_removes_album_cover_files(tmp_path: Path, pg_factory) -
     assert live_dir.is_dir()
 
 
-@pytest.mark.parametrize("album_id", UNSAFE_COVER_ALBUM_IDS)
-def test_write_album_cover_rejects_unsafe_album_ids(
-    tmp_path: Path, album_id: str,
-) -> None:
-    audio_dir, marker, sibling_marker, legit = cover_escape_layout(
-        tmp_path, Path(COVER_DIRNAME) / "alice-album",
-    )
-    album_id = unsafe_cover_id(album_id, sibling_marker)
-    image = png_bytes()
-    with pytest.raises(CoverRejectedError) as rejected:
-        write_album_cover(audio_dir, album_id, image)
-    assert rejected.value.reason == CoverRejection.INVALID_ALBUM_ID
-    assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
-
-
-@pytest.mark.parametrize("album_id", UNSAFE_COVER_ALBUM_IDS)
-def test_remove_album_cover_files_rejects_unsafe_album_ids(
-    tmp_path: Path, album_id: str,
-) -> None:
-    audio_dir, marker, sibling_marker, legit = cover_escape_layout(
-        tmp_path, Path(COVER_DIRNAME) / "alice-album",
-    )
-    album_id = unsafe_cover_id(album_id, sibling_marker)
-    remove_claim_cover_files(audio_dir, ALBUM_COVERS, album_id)
-    assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
-
-
-def test_remove_album_cover_files_does_not_rmtree_audio_dir(tmp_path: Path) -> None:
-    audio_dir, marker, sibling_marker, legit = cover_escape_layout(
-        tmp_path, Path(COVER_DIRNAME) / "alice-album",
-    )
-    nested = audio_dir / "other"
-    nested.mkdir()
-    (nested / "file.txt").write_text("keep")
-    remove_claim_cover_files(audio_dir, ALBUM_COVERS, "..")
-    assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
-    assert (nested / "file.txt").read_text() == "keep"
-
-
-@pytest.mark.parametrize("album_id", UNSAFE_COVER_ALBUM_IDS)
-def test_resolve_cover_file_rejects_unsafe_album_ids(
-    tmp_path: Path, album_id: str,
-) -> None:
-    audio_dir, marker, sibling_marker, legit = cover_escape_layout(
-        tmp_path, Path(COVER_DIRNAME) / "alice-album",
-    )
-    album_id = unsafe_cover_id(album_id, sibling_marker)
-    with pytest.raises(FileNotFoundError):
-        resolve_cover_file(
-            audio_dir, ALBUM_COVERS, album_id, "deadbeef.png", COVER_VARIANT_ORIGINAL,
-        )
-    assert_escape_markers_survive(audio_dir, marker, sibling_marker, legit)
-
-
-def test_write_album_cover_restores_live_dir_if_publish_rename_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    audio_dir = tmp_path / "audio"
-    first_key = write_album_cover(audio_dir, "alice-album", png_bytes())
-    album_dir = audio_dir / COVER_DIRNAME / "alice-album"
-    original = (album_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes()
-    real_rename = Path.rename
-
-    def rename_fails_staging_publish(self: Path, target: Path | str) -> Path:
-        target_path = Path(target)
-        if self.name.endswith(COVER_STAGING_DIRNAME_SUFFIX) and target_path.name == "alice-album":
-            raise OSError("simulated publish failure")
-        return real_rename(self, target)
-
-    monkeypatch.setattr(Path, "rename", rename_fails_staging_publish)
-    image = jpeg_bytes()
-    with pytest.raises(OSError, match="simulated publish failure"):
-        write_album_cover(audio_dir, "alice-album", image)
-    assert album_dir.is_dir()
-    assert (album_dir / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes() == original
-    served = resolve_cover_file(
-        audio_dir, ALBUM_COVERS, "alice-album", first_key, COVER_VARIANT_ORIGINAL,
-    )
-    assert served.is_file()
-
-
-def test_write_album_cover_restores_orphaned_old_before_replace(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    audio_dir = tmp_path / "audio"
-    write_album_cover(audio_dir, "alice-album", png_bytes())
-    covers = audio_dir / COVER_DIRNAME
-    final = covers / "alice-album"
-    old = covers / f".alice-album{COVER_OLD_DIRNAME_SUFFIX}"
-    original = (final / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes()
-    final.rename(old)
-
-    def boom(*_args: object, **_kwargs: object) -> None:
-        raise OSError("simulated save failure")
-
-    monkeypatch.setattr("songmaker_cli.covers.save_variants", boom)
-    image = jpeg_bytes()
-    with pytest.raises(OSError, match="simulated save failure"):
-        write_album_cover(audio_dir, "alice-album", image)
-    assert final.is_dir()
-    assert (final / f"{COVER_VARIANT_ORIGINAL}{COVER_PNG_EXTENSION}").read_bytes() == original
-
-
-def test_write_album_cover_replaces_when_leftover_old_exists(tmp_path: Path) -> None:
-    audio_dir = tmp_path / "audio"
-    write_album_cover(audio_dir, "alice-album", png_bytes())
-    covers = audio_dir / COVER_DIRNAME
-    final = covers / "alice-album"
-    old = covers / f".alice-album{COVER_OLD_DIRNAME_SUFFIX}"
-    old.mkdir()
-    (old / "stale.txt").write_text("stale")
-    assert final.is_dir()
-    assert old.is_dir()
-    cover_key = write_album_cover(audio_dir, "alice-album", jpeg_bytes())
-    assert not old.exists()
-    served = resolve_cover_file(
-        audio_dir, ALBUM_COVERS, "alice-album", cover_key, COVER_VARIANT_ORIGINAL,
-    )
-    assert served.is_file()
-    assert served.name == f"{COVER_VARIANT_ORIGINAL}{COVER_JPEG_EXTENSION}"
-
-
-def test_write_album_cover_leaves_foreign_staging_dir(tmp_path: Path) -> None:
-    audio_dir = tmp_path / "audio"
-    covers = audio_dir / COVER_DIRNAME
-    foreign_uuid = covers / f".alice-album.deadbeef{COVER_STAGING_DIRNAME_SUFFIX}"
-    foreign_plain = covers / f".alice-album{COVER_STAGING_DIRNAME_SUFFIX}"
-    foreign_uuid.mkdir(parents=True)
-    foreign_plain.mkdir(parents=True)
-    (foreign_uuid / "keep.txt").write_text("keep")
-    (foreign_plain / "keep.txt").write_text("keep")
-    write_album_cover(audio_dir, "alice-album", png_bytes())
-    assert (foreign_uuid / "keep.txt").read_text() == "keep"
-    assert (foreign_plain / "keep.txt").read_text() == "keep"
-    assert (covers / "alice-album").is_dir()
-
-
-def test_remove_album_cover_files_removes_live_old_and_staging(tmp_path: Path) -> None:
-    audio_dir = tmp_path / "audio"
-    write_album_cover(audio_dir, "alice-album", png_bytes())
-    write_album_cover(audio_dir, "live-album", jpeg_bytes())
-    covers = audio_dir / COVER_DIRNAME
-    old = covers / f".alice-album{COVER_OLD_DIRNAME_SUFFIX}"
-    leftover_uuid = covers / f".alice-album.deadbeef{COVER_STAGING_DIRNAME_SUFFIX}"
-    leftover_plain = covers / f".alice-album{COVER_STAGING_DIRNAME_SUFFIX}"
-    old.mkdir()
-    leftover_uuid.mkdir()
-    leftover_plain.mkdir()
-    (old / "x").write_text("x")
-    remove_claim_cover_files(audio_dir, ALBUM_COVERS, "alice-album")
-    assert not (covers / "alice-album").exists()
-    assert not old.exists()
-    assert not leftover_uuid.exists()
-    assert not leftover_plain.exists()
-    assert (covers / "live-album").is_dir()

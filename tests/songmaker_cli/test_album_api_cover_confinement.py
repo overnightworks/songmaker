@@ -19,6 +19,9 @@ from songmaker_cli.cover_suggestions import (
 from songmaker_cli.covers import COVER_DIRNAME
 from songmaker_cli.db.models import Album
 
+pytestmark = pytest.mark.integration
+
+
 ALBUM_ID = "alice-album"
 COVER_URL = f"/api/albums/{ALBUM_ID}/cover"
 ORIGINAL_URL = f"{COVER_URL}?variant=original"

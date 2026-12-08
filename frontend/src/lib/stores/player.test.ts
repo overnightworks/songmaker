@@ -8,6 +8,7 @@ import {
 } from '#lib/test-utils/factories.ts';
 import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { installMediaSession } from '#lib/services/mediaSession-test-fixtures.ts';
 import { flushSync } from 'svelte';
 import { get } from 'svelte/store';
 import type {
@@ -40,36 +41,15 @@ import {
 vi.mock('$app/navigation', async () =>
 	(await import('#lib/test-utils/app-navigation.ts')).fakeAppNavigation()
 );
-const lockScreen = vi.hoisted(() => ({
-	handlers: null as { play: () => void; pause: () => void } | null
-}));
-// The store installs its lock-screen actions on import; a missing one is a
-// failure, not a silent no-op.
-function lockScreenActions(): { play: () => void; pause: () => void } {
-	if (!lockScreen.handlers) throw new Error('Expected the lock-screen actions to be installed');
-	return lockScreen.handlers;
-}
-
+// A key press on the lock screen reaches whoever is seated at the player.
 function pressLockScreenPause(): void {
-	lockScreenActions().pause();
+	audioPlayer.seated.owner.pause();
 }
 
 function pressLockScreenPlay(): void {
-	lockScreenActions().play();
+	audioPlayer.seated.owner.play();
 }
 
-vi.mock('#lib/services/mediaSession.ts', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('#lib/services/mediaSession.ts')>();
-	return {
-		...actual,
-		setupMediaSessionHandlers: (
-			handlers: Parameters<typeof actual.setupMediaSessionHandlers>[0]
-		) => {
-			lockScreen.handlers = handlers;
-			return actual.setupMediaSessionHandlers(handlers);
-		}
-	};
-});
 vi.mock('#lib/api/client.ts', () => ({
 	fetchLibraryPoolQueue: vi.fn(),
 	fetchPlaylist: vi.fn(),
@@ -140,11 +120,7 @@ import {
 	windowEnded
 } from './player';
 import { buildQueueViewModel, libraryQueueSkippedComplete, queueContext } from './queue';
-import {
-	audioPlayer,
-	RECOVERY_DEADLINE_MS,
-	transportOffersPause
-} from '#lib/services/audioPlayer.svelte.ts';
+import { audioPlayer, RECOVERY_DEADLINE_MS } from '#lib/services/audioPlayer.svelte.ts';
 import { recordSongListen } from '#lib/api/songs.ts';
 import { SharePlayback } from '#lib/share/sharePlayback.svelte.ts';
 import { fromSharedSong, type SharedCollectionView } from '#lib/share/sharedCollection.ts';
@@ -220,40 +196,21 @@ function networkLost(path: string): NetworkError {
 	return new NetworkError(path, new TypeError('Failed to fetch'));
 }
 
-function watchLockScreenTitle(): { metadata: MediaMetadataInit | null } {
-	const mediaSession = { metadata: null as MediaMetadataInit | null };
-	Object.defineProperty(navigator, 'mediaSession', { value: mediaSession, configurable: true });
-	vi.stubGlobal(
-		'MediaMetadata',
-		vi.fn(function (init: MediaMetadataInit) {
-			return init;
-		})
-	);
-	onTestFinished(() => {
-		Reflect.deleteProperty(navigator, 'mediaSession');
-	});
-	return mediaSession;
-}
-
-// Every title the lock screen was handed, in order, so a moment it went blank
-// shows even when a later title replaced it.
-function recordLockScreenTitles(): (string | null)[] {
-	const titles: (string | null)[] = [];
-	const mediaSession = {};
-	Object.defineProperty(mediaSession, 'metadata', {
-		set: (metadata: MediaMetadataInit | null) => titles.push(metadata?.title ?? null)
-	});
-	Object.defineProperty(navigator, 'mediaSession', { value: mediaSession, configurable: true });
-	vi.stubGlobal(
-		'MediaMetadata',
-		vi.fn(function (init: MediaMetadataInit) {
-			return init;
-		})
-	);
-	onTestFinished(() => {
-		Reflect.deleteProperty(navigator, 'mediaSession');
-	});
-	return titles;
+// The lock screen as the browser shows it, read once what follows the seated
+// owner has run.
+function watchLockScreen() {
+	const session = installMediaSession();
+	return {
+		session,
+		get metadata() {
+			flushSync();
+			return session.metadata;
+		},
+		get title() {
+			flushSync();
+			return session.metadata?.title ?? null;
+		}
+	};
 }
 
 function albumQueueTakeIds(): string[] {
@@ -476,7 +433,7 @@ describe('playback dispatch', () => {
 			moment: 'the end of its first song',
 			from: 'top' as const,
 			to: 'Second',
-			move: () => audioPlayer.currentCallbacks.onEnded?.('normal')
+			move: () => audioPlayer.seated.owner.onEnded?.('normal')
 		},
 		{
 			moment: 'Next on its last song',
@@ -527,7 +484,7 @@ describe('playback dispatch', () => {
 			0
 		);
 
-		audioPlayer.currentCallbacks.onEnded?.('normal');
+		audioPlayer.seated.owner.onEnded?.('normal');
 
 		expect(get(queueContext)).toEqual(playlistQueue(entries, 1));
 		expect(audioPlayer.load).toHaveBeenLastCalledWith(
@@ -537,7 +494,7 @@ describe('playback dispatch', () => {
 	});
 
 	it('records window-end without starting another track', () => {
-		audioPlayer.currentCallbacks.onEnded?.('window-end');
+		audioPlayer.seated.owner.onEnded?.('window-end');
 
 		expect(get(windowEnded)).toBe(true);
 		expect(audioPlayer.load).not.toHaveBeenCalled();
@@ -546,7 +503,7 @@ describe('playback dispatch', () => {
 	it('clears window-end when playback starts again', () => {
 		windowEnded.set(true);
 
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(get(windowEnded)).toBe(false);
 	});
@@ -558,17 +515,17 @@ describe('playback dispatch', () => {
 			song
 		);
 
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 		audioPlayer.status = 'paused';
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		audioPlayer.current = makePlayback(
 			makeGen({ ...genDefaults, id: 'g-listen-2', song_id: song.id }),
 			song
 		);
 		audioPlayer.status = 'playing';
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(recordSongListen).toHaveBeenCalledTimes(2);
 		expect(recordSongListen).toHaveBeenNthCalledWith(1, song.id, null);
@@ -583,13 +540,13 @@ describe('playback dispatch', () => {
 			makeGen({ ...genDefaults, id: 'g-stream-listen-1', song_id: firstSong.id }),
 			firstSong
 		);
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		audioPlayer.current = makePlayback(
 			makeGen({ ...genDefaults, id: 'g-stream-listen-2', song_id: secondSong.id }),
 			secondSong
 		);
-		audioPlayer.currentCallbacks.onCurrentChange?.(audioPlayer.current);
+		audioPlayer.seated.owner.onCurrentChange?.(audioPlayer.current);
 
 		expect(recordSongListen).toHaveBeenCalledTimes(2);
 		expect(recordSongListen).toHaveBeenNthCalledWith(1, firstSong.id, null);
@@ -604,7 +561,7 @@ describe('playback dispatch', () => {
 			makeGen({ ...genDefaults, id: 'g-replacement-listen-1', song_id: firstSong.id }),
 			firstSong
 		);
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 		vi.mocked(recordSongListen).mockClear();
 
 		audioPlayer.current = makePlayback(
@@ -612,14 +569,14 @@ describe('playback dispatch', () => {
 			secondSong
 		);
 		audioPlayer.status = 'loading';
-		audioPlayer.currentCallbacks.onCurrentChange?.(audioPlayer.current);
+		audioPlayer.seated.owner.onCurrentChange?.(audioPlayer.current);
 		audioPlayer.status = 'error';
 
 		expect(recordSongListen).not.toHaveBeenCalled();
 
 		audioPlayer.status = 'playing';
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(recordSongListen).toHaveBeenCalledOnce();
 		expect(recordSongListen).toHaveBeenCalledWith(secondSong.id, null);
@@ -639,7 +596,7 @@ describe('playback dispatch', () => {
 		vi.mocked(recordSongListen).mockClear();
 		audioPlayer.status = 'playing';
 
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(recordSongListen).toHaveBeenCalledOnce();
 		expect(recordSongListen).toHaveBeenCalledWith('s-playlist-listen', QUEUE_PLAYLIST.id);
@@ -655,7 +612,7 @@ describe('playback dispatch', () => {
 		});
 		audioPlayer.status = 'playing';
 		audioPlayer.current = makePlayback(take, song);
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		await playPlaylistEntryAndShowNowPlaying(
 			makeDetail({
@@ -673,8 +630,8 @@ describe('playback dispatch', () => {
 			}),
 			0
 		);
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(recordSongListen).toHaveBeenCalledTimes(2);
 		expect(recordSongListen).toHaveBeenNthCalledWith(1, song.id, null);
@@ -699,7 +656,7 @@ describe('playback dispatch', () => {
 			song
 		);
 
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(recordSongListen).toHaveBeenCalledOnce();
 		expect(recordSongListen).toHaveBeenCalledWith(song.id, null);
@@ -715,7 +672,7 @@ describe('playback dispatch', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 		vi.mocked(recordSongListen).mockRejectedValueOnce(reportingError);
 		audioPlayer.status = 'playing';
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 		await Promise.resolve();
 		await Promise.resolve();
 
@@ -746,7 +703,7 @@ describe('playback dispatch', () => {
 				song
 			);
 
-			audioPlayer.currentCallbacks.onPlaybackStarted?.();
+			audioPlayer.seated.owner.onPlaybackStarted?.();
 			await ensureLastPlayedRead();
 			expect(fetchStub).toHaveBeenCalledTimes(1);
 
@@ -779,7 +736,7 @@ describe('playback dispatch', () => {
 			song
 		);
 
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		expect(recordSongListen).not.toHaveBeenCalled();
 		sharePlayback.stop();
@@ -1943,7 +1900,7 @@ describe('the queue names its next take', () => {
 
 	function moveOnByItselfTo(take: PlaybackInfo | null): void {
 		audioPlayer.current = take;
-		audioPlayer.currentCallbacks.onCurrentChange?.(take);
+		audioPlayer.seated.owner.onCurrentChange?.(take);
 	}
 
 	function currentRowAndTake(): { row: number; queueIndex: number; take: string | undefined } {
@@ -2011,7 +1968,7 @@ describe('the queue names its next take', () => {
 		const preloaded = vi.mocked(audioPlayer.preload).mock.lastCall?.[0];
 		vi.mocked(fetchLibraryPoolQueue).mockClear();
 
-		audioPlayer.currentCallbacks.onEnded?.('normal');
+		audioPlayer.seated.owner.onEnded?.('normal');
 
 		expect(audioPlayer.load).toHaveBeenLastCalledWith(preloaded);
 		expect(fetchLibraryPoolQueue).not.toHaveBeenCalled();
@@ -2111,10 +2068,10 @@ describe('the queue names its next take', () => {
 	});
 
 	describe('when the player moves on to the next take by itself', () => {
-		let mediaSession: { metadata: MediaMetadataInit | null };
+		let lockScreen: ReturnType<typeof watchLockScreen>;
 
 		beforeEach(() => {
-			mediaSession = watchLockScreenTitle();
+			lockScreen = watchLockScreen();
 		});
 
 		it.each([
@@ -2130,7 +2087,7 @@ describe('the queue names its next take', () => {
 
 				expect(preloadedGenerationId()).toBe('g3');
 				expect(visibleQueue().upNext?.generationId).toBe('g3');
-				expect(mediaSession.metadata).toEqual(expect.objectContaining({ title: 'Song 2' }));
+				expect(lockScreen.title).toBe('Song 2');
 			}
 		);
 
@@ -2140,7 +2097,7 @@ describe('the queue names its next take', () => {
 			const dropped = preloadedTake();
 
 			expect(dropped?.generation.id).toBe('g2');
-			const following = dropped && audioPlayer.currentCallbacks.takeAfter?.(dropped);
+			const following = dropped && audioPlayer.seated.owner.takeAfter?.(dropped);
 			expect(following?.generation.id).toBe('g3');
 		});
 
@@ -2160,7 +2117,7 @@ describe('the queue names its next take', () => {
 
 				let next = preloadedTake();
 				if (next && next.generation.id === dropped)
-					next = audioPlayer.currentCallbacks.takeAfter?.(next) ?? null;
+					next = audioPlayer.seated.owner.takeAfter?.(next) ?? null;
 				moveOnByItselfTo(next);
 				heard.push(currentRowAndTake());
 				moveOnByItselfTo(preloadedTake());
@@ -2232,7 +2189,7 @@ describe('the queue names its next take', () => {
 			await start();
 			const dropped = preloadedTake();
 			expect(dropped?.generation.id).toBe('g2');
-			if (dropped) audioPlayer.currentCallbacks.onTakeSkipped?.(dropped);
+			if (dropped) audioPlayer.seated.owner.onTakeSkipped?.(dropped);
 			return dropped;
 		}
 
@@ -2240,7 +2197,7 @@ describe('the queue names its next take', () => {
 		// place, so the playhead crosses on to that take.
 		function moveOnAsTheDeckDoes(): void {
 			const current = audioPlayer.current;
-			moveOnByItselfTo(current && (audioPlayer.currentCallbacks.takeAfter?.(current) ?? null));
+			moveOnByItselfTo(current && (audioPlayer.seated.owner.takeAfter?.(current) ?? null));
 		}
 
 		function upNextGenerationId(): string | undefined {
@@ -2249,7 +2206,7 @@ describe('the queue names its next take', () => {
 
 		function takeAfterCurrentGenerationId(): string | undefined {
 			const current = audioPlayer.current;
-			return current ? audioPlayer.currentCallbacks.takeAfter?.(current)?.generation.id : undefined;
+			return current ? audioPlayer.seated.owner.takeAfter?.(current)?.generation.id : undefined;
 		}
 
 		it.each(startsOfAQueueOfThree)(
@@ -2399,9 +2356,9 @@ describe('the queue names its next take', () => {
 			'both are named when the take the deck appends in its place is skipped too ($queue)',
 			async ({ start }) => {
 				const dropped = await startAndSkipTheSecondTake(start);
-				const appendedInItsPlace = dropped && audioPlayer.currentCallbacks.takeAfter?.(dropped);
+				const appendedInItsPlace = dropped && audioPlayer.seated.owner.takeAfter?.(dropped);
 				expect(appendedInItsPlace?.generation.id).toBe('g3');
-				if (appendedInItsPlace) audioPlayer.currentCallbacks.onTakeSkipped?.(appendedInItsPlace);
+				if (appendedInItsPlace) audioPlayer.seated.owner.onTakeSkipped?.(appendedInItsPlace);
 
 				moveOnAsTheDeckDoes();
 
@@ -2414,7 +2371,7 @@ describe('the queue names its next take', () => {
 			moveOnAsTheDeckDoes();
 			const last = preloadedTake();
 			expect(last?.generation.id).toBe('g3');
-			if (last) audioPlayer.currentCallbacks.onTakeSkipped?.(last);
+			if (last) audioPlayer.seated.owner.onTakeSkipped?.(last);
 
 			expect(upNextGenerationId()).toBeUndefined();
 			expect(get(toasts)).toEqual([skippedToast('Song 3')]);
@@ -2610,7 +2567,7 @@ describe('playAlbum start track', () => {
 			'with $loaded loaded, the transport waits and the lock screen names the song, until the wait is stopped (#1330)',
 			async ({ load, afterTheStop }) => {
 				load();
-				const lockScreen = watchLockScreenTitle();
+				const lockScreen = watchLockScreen();
 				await playAlbum('a1');
 				const whileWaiting = {
 					transport: transportOfTheStart(
@@ -2649,10 +2606,10 @@ describe('playAlbum start track', () => {
 
 		it('a take that plays ends the start, so the lock screen names it and the network starts nothing (#1330)', async () => {
 			loadPausedTakeOfAnotherAlbum(LOADED_TAKE_TITLE);
-			const lockScreen = watchLockScreenTitle();
+			const lockScreen = watchLockScreen();
 			await playAlbum('a1');
 
-			audioPlayer.currentCallbacks.onPlaybackStarted?.();
+			audioPlayer.seated.owner.onPlaybackStarted?.();
 			reportResourceStreamReachable(true);
 			await Promise.resolve();
 
@@ -2665,7 +2622,7 @@ describe('playAlbum start track', () => {
 		});
 
 		it('once the network is back, the lock screen keeps the song and its Pause until the take plays (#1330)', async () => {
-			const lockScreenTitles = recordLockScreenTitles();
+			const { session } = watchLockScreen();
 			vi.mocked(fetchSong).mockResolvedValueOnce(makeSong(queuedSongDefaults()));
 			vi.mocked(audioPlayer.load).mockImplementation((info) => {
 				audioPlayer.current = info;
@@ -2675,20 +2632,18 @@ describe('playAlbum start track', () => {
 				audioPlayer.status = 'idle';
 			});
 			await playAlbum('a1');
-			const lockScreenOffersPause: boolean[] = [];
-			const stopWatching = playStartNotice.subscribe((notice) => {
-				const transport = transportOfTheStart(audioPlayer.current, notice, audioPlayer.transport);
-				lockScreenOffersPause.push(transportOffersPause(transport));
-			});
+			flushSync();
+			const writtenWhileWaiting = session.stateWrites.length;
 
 			reportResourceStreamReachable(true);
 			await vi.waitFor(() => expect(audioPlayer.load).toHaveBeenCalledOnce());
-			stopWatching();
+			flushSync();
 
 			expect({
-				wentBlank: lockScreenTitles.includes(null),
-				droppedItsPause: lockScreenOffersPause.includes(false)
-			}).toEqual({ wentBlank: false, droppedItsPause: false });
+				wentBlank: session.titleWrites.includes(null),
+				droppedItsPause: session.stateWrites.slice(writtenWhileWaiting).length > 0,
+				offersPauseWhileWaiting: session.stateWrites.at(-1)
+			}).toEqual({ wentBlank: false, droppedItsPause: false, offersPauseWhileWaiting: 'playing' });
 		});
 
 		it.each([
@@ -2698,7 +2653,7 @@ describe('playAlbum start track', () => {
 			"with $loaded loaded, a lock-screen pause keeps naming the song, and the lock screen's Play waits again (#1330)",
 			async ({ load }) => {
 				load();
-				const lockScreenTitle = watchLockScreenTitle();
+				const lockScreenTitle = watchLockScreen();
 				await playAlbum('a1');
 
 				pressLockScreenPause();
@@ -2864,7 +2819,7 @@ describe('shuffle rebuilds the playing queue', () => {
 				makeSong({ ...queuedSongDefaults(), id: 's2', title: 'Second', generations: [second] })
 			);
 			audioPlayer.current = advanced;
-			audioPlayer.currentCallbacks.onCurrentChange?.(advanced);
+			audioPlayer.seated.owner.onCurrentChange?.(advanced);
 			const secondPoolTake = makePoolTake({
 				generation_id: second.id,
 				song_id: 's2',
@@ -3448,37 +3403,6 @@ describe('playAlbum', () => {
 	});
 });
 
-describe('stream transport direction', () => {
-	it.each([
-		['next', () => playNextSong(), 'next'],
-		['previous', () => playPrevSong(), 'previous']
-	])('moves to the %s stream track', (_caseName, move, expectedSongId) => {
-		audioPlayer.mode = 'stream';
-		audioPlayer.current = makePlayback(
-			makeGen({ ...genDefaults, id: 'g-current' }),
-			makeSong({ ...queuedSongDefaults(), id: 's-current' })
-		);
-		vi.spyOn(audioPlayer, 'nextStreamTrack').mockImplementation(() => {
-			audioPlayer.current = makePlayback(
-				makeGen({ ...genDefaults, id: 'g-next' }),
-				makeSong({ ...queuedSongDefaults(), id: 'next' })
-			);
-			return true;
-		});
-		vi.spyOn(audioPlayer, 'prevStreamTrack').mockImplementation(() => {
-			audioPlayer.current = makePlayback(
-				makeGen({ ...genDefaults, id: 'g-previous' }),
-				makeSong({ ...queuedSongDefaults(), id: 'previous' })
-			);
-			return true;
-		});
-
-		move();
-
-		expect(audioPlayer.current?.songId).toBe(expectedSongId);
-	});
-});
-
 describe('jumpToQueueIndex', () => {
 	it('plays the take at the requested index in a native queue', () => {
 		const songA = makeSong(queuedSongDefaults());
@@ -3742,7 +3666,7 @@ describe('Now Playing surface', () => {
 
 describe('audioPlayer onAuthLost wiring', () => {
 	it("925_M3_S7: hands a lost stream/media session to auth's reaction, which loads afresh once for a signed-in user", async () => {
-		const onAuthLost = audioPlayer.currentCallbacks.onAuthLost;
+		const onAuthLost = audioPlayer.seated.owner.onAuthLost;
 		if (!onAuthLost) throw new Error('onAuthLost is not assigned');
 		onTestFinished(() => {
 			currentUser.set(null);
@@ -3764,13 +3688,13 @@ describe('audioPlayer offline announcement wiring', () => {
 	])('leaves a lost network to the strip only while $connection', ({ reachable, announced }) => {
 		reportResourceStreamReachable(reachable);
 
-		expect(audioPlayer.currentCallbacks.networkFailureIsAnnounced()).toBe(announced);
+		expect(audioPlayer.seated.owner.networkFailureIsAnnounced()).toBe(announced);
 	});
 
 	it('lets playback the lost network stopped go on once the connection is back', () => {
 		const resume = vi.spyOn(audioPlayer, 'resumeAfterNetworkReturn').mockImplementation(() => {});
 		reportResourceStreamReachable(false);
-		expect(audioPlayer.currentCallbacks.networkFailureIsAnnounced()).toBe(true);
+		expect(audioPlayer.seated.owner.networkFailureIsAnnounced()).toBe(true);
 		expect(resume).not.toHaveBeenCalled();
 
 		reportResourceStreamReachable(true);
@@ -4036,7 +3960,7 @@ describe('restoring the last playback after a reload', () => {
 	}
 
 	async function playTheRestoredTake(): Promise<void> {
-		audioPlayer.currentCallbacks.onPlaybackStarted?.();
+		audioPlayer.seated.owner.onPlaybackStarted?.();
 		await vi.waitFor(() =>
 			expect(vi.mocked(audioPlayer.preload).mock.lastCall?.[0]?.generation.id).toBe(nextTake.id)
 		);
@@ -4217,7 +4141,7 @@ describe('restoring the last playback after a reload', () => {
 			await restoreLastPlayback();
 			expect(restoredLoad()).toMatchObject({ autoplay: false, startAt: SAVED_POSITION });
 			await playTheRestoredTake();
-			audioPlayer.currentCallbacks.onEnded?.('normal');
+			audioPlayer.seated.owner.onEnded?.('normal');
 
 			expect(audioPlayer.current?.generation.id).toBe(nextTake.id);
 		}
@@ -4238,7 +4162,7 @@ describe('restoring the last playback after a reload', () => {
 
 			await restoreLastPlayback();
 			await playTheRestoredTake();
-			audioPlayer.currentCallbacks.onEnded?.('normal');
+			audioPlayer.seated.owner.onEnded?.('normal');
 			audioPlayer.status = 'playing';
 			flushSync();
 
@@ -4348,9 +4272,9 @@ describe('restoring the last playback after a reload', () => {
 			);
 
 			await restoreLastPlayback();
-			audioPlayer.currentCallbacks.onPlaybackStarted?.();
+			audioPlayer.seated.owner.onPlaybackStarted?.();
 			audioPlayer.status = 'idle';
-			audioPlayer.currentCallbacks.onEnded?.('normal');
+			audioPlayer.seated.owner.onEnded?.('normal');
 			audioPlayer.status = status;
 			serveAlbum();
 			await vi.waitFor(() => expect(audioPlayer.preload).toHaveBeenCalledWith(expect.anything()));
@@ -4668,7 +4592,7 @@ describe('a share link that takes the player (#1391)', () => {
 		expect(audioPlayer.load).not.toHaveBeenCalled();
 	});
 
-	// The lock screen's Next runs the app's, on a share page too.
+	// A share page plays only what was shared, whatever reaches the app's Next.
 	it("the app's Next, pressed on a share page, plays nothing of the app's", () => {
 		songList.set([privateSong]);
 		queueContext.set({ type: 'album', albumId: PRIVATE_ALBUM_ID });
@@ -4682,18 +4606,22 @@ describe('a share link that takes the player (#1391)', () => {
 	});
 
 	it("the lock screen stops naming the app's take, or saying it plays, once a share link takes the player", () => {
-		const lockScreenState = watchLockScreenTitle() as {
-			metadata: MediaMetadataInit | null;
-			playbackState?: MediaSessionPlaybackState;
-		};
+		const lockScreen = watchLockScreen();
 		audioPlayer.current = makePlayback(privateTake, privateSong);
-		lockScreenState.metadata = { title: privateSong.title };
-		lockScreenState.playbackState = 'playing';
+		audioPlayer.status = 'playing';
+		const whileTheAppPlays = { title: lockScreen.title, state: lockScreen.session.playbackState };
 
 		share.start(sharedSong(), null);
 
-		expect(lockScreenState.metadata).toBeNull();
-		expect(lockScreenState.playbackState).toBe('none');
+		expect({
+			whileTheAppPlays,
+			title: lockScreen.title,
+			state: lockScreen.session.playbackState
+		}).toEqual({
+			whileTheAppPlays: { title: privateSong.title, state: 'playing' },
+			title: null,
+			state: 'none'
+		});
 	});
 });
 

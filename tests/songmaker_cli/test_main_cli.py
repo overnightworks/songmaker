@@ -9,6 +9,8 @@ import pytest
 
 from songmaker_cli.main import app
 
+pytestmark = pytest.mark.integration
+
 
 def _run(tokens: list[str]) -> None:
     """Cyclopts ends every invocation with a clean exit."""

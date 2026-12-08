@@ -11,6 +11,8 @@ from support.web_app import make_test_app, sign_in_as, web_client
 
 from songmaker_cli.db.models import Album, Generation, Playlist, PlaylistEntry, Song, User, Version
 
+pytestmark = pytest.mark.integration
+
 
 @dataclass(frozen=True)
 class ShareKind:

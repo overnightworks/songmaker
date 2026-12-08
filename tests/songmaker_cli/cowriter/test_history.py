@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from songmaker_cli.constants import COWRITER_MAX_SUMMARY_CHARS, COWRITER_SUMMARY_TAG
 from songmaker_cli.cowriter.history import (
     compact_conversation,
     count_tokens,
     fold_summary,
 )
+
+pytestmark = pytest.mark.integration
 
 
 def _msg(i: int, text: str, role: str = "user"):

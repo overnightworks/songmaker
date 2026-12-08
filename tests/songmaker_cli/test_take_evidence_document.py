@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import hashlib
 
+import pytest
+
 from songmaker_cli.db.take_evidence_model import TakeEvidence
 from songmaker_cli.take_evidence import anchored_record_document
+
+pytestmark = pytest.mark.integration
+
 
 DIGEST = "ab" * 32
 EXPECTED_DOCUMENT = (

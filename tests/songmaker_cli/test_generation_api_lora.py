@@ -21,6 +21,9 @@ from songmaker_cli.jobs._runtime import (
 from songmaker_cli.jobs.generation import apply_user_lora_path
 from songmaker_cli.jobs.take_persistence import extract_user_lora_id
 
+pytestmark = pytest.mark.integration
+
+
 USER_A = "u-alice"
 USER_B = "u-bob"
 

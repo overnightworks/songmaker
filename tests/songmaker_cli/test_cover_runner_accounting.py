@@ -25,6 +25,9 @@ from songmaker_cli.db.models import Album, AlbumCoverSuggestion, Job, User
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, update_job_status
 from songmaker_cli.job_types import JobStatus, JobType
 
+pytestmark = pytest.mark.integration
+
+
 STARTED = datetime(2026, 10, 18, tzinfo=timezone.utc)
 GENERATED_PIXEL = (20, 80, 160)
 PREVIOUS_REVISION = "5f4912bc4a31"

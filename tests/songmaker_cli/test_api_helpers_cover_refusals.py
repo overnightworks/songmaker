@@ -8,6 +8,8 @@ from songmaker_cli.api_helpers import raise_cover_refusal
 from songmaker_cli.covers import CoverRejectedError, CoverRejection
 from songmaker_cli.refusals import Refusal
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("reason", "status", "key", "sentence"),

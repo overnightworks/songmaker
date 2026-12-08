@@ -1,4 +1,4 @@
-import { writable, derived, get, readonly } from 'svelte/store';
+import { writable, derived, fromStore, get, readonly } from 'svelte/store';
 import { NetworkError } from '#lib/api/fetch.ts';
 import { fetchLibraryPoolQueue, fetchSong } from '#lib/api/client.ts';
 import { recordSongListen } from '#lib/api/songs.ts';
@@ -14,18 +14,13 @@ import type {
 import {
 	audioPlayer,
 	RECOVERY_DEADLINE_MS,
-	type AudioPlayerCallbacks,
+	lockScreenStateOf,
 	type PlaybackInfo,
-	type PlayerTenure,
+	type Seat,
+	type SeatedOwner,
 	type TransportState
 } from '#lib/services/audioPlayer.svelte.ts';
-import {
-	clearMediaSessionPositionState,
-	type LockScreenTitle,
-	setupMediaSessionHandlers,
-	updateMediaSessionMetadata,
-	updateMediaSessionPlaybackState
-} from '#lib/services/mediaSession.ts';
+import type { LockScreen, LockScreenTitle } from '#lib/services/mediaSession.ts';
 import { openCollection } from '#lib/stores/collection.ts';
 import {
 	albumList,
@@ -247,7 +242,7 @@ export async function retryLastPlayIntent(): Promise<boolean> {
 
 let playStartSeq = 0;
 let playStartAbort: AbortController | null = null;
-let playStartTenure: PlayerTenure = audioPlayer.tenure;
+let playStartSeat: Seat = audioPlayer.seated;
 
 interface PlayStart {
 	seq: number;
@@ -264,7 +259,7 @@ function beginPlayStart(): PlayStart {
 function openPlayStart(): PlayStart {
 	cancelPlayStart();
 	playStartAbort = new AbortController();
-	playStartTenure = audioPlayer.tenure;
+	playStartSeat = audioPlayer.seated;
 	return { seq: playStartSeq, signal: playStartAbort.signal };
 }
 
@@ -274,12 +269,12 @@ function cancelPlayStart(): void {
 	retryPlayIntent = null;
 }
 
-// A start lands only while it is the newest one and the player has not
-// changed hands since it began: one begun before a share route took the
+// A start lands only while it is the newest one and the seat it began in is
+// still held: one begun before a share route took the
 // player, or while the share held it, is not the app's to land once the app
 // holds it again (#1391).
 function playStartIsCurrent(seq: number): boolean {
-	return seq === playStartSeq && !audioPlayer.changedHandsSince(playStartTenure);
+	return seq === playStartSeq && playStartSeat.held;
 }
 
 // Offline, the strip already says why a start could not reach its takes: the
@@ -327,7 +322,6 @@ function noticeStartAwaitingNetwork(
 function holdPendingStart(start: PendingStart): void {
 	setPendingStart(start);
 	if (audioPlayer.current) audioPlayer.pause();
-	updateMediaSessionMetadata(start.song);
 }
 
 function stopPendingStartWait(): void {
@@ -340,7 +334,6 @@ function dropPendingStart(): void {
 	if (get(pendingStart) === null) return;
 	setPendingStart(null);
 	runPendingStartAgain = null;
-	updateMediaSessionMetadata(audioPlayer.current);
 }
 
 // A take that plays is what the listener now hears, so a start still pending
@@ -1051,13 +1044,6 @@ export async function playAlbumSong(albumId: string, songId: string): Promise<vo
 	});
 }
 
-function playStreamInDirection(direction: QueueDirection): boolean {
-	if (audioPlayer.mode !== 'stream') return false;
-	if (direction === 1) audioPlayer.nextStreamTrack();
-	else audioPlayer.prevStreamTrack();
-	return true;
-}
-
 function takeAfterCurrent(): PlaybackInfo | null {
 	return takeAfter(audioPlayer.current);
 }
@@ -1118,12 +1104,10 @@ function playContextInDirection(ctx: QueueContext, direction: QueueDirection): v
 }
 
 export function playNextSong(): void {
-	if (playStreamInDirection(1)) return;
 	playContextInDirection(get(queueContext), 1);
 }
 
 export function playPrevSong(): void {
-	if (playStreamInDirection(-1)) return;
 	playContextInDirection(get(queueContext), -1);
 }
 
@@ -1369,19 +1353,6 @@ function startPlaylistQueue(
 	loadQueueTake(playlistEntryToPlaybackInfo(startTake), loadOpts);
 }
 
-setupMediaSessionHandlers({
-	play: playFromLockScreen,
-	pause: pauseFromLockScreen,
-	stop: pauseFromLockScreen,
-	next: () => {
-		playNextSong();
-	},
-	prev: () => {
-		playPrevSong();
-	},
-	seekTo: (seconds) => audioPlayer.seek(seconds)
-});
-
 export async function navigateToPlaying(): Promise<void> {
 	const cur = audioPlayer.current;
 	if (!cur) return;
@@ -1449,7 +1420,6 @@ function handlePlaybackStarted(): void {
 // next take on the continuous deck — moves the queue on and asks for the take
 // after it, just as a load does.
 function handleCurrentChange(current: PlaybackInfo | null): void {
-	updateMediaSessionMetadata(current);
 	if (audioPlayer.status === 'playing') recordFirstTakeListen();
 	if (current === null) return;
 	moveQueueIndexTo(current);
@@ -1530,11 +1500,32 @@ function resumePlaybackOnReturn(): void {
 	audioPlayer.resumeAfterNetworkReturn();
 }
 
-// The app's single callback set for the singleton audioPlayer, installed
-// once as one typed object (see AudioPlayerCallbacks) rather than five
-// scattered assignments — a share route swaps in its own set on mount and
-// restores this one on destroy.
-const appPlayerCallbacks: AudioPlayerCallbacks = {
+// What the lock screen shows while the app plays: the song a waiting start
+// will play, else the take loaded; a start paused from the lock screen stays
+// named there, paused, as a take would. Without a shown take it has no
+// position to scrub.
+const startNoticeNow = fromStore(playStartNotice);
+const pendingStartNow = fromStore(pendingStart);
+
+function whatTheAppShows(): LockScreen {
+	const current = audioPlayer.current;
+	const notice = startNoticeNow.current;
+	const pending = pendingStartNow.current;
+	const transport = transportOfTheStart(current, notice, audioPlayer.transport, pending);
+	return {
+		title: pending?.song ?? current,
+		state: lockScreenStateOf(transport, current !== null || pending !== null),
+		position:
+			shownTakeOf(current, notice, pending) === null
+				? null
+				: { seconds: audioPlayer.currentTime, duration: audioPlayer.duration }
+	};
+}
+
+// The app's single owner of the singleton audioPlayer, seated once as one
+// typed object rather than scattered assignments — a share route seats its
+// own on mount and leaves its seat on destroy, which seats this one again.
+const appOwner: SeatedOwner = {
 	onEnded: handlePlaybackEnded,
 	onPlaybackStarted: handlePlaybackStarted,
 	onAuthLost: handleSessionLost,
@@ -1543,22 +1534,27 @@ const appPlayerCallbacks: AudioPlayerCallbacks = {
 	takeAfter,
 	onTakeSkipped: recordSkippedTake,
 	networkFailureIsAnnounced: leaveNetworkFailureToTheStrip,
-	onPlayerTaken: letGoOfThePlayer
+	onPlayerTaken: letGoOfThePlayer,
+	lockScreen: whatTheAppShows,
+	play: playFromLockScreen,
+	pause: pauseFromLockScreen,
+	next: playNextSong,
+	prev: playPrevSong,
+	seekTo: (seconds) => audioPlayer.seek(seconds)
 };
-audioPlayer.swapCallbacks(appPlayerCallbacks);
+audioPlayer.seat(appOwner);
 
-// A share route owns the player while it swaps in its own callbacks: share
-// playback is never remembered, and no take of the app's loads or sounds in
-// it meanwhile — a share link shows only what was shared (#1391).
+// A share route owns the player while it is seated: share playback is never
+// remembered, and no take of the app's loads or sounds in it meanwhile — a
+// share link shows only what was shared.
 function playsTheAppsTakes(): boolean {
-	return audioPlayer.currentCallbacks === appPlayerCallbacks;
+	return audioPlayer.seated.owner === appOwner;
 }
 
 // A share route took the player. Nothing the app still had under way lands
 // in it: a start waiting on the server or the network, a Play pressed while
 // the saved take was on its way, an album still to gather, a take waiting to
-// play on once the network is back. The lock screen stops naming the take
-// the app let go of, and stops saying it plays.
+// play on once the network is back.
 function letGoOfThePlayer(): void {
 	cancelPlayStart();
 	dropPendingStart();
@@ -1566,9 +1562,6 @@ function letGoOfThePlayer(): void {
 	restoredAlbumQueueToGather = null;
 	stopWaitingForReturn?.();
 	stopWaitingForReturn = null;
-	updateMediaSessionMetadata(null);
-	updateMediaSessionPlaybackState('none');
-	clearMediaSessionPositionState();
 }
 
 // The queue a resumed take continues in. A library context without takes is
@@ -1599,19 +1592,19 @@ followPlaybackForResume({
 export async function restoreLastPlayback(): Promise<void> {
 	const saved = savedPlayback();
 	if (saved === null || !playsTheAppsTakes()) return;
-	const tenure = audioPlayer.tenure;
-	if (!restoreMayLoad(tenure)) return;
-	restoringIn = tenure;
+	const seat = audioPlayer.seated;
+	if (!restoreMayLoad(seat)) return;
+	restoringIn = seat;
 	try {
-		await restoreSavedPlayback(saved, tenure);
+		await restoreSavedPlayback(saved, seat);
 	} finally {
-		endRestore(tenure);
+		endRestore(seat);
 	}
 }
 
-async function restoreSavedPlayback(saved: SavedPlayback, tenure: PlayerTenure): Promise<void> {
+async function restoreSavedPlayback(saved: SavedPlayback, seat: Seat): Promise<void> {
 	const found = await loadSavedTake(saved);
-	if (found === null || !restoreMayLoad(tenure)) return;
+	if (found === null || !restoreMayLoad(seat)) return;
 	const at = positionWithinTake(saved.position, found.take);
 	const { source } = saved;
 	if (source.type === 'album') {
@@ -1621,7 +1614,7 @@ async function restoreSavedPlayback(saved: SavedPlayback, tenure: PlayerTenure):
 	} else if (source.type === 'library') {
 		await restoreLibraryTake(source, found.take, at);
 	} else {
-		await restorePlaylistQueue(saved, source.playlistId, at, tenure);
+		await restorePlaylistQueue(saved, source.playlistId, at, seat);
 	}
 }
 
@@ -1629,21 +1622,20 @@ async function restoreSavedPlayback(saved: SavedPlayback, tenure: PlayerTenure):
 // hands since the restore began is not the restore's to fill: a share route
 // took it, and once it gives it back, what the restore asked for before is
 // not what the listener came back to (#1391).
-function restoreMayLoad(tenure: PlayerTenure): boolean {
-	return audioPlayer.current === null && !audioPlayer.changedHandsSince(tenure);
+function restoreMayLoad(seat: Seat): boolean {
+	return audioPlayer.current === null && seat.held;
 }
 
 // A Play pressed after a reload, before the saved take is back, keeps its
 // intent: the transport reads Pause with its spinner, a second press
-// withdraws it, and the take plays from its saved position once it is back
-// (#1330). The restore under way is named by the tenure it began in and is
-// over once the player changed hands, whatever its request still waits on:
-// a Play pressed in the app after that starts what the transport names
-// (#1391).
-let restoringIn: PlayerTenure | null = null;
+// withdraws it, and the take plays from its saved position once it is back.
+// The restore under way is named by the seat it began in and is over once the
+// player changed hands, whatever its request still waits on: a Play pressed in
+// the app after that starts what the transport names.
+let restoringIn: Seat | null = null;
 
 function restoreIsUnderway(): boolean {
-	return restoringIn !== null && !audioPlayer.changedHandsSince(restoringIn);
+	return restoringIn !== null && restoringIn.held;
 }
 
 function askForTheRestoringTake(): boolean {
@@ -1663,8 +1655,8 @@ function restoredStart(resumeAtTrackTime: number): QueueStart {
 
 // A restore that ends without its take answers the press it kept, unless a
 // newer restore, begun once the app held the player again, keeps it now.
-function endRestore(tenure: PlayerTenure): void {
-	if (restoringIn !== tenure) return;
+function endRestore(seat: Seat): void {
+	if (restoringIn !== seat) return;
 	restoringIn = null;
 	playWhatWasAskedForIfNothingWasRestored();
 }
@@ -1739,10 +1731,10 @@ async function restorePlaylistQueue(
 	saved: SavedPlayback,
 	playlistId: string,
 	at: number,
-	tenure: PlayerTenure
+	seat: Seat
 ): Promise<void> {
 	const found = await loadSavedPlaylist(saved, playlistId);
-	if (found === null || !restoreMayLoad(tenure)) return;
+	if (found === null || !restoreMayLoad(seat)) return;
 	const { playlist, index } = found;
 	startPlaylistQueue(queueSourceOf(playlist), playlist.entries, index, {
 		restart: true,
