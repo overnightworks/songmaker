@@ -135,6 +135,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	for (const { job } of get(activeJobs)) removeJob(job.id);
 	resetConnectivityForTests();
 	vi.useRealTimers();
 	vi.unstubAllGlobals();

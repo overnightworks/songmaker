@@ -3,20 +3,19 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: "0 6 * * *"
     groups:
+      fleet-packages:
+        patterns: ["overnightworks-*"]
       python-dependencies:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
-    # why: keep pyproject ranges, move only uv.lock, so CI's `uv lock --check` holds
-    versioning-strategy: lockfile-only
     ignore:
       # torchcodec's minor tracks torch's, which pyproject pins to one minor
       - dependency-name: "torchcodec"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # why: git pins by tag; Dependabot looks a direct reference up on PyPI by name
-      - dependency-name: "overnightworks-*"
 
   - package-ecosystem: npm
     directory: /frontend
