@@ -20,7 +20,7 @@ from support.web_app import (
 )
 
 from songmaker_cli.db.models import Album, AvailableModel, Generation, Song, Version
-from songmaker_cli.refusals import Refusal
+from songmaker_cli.refusals import Refusal, install_refusal_handler
 from songmaker_cli.words import SOURCE_LANGUAGE, Key, text
 
 pytestmark = pytest.mark.integration
@@ -31,10 +31,10 @@ OWNER = "owner"
 
 
 @pytest.fixture
-def client(tmp_path: Path, pg_factory: sessionmaker[Session]) -> TestClient:
-    """The router app the tests build, with probe routes that refuse in each way, signed in."""
-    ctx = make_router_ctx(tmp_path, db=pg_factory)
-    app: FastAPI = make_router_app(ctx, user=make_authenticated_user(OWNER, username=OWNER))
+def client() -> TestClient:
+    """An app with the refusal handlers and probe routes that refuse in each way."""
+    app = FastAPI()
+    install_refusal_handler(app)
 
     @app.get("/probe/archived")
     def archived() -> None:
@@ -56,7 +56,7 @@ def client(tmp_path: Path, pg_factory: sessionmaker[Session]) -> TestClient:
     def plain() -> None:
         raise HTTPException(409, "Plain sentence")
 
-    return web_client(app)
+    return TestClient(app)
 
 
 def test_a_refusal_answers_its_sentence_and_its_key(client: TestClient) -> None:

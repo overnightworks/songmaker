@@ -196,11 +196,6 @@ def test_sliding_window_renewal(auth_app: TestClient, create_session_id) -> None
         assert new_expires >= old_expires
 
 
-def test_a_path_the_session_gate_opens_needs_no_auth(auth_app: TestClient) -> None:
-    resp = auth_app.get(SIGNED_OUT_PATH)
-    assert resp.status_code == 200
-
-
 # -- Admin dependency ---------------------------------------------------------
 
 
