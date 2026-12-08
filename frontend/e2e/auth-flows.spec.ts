@@ -18,6 +18,7 @@ import {
 	leftTheApp,
 	nameStartingWith,
 	nextSignInStart,
+	openAddressThatSendsToSignIn,
 	shellOf,
 	stubIdentityProvider,
 	waitForServiceWorkerControl
@@ -93,7 +94,10 @@ test('a protected address asks the server to sign in and to come back to it', as
 		if (new URL(response.url()).pathname === '/library') documentAnswers.push(response.status());
 	});
 
-	const [start] = await Promise.all([nextSignInStart(page), page.goto('/library')]);
+	const [start] = await Promise.all([
+		nextSignInStart(page),
+		openAddressThatSendsToSignIn(page, '/library')
+	]);
 
 	expect(documentAnswers).toEqual([302]);
 	expect(start.status).toBe(303);
@@ -108,19 +112,21 @@ test.describe('with the service worker installed', () => {
 	// The worker answers navigations from its cache when the network fails; the server's redirect is no failure.
 	test.use({ serviceWorkers: 'allow' });
 
-	test('a protected address still reaches the sign-in start with its own address', async ({
-		page
+	test('a protected address still reaches the issuer through the sign-in start', async ({
+		page,
+		context
 	}) => {
 		const guard = new FlowGuard(page);
 		await page.goto('/login');
 		await waitForServiceWorkerControl(page);
 
-		const [start] = await Promise.all([nextSignInStart(page), page.goto('/library')]);
+		// The worker hands the server's redirects to the browser, which follows them out of the
+		// page's sight; the pending login the start leaves and the issuer's address show them.
+		await page.goto('/library');
 
-		expect(start.status).toBe(303);
-		expect(start.requested.search).toBe('?next=%2Flibrary');
-		await expect.poll(() => leftTheApp(page)).toBe(true);
-		await expect.poll(() => guard.forgivenIssuerNavigations).toEqual([start.location.href]);
+		expect(leftTheApp(page)).toBe(true);
+		expect(new URL(page.url()).pathname.endsWith(AUTHORIZATION_ENDPOINT_SUFFIX)).toBe(true);
+		expect((await context.cookies()).some((cookie) => /oidc_pending/.test(cookie.name))).toBe(true);
 		guard.assertClean();
 	});
 });

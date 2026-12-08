@@ -13,8 +13,8 @@
 "_seed_libraries_of_many_musicians" = 18
 
 [ccn."tests/songmaker_cli/test_sharing_api.py"]
-"test_shared_playlist_audio_authorization_matches_presented_share_selection" = 17
-"test_shared_song_audio_authorization_matches_presented_share_selection" = 17
+"test_shared_playlist_audio_authorization_matches_presented_share_selection" = 16
+"test_shared_song_audio_authorization_matches_presented_share_selection" = 16
 
 [function_lines."frontend/e2e/helpers.ts"]
 "constructor" = 73
@@ -300,7 +300,7 @@ test_write_album_cover_restores_orphaned_old_before_replace = [["tests/songmaker
 "tests/songmaker_cli/test_album_api.py" = { twins = 3 }
 "tests/songmaker_cli/test_api.py" = { twins = 27, helpers = 4 }
 "tests/songmaker_cli/test_auth_api.py" = { helpers = 1 }
-"tests/songmaker_cli/test_auth_dependencies.py" = { twins = 2 }
+"tests/songmaker_cli/test_auth_dependencies.py" = { twins = 1 }
 "tests/songmaker_cli/test_cleanup_generation_retention_lock_postgres.py" = { helpers = 3 }
 "tests/songmaker_cli/test_cleanup_purge_lock_postgres.py" = { helpers = 1 }
 "tests/songmaker_cli/test_config.py" = { twins = 2 }
