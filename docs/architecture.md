@@ -439,7 +439,7 @@ the collection views and Now Playing's own sheet — follows from it instead of
 carrying its own exception. A share page keeps its bar and never carries the
 attribute, so `SharedFooter`'s `var(--player-height, 88px)` stays as it was;
 a shared song or take has no bar at all, and its page sets
-`--player-height: 0px` on itself. Because the bar unmounts, it cannot own the Web Audio graph: an `<audio>` element can be passed to `createMediaElementSource` exactly once, and closing the context that owns that source routes the element's output into a dead graph for the rest of the session — playback that still reports itself as playing but makes no sound. `audioPlayer.svelte.ts` therefore owns the context and the analyser for the elements' whole life (`getAnalyser`, `resumeAudioGraph`, closed only in `destroy()`, built lazily so a device that never draws a visualizer never routes its audio through Web Audio), and `TransportBarFrame` only borrows the `AnalyserNode`. The player holds two elements, an active deck and a standby deck, each with its own `MediaElementSource` into the one context: `preload(info)` loads the standby, and `load()` promotes it without waiting for `canplay` when it holds exactly the requested URL with future data, so the analyser carries whichever deck is playing. A take loaded without saying whether to play starts playing, a take preloaded before anything played is promoted like any other, and a take whose element cannot tell its length shows no length until it can. A play request refused after the take was unloaded leaves the player idle. The transport chrome and visualizer live in `TransportBarFrame.svelte`, a
+`--player-height: 0px` on itself. Because the bar unmounts, it cannot own the Web Audio graph: an `<audio>` element can be passed to `createMediaElementSource` exactly once, and closing the context that owns that source routes the element's output into a dead graph for the rest of the session — playback that still reports itself as playing but makes no sound. `audioPlayer.svelte.ts` therefore owns the context and the analyser for the elements' whole life (`getAnalyser`, `resumeAudioGraph`, closed only in `destroy()`, built lazily so a device that never draws a visualizer never routes its audio through Web Audio), and `TransportBarFrame` only borrows the `AnalyserNode`. The player holds two elements, an active deck and a standby deck, each with its own `MediaElementSource` into the one context: `preload(info)` loads the standby, and `load()` promotes it without waiting for `canplay` when it holds exactly the requested URL with future data, so the analyser carries whichever deck is playing. The engine plays every owner's takes on the continuous deck where the browser supports it, keeping two elements for the app and one element for a share elsewhere. A take loaded without saying whether to play starts playing, a take preloaded before anything played is promoted like any other, and a take whose element cannot tell its length shows no length until it can. A play request refused after the take was unloaded leaves the player idle. The transport chrome and visualizer live in `TransportBarFrame.svelte`, a
 presentational component driven by props plus the `audioPlayer` singleton
 directly (never a store) — `PlayerBar` supplies the app's idle-state copy,
 store-derived prev/next, and its own media-session position/playback-state
@@ -821,7 +821,7 @@ with the creator's account id (#1426, rule 8 of #1374): the share audio routes
 read the id, require that the share presents that take, and only then open the
 stored file, so an old stored-path URL answers 404 (`shared_access.py#shared_audio_url_for_take`,
 `sharing_api.py#_presented_audio_response`). A `SharedTrack` therefore knows its own
-duration, lyrics and cues without a stream manifest.
+duration, lyrics and cues from the payload alone.
 
 A shared song or take opens as the player (#1391): `SharedCollection.svelte`
 renders `NowPlayingFrame` with `surface="page"` — no header or close, no
@@ -834,7 +834,7 @@ itself (`ended`: the last track ran out with nothing after it, where
 `audioPlayer` resets to 0:00), so the frame shows "↻ Play again" in a row of
 Play's height with the slider kept at the end and no line lit. A seek before
 the first Play readies the first track paused at that point
-(`audioPlayer.loadUrl(..., { autoplay: false, startAt })`, as the app's own
+(`audioPlayer.load(..., { autoplay: false, startAt })`, as the app's own
 player holds a restored take), so Play starts where the listener put it.
 Stacked, the frame fills the height the page shows and the lyrics take what
 the player leaves, so following keeps the sung line on a phone screen; the
@@ -869,13 +869,23 @@ tab so playback keeps running. Playback is owned by `lib/share/sharePlayback.sve
 grep gate enforces that nothing under `lib/share/`, `lib/components/share/`,
 or the four share routes runtime-imports `stores/player`, `navigation`,
 `editor`, `takeActions`, or `auth`. `SharePlayback` drives the shared
-`audioPlayer` singleton directly: stream mode reuses `audioPlayer.loadStream()`
-against a manifest the page fetches (`fetchSharedStream`, given 120 s to build before
-playback falls back to classic; song/take shares have no stream endpoint and stay
-classic), classic per-track playback uses
-`audioPlayer.loadUrl(info, url)` — the URL-owning sibling of `load()` that lets
-classic share recovery/probing work against a `/shared/.../audio/...` URL instead
-of the app's `/audio/{mp3_path}` convention. `SharePlayback.start()` first calls
+`audioPlayer` singleton directly and plays every share the way the app plays its
+own takes: `audioPlayer.load(info)` per song, with the share's play order supplied
+to the engine as the seated owner's `takeAfter`. Where the browser can append MP3
+into one source the song after the playing one is appended behind it on the
+continuous deck (`audioPlayer.followTheQueueOnTheDeck()`, which the share calls on
+every change of the playing song and after a shuffle), so a crossing is the
+playhead moving on; elsewhere one element plays each song in turn and a share
+never readies a standby. Each place of the order is one `PlaybackInfo` object,
+built once per share and keyed by the song or playlist-entry id, and that one
+object goes to `load`, to `takeAfter`, to the lock screen and to the order's own
+lookups, so a playlist holding one take twice has two places the engine tells apart
+by their ids. A take carries its own address (`PlaybackInfo.audioUrl`): the app's
+`/audio/{mp3_path}` through `api/audio.ts#takeAudioUrl`, a share's
+`/shared/.../audio/...`, which serves the take's stored original file. A song the
+server answers 429 or 503 is not refused: the deck's `refusalOf` counts both as
+answers for now and asks again, while any other refusal of a take still ahead is
+skipped. `SharePlayback.start()` first calls
 `audioPlayer.unload()` while the app's owner is still seated, so a
 take the signed-in app was playing is gone — and the app hears it go — before
 the share page shows anything (`SharedCollection` calls it untracked, so the
@@ -887,12 +897,13 @@ seat's `leave()` and `audioPlayer.unload()`, so a logged-in tab that navigates
 into a share route and back never carries share state (or loses the app's
 owner) into the app.
 
-One owner sits at the player at a time, and the seat it holds ends for good
-when another owner is seated: `seat()` hands the player over through one place
+One owner sits at the player at a time (`services/seat.ts` holds the owner's
+contract, the seat and the bare owner nobody is seated as), and the seat it holds
+ends for good when another owner is seated: `seat()` hands the player over through one place
 and tells the owner it leaves (`onPlayerTaken`), and `leave()` seats again the
 owner the seat replaced. A seat decides whether work still waiting on the
 server may touch the player: the app's play starts and its restore of the last
-playback, and the share's track waiting on its stream, each keep the seat they
+playback each keep the seat they
 began in and load nothing once it is no longer `held` — even after the player
 came back, so a request the app sent before a share link answers into neither
 the share nor the app the listener returned to. On `onPlayerTaken` the app
@@ -910,24 +921,16 @@ pressed, and follows the seated owner's `lockScreen()` (title, play state,
 position) with no component mounted, so the app's lock screen no longer
 depends on the bar being on the page. The app owner shows the song a waiting
 start will play, else the take loaded; a share owner shows the playing track
-and acts on its keys, per track or on the stream, with shuffle on or off.
-A share has an end (#1374 rule 7): `SharePlayback` marks each stream
-manifest it receives `windowed`, so the engine stops after the last track and
-signals `window-end` instead of wrapping, classic mode's `canNext`/`canPrev`
-follow the play order's ends, and either way the last track running out sets
-`ended` — Play becomes '↻ Play again' and starts the first track.
-Shuffle on share is share-local
-(never touches `queueShuffleEnabled`) and, per product decision, switches
-playback to per-track `loadUrl` over a shuffled permutation while enabled,
-returning to stream mode when disabled. Rows and the queue show a duration
-in both modes — from the stream manifest while one is in play, otherwise
-from the payload's `audio_duration` — and Now Playing follows the lyrics in
-both, because `SharedCollection` hands the frame the playing track's own
-lyrics and cues (`lyricsText`/`lyricsCues`) rather than relying on `info`,
-whose `lyrics` a public stream manifest redacts (as it redacts `seed` and the stored `mp3_path`, which
-starts with the creator's account id: a stream track carries `seed: null` and
-`mp3_path: ""` to a stranger and the real values only to the signed-in owner). A take scored without
-`whisper_cues` renders static lyrics, the same fallback the app uses.
+and acts on its keys, with shuffle on or off.
+A share has an end (#1374 rule 7): `canNext`/`canPrev` follow the play order's
+ends, and the last song running out sets `ended` — Play becomes '↻ Play again'
+and starts the first song. Shuffle on a share is share-local (never touches
+`queueShuffleEnabled`): it reorders the same places, keeps the playing song
+playing and hands the deck the song that now follows it. Rows and the queue show
+the payload's `audio_duration`, and Now Playing follows the lyrics because the
+playing song's `PlaybackInfo` carries the share payload's own lyrics and cues. A
+take scored without `whisper_cues` renders static lyrics, the same fallback the
+app uses.
 
 ### Backend (`src/songmaker_cli/`)
 
