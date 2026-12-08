@@ -1,0 +1,7 @@
+claim_id = "0144bd2740e2416a833a468ab964836e"
+agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+role = "builder"
+base = "0f2bcff2db34713929f5d9ab202447e80ac1f82b"
+branch = "claude/issue-3783-songmaker-parses-kit-s-history-with-kit"
+scope = [".github/dependabot.yml", "frontend/package.json", "frontend/pnpm-lock.yaml"]
+opened_commit = "8c0e09946d17dbd7e732ae4ab425cb70ebcbde2d"
