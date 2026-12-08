@@ -14,12 +14,7 @@ import {
 	offlineStrip,
 	workspace
 } from './helpers';
-import {
-	control,
-	MOCK_STREAM_REFUSAL,
-	openMockSharedAlbum,
-	mockSongs
-} from './share-album-fixtures';
+import { control, openMockSharedAlbum, mockSongs } from './share-album-fixtures';
 
 async function openLibrary(page: Page): Promise<void> {
 	await page.goto(LIBRARY_PATH);
@@ -89,8 +84,7 @@ const CASES = [
 			},
 			lastContent: (page: Page) =>
 				page.getByRole('link', { name: words['legal.imprint'], exact: true }),
-			offline: false,
-			refusals: [MOCK_STREAM_REFUSAL]
+			offline: false
 		}))
 	)
 ] as const;

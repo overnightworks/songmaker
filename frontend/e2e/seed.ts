@@ -29,7 +29,7 @@ const COMPOSE_ARGS = ['compose', '--project-directory', '.', '-f', COMPOSE_FILE]
 export const STORAGE_STATE_FILE = path.join(ARTIFACT_DIR, 'storage-state.json');
 export const BASE_URL = requiredEnv('E2E_BASE_URL', PROBE_STACK_TARGET);
 
-// The app's own take address (`audioUrlOf` in `services/audioPlayer.svelte.ts`).
+// The app's own take address (`takeAudioUrl` in `lib/api/audio.ts`).
 const AUDIO_PATH_PREFIX = '/audio/';
 
 const ALBUM_ARTIST = 'E2E Ensemble';

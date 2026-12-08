@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from './coverage-test';
 import { words } from '../src/lib/words/en';
 import { LEGAL_SECTIONS } from '../src/lib/constants/legal';
 import { FlowGuard } from './helpers';
-import { MOCK_STREAM_REFUSAL, openMockSharedAlbum } from './share-album-fixtures';
+import { openMockSharedAlbum } from './share-album-fixtures';
 
 const EXPECTED_ADDRESSES = [
 	[words['legal.imprint'], 'https://hallucinai.de/impressum#songmaker'],
@@ -54,7 +54,7 @@ test.describe('anonymous visitor', () => {
 	test('1785_rule_3 a share page links them in new tabs, so playback keeps running', async ({
 		page
 	}) => {
-		const guard = new FlowGuard(page, { refusalsExpectedOn: [MOCK_STREAM_REFUSAL] });
+		const guard = new FlowGuard(page);
 		await openMockSharedAlbum(page);
 
 		expect(await legalLinks(shareLegalLinks(page))).toEqual(
@@ -67,7 +67,7 @@ test.describe('anonymous visitor', () => {
 test('1785_rule_3 a share page opened while signed in links them the same way', async ({
 	page
 }) => {
-	const guard = new FlowGuard(page, { refusalsExpectedOn: [MOCK_STREAM_REFUSAL] });
+	const guard = new FlowGuard(page);
 	await openMockSharedAlbum(page);
 
 	expect(await legalLinks(shareLegalLinks(page))).toEqual(

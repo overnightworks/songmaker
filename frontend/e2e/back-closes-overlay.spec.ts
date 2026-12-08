@@ -4,7 +4,6 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '.
 import {
 	mockPlaylist,
 	playlistPayload,
-	PLAYLIST_API,
 	PLAYLIST_URL
 } from './share-playlist-fixtures';
 import { words } from '../src/lib/words/en';
@@ -1108,9 +1107,7 @@ test.describe('Back closes the open overlay outside the library', () => {
 			hasTouch
 		});
 		const sharePage = await loggedOut.newPage();
-		const guard = new FlowGuard(sharePage, {
-			refusalsExpectedOn: [{ path: `${PLAYLIST_API}/stream`, statuses: [404] }]
-		});
+		const guard = new FlowGuard(sharePage);
 		try {
 			await mockPlaylist(sharePage, playlistPayload(24));
 			await sharePage.goto('/login');

@@ -60,15 +60,8 @@ async function rangeableAudio(route: Route, audio: Buffer): Promise<void> {
 	});
 }
 
-async function refusePlaylistStream(page: Page, api = PLAYLIST_API): Promise<void> {
-	await page.route(`**${api}/stream`, (route) =>
-		route.fulfill({ status: 404, json: { detail: 'Stream unavailable' } })
-	);
-}
-
 export async function mockPlaylist(page: Page, payload = playlistPayload()): Promise<void> {
 	await page.route(`**${PLAYLIST_API}`, (route) => route.fulfill({ json: payload }));
-	await refusePlaylistStream(page);
 	const audio = repeatedAudio();
 	await page.route(`**${PLAYLIST_API}/audio/*`, (route) => rangeableAudio(route, audio));
 	await page.route(`**${PLAYLIST_API}/album-covers/*`, (route) => {
