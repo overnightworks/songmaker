@@ -8,7 +8,7 @@ import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import { seatedOwner } from '#lib/services/audioPlayer-test-fixtures.ts';
 import { installMediaSession } from '#lib/services/mediaSession-test-fixtures.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
-import { playableTracks, trackPlaybackInfo, type SharedCollectionView } from './sharedCollection';
+import { trackPlaybackInfo, type SharedCollectionView } from './sharedCollection';
 import { words } from '#lib/words/en.ts';
 import { SharePlayback } from './sharePlayback.svelte';
 import {
@@ -17,6 +17,7 @@ import {
 	installFakeAudio,
 	playlistView,
 	songView,
+	tracksOf,
 	type FakeAudio
 } from './sharePlayback-test-fixtures';
 
@@ -31,11 +32,6 @@ function appTake(): PlaybackInfo {
 		songTitle: 'Private Draft',
 		generation: { ...take.generation, id: 'private-take', audio_duration_sec: 240 }
 	};
-}
-
-// A share view's tracks as the page hands them to playback: the playable ones.
-function tracksOf(view: SharedCollectionView) {
-	return playableTracks(view.tracks);
 }
 
 let fakeAudio: FakeAudio;

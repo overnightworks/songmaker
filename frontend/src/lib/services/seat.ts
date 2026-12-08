@@ -58,7 +58,7 @@ export const NO_OWNER: SeatedOwner = {
 	seekTo: () => {}
 };
 
-export interface SeatingPlayer {
+interface SeatingPlayer {
 	readonly seated: Seat;
 	seat(owner: SeatedOwner): Seat;
 }

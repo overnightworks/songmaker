@@ -4,7 +4,7 @@
 "constructor" = 27
 
 [ccn."frontend/src/lib/services/audioPlayer.svelte.ts"]
-"attachListeners" = 44
+"attachListeners" = 35
 
 [ccn."src/songmaker_cli/scoring/pipeline.py"]
 "run_scoring_pipeline" = 16
@@ -35,7 +35,7 @@
 "continuousDeckModule" = 88
 
 [function_lines."frontend/src/lib/services/audioPlayer.svelte.ts"]
-"attachListeners" = 120
+"attachListeners" = 101
 
 [function_lines."frontend/src/lib/services/referencePreview.svelte.ts"]
 "createReferencePreview" = 66

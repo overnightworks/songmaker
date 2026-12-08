@@ -17,7 +17,9 @@ export const coverOf = (position: number): AlbumCoverUrls => ({
 	detail: `${PLAYLIST_API}/album-covers/${position}?variant=detail`
 });
 
-function repeatedAudio(copies = 40): Buffer {
+export const SEEDED_MEMBER_COPIES = 10;
+
+export function repeatedAudio(copies = 40): Buffer {
 	const take = readFileSync(TAKE_FIXTURE);
 	const firstFrame = take.indexOf(Buffer.from([0xff, 0xf3, 0x40]));
 	if (firstFrame < 0) throw new Error('The audio fixture has no MPEG frame');
@@ -109,7 +111,7 @@ function seedMemberSong(albumId: string, position: number): Promise<string> {
 		['--album-id', albumId, '--title', songTitle(position)],
 		1,
 		requiredAdminUsername(),
-		repeatedAudio(10),
+		repeatedAudio(SEEDED_MEMBER_COPIES),
 		['--lyrics', songLyrics(position), '--prompt', 'E2E tone']
 	);
 }

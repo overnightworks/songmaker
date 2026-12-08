@@ -38,8 +38,7 @@ const CASES = [
 		height: 64,
 		open: openLibrary,
 		lastContent: lastAlbum,
-		offline: true,
-		refusals: []
+		offline: true
 	},
 	{
 		name: '1354_61_C18 app at 1440',
@@ -49,8 +48,7 @@ const CASES = [
 		height: 88,
 		open: openLibrary,
 		lastContent: lastAlbum,
-		offline: true,
-		refusals: []
+		offline: true
 	},
 	{
 		name: '1354_61_C21 Voices at 390',
@@ -62,8 +60,7 @@ const CASES = [
 			await page.goto('/settings/voices');
 		},
 		lastContent: (page: Page) => workspace(page).locator('.page > .empty, .lora-card:last-child'),
-		offline: true,
-		refusals: []
+		offline: true
 	},
 	...([true, false] as const).flatMap((signedIn) =>
 		(
@@ -94,10 +91,7 @@ for (const cell of CASES) {
 		`1354_37b_66: ${cell.name} keeps transport, offline strip and last content clear above the shell bottom`,
 		{ tag: ONLY_IN_SHELL[cell.shell] },
 		async ({ page, context }, testInfo) => {
-			const guard = new FlowGuard(page, {
-				losesNetworkOnPurpose: cell.offline,
-				refusalsExpectedOn: [...cell.refusals]
-			});
+			const guard = new FlowGuard(page, { losesNetworkOnPurpose: cell.offline });
 			await page.setViewportSize(cell.viewport);
 			await cell.open(page);
 			const lastContent = cell.lastContent(page);

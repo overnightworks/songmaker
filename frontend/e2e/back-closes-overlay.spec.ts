@@ -1,11 +1,7 @@
 import { GROUPS, openSearchSheet, phoneSearchResult, searchSheet } from './phone-search';
 import { leaveNowPlayingForSong, openThisTakeFromBar } from './play-album';
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
-import {
-	mockPlaylist,
-	playlistPayload,
-	PLAYLIST_URL
-} from './share-playlist-fixtures';
+import { mockPlaylist, playlistPayload, PLAYLIST_URL } from './share-playlist-fixtures';
 import { words } from '../src/lib/words/en';
 import {
 	accountCircle,

@@ -9,9 +9,8 @@ import {
 	type FakeAudio
 } from '#lib/services/audioPlayer-test-fixtures.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
-import { playableTracks, type SharedCollectionView } from './sharedCollection';
 import { SharePlayback } from './sharePlayback.svelte';
-import { albumView, playlistView } from './sharePlayback-test-fixtures';
+import { albumView, playlistView, tracksOf } from './sharePlayback-test-fixtures';
 
 vi.mock('#lib/services/continuousDeck.ts', async () =>
 	(await import('#lib/services/audioPlayer-test-fixtures.ts')).continuousDeckModule()
@@ -33,10 +32,6 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
-
-function tracksOf(view: SharedCollectionView) {
-	return playableTracks(view.tracks);
-}
 
 function takesHandedToTheDeck(): (string | undefined)[] {
 	return attachedDeck().requests.map((request) => request.take.songTitle);

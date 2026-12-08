@@ -23,6 +23,8 @@ import {
 	createRealPlaylist,
 	mockPlaylist,
 	playlistPayload,
+	repeatedAudio,
+	SEEDED_MEMBER_COPIES,
 	songLyrics,
 	songTitle,
 	type RealPlaylist
@@ -384,7 +386,7 @@ test('1374_rule_7 P7: replay starts the first entry with shuffle off and on', as
 	await expect(page.locator('.queue-title')).toHaveText(titles);
 });
 
-test('REQ-SHARE-30 1374_rule_10 P8: the real playlist crosses and jumps between member albums', async ({
+test('REQ-SHARE-30 REQ-SHARE-31 1374_rule_10 P8: the real playlist crosses and jumps between member albums and serves each song its own file', async ({
 	visitor: page,
 	realPlaylist
 }) => {
@@ -404,6 +406,12 @@ test('REQ-SHARE-30 1374_rule_10 P8: the real playlist crosses and jumps between 
 	await row(page, 1).click();
 	await selected(page, 1);
 	expect(streamRequests).toEqual([]);
+
+	const firstSongAddress = realPlaylist.payload.entries[0].audio_url;
+	if (!firstSongAddress) throw new Error('The real playlist names no file for its first song');
+	const firstSong = await page.request.get(firstSongAddress);
+	expect(firstSong.ok()).toBe(true);
+	expect(await firstSong.body()).toEqual(repeatedAudio(SEEDED_MEMBER_COPIES));
 });
 
 test('REQ-SHARE-30: a playlist holding one take in two places crosses from the first place into the second and on to the song after it', async ({
@@ -421,6 +429,13 @@ test('REQ-SHARE-30: a playlist holding one take in two places crosses from the f
 	await expect(control(page, words['transport.pause'])).toBeVisible();
 
 	await seekToEndOfPlayingTake(page);
+	await selected(page, 3);
+
+	await row(page, 1).click();
+	await selected(page, 1);
+	await row(page, 2).click();
+	await selected(page, 2);
+	await row(page, 3).click();
 	await selected(page, 3);
 });
 

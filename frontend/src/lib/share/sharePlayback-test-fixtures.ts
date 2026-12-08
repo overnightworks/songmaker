@@ -8,6 +8,7 @@ import {
 	fromSharedAlbum,
 	fromSharedPlaylist,
 	fromSharedSong,
+	playableTracks,
 	type SharedCollectionView
 } from './sharedCollection';
 
@@ -102,6 +103,11 @@ export function albumView(slug = 'slug'): SharedCollectionView {
 			albumSong('s3', 'Third (unpicked)', 3, null, null)
 		]
 	});
+}
+
+// A share view's tracks as the page hands them to playback: the playable ones.
+export function tracksOf(view: SharedCollectionView) {
+	return playableTracks(view.tracks);
 }
 
 export function songView(): SharedCollectionView {
