@@ -26,13 +26,13 @@ signal = [
 scoring = [
     "songmaker[signal]",
     "audiobox-aesthetics>=0.0.4,<1",
-    "torch>=2.14,<2.15",
+    "torch>=2.14,<2.16",
     "torchaudio>=2.11,<3",
     "torchcodec>=0.14,<0.15",  # torchaudio 2.9+ decodes through torchcodec, whose minor tracks torch's
 ]
 whisper = [
     "faster-whisper>=1.1,<2",
-    "torch>=2.14,<2.15",
+    "torch>=2.14,<2.16",
     "songmaker[signal]",
     "numba",
 ]
