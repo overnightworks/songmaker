@@ -1,8 +1,0 @@
-claim_id = "25e97d307eb8424d8954bbf62e90044d"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
-role = "builder"
-base = "46f68e08e37500ab4d751a270236f0b2b2ca57fb"
-branch = "claude/issue-2217-webkit-error-page-recovers"
-scope = [".github/workflows/e2e.yml", "docs/testing.md", "frontend/e2e", "frontend/playwright.config.ts", "frontend/src/lib/api/fetch.ts", "frontend/src/lib/stores/jobs.test.ts", "frontend/src/routes/+error.svelte", "frontend/src/routes/error.test.ts", "tests/workflows/test_ci_quality_gate.py"]
-opened_commit = "8d3d00012bc009cd967e79bce32c3f04a9c5816a"
-whole_reason = "The fallback and the WebKit cell that proves it land together; the cell alone would be red, the fallback alone unproven."
