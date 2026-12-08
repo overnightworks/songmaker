@@ -29,7 +29,8 @@ import { BASE_URL, runMarker, seedAccount, signedInApi, type SeededAccount } fro
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const SESSION_PROBE_PATH = '/auth/session';
-const SESSION_REFUSED = [{ path: '/api/auth/me', statuses: [401] }];
+const SESSION_ENDPOINT_PATH = '/api/auth/me';
+const SESSION_REFUSED = [{ path: SESSION_ENDPOINT_PATH, statuses: [401] }];
 const FAILED_SIGN_IN_REFUSED = [{ path: '/auth/callback', statuses: [403] }];
 const AUTHORIZATION_ENDPOINT_SUFFIX = '/protocol/openid-connect/auth';
 const LOGOUT_ENDPOINT_SUFFIX = '/protocol/openid-connect/logout';
@@ -127,7 +128,7 @@ test.describe('with the service worker installed', () => {
 		context.on('request', (request) => {
 			const { pathname, search } = new URL(request.url());
 			if (pathname === SIGN_IN_START_PATH) signInStarts.push(search);
-			if (pathname === '/api/auth/me') sessionRequests.push(request.url());
+			if (pathname === SESSION_ENDPOINT_PATH) sessionRequests.push(request.url());
 		});
 
 		await openAddressThatSendsToSignIn(page, '/library');
@@ -169,7 +170,7 @@ test('the session probe answers 204 for a live session and 401, never a redirect
 test('an API request without a session is refused with 401 and nothing redirects it', async ({
 	request
 }) => {
-	const response = await request.get('/api/auth/me', { maxRedirects: 0 });
+	const response = await request.get(SESSION_ENDPOINT_PATH, { maxRedirects: 0 });
 
 	expect(response.status()).toBe(401);
 });
@@ -310,7 +311,7 @@ test('an open page whose session ended on the server leaves for the sign-in star
 	const guard = new FlowGuard(page, { refusalsExpectedOn: [{ path: '/api/', statuses: [401] }] });
 	await signInAs(page, account);
 	// Finish this empty account's initial requests before revoking the session they use.
-	const initialPaths = ['/api/auth/me'];
+	const initialPaths = [SESSION_ENDPOINT_PATH];
 	if (shell === 'desktop') {
 		initialPaths.push(
 			'/api/albums',
