@@ -1,5 +1,5 @@
 claim_id = "9028df34054f41d2bf99fe56ca5e5df8"
-agent = "Claude 35ab056f-8ab0-4d7e-a2fd-ee661a5dc1d4"
+agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
 role = "builder"
 base = "46f68e08e37500ab4d751a270236f0b2b2ca57fb"
 branch = "claude/issue-3720-session-gate"
