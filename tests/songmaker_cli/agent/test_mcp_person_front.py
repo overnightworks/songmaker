@@ -497,7 +497,7 @@ def test_the_resource_metadata_names_the_derived_url_and_the_issuer(mcp: McpWorl
 # -- configuration -----------------------------------------------------------------
 
 
-def test_with_the_mcp_values_unset_post_answers_403_and_get_and_metadata_answer_html(
+def test_with_the_mcp_values_unset_post_answers_403_and_get_and_metadata_are_closed_addresses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pg_factory: sessionmaker,
     lifespans: ExitStack,
 ) -> None:
@@ -508,8 +508,7 @@ def test_with_the_mcp_values_unset_post_answers_403_and_get_and_metadata_answer_
     metadata = world.world.client.get("/.well-known/oauth-protected-resource/mcp")
 
     assert (posted.status_code, posted.json()) == (403, {"detail": "Missing Origin header"})
-    for page in (fetched, metadata):
-        assert page.headers["content-type"].startswith("text/html")
+    assert (fetched.status_code, metadata.status_code) == (401, 401)
     assert "www-authenticate" not in {*posted.headers, *fetched.headers, *metadata.headers}
 
 

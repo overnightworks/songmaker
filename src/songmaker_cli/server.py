@@ -95,11 +95,16 @@ from songmaker_cli.refusals import (
     refusal_handler,
 )
 from songmaker_cli.request_policies import (
+    API_PATH_PREFIX,
+    MEDIA_PATH_PREFIX,
+    SHARED_PATH_PREFIX,
     SIGN_IN_PATHS,
+    STATIC_ASSET_PREFIX,
     build_body_size_policy,
     build_csrf_origin_policy,
     build_rate_limit_policy,
     build_security_headers_policy,
+    build_session_gate,
 )
 from songmaker_cli.settings import DEFAULT_SERVER_PORT, RealmSettings, Settings, get_settings
 from songmaker_cli.timestamps import utcnow
@@ -267,9 +272,12 @@ def build_web_auth(
     """The composition call: webauth's stack with songmaker's own layers in its two slots.
 
     Outermost first, the whole stack is: the request line and the client-address writer
-    (`front`), `outside`, webauth's security headers, path refusal, body limit, rate limit, bearer
-    gate and CSRF origin check, then `inside`. A layer in `outside` sees every refusal of the
-    stack with its headers; one in `inside` sees only the requests the stack admitted.
+    (`front`), `outside`, webauth's security headers, path refusal, body limit, rate limit, store
+    outage, bearer gate, CSRF origin check and session gate, then `inside`. A layer in `outside`
+    sees every refusal of the stack with its headers; one in `inside` sees only the requests the
+    stack admitted. The session gate decides before routing which requests need a session
+    (`build_session_gate`), so a refusal never costs a route and a write is origin-checked before
+    it renews a session.
     WARNING: reordering the entries of the two slots changes security behavior.
     """
     client = build_oidc_client_config(settings, realm)
@@ -288,6 +296,7 @@ def build_web_auth(
             sessions=DatabaseSessionTransaction(ctx.db),
         ),
         front=parse_trusted_proxies(settings),
+        gate=build_session_gate(),
         outside=(
             # The deadline bounds the whole raw exchange of the one SSE path it governs; gzip
             # compresses the finished response once and forwards `text/event-stream` untouched.
@@ -381,11 +390,10 @@ def create_app(
 
     @app.exception_handler(404)
     def spa_fallback(request: Request, exc: HTTPException) -> HTMLResponse | JSONResponse:
-        if request.url.path.startswith(("/api/", "/audio/")):
+        if request.url.path.startswith((API_PATH_PREFIX, MEDIA_PATH_PREFIX)):
             return not_found_response(request, exc)
         if (
-            not request.url.path.startswith("/_app/")
-            and not request.url.path.startswith("/shared/")
+            not request.url.path.startswith((STATIC_ASSET_PREFIX, SHARED_PATH_PREFIX))
             and request.url.path not in ROOT_STATIC_PATHS
             and page_shell is not None
         ):

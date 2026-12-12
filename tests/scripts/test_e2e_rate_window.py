@@ -13,7 +13,7 @@ import pytest
 from logline import REQUEST_EVENT
 from logline.testing import configured
 from support.request_lines import request_lines
-from support.web_app import make_test_app
+from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.request_policies import (
     API_BUDGET_NAME,
@@ -35,7 +35,9 @@ def policy():
     return build_rate_limit_policy(Settings())
 
 
-def request_line(route: str | None, seconds: float, ip: str = RUNNER_IP) -> str:
+def request_line(
+    route: str | None, seconds: float, ip: str = RUNNER_IP, status: int = 200,
+) -> str:
     at = RUN_START + timedelta(seconds=seconds)
     return json.dumps({
         "ts": at.isoformat().replace("+00:00", "Z"),
@@ -45,7 +47,7 @@ def request_line(route: str | None, seconds: float, ip: str = RUNNER_IP) -> str:
         "outcome": "ok",
         "method": "GET",
         "route": route,
-        "status": 200,
+        "status": status,
         "ip": ip,
     })
 
@@ -63,6 +65,25 @@ def request_line(route: str | None, seconds: float, ip: str = RUNNER_IP) -> str:
 def test_a_line_without_a_routed_request_is_skipped(line: str) -> None:
     """defect:#1555 -- only the request lines that name a route are counted."""
     assert rate_window.parse_request_record(line) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "spends_api_budget"),
+    [
+        pytest.param(302, True, id="signed-out page sent to sign-in"),
+        pytest.param(401, True, id="signed-out fetch refused"),
+        pytest.param(429, False, id="refused by the limiter itself"),
+    ],
+)
+def test_a_request_no_route_answered_spends_the_api_budget_only_when_the_session_gate_refused_it(
+    policy, status: int, spends_api_budget: bool,
+) -> None:
+    """The limiter runs before the gate, so the gate's refusals are traffic the budget saw."""
+    lines = [request_line(None, 0, status=status)]
+
+    peak = rate_window.busiest_window(lines, policy, policy.default)
+
+    assert (peak is not None) is spends_api_budget
 
 
 def test_a_request_line_yields_its_client_route_and_time() -> None:
@@ -170,6 +191,35 @@ def test_each_budget_is_measured_over_its_own_window(policy, path: str, budget_o
     assert rate_window.busiest_window(beyond, policy, budget).request_count == 1
 
 
+def record_of_the_line_the_server_writes(
+    tmp_path: Path, pg_factory, capsys: pytest.CaptureFixture[str],
+    path: str, expected_status: int, *, signed_in: bool,
+) -> rate_window.RequestRecord:
+    server_app, _ = make_test_app(
+        tmp_path, lambda session: seed_user(session, "felix", "user"), factory=pg_factory,
+    )
+    cookies = sign_in_as(server_app, "felix").cookies if signed_in else None
+
+    async def request() -> None:
+        transport = httpx.ASGITransport(app=server_app.app, client=(RUNNER_IP, 55000))
+        async with httpx.AsyncClient(
+            transport=transport, base_url="https://testserver", cookies=cookies,
+        ) as client:
+            response = await client.get(path, headers={"Accept": "text/html"})
+            assert response.status_code == expected_status
+
+    before = datetime.now(timezone.utc)
+    with configured("songmaker-web"):
+        asyncio.run(request())
+    after = datetime.now(timezone.utc)
+
+    (line,) = request_lines(capsys.readouterr().out)
+    record = rate_window.parse_request_record(json.dumps(line))
+    assert record is not None
+    assert before <= record.at <= after
+    return record
+
+
 @pytest.mark.parametrize(
     ("path", "route", "budget_name"),
     [
@@ -182,21 +232,21 @@ def test_the_request_line_the_server_writes_names_a_route_that_spends_its_paths_
     path: str, route: str, budget_name: str,
 ) -> None:
     """defect:#1576 -- the report that sizes the E2E rate limit reads the line the server writes."""
-    server_app, _ = make_test_app(tmp_path, factory=pg_factory)
+    record = record_of_the_line_the_server_writes(
+        tmp_path, pg_factory, capsys, path, 404, signed_in=True,
+    )
 
-    async def request() -> None:
-        transport = httpx.ASGITransport(app=server_app.app, client=(RUNNER_IP, 55000))
-        async with httpx.AsyncClient(transport=transport, base_url="https://testserver") as client:
-            assert (await client.get(path)).status_code == 401
-
-    before = datetime.now(timezone.utc)
-    with configured("songmaker-web"):
-        asyncio.run(request())
-    after = datetime.now(timezone.utc)
-
-    (line,) = request_lines(capsys.readouterr().out)
-    record = rate_window.parse_request_record(json.dumps(line))
-    assert record is not None
     assert (record.client_ip, record.route) == (RUNNER_IP, route)
     assert rate_window.budget_spent_by(record, policy).name == budget_name
-    assert before <= record.at <= after
+
+
+def test_the_request_line_of_a_signed_out_page_the_gate_refused_spends_the_api_budget(
+    tmp_path: Path, pg_factory, capsys: pytest.CaptureFixture[str], policy,
+) -> None:
+    """The limiter runs before the gate, so the report counts the request it sent to sign-in."""
+    record = record_of_the_line_the_server_writes(
+        tmp_path, pg_factory, capsys, "/library", 302, signed_in=False,
+    )
+
+    assert (record.client_ip, record.route) == (RUNNER_IP, None)
+    assert rate_window.budget_spent_by(record, policy) is policy.default

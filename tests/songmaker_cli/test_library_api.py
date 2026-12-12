@@ -828,21 +828,21 @@ def test_an_admins_listen_returns_the_window_of_places_asked_for(
 
 
 @pytest.mark.parametrize(
-    ("path", "status"),
-    [
-        ("/api/library/continue", 404),
-        ("/api/library/listen", 401),
-        ("/api/library/write", 401),
-    ],
-    ids=["continue-is-gone", "listen-needs-a-session", "write-needs-a-session"],
+    "path",
+    ["/api/library/listen", "/api/library/write"],
+    ids=["listen-needs-a-session", "write-needs-a-session"],
 )
-def test_home_lists_answer_only_a_signed_in_musician_and_continue_is_gone(
-    library_ctx: tuple[object, object], path: str, status: int,
+def test_home_lists_answer_only_a_signed_in_musician(
+    library_ctx: tuple[object, object], path: str,
 ) -> None:
     _factory, ctx = library_ctx
     signed_out = web_client(make_router_app(ctx))
 
-    assert signed_out.get(path).status_code == status
+    assert signed_out.get(path).status_code == 401
+
+
+def test_the_continue_list_is_gone(alice: TestClient) -> None:
+    assert alice.get("/api/library/continue").status_code == 404
 
 
 @pytest.mark.parametrize(

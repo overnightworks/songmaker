@@ -14,9 +14,11 @@ policy that classifies each path is importable:
 
 A request line carries the route template, never the path, so the policy classifies
 the template; a request no route answered (a document, a static file, a 404) has none
-and is not counted. A request the limiter refused is logged, since the request line
-sits outside it, but the refusal answers before routing and has no route, so the peak
-does not count it.
+and is not counted. The rate limiter runs before the session gate, so a signed-out
+request the gate refuses (a 302 to sign-in, a 401) spent budget though no route answered
+it; its line names no path to classify, so the peak counts it against the API budget.
+A request the limiter refused is logged, since the request line sits outside it, but
+the refusal answers before routing and has no route, so the peak does not count it.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 
 from logline import REQUEST_EVENT
@@ -44,11 +47,15 @@ SIGN_IN_BUDGET_PATHS: Final = frozenset(
 )
 
 
+# The answers of the session gate to a request without a live session; no route answered them.
+SESSION_GATE_REFUSAL_STATUSES: Final = frozenset({HTTPStatus.FOUND, HTTPStatus.UNAUTHORIZED})
+
+
 @dataclass(frozen=True)
 class RequestRecord:
     at: datetime
     client_ip: str
-    route: str
+    route: str | None
 
 
 @dataclass(frozen=True)
@@ -59,21 +66,26 @@ class WindowPeak:
 
 
 def parse_request_record(line: str) -> RequestRecord | None:
-    """The routed request a JSON log line carries, or None for any other line."""
+    """The request a JSON log line carries if a route or the session gate answered it; else None."""
     try:
         entry = json.loads(line)
     except json.JSONDecodeError:
         return None
-    if not isinstance(entry, dict) or entry.get("event") != REQUEST_EVENT or not entry.get("route"):
+    if not isinstance(entry, dict) or entry.get("event") != REQUEST_EVENT:
+        return None
+    route = entry.get("route")
+    if not route and entry.get("status") not in SESSION_GATE_REFUSAL_STATUSES:
         return None
     return RequestRecord(
         at=datetime.fromisoformat(entry["ts"]),
         client_ip=entry["ip"],
-        route=entry["route"],
+        route=route or None,
     )
 
 
 def budget_spent_by(record: RequestRecord, policy: RateLimitPolicy) -> RateLimitBudget | None:
+    if record.route is None:
+        return policy.default
     if policy.is_exempt(record.route):
         return None
     if record.route in SIGN_IN_BUDGET_PATHS:

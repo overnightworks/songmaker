@@ -35,6 +35,7 @@ import {
 	expectLibraryWallLoaded,
 	loseNetwork,
 	nextSignInStart,
+	openAddressThatSendsToSignIn,
 	nameStartingWith,
 	openAlbumFromRail,
 	openHome,
@@ -370,12 +371,13 @@ test.describe('signed out', () => {
 		page,
 		context
 	}) => {
-		const guard = new FlowGuard(page, {
-			refusalsExpectedOn: [{ path: '/api/auth/me', statuses: [401] }]
-		});
+		const guard = new FlowGuard(page);
 		await stubIdentityProvider(context);
 
-		const [start] = await Promise.all([nextSignInStart(page), page.goto(LIBRARY_PATH)]);
+		const [start] = await Promise.all([
+			nextSignInStart(page),
+			openAddressThatSendsToSignIn(page, LIBRARY_PATH)
+		]);
 
 		expect(start.requested.searchParams.get(SIGN_IN_NEXT_PARAM)).toBe(LIBRARY_PATH);
 		expect(start.requested.search).toBe(`?${SIGN_IN_NEXT_PARAM}=%2Flibrary`);

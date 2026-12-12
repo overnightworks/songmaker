@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -20,7 +20,7 @@ from support.web_app import (
 )
 
 from songmaker_cli.db.models import Album, AvailableModel, Generation, Song, Version
-from songmaker_cli.refusals import Refusal
+from songmaker_cli.refusals import Refusal, install_refusal_handler
 from songmaker_cli.words import SOURCE_LANGUAGE, Key, text
 
 pytestmark = pytest.mark.integration
@@ -31,9 +31,10 @@ OWNER = "owner"
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> TestClient:
-    """The router app the tests build, with probe routes that refuse in each way."""
-    app: FastAPI = make_router_app(make_router_ctx(tmp_path, db=sessionmaker()))
+def client() -> TestClient:
+    """An app with the refusal handlers and probe routes that refuse in each way."""
+    app = FastAPI()
+    install_refusal_handler(app)
 
     @app.get("/probe/archived")
     def archived() -> None:

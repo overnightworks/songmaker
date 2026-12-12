@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
@@ -464,6 +465,23 @@ def _add_second_shared_audio_playlist_entry(session) -> None:
     ))
 
 
+# The session gate opens no path with a dot segment, so a signed-out request for one is refused
+# before any share route reads it.
+DOT_SEGMENT_FILENAMES = frozenset({
+    "admin_user/../../outside.mp3",
+    "admin_user/../admin_user/g1.mp3",
+})
+
+
+def _statuses_of_an_unshared_audio_request(candidates: Iterable[str]) -> dict[str, int]:
+    return {
+        filename: (
+            HTTPStatus.UNAUTHORIZED if filename in DOT_SEGMENT_FILENAMES else HTTPStatus.NOT_FOUND
+        )
+        for filename in candidates
+    }
+
+
 def _percent_encoded_dot_segments(path: str) -> str:
     """Keep dot segments intact because HTTP clients normalize them before sending."""
     return path.replace("..", "%2E%2E")
@@ -566,10 +584,10 @@ def test_shared_song_audio_authorization_matches_presented_share_selection(
     assert delivered_filenames == expected_filenames
     if configuration == "not_shared":
         assert shared_response.status_code == 404
-        assert all(status_code == 404 for status_code in candidate_statuses.values())
+        assert candidate_statuses == _statuses_of_an_unshared_audio_request(candidate_statuses)
         return
     if configuration == "traversal":
-        assert candidate_statuses["admin_user/../../outside.mp3"] == 404
+        assert candidate_statuses["admin_user/../../outside.mp3"] == HTTPStatus.UNAUTHORIZED
     assert shared_response.status_code == 200
     assert all(
         unauthed.get(audio_url).status_code == 200
@@ -660,10 +678,10 @@ def test_shared_playlist_audio_authorization_matches_presented_share_selection(
     assert delivered_filenames == expected_filenames
     if configuration == "not_shared":
         assert shared_response.status_code == 404
-        assert all(status_code == 404 for status_code in candidate_statuses.values())
+        assert candidate_statuses == _statuses_of_an_unshared_audio_request(candidate_statuses)
         return
     if configuration == "traversal":
-        assert candidate_statuses["admin_user/../../outside.mp3"] == 404
+        assert candidate_statuses["admin_user/../../outside.mp3"] == HTTPStatus.UNAUTHORIZED
     assert shared_response.status_code == 200
     assert all(
         unauthed.get(audio_url).status_code == 200
