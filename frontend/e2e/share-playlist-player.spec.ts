@@ -356,9 +356,7 @@ async function finishAndReplay(page: Page, order = [1, 2, 3]) {
 	await expect(control(page, words['transport.pause'])).toBeVisible();
 }
 
-test('P7: replay starts the first entry with shuffle off and on', async ({
-	visitor: page
-}) => {
+test('P7: replay starts the first entry with shuffle off and on', async ({ visitor: page }) => {
 	await openMock(page);
 	await row(page, 3).click();
 	await expect(control(page, words['transport.pause'])).toBeVisible();
