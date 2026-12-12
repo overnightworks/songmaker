@@ -1,0 +1,7 @@
+claim_id = "581fdf5c67014e3b9c2c4c20e82b76c4"
+agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
+role = "builder"
+base = "ba4583a26ebefcb816a1ded7dbdccd531fa1e08f"
+branch = "dependabot/uv/python-dependencies-efe50e041d"
+scope = ["uv.lock"]
+opened_commit = "8cc95c6f2ed3f6d2bb9e8b7f943a2a8decb91426"
