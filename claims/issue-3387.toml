@@ -1,0 +1,8 @@
+claim_id = "5a58a8dd65314f3e8103ceb44c5b95e1"
+agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
+role = "builder"
+base = "23bf27f078085c912e8424f268a4d66c25ee892f"
+branch = "claude/issue-3387-people-in-a-hopin-call-listen-to-one-tak"
+scope = ["docs/VISION.md", "docs/sharing.md", "frontend/src/lib", "src/songmaker_cli"]
+opened_commit = "979467c083cfa34bc4c063d2c4c63ae033fc8f99"
+whole_reason = "Listening together reaches the shared-take page, the player and the server path that keeps every listener in sync; split before the plan, no slice could be proven alone."
