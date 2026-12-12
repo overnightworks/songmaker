@@ -1,0 +1,8 @@
+claim_id = "ab9aa3bfb4124803b02f3222770a31fd"
+agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
+role = "builder"
+base = "e26e70903f294dd3e6224413dcbab3a72b5547d7"
+branch = "claude/issue-3795-songmaker-locks-redis-py-8-2-and-its-wak"
+scope = ["docs/acestep.md", "pyproject.toml", "quality/baseline.toml", "src/songmaker_acestep_worker/__main__.py", "src/songmaker_cli/app_context.py", "src/songmaker_cli/redis_client.py", "src/songmaker_cli/server.py", "src/songmaker_cli/worker_base.py", "tests/songmaker_cli", "tests/support/web_app.py", "uv.lock"]
+opened_commit = "32b43c142df5cab0491f8aefb4f72b312bf37415"
+whole_reason = "The redis floor and the wake client shaped for redis-py 5 change together, or the web and the workers follow wakes on a client the locked redis-py does not support."
