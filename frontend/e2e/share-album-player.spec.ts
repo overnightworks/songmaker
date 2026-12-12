@@ -522,6 +522,22 @@ test.describe('one engine', () => {
 		return requests;
 	}
 
+	function mediaRequestsOf(page: Page): URL[] {
+		const requests: URL[] = [];
+		page.on('request', (request) => {
+			if (request.resourceType() === 'media') requests.push(new URL(request.url()));
+		});
+		return requests;
+	}
+
+	async function seededSongFilePaths(page: Page): Promise<string[]> {
+		const slug = new URL(readSeededLibrary().albumShareUrl).pathname.split('/').at(-1);
+		const payload = await (await page.request.get(`/shared/${slug}`)).json();
+		return payload.songs.map(
+			(song: { audio_url: string }) => new URL(song.audio_url, page.url()).pathname
+		);
+	}
+
 	async function recordMediaEvents(page: Page): Promise<void> {
 		await page.addInitScript(() => {
 			const record: MediaEvents = { elements: 0, events: [] };
@@ -555,9 +571,10 @@ test.describe('one engine', () => {
 		visitor
 	}) => {
 		const { page } = visitor;
-		const requests = audioRequestsOf(page);
+		const requests = mediaRequestsOf(page);
 		await recordMediaEvents(page);
 		await openSeededAlbum(visitor);
+		const songFilePaths = await seededSongFilePaths(page);
 
 		await control(page, words['transport.play']).click();
 		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[1], 2, 3);
@@ -567,8 +584,8 @@ test.describe('one engine', () => {
 		expect({
 			elements,
 			leftTheElement: events.filter((event) => !event.startsWith('playing:')),
-			streams: requests.filter((url) => url.pathname.endsWith('/stream'))
-		}).toEqual({ elements: 1, leftTheElement: [], streams: [] });
+			requestsOutsideTheSongFiles: requests.filter((url) => !songFilePaths.includes(url.pathname))
+		}).toEqual({ elements: 1, leftTheElement: [], requestsOutsideTheSongFiles: [] });
 		expect(requests.length).toBeGreaterThan(0);
 	});
 
@@ -649,10 +666,9 @@ test.describe('one engine', () => {
 	test("REQ-SHARE-31: a shared album's song is the seeded take's own file", async ({ visitor }) => {
 		const { page } = visitor;
 		await openSeededAlbum(visitor);
-		const slug = new URL(readSeededLibrary().albumShareUrl).pathname.split('/').at(-1);
-		const payload = await (await page.request.get(`/shared/${slug}`)).json();
+		const [firstSongFilePath] = await seededSongFilePaths(page);
 
-		const song = await page.request.get(payload.songs[0].audio_url);
+		const song = await page.request.get(firstSongFilePath);
 
 		expect(song.ok()).toBe(true);
 		expect(await song.body()).toEqual(readFileSync(TAKE_FIXTURE));
