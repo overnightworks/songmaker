@@ -242,7 +242,7 @@ describe('shared album page', () => {
 		expect(active).toEqual([SECOND_LINE]);
 	});
 
-	it('#1374 rule 7: an album stops at its last song and Play again starts song 1', async () => {
+	it('an album stops at its last song and Play again starts song 1', async () => {
 		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
@@ -313,7 +313,7 @@ describe('shared album page', () => {
 		expect(target.querySelector('h1')?.textContent).toBe('Shared album');
 	});
 
-	it('1374_rule_2 opens the player page with the album queue', async () => {
+	it('opens the player page with the album queue', async () => {
 		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => album });
 		const target = document.createElement('div');
 		document.body.appendChild(target);

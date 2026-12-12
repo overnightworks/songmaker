@@ -134,7 +134,7 @@ describe('shared playlist page', () => {
 		expect(target.textContent).toContain('Album');
 	});
 
-	it('1374_rule_7 a playlist stops at its last song and Play again starts song 1', async () => {
+	it('a playlist stops at its last song and Play again starts song 1', async () => {
 		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => sharedPlaylist });
 		const target = document.createElement('div');
 		document.body.appendChild(target);

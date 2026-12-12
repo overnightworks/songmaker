@@ -247,7 +247,7 @@ test('1374_rule_5 P2: numbered rows name their album beneath the title', async (
 	}
 });
 
-test('1374_rule_5 P3: row play pause resume and return stay aligned', async ({ visitor: page }) => {
+test('P3: row play pause resume and return stay aligned', async ({ visitor: page }) => {
 	await openMock(page);
 	await row(page, 2).click();
 	await selected(page, 2);
@@ -292,7 +292,7 @@ test('1374_rule_14 P5: seek before Play stages a paused song and resumes there',
 	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(45);
 });
 
-test('1374_rule_5 P6: shuffle keeps the song playing and disabling it restores the order', async ({
+test('P6: shuffle keeps the song playing and disabling it restores the order', async ({
 	visitor: page,
 	realPlaylist
 }) => {
@@ -356,7 +356,7 @@ async function finishAndReplay(page: Page, order = [1, 2, 3]) {
 	await expect(control(page, words['transport.pause'])).toBeVisible();
 }
 
-test('1374_rule_7 P7: replay starts the first entry with shuffle off and on', async ({
+test('P7: replay starts the first entry with shuffle off and on', async ({
 	visitor: page
 }) => {
 	await openMock(page);
@@ -386,7 +386,7 @@ test('1374_rule_7 P7: replay starts the first entry with shuffle off and on', as
 	await expect(page.locator('.queue-title')).toHaveText(titles);
 });
 
-test('REQ-SHARE-30 REQ-SHARE-31 1374_rule_10 P8: the real playlist crosses and jumps between member albums and serves each song its own file', async ({
+test('REQ-SHARE-30 REQ-SHARE-31 P8: the real playlist crosses and jumps between member albums and serves each song its own file', async ({
 	visitor: page,
 	realPlaylist
 }) => {
@@ -414,14 +414,19 @@ test('REQ-SHARE-30 REQ-SHARE-31 1374_rule_10 P8: the real playlist crosses and j
 	expect(await firstSong.body()).toEqual(repeatedAudio(SEEDED_MEMBER_COPIES));
 });
 
-test('REQ-SHARE-30: a playlist holding one take in two places crosses from the first place into the second and on to the song after it', async ({
+test('REQ-SHARE-30: a playlist holding one take in its first and last place jumps between the two places and crosses through the place between', async ({
 	visitor: page
 }) => {
 	const payload = playlistPayload();
-	payload.entries[1].audio_url = payload.entries[0].audio_url;
-	payload.entries[1].generation_id = payload.entries[0].generation_id;
+	payload.entries[2].audio_url = payload.entries[0].audio_url;
+	payload.entries[2].generation_id = payload.entries[0].generation_id;
 	await openMock(page, payload);
 	await control(page, words['transport.play']).click();
+	await selected(page, 1);
+
+	await row(page, 3).click();
+	await selected(page, 3);
+	await row(page, 1).click();
 	await selected(page, 1);
 
 	await slider(page).fill((Number(await slider(page).getAttribute('max')) - 0.5).toFixed(1));
@@ -430,16 +435,9 @@ test('REQ-SHARE-30: a playlist holding one take in two places crosses from the f
 
 	await seekToEndOfPlayingTake(page);
 	await selected(page, 3);
-
-	await row(page, 1).click();
-	await selected(page, 1);
-	await row(page, 2).click();
-	await selected(page, 2);
-	await row(page, 3).click();
-	await selected(page, 3);
 });
 
-test('1374_rule_7 P9: the real playlist ends without wrapping and replays song one', async ({
+test('P9: the real playlist ends without wrapping and replays song one', async ({
 	visitor: page,
 	realPlaylist
 }) => {
