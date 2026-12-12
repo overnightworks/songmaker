@@ -1,0 +1,8 @@
+claim_id = "f19d780beb4d479086a201414bd4f74f"
+agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
+role = "builder"
+base = "e26e70903f294dd3e6224413dcbab3a72b5547d7"
+branch = "claude/issue-3796-mcp-server-is-renamed-to-what-it-is-b12"
+scope = [".importlinter", "docs/architecture.md", "scripts/check_no_silent_fallbacks.py", "scripts/check_type_findings.txt", "src/songmaker_cli/agent/tools.py", "src/songmaker_cli/cowriter", "src/songmaker_cli/mcp_server", "tests/scripts/test_check_no_silent_fallbacks.py", "tests/songmaker_cli", "tests/support/coherence_verdicts.py"]
+opened_commit = "c14bbd14874ae513f4f6fc1ae51bdb7654997ad4"
+whole_reason = "A package dissolve moves its modules, importers, contract and tests in one step, or the tree stops importing."
