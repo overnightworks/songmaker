@@ -298,6 +298,7 @@ const PLAYING_SONG = makeSong({
 function playing(songTitle = 'Tide'): PlaybackInfo {
 	return {
 		generation: TAKE,
+		audioUrl: '/audio/take.mp3',
 		songId: 's1',
 		songTitle,
 		artist: 'Artist',

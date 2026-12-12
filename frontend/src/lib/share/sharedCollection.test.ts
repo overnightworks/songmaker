@@ -6,7 +6,7 @@ import {
 	fromSharedPlaylist,
 	fromSharedSong,
 	playableTracks,
-	trackPlaybackInfo,
+	trackShown,
 	type SharedCollectionView
 } from './sharedCollection';
 
@@ -268,7 +268,7 @@ describe('playableTracks', () => {
 	});
 });
 
-describe('trackPlaybackInfo', () => {
+describe('trackShown', () => {
 	it('uses the collection title as the album for an album track', () => {
 		const view = fromSharedAlbum({
 			title: 'Neon Static',
@@ -285,7 +285,7 @@ describe('trackPlaybackInfo', () => {
 				}
 			]
 		});
-		const info = trackPlaybackInfo(view, view.tracks[0]);
+		const info = trackShown(view, view.tracks[0]);
 
 		expect(info.songId).toBe('s1');
 		expect(info.songTitle).toBe('First');
@@ -304,7 +304,7 @@ describe('trackPlaybackInfo', () => {
 			audio_url: '/audio/take3.mp3',
 			...media({ lyrics: 'the lantern hums', whisper_cues: CUES })
 		});
-		const info = trackPlaybackInfo(view, view.tracks[0]);
+		const info = trackShown(view, view.tracks[0]);
 
 		expect(info.lyrics).toBe('the lantern hums');
 		expect(info.generation.whisper_cues).toEqual(CUES);
@@ -327,7 +327,7 @@ describe('trackPlaybackInfo', () => {
 				}
 			]
 		});
-		const info = trackPlaybackInfo(view, view.tracks[0]);
+		const info = trackShown(view, view.tracks[0]);
 
 		expect(info.artist).toBe('Artist One');
 		expect(info.albumTitle).toBe('Album One');
@@ -341,7 +341,7 @@ describe('trackPlaybackInfo', () => {
 			audio_url: '/audio/solo.mp3',
 			...media()
 		});
-		const info = trackPlaybackInfo(view, view.tracks[0]);
+		const info = trackShown(view, view.tracks[0]);
 
 		expect(info.artist).toBe('Artist');
 		expect(info.albumTitle).toBe('Album');

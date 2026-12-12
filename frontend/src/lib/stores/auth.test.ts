@@ -314,6 +314,7 @@ describe('a request refused as a lost session', () => {
 	];
 	const aTake = {
 		generation: makeGeneration({ id: 'g-refused', song_id: 's-refused' }),
+		audioUrl: '/audio/take.mp3',
 		songId: 's-refused',
 		songTitle: 'Refused',
 		artist: 'Artist',
@@ -465,6 +466,7 @@ describe('the remembered playback across the session', () => {
 		const song = makeSong({ id: 's-session' });
 		audioPlayer.current = {
 			generation: makeGeneration({ id: 'g-session', song_id: song.id }),
+			audioUrl: '/audio/take.mp3',
 			songId: song.id,
 			songTitle: song.title,
 			artist: song.artist,

@@ -7,7 +7,6 @@ import {
 } from '#lib/test-utils/factories.ts';
 import { mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { QueueStreamManifest, QueueStreamTrackItem } from '#lib/api/types.ts';
 import { queryButtonByLabel } from '#lib/test-utils/accessible-name.ts';
 import { playButton } from '#lib/test-utils/transport-face.ts';
 import { words } from '#lib/words/en.ts';
@@ -92,42 +91,6 @@ class FakeAudio {
 	}
 }
 
-function track(index: number, overrides: Partial<QueueStreamTrackItem> = {}): QueueStreamTrackItem {
-	return {
-		key: `entry-${index}`,
-		index,
-		entry_id: `entry-${index}`,
-		generation_id: 'same-generation',
-		song_id: 'same-song',
-		song_title: 'Repeated take',
-		artist: 'Artist',
-		album_title: 'Album',
-		lyrics: 'old verse',
-		generation_number: 1,
-		mp3_path: 'take.mp3',
-		audio_url: '/audio/take.mp3',
-		seed: null,
-		model_mode: 'sft',
-		duration: 10,
-		start_offset: index * 10,
-		end_offset: (index + 1) * 10,
-		...overrides
-	};
-}
-
-function manifest(tracks: QueueStreamTrackItem[]): QueueStreamManifest {
-	return {
-		snapshot_id: 'snapshot',
-		stream_url: '/stream.mp3',
-		expires_at: '2099-01-01T00:00:00Z',
-		total_duration: tracks.reduce((total, item) => total + item.duration, 0),
-		tracks,
-		windowed: true,
-		skipped: [],
-		skipped_complete: true
-	};
-}
-
 function useDesktopLayout(): void {
 	vi.stubGlobal(
 		'matchMedia',
@@ -142,6 +105,7 @@ function barTake(songTitle = 'Opening Move'): PlaybackInfo {
 			generation_number: 2,
 			mp3_path: 'take.mp3'
 		}),
+		audioUrl: '/audio/take.mp3',
 		songId: 's1',
 		songTitle,
 		artist: 'Artist',
@@ -152,28 +116,6 @@ function barTake(songTitle = 'Opening Move'): PlaybackInfo {
 
 function loadTake(songTitle?: string): void {
 	audioPlayer.load(barTake(songTitle), { autoplay: false });
-}
-
-interface FakeLockScreen {
-	playbackState: MediaSessionPlaybackState;
-	// Every position state the lock screen was given; null clears it.
-	positions: (MediaPositionState | null)[];
-	setPositionState: (state?: MediaPositionState) => void;
-}
-
-function installLockScreen(): FakeLockScreen {
-	const lockScreen: FakeLockScreen = {
-		playbackState: 'none',
-		positions: [],
-		setPositionState(state) {
-			this.positions.push(state ?? null);
-		}
-	};
-	Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: lockScreen });
-	onTestFinished(() => {
-		Reflect.deleteProperty(navigator, 'mediaSession');
-	});
-	return lockScreen;
 }
 
 const NOW_PLAYING_BUTTON = `button[aria-label="${words['transport.nowPlaying']}"]`;
@@ -307,29 +249,23 @@ describe('PlayerBar stream boundaries', () => {
 		}
 	);
 
-	it("a start waiting over a take paused partway shows none of that take's position, on the phone's progress line or the lock screen (#1330)", async () => {
-		const lockScreen = installLockScreen();
+	it("a start waiting over a take paused partway shows none of that take's position on the phone's progress line", async () => {
 		loadPausedTake();
 		component = mount(PlayerBar, { target });
 		audio.currentTime = 5;
 		audio.fire('loadedmetadata');
 		audio.fire('timeupdate');
 		await tick();
-		const positionShown = () => ({
-			progressLine: target.querySelector<HTMLElement>('.mobile-progress-fill')?.style.width,
-			lockScreen: lockScreen.positions.at(-1)
-		});
-		const overThePausedTake = positionShown();
+		const progressLine = () =>
+			target.querySelector<HTMLElement>('.mobile-progress-fill')?.style.width;
+		const overThePausedTake = progressLine();
 
 		holdAlbumStart('awaiting-network');
 		await tick();
 
-		expect({ overThePausedTake, whileTheStartWaits: positionShown() }).toEqual({
-			overThePausedTake: {
-				progressLine: '25%',
-				lockScreen: { duration: 20, playbackRate: 1, position: 5 }
-			},
-			whileTheStartWaits: { progressLine: '0%', lockScreen: null }
+		expect({ overThePausedTake, whileTheStartWaits: progressLine() }).toEqual({
+			overThePausedTake: '25%',
+			whileTheStartWaits: '0%'
 		});
 	});
 
@@ -469,28 +405,6 @@ describe('PlayerBar stream boundaries', () => {
 		);
 	});
 
-	it.each([
-		{
-			start: 'waits for the network, like the bar (#1288)',
-			notice: 'awaiting-network',
-			reads: 'playing'
-		},
-		{
-			start: 'was paused from the lock screen, like a paused take (#1330)',
-			notice: 'idle',
-			reads: 'paused'
-		}
-	] as const)(
-		'the lock screen reads $reads while an album start $start',
-		async ({ notice, reads }) => {
-			const lockScreen = installLockScreen();
-			holdAlbumStart(notice);
-			await mountPlayerBar();
-
-			expect(lockScreen.playbackState).toBe(reads);
-		}
-	);
-
 	it('idle Play copy follows an open album interior', async () => {
 		openCollection.set({ kind: 'album', id: 'a1' });
 		selectedSongId.set(null);
@@ -543,31 +457,8 @@ describe('PlayerBar stream boundaries', () => {
 		expect(target.textContent).not.toContain('Keine Takes');
 	});
 
-	it('reacts at window boundaries even when adjacent entries use the same generation', async () => {
-		audioPlayer.loadStream(manifest([track(0), track(1)]), 0, { autoplay: false });
-		await mountPlayerBar();
-
-		const previous = queryButtonByLabel(target, words['transport.previous']);
-		const next = queryButtonByLabel(target, words['transport.next']);
-		expect(previous?.disabled).toBe(true);
-		expect(next?.disabled).toBe(false);
-
-		audio.currentTime = 15;
-		audio.fire('timeupdate');
-		await tick();
-
-		expect(previous?.disabled).toBe(false);
-		expect(next?.disabled).toBe(true);
-
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
-		await tick();
-
-		expect(previous?.disabled).toBe(true);
-		expect(next?.disabled).toBe(true);
-	});
-
 	it('keeps Play enabled and queues one loading tap until canplay', async () => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 		const play = target.querySelector<HTMLButtonElement>('.play-btn');
 		if (!play) throw new Error('Expected player Play button');
@@ -665,6 +556,7 @@ describe('PlayerBar take identifier', () => {
 					generation_number: 2,
 					mp3_path: 'take.mp3'
 				}),
+				audioUrl: '/audio/take.mp3',
 				songId: 's1',
 				songTitle: 'AMIF',
 				artist: 'Artist',
@@ -721,7 +613,7 @@ async function clickAndSettle(button: HTMLButtonElement = playButton(target)): P
 
 describe('PlayerBar transport labels', () => {
 	it('names the transport button after the state its click leaves', async () => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 		expect(playButton(target).getAttribute('aria-label')).toBe(words['transport.play']);
 
@@ -751,7 +643,7 @@ describe('PlayerBar Now Playing', () => {
 
 	it('opens Now Playing, and puts the docked panel away again on a second press', async () => {
 		nowPlayingDockable.set(true);
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 		// A panel in the page is a disclosure, not a dialog trigger.
 		expect(nowPlayingButton().getAttribute('aria-expanded')).toBe('false');
@@ -768,7 +660,7 @@ describe('PlayerBar Now Playing', () => {
 	});
 
 	it('names the full surface a dialog, which the bar only ever opens', async () => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 
 		expect(nowPlayingButton().getAttribute('aria-haspopup')).toBe('dialog');
@@ -780,7 +672,7 @@ describe('PlayerBar Now Playing', () => {
 
 	// "One player, never two": the full surface carries the only transport.
 	it('hides the transport bar under the full surface and brings it back on close', async () => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 		expect(target.querySelector('.player-bar')).not.toBeNull();
 
@@ -797,7 +689,7 @@ describe('PlayerBar Now Playing', () => {
 
 	it('keeps the transport bar while Now Playing is docked', async () => {
 		nowPlayingDockable.set(true);
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 
 		target.querySelector<HTMLButtonElement>(NOW_PLAYING_BUTTON)?.click();
@@ -836,7 +728,7 @@ describe('PlayerBar Now Playing', () => {
 			'matchMedia',
 			vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
 		);
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 
 		audio.readyState = HTMLMediaElement.HAVE_FUTURE_DATA;
@@ -866,7 +758,7 @@ describe('PlayerBar Now Playing', () => {
 	});
 
 	it('returns focus to the transport bar trigger the bar remounts with', async () => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 
 		target.querySelector<HTMLButtonElement>(NOW_PLAYING_BUTTON)?.click();
@@ -1143,7 +1035,7 @@ describe('PlayerBar mini player on the phone (#1058)', () => {
 		async ({ press, expectActed }) => {
 			vi.spyOn(playerStore, 'playNextSong').mockResolvedValue();
 			nowPlayingDockable.set(true);
-			audioPlayer.loadStream(manifest([track(0), track(1)]), 0, { autoplay: false });
+			loadTake();
 			await mountBar();
 			swipe(openTargets()[0], { rise: NOW_PLAYING_SWIPE_RISE_PX });
 			await tick();
@@ -1161,9 +1053,13 @@ describe('PlayerBar mini player on the phone (#1058)', () => {
 		{ step: words['transport.next'], action: 'playNextSong' as const }
 	])('steps with $step', async ({ step, action }) => {
 		const played = vi.spyOn(playerStore, action).mockResolvedValue();
-		audioPlayer.loadStream(manifest([track(0), track(1)]), 0, { autoplay: false });
-		audio.currentTime = step === words['transport.previous'] ? 15 : 0;
-		audio.fire('timeupdate');
+		queueContext.set({
+			type: 'playlist',
+			playlist: { id: 'mix', title: 'Mix' },
+			entries: [makePlaylistEntry({ id: 'first' }), makePlaylistEntry({ id: 'second' })],
+			index: 0
+		});
+		loadTake();
 		await mountBar();
 
 		bar().querySelector<HTMLButtonElement>(`button[aria-label="${step}"]`)?.click();
@@ -1268,7 +1164,7 @@ describe('PlayerBar failure line', () => {
 	async function mountPlayingFromNightdrive(): Promise<void> {
 		queueContext.set({ type: 'album', albumId: 'a1' });
 		albumList.set([albumItem({ share_slug: null, cover: null, title: 'Nightdrive' })]);
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 	}
 
@@ -1294,7 +1190,7 @@ describe('PlayerBar failure line', () => {
 			layout: 'desktop, after the take line',
 			arrange: useDesktopLayout,
 			failure: '.track-detail .error-text',
-			detailBeside: (why: string) => `${nowPlayingTakeLabel(null, 1)}${why}`
+			detailBeside: (why: string) => `${nowPlayingTakeLabel(7, 2)}${why}`
 		}
 	])('shows why playback stopped on the $layout', async ({ arrange, failure, detailBeside }) => {
 		arrange();
@@ -1350,7 +1246,7 @@ describe('PlayerBar offline strip (#1080)', () => {
 	}
 
 	beforeEach(() => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		component = mount(PlayerBar, { target });
 	});
 
@@ -1398,7 +1294,7 @@ describe('PlayerBar offline strip (#1080)', () => {
 
 describe('PlayerBar while typing on the phone', () => {
 	it('steps aside for the keyboard and comes back on leaving the field, with playback untouched', async () => {
-		audioPlayer.loadStream(manifest([track(0)]), 0, { autoplay: false });
+		loadTake();
 		await mountPlayerBar();
 		audio.readyState = HTMLMediaElement.HAVE_FUTURE_DATA;
 		target.querySelector<HTMLButtonElement>('.play-btn')?.click();
@@ -1473,11 +1369,10 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 		await mountPlayerBar();
 	}
 
-	function transportFacts(lockScreen: Pick<MediaSession, 'playbackState'>) {
+	function transportFacts() {
 		return {
 			main: playButton(target).getAttribute('aria-label'),
-			spinner: playButton(target).querySelector('.spinner') !== null,
-			lockScreen: lockScreen.playbackState
+			spinner: playButton(target).querySelector('.spinner') !== null
 		};
 	}
 
@@ -1487,14 +1382,9 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 	])(
 		'an offline $start shows the waiting transport from the tap: Pause with its spinner (#1312)',
 		async ({ tap }) => {
-			const lockScreen = installLockScreen();
 			await tap();
 
-			expect(transportFacts(lockScreen)).toEqual({
-				main: words['transport.pause'],
-				spinner: true,
-				lockScreen: 'playing'
-			});
+			expect(transportFacts()).toEqual({ main: words['transport.pause'], spinner: true });
 		}
 	);
 
@@ -1568,28 +1458,6 @@ describe('PlayerBar while a take stalls (#1234)', () => {
 			});
 		}
 	);
-
-	it.each([
-		{ moment: 'while it buffers', reach: () => vi.advanceTimersByTimeAsync(0) },
-		{
-			moment: 'while a recovery reload runs',
-			reach: () => vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS)
-		},
-		{ moment: 'while it waits for the network', reach: () => giveUpWhileOfflineAfterStall() }
-	])('the lock screen offers Pause $moment, like the bar', async ({ reach }) => {
-		const lockScreen = installLockScreen();
-		await stallWhilePlaying();
-		await reach();
-		await tick();
-		const whileWaiting = lockScreen.playbackState;
-
-		await clickAndSettle();
-
-		expect({ whileWaiting, afterPause: lockScreen.playbackState }).toEqual({
-			whileWaiting: 'playing',
-			afterPause: 'paused'
-		});
-	});
 
 	it.each([
 		// The lock screen's pause action is the player's own pause (stores/player.ts).

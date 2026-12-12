@@ -23,6 +23,8 @@ import {
 	createRealPlaylist,
 	mockPlaylist,
 	playlistPayload,
+	repeatedAudio,
+	SEEDED_MEMBER_COPIES,
 	songLyrics,
 	songTitle,
 	type RealPlaylist
@@ -44,7 +46,7 @@ const test = base.extend<{
 			viewport,
 			isMobile,
 			hasTouch,
-			// Independent visitors must not share the public endpoint's six-stream rate window.
+			// Independent visitors must not share the public endpoints' rate window.
 			extraHTTPHeaders: {
 				'x-forwarded-for': `192.0.2.${createHash('sha256').update(testInfo.testId).digest()[0] || 1}`
 			}
@@ -156,40 +158,25 @@ async function screenshot(page: Page, name: string, width: number) {
 	await page.screenshot({ path: `${directory}/playlist-${name}-${width}.png` });
 }
 
-async function requestStream(page: Page, playlist: RealPlaylist, start: () => Promise<void>) {
-	const manifestResponse = page.waitForResponse(
+async function startPlaying(page: Page, playlist: RealPlaylist, start: () => Promise<void>) {
+	const firstSong = page.waitForResponse(
 		(response) =>
-			response.url().endsWith(`${playlist.api}/stream`) && response.request().method() === 'POST'
+			new URL(response.url()).pathname === playlist.payload.entries[0].audio_url &&
+			response.status() === 206
 	);
 	await start();
-	const manifest = await manifestResponse;
-	expect(manifest.ok()).toBeTruthy();
-	const payload = await manifest.json();
-	expect(payload.tracks).toHaveLength(3);
-	return payload;
-}
-
-async function startStream(page: Page, playlist: RealPlaylist, start: () => Promise<void>) {
-	const audioResponse = page.waitForResponse(
-		(response) =>
-			/\/shared\/queue-streams\/[^/]+\/audio/.test(response.url()) && response.status() === 206
-	);
-	const payload = await requestStream(page, playlist, start);
-	const audio = await audioResponse;
-	expect(new URL(audio.url()).pathname).toBe(payload.stream_url);
+	const audio = await firstSong;
 	expect(audio.request().headers()['range']).toMatch(/^bytes=/);
 	expect(audio.headers()['content-range']).toMatch(/^bytes /);
 	expect(await audio.finished()).toBeNull();
 	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
-	return payload;
 }
 
 for (const height of [900, 600]) {
 	test(
 		`1374_rule_11 P1 at ${height}: playlist player stands ready before Play`,
 		{ tag: height === 600 ? ONLY_IN_SHELL.desktop : [] },
-		async ({ visitor: page, expectedRefusals }, info) => {
-			expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
+		async ({ visitor: page }, info) => {
 			if (info.project.name === 'desktop') await page.setViewportSize({ width: 1440, height });
 			await openMock(page);
 			await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
@@ -260,11 +247,7 @@ test('1374_rule_5 P2: numbered rows name their album beneath the title', async (
 	}
 });
 
-test('1374_rule_5 P3: classic row play pause resume and return stay aligned', async ({
-	visitor: page,
-	expectedRefusals
-}) => {
-	expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
+test('P3: row play pause resume and return stay aligned', async ({ visitor: page }) => {
 	await openMock(page);
 	await row(page, 2).click();
 	await selected(page, 2);
@@ -279,10 +262,8 @@ test('1374_rule_5 P3: classic row play pause resume and return stay aligned', as
 });
 
 test('1374_rule_2 P4: previous and next follow songs and stop at endpoints', async ({
-	visitor: page,
-	expectedRefusals
+	visitor: page
 }) => {
-	expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
 	await openMock(page);
 	await expect(control(page, words['nowPlaying.previousSong'])).toBeDisabled();
 	await control(page, words['transport.play']).click();
@@ -299,10 +280,8 @@ test('1374_rule_2 P4: previous and next follow songs and stop at endpoints', asy
 });
 
 test('1374_rule_14 P5: seek before Play stages a paused song and resumes there', async ({
-	visitor: page,
-	expectedRefusals
+	visitor: page
 }) => {
-	expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
 	await openMock(page);
 	await slider(page).fill('45');
 	await expect(slider(page)).toHaveValue('45');
@@ -313,26 +292,17 @@ test('1374_rule_14 P5: seek before Play stages a paused song and resumes there',
 	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(45);
 });
 
-test('1374_rule_5 P6: shuffle preserves the song across stream classic stream', async ({
+test('P6: shuffle keeps the song playing and disabling it restores the order', async ({
 	visitor: page,
 	realPlaylist
 }) => {
 	await page.goto(realPlaylist.url);
-	const initialStream = await startStream(page, realPlaylist, () =>
-		control(page, words['transport.play']).click()
-	);
+	await startPlaying(page, realPlaylist, () => control(page, words['transport.play']).click());
 	await selected(page, 1);
 	await currentCover(page, realCover(realPlaylist, 1));
 	await pinRandomDrawsToZero(page);
-	const classic = page.waitForResponse(
-		(response) =>
-			new URL(response.url()).pathname === realPlaylist.payload.entries[0].audio_url &&
-			response.ok()
-	);
+	const playedAt = Number(await slider(page).inputValue());
 	await control(page, words['share.shuffle']).click();
-	const classicResponse = await classic;
-	expect(classicResponse.status()).toBe(206);
-	expect(await classicResponse.finished()).toBeNull();
 	await expect(control(page, words['share.disableShuffle'])).toHaveAttribute(
 		'aria-pressed',
 		'true'
@@ -343,18 +313,15 @@ test('1374_rule_5 P6: shuffle preserves the song across stream classic stream', 
 		await expect(row(page, position).locator('.queue-subtitle')).toHaveText(albumTitle(position));
 	}
 	await currentCover(page, realCover(realPlaylist, 1));
-	// Chromium can reuse the loaded media for this URL without another audio response.
-	const restoredStream = await requestStream(page, realPlaylist, () =>
-		control(page, words['share.disableShuffle']).click()
-	);
-	// The server reuses the snapshot when the original queue order returns.
-	expect(restoredStream.stream_url).toBe(initialStream.stream_url);
 	await expect(control(page, words['transport.pause'])).toBeVisible();
-	const resumedAt = Number(await slider(page).inputValue());
-	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(resumedAt);
+	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(playedAt);
+	await control(page, words['share.disableShuffle']).click();
 	await expect(page.locator('.queue-title')).toHaveText([1, 2, 3].map(songTitle));
 	await selected(page, 1);
 	await currentCover(page, realCover(realPlaylist, 1));
+	await expect(control(page, words['transport.pause'])).toBeVisible();
+	const resumedAt = Number(await slider(page).inputValue());
+	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(resumedAt);
 });
 
 // The play button shows a spinner (aria-busy) while a selected take loads and
@@ -389,11 +356,7 @@ async function finishAndReplay(page: Page, order = [1, 2, 3]) {
 	await expect(control(page, words['transport.pause'])).toBeVisible();
 }
 
-test('1374_rule_7 P7: classic replay starts the first entry with shuffle off and on', async ({
-	visitor: page,
-	expectedRefusals
-}) => {
-	expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
+test('P7: replay starts the first entry with shuffle off and on', async ({ visitor: page }) => {
 	await openMock(page);
 	await row(page, 3).click();
 	await expect(control(page, words['transport.pause'])).toBeVisible();
@@ -421,12 +384,16 @@ test('1374_rule_7 P7: classic replay starts the first entry with shuffle off and
 	await expect(page.locator('.queue-title')).toHaveText(titles);
 });
 
-test('1374_rule_10 P8: real stream crosses and jumps between member albums', async ({
+test('REQ-SHARE-30 REQ-SHARE-31 P8: the real playlist crosses and jumps between member albums and serves each song its own file', async ({
 	visitor: page,
 	realPlaylist
 }) => {
+	const streamRequests: string[] = [];
+	page.on('request', (request) => {
+		if (new URL(request.url()).pathname.endsWith('/stream')) streamRequests.push(request.url());
+	});
 	await page.goto(realPlaylist.url);
-	await startStream(page, realPlaylist, () => control(page, words['transport.play']).click());
+	await startPlaying(page, realPlaylist, () => control(page, words['transport.play']).click());
 	await selected(page, 1);
 	await slider(page).fill((Number(await slider(page).getAttribute('max')) - 0.5).toFixed(1));
 	await selected(page, 2);
@@ -436,14 +403,44 @@ test('1374_rule_10 P8: real stream crosses and jumps between member albums', asy
 	await currentCover(page, realCover(realPlaylist, 3));
 	await row(page, 1).click();
 	await selected(page, 1);
+	expect(streamRequests).toEqual([]);
+
+	const firstSongAddress = realPlaylist.payload.entries[0].audio_url;
+	if (!firstSongAddress) throw new Error('The real playlist names no file for its first song');
+	const firstSong = await page.request.get(firstSongAddress);
+	expect(firstSong.ok()).toBe(true);
+	expect(await firstSong.body()).toEqual(repeatedAudio(SEEDED_MEMBER_COPIES));
 });
 
-test('1374_rule_7 P9: real stream ends without wrapping and replays song one', async ({
+test('REQ-SHARE-30: a playlist holding one take in its first and last place jumps between the two places and crosses through the place between', async ({
+	visitor: page
+}) => {
+	const payload = playlistPayload();
+	payload.entries[2].audio_url = payload.entries[0].audio_url;
+	payload.entries[2].generation_id = payload.entries[0].generation_id;
+	await openMock(page, payload);
+	await control(page, words['transport.play']).click();
+	await selected(page, 1);
+
+	await row(page, 3).click();
+	await selected(page, 3);
+	await row(page, 1).click();
+	await selected(page, 1);
+
+	await slider(page).fill((Number(await slider(page).getAttribute('max')) - 0.5).toFixed(1));
+	await selected(page, 2);
+	await expect(control(page, words['transport.pause'])).toBeVisible();
+
+	await seekToEndOfPlayingTake(page);
+	await selected(page, 3);
+});
+
+test('P9: the real playlist ends without wrapping and replays song one', async ({
 	visitor: page,
 	realPlaylist
 }) => {
 	await page.goto(realPlaylist.url);
-	await startStream(page, realPlaylist, () => control(page, words['transport.play']).click());
+	await startPlaying(page, realPlaylist, () => control(page, words['transport.play']).click());
 	await row(page, 3).click();
 	await selected(page, 3);
 	await finishAndReplay(page);
@@ -476,7 +473,6 @@ test('1374_rule_10 P11: missing words and failed covers recover on the next song
 	visitor: page,
 	expectedRefusals
 }) => {
-	expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
 	expectedRefusals.push({ path: `${PLAYLIST_API}/album-covers/2`, statuses: [404] });
 	const payload = playlistPayload();
 	payload.entries[0].lyrics = null;
@@ -501,10 +497,8 @@ test('1374_rule_10 P11: missing words and failed covers recover on the next song
 });
 
 test('1374_rule_16 P12: 24 rows remain reachable with bounded lyrics at full and short heights', async ({
-	visitor: page,
-	expectedRefusals
+	visitor: page
 }) => {
-	expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
 	const payload = playlistPayload(24);
 	payload.entries.forEach((entry) => {
 		entry.whisper_cues = Array.from({ length: 300 }, (_, i) => ({
@@ -560,8 +554,7 @@ for (const height of [900, 600]) {
 	test(
 		`1374_rule_11 P13 scrolling at ${height} keeps desktop transport and phone return available`,
 		{ tag: height === 600 ? ONLY_IN_SHELL.desktop : [] },
-		async ({ visitor: page, expectedRefusals }, info) => {
-			expectedRefusals.push({ path: `${PLAYLIST_API}/stream`, statuses: [404] });
+		async ({ visitor: page }, info) => {
 			if (info.project.name === 'desktop') await page.setViewportSize({ width: 1440, height });
 			await openMock(page, playlistPayload(24));
 			await control(page, words['transport.play']).click();
@@ -628,7 +621,7 @@ test('1374_rule_10 P14: uploaded cover mosaic revoke legal and signed-out rights
 	await expect(page.locator('.cover-art .playlist-cover-image')).toBeVisible();
 	await loadedImages(page.locator('.cover-art .playlist-cover-image'));
 	await rights(page, realPlaylist.payload);
-	await startStream(page, realPlaylist, () => control(page, words['transport.play']).click());
+	await startPlaying(page, realPlaylist, () => control(page, words['transport.play']).click());
 	await rights(page, realPlaylist.payload);
 	await realPlaylist.setUpload(false);
 	await page.reload();

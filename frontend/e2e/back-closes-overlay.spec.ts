@@ -1,12 +1,7 @@
 import { GROUPS, openSearchSheet, phoneSearchResult, searchSheet } from './phone-search';
 import { leaveNowPlayingForSong, openThisTakeFromBar } from './play-album';
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
-import {
-	mockPlaylist,
-	playlistPayload,
-	PLAYLIST_API,
-	PLAYLIST_URL
-} from './share-playlist-fixtures';
+import { mockPlaylist, playlistPayload, PLAYLIST_URL } from './share-playlist-fixtures';
 import { words } from '../src/lib/words/en';
 import {
 	accountCircle,
@@ -1108,9 +1103,7 @@ test.describe('Back closes the open overlay outside the library', () => {
 			hasTouch
 		});
 		const sharePage = await loggedOut.newPage();
-		const guard = new FlowGuard(sharePage, {
-			refusalsExpectedOn: [{ path: `${PLAYLIST_API}/stream`, statuses: [404] }]
-		});
+		const guard = new FlowGuard(sharePage);
 		try {
 			await mockPlaylist(sharePage, playlistPayload(24));
 			await sharePage.goto('/login');

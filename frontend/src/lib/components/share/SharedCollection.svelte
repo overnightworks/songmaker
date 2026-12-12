@@ -3,11 +3,11 @@
 	import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 	import {
 		playableTracks,
-		trackPlaybackInfo,
+		trackShown,
 		unplayableCollectionInfo,
 		type SharedCollectionView
 	} from '#lib/share/sharedCollection.ts';
-	import { SharePlayback, type ShareStreamFetcher } from '#lib/share/sharePlayback.svelte.ts';
+	import { SharePlayback } from '#lib/share/sharePlayback.svelte.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 	import { formatTime, titleInitials } from '#lib/utils/format.ts';
 	import { subscribeCompactLayout } from '#lib/utils/compact-layout.ts';
@@ -27,10 +27,9 @@
 		resource: SharedCollectionKind;
 		onretry?: () => void;
 		view: SharedCollectionView | null;
-		fetchStream: ShareStreamFetcher | null;
 	}
 
-	let { loading, errorKind, resource, onretry, view, fetchStream }: Props = $props();
+	let { loading, errorKind, resource, onretry, view }: Props = $props();
 
 	const playback = new SharePlayback();
 	let coverFailed = $state(false);
@@ -84,7 +83,7 @@
 	);
 	const stagedInfo = $derived.by(() => {
 		if (!view) return null;
-		if (stagedTrack) return trackPlaybackInfo(view, stagedTrack);
+		if (stagedTrack) return trackShown(view, stagedTrack);
 		return isCollection ? unplayableCollectionInfo(view, albumSubtitle) : null;
 	});
 
@@ -98,9 +97,8 @@
 	// run this again and unload what it just started.
 	$effect(() => {
 		const collection = view;
-		const streamFetcher = fetchStream;
 		if (!collection) return;
-		untrack(() => playback.start(collection, streamFetcher));
+		untrack(() => playback.start(collection));
 		return () => playback.stop();
 	});
 
@@ -220,7 +218,6 @@
 			unplayableNotice={nothingToPlay ? pageText('share.noAudio') : null}
 			lyricsEmptyLabel={pageText('share.noLyrics')}
 			lyricsCues={stagedTrack?.cues ?? null}
-			lyricsText={stagedTrack?.lyrics ?? null}
 		/>
 	{/if}
 

@@ -490,6 +490,7 @@ it('1354_rule_10: opening album B keeps the mark and Pause on queue source A', a
 	queueContext.set({ type: 'album', albumId: 'a' });
 	audioPlayer.current = {
 		generation: makeGeneration(),
+		audioUrl: '/audio/take.mp3',
 		songId: 's',
 		songTitle: 'Song',
 		artist: 'Artist',

@@ -180,4 +180,80 @@ describe('the continuous deck', () => {
 
 		expect(standby?.src).toBe('');
 	});
+
+	it('loads a take from the address it carries', () => {
+		const shared = makeInfo({
+			generation: makeGen({ id: 'g-shared', mp3_path: '' }),
+			audioUrl: '/shared/song/abc/audio/g-shared'
+		});
+
+		audioPlayer.load(shared);
+
+		expect(attachedDeck().requests[0].url).toBe('/shared/song/abc/audio/g-shared');
+	});
+
+	describe("following the seated owner's queue", () => {
+		it('followTheQueueOnTheDeck appends the take the seated owner plays after the playing one', () => {
+			audioPlayer.seat(seatedOwner({ takeAfter: (take) => (take === first ? second : null) }));
+			audioPlayer.load(first);
+
+			audioPlayer.followTheQueueOnTheDeck();
+
+			expect(attachedDeck().requests.map((request) => request.take)).toEqual([first, second]);
+		});
+
+		it('followTheQueueOnTheDeck drops what stood ahead when the owner names none after the playing one', () => {
+			audioPlayer.seat(seatedOwner({ takeAfter: () => null }));
+			playFirstWithSecondAppended();
+
+			audioPlayer.followTheQueueOnTheDeck();
+
+			expect(attachedDeck().drops).toBe(1);
+		});
+
+		it('followTheQueueOnTheDeck appends a take once however often it is asked', () => {
+			audioPlayer.seat(seatedOwner({ takeAfter: (take) => (take === first ? second : null) }));
+			audioPlayer.load(first);
+
+			audioPlayer.followTheQueueOnTheDeck();
+			audioPlayer.followTheQueueOnTheDeck();
+
+			expect(attachedDeck().requests.map((request) => request.take)).toEqual([first, second]);
+		});
+
+		it('without the deck, followTheQueueOnTheDeck readies no second element', () => {
+			continuousDecks.supported = false;
+			audioPlayer.seat(seatedOwner({ takeAfter: () => second }));
+			audioPlayer.load(first);
+			const elementsBefore = createdAudios.length;
+
+			audioPlayer.followTheQueueOnTheDeck();
+
+			expect(createdAudios).toHaveLength(elementsBefore);
+			expect(continuousDecks.attached).toHaveLength(0);
+		});
+	});
+
+	it('a jump to a later place, whose place carries its own id, of the take playing in an earlier one plays that later place', () => {
+		const sharedAddress = '/shared/playlist/abc/audio/entry';
+		const placeOne = makeInfo({
+			generation: makeGen({ id: 'entry-1', mp3_path: '', audio_duration_sec: 10 }),
+			audioUrl: sharedAddress
+		});
+		const placeThree = makeInfo({
+			generation: makeGen({ id: 'entry-3', mp3_path: '', audio_duration_sec: 10 }),
+			audioUrl: sharedAddress
+		});
+		audioPlayer.load(placeOne);
+		audioPlayer.preload(second);
+		holdTakes([placeOne, 0, 10], [second, 10, 20]);
+		fakeAudio.fire('canplay');
+		const left = attachedDeck();
+
+		audioPlayer.load(placeThree);
+
+		expect(audioPlayer.current).toBe(placeThree);
+		expect(left.closed).toBe(true);
+		expect(continuousDecks.attached).toHaveLength(2);
+	});
 });

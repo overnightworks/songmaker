@@ -209,6 +209,7 @@ describe('reference picker', () => {
 		audioPlayer.load(
 			{
 				generation: makeGeneration({ mp3_path: 'take.mp3' }),
+				audioUrl: '/audio/take.mp3',
 				songId: 's1',
 				songTitle: 'Opening Move',
 				artist: 'Artist',

@@ -1,5 +1,6 @@
 import { derived, get, writable } from 'svelte/store';
 import type { AlbumItem, GenerationItem, PlaylistEntryItem, SongItem } from '#lib/api/types.ts';
+import { takeAudioUrl } from '#lib/api/audio.ts';
 import { audioPlayer, type PlaybackInfo } from '#lib/services/audioPlayer.svelte.ts';
 import { type PlaybackSource } from '#lib/constants/now-playing.ts';
 import { albumList } from '#lib/stores/libraryData.ts';
@@ -176,8 +177,10 @@ function playlistEntryToGeneration(entry: PlaylistEntryItem): GenerationItem {
 export function playlistEntryToPlaybackInfo(entry: PlaylistEntryItem): PlaybackInfo {
 	const known = playbackInfoOfEntry.get(entry);
 	if (known) return known;
+	const generation = playlistEntryToGeneration(entry);
 	const info: PlaybackInfo = {
-		generation: playlistEntryToGeneration(entry),
+		generation,
+		audioUrl: takeAudioUrl(generation.mp3_path),
 		songId: entry.song_id,
 		songTitle: entry.song_title,
 		artist: entry.artist,
@@ -191,6 +194,7 @@ export function playlistEntryToPlaybackInfo(entry: PlaylistEntryItem): PlaybackI
 export function toPlaybackInfo(gen: GenerationItem, song: SongItem): PlaybackInfo {
 	return {
 		generation: gen,
+		audioUrl: takeAudioUrl(gen.mp3_path),
 		songId: song.id,
 		songTitle: song.title,
 		artist: song.artist,

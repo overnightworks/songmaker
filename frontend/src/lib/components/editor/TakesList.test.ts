@@ -776,6 +776,7 @@ describe('TakesList', () => {
 			const currentSong = song(versionedSongDefaults());
 			audioPlayer.current = {
 				generation: currentSong.generations[0],
+				audioUrl: '/audio/take.mp3',
 				songId: currentSong.id,
 				songTitle: currentSong.title,
 				artist: '',

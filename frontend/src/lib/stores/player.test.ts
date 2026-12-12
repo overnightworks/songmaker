@@ -72,6 +72,7 @@ import { ensureLastPlayedRead, resetLibraryOrderForTests } from './libraryOrder'
 import {
 	pendingStart,
 	playStartNotice,
+	setPendingStart,
 	transportOfTheStart,
 	waitingStartOf
 } from './playStartState';
@@ -120,7 +121,12 @@ import {
 	windowEnded
 } from './player';
 import { buildQueueViewModel, libraryQueueSkippedComplete, queueContext } from './queue';
-import { audioPlayer, RECOVERY_DEADLINE_MS } from '#lib/services/audioPlayer.svelte.ts';
+import {
+	audioPlayer,
+	RECOVERY_DEADLINE_MS,
+	STALL_RECOVERY_MS
+} from '#lib/services/audioPlayer.svelte.ts';
+import { makeInfo, stubPlayerGlobals } from '#lib/services/audioPlayer-test-fixtures.ts';
 import { recordSongListen } from '#lib/api/songs.ts';
 import { SharePlayback } from '#lib/share/sharePlayback.svelte.ts';
 import { fromSharedSong, type SharedCollectionView } from '#lib/share/sharedCollection.ts';
@@ -256,7 +262,6 @@ afterEach(() => {
 	libraryQueueSkipped.set([]);
 	libraryQueueSkippedComplete.set(true);
 	windowEnded.set(false);
-	audioPlayer.mode = 'classic';
 	audioPlayer.currentTime = 0;
 	audioPlayer.status = 'idle';
 	toasts.set([]);
@@ -433,7 +438,7 @@ describe('playback dispatch', () => {
 			moment: 'the end of its first song',
 			from: 'top' as const,
 			to: 'Second',
-			move: () => audioPlayer.seated.owner.onEnded?.('normal')
+			move: () => audioPlayer.seated.owner.onEnded?.()
 		},
 		{
 			moment: 'Next on its last song',
@@ -484,20 +489,13 @@ describe('playback dispatch', () => {
 			0
 		);
 
-		audioPlayer.seated.owner.onEnded?.('normal');
+		audioPlayer.seated.owner.onEnded?.();
 
 		expect(get(queueContext)).toEqual(playlistQueue(entries, 1));
 		expect(audioPlayer.load).toHaveBeenLastCalledWith(
 			expect.objectContaining({ songTitle: 'Second' }),
 			{ restart: true }
 		);
-	});
-
-	it('records window-end without starting another track', () => {
-		audioPlayer.seated.owner.onEnded?.('window-end');
-
-		expect(get(windowEnded)).toBe(true);
-		expect(audioPlayer.load).not.toHaveBeenCalled();
 	});
 
 	it('clears window-end when playback starts again', () => {
@@ -532,18 +530,18 @@ describe('playback dispatch', () => {
 		expect(recordSongListen).toHaveBeenNthCalledWith(2, song.id, null);
 	});
 
-	it('records a stream take when playback crosses into it', () => {
-		const firstSong = makeSong({ ...queuedSongDefaults(), id: 's-stream-listen-1' });
-		const secondSong = makeSong({ ...queuedSongDefaults(), id: 's-stream-listen-2' });
+	it('records a take the playhead crosses into', () => {
+		const firstSong = makeSong({ ...queuedSongDefaults(), id: 's-crossing-listen-1' });
+		const secondSong = makeSong({ ...queuedSongDefaults(), id: 's-crossing-listen-2' });
 		audioPlayer.status = 'playing';
 		audioPlayer.current = makePlayback(
-			makeGen({ ...genDefaults, id: 'g-stream-listen-1', song_id: firstSong.id }),
+			makeGen({ ...genDefaults, id: 'g-crossing-listen-1', song_id: firstSong.id }),
 			firstSong
 		);
 		audioPlayer.seated.owner.onPlaybackStarted?.();
 
 		audioPlayer.current = makePlayback(
-			makeGen({ ...genDefaults, id: 'g-stream-listen-2', song_id: secondSong.id }),
+			makeGen({ ...genDefaults, id: 'g-crossing-listen-2', song_id: secondSong.id }),
 			secondSong
 		);
 		audioPlayer.seated.owner.onCurrentChange?.(audioPlayer.current);
@@ -719,18 +717,15 @@ describe('playback dispatch', () => {
 	it('does not record while share playback owns the audio callback', () => {
 		const song = makeSong({ ...queuedSongDefaults(), id: 's-share-listen' });
 		const sharePlayback = new SharePlayback();
-		sharePlayback.start(
-			{
-				kind: 'song',
-				title: 'Shared song',
-				artist: 'Artist',
-				albumTitle: null,
-				year: null,
-				cover: null,
-				tracks: []
-			},
-			null
-		);
+		sharePlayback.start({
+			kind: 'song',
+			title: 'Shared song',
+			artist: 'Artist',
+			albumTitle: null,
+			year: null,
+			cover: null,
+			tracks: []
+		});
 		audioPlayer.current = makePlayback(
 			makeGen({ ...genDefaults, id: 'g-share-listen', song_id: song.id }),
 			song
@@ -899,6 +894,7 @@ describe('canPlay predicates', () => {
 		const s2 = makeSong({ ...queuedSongDefaults(), id: 's2', album_id: 'a2' });
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: 's1',
 			songTitle: '',
 			artist: '',
@@ -917,6 +913,7 @@ describe('canPlay predicates', () => {
 		});
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: 's1',
 			songTitle: '',
 			artist: '',
@@ -936,6 +933,7 @@ describe('canPlay predicates', () => {
 		});
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: 's1',
 			songTitle: '',
 			artist: '',
@@ -961,6 +959,7 @@ describe('canPlay predicates', () => {
 			});
 			const playing = {
 				generation: makeGen(genDefaults),
+				audioUrl: '/audio/take.mp3',
 				songId: 's1',
 				songTitle: '',
 				artist: '',
@@ -979,6 +978,7 @@ describe('canPlay predicates', () => {
 		const s2 = makeSong({ ...queuedSongDefaults(), id: 's2' });
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: 's2',
 			songTitle: '',
 			artist: '',
@@ -992,6 +992,7 @@ describe('canPlay predicates', () => {
 		const s1 = makeSong(queuedSongDefaults());
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: 's1',
 			songTitle: '',
 			artist: '',
@@ -1014,6 +1015,7 @@ describe('canPlay predicates', () => {
 		];
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: '',
 			songTitle: '',
 			artist: '',
@@ -1031,6 +1033,7 @@ describe('canPlay predicates', () => {
 		];
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: '',
 			songTitle: '',
 			artist: '',
@@ -1044,6 +1047,7 @@ describe('canPlay predicates', () => {
 		const entries = [makePlaylistEntry(playlistEntryDefaults)];
 		const cur = {
 			generation: makeGen(genDefaults),
+			audioUrl: '/audio/take.mp3',
 			songId: '',
 			songTitle: '',
 			artist: '',
@@ -1066,6 +1070,7 @@ describe('canPlay predicates', () => {
 		];
 		const cur = {
 			generation: makeGen({ ...genDefaults, id: 'g2', mp3_path: 'b.mp3' }),
+			audioUrl: '/audio/take.mp3',
 			songId: '',
 			songTitle: '',
 			artist: '',
@@ -1088,6 +1093,7 @@ describe('canPlay predicates', () => {
 		];
 		const cur = {
 			generation: makeGen({ ...genDefaults, id: 'g2', mp3_path: 'b.mp3' }),
+			audioUrl: '/audio/take.mp3',
 			songId: '',
 			songTitle: '',
 			artist: '',
@@ -1968,7 +1974,7 @@ describe('the queue names its next take', () => {
 		const preloaded = vi.mocked(audioPlayer.preload).mock.lastCall?.[0];
 		vi.mocked(fetchLibraryPoolQueue).mockClear();
 
-		audioPlayer.seated.owner.onEnded?.('normal');
+		audioPlayer.seated.owner.onEnded?.();
 
 		expect(audioPlayer.load).toHaveBeenLastCalledWith(preloaded);
 		expect(fetchLibraryPoolQueue).not.toHaveBeenCalled();
@@ -3436,17 +3442,6 @@ describe('jumpToQueueIndex', () => {
 		);
 		expect(get(queueContext)).toEqual(playlistQueue(entries, 1));
 	});
-
-	it('seeks the stream engine to the requested track when a shared-link stream is playing', () => {
-		const seekToStreamTrack = vi.spyOn(audioPlayer, 'seekToStreamTrack').mockReturnValue(true);
-		audioPlayer.mode = 'stream';
-		queueContext.set(playlistQueue([makePlaylistEntry({ ...playlistEntryDefaults, id: 'e1' })], 0));
-
-		jumpToQueueIndex(2);
-
-		expect(seekToStreamTrack).toHaveBeenCalledWith(2);
-		expect(audioPlayer.load).not.toHaveBeenCalled();
-	});
 });
 
 describe('openNowPlaying / closeNowPlaying', () => {
@@ -3804,18 +3799,15 @@ describe('remembering what the app plays', () => {
 
 	it('share playback is never saved', () => {
 		const sharePlayback = new SharePlayback();
-		sharePlayback.start(
-			{
-				kind: 'song',
-				title: 'Shared song',
-				artist: 'Artist',
-				albumTitle: null,
-				year: null,
-				cover: null,
-				tracks: []
-			},
-			null
-		);
+		sharePlayback.start({
+			kind: 'song',
+			title: 'Shared song',
+			artist: 'Artist',
+			albumTitle: null,
+			year: null,
+			cover: null,
+			tracks: []
+		});
 
 		playAndHide('g-resume-share');
 		sharePlayback.stop();
@@ -4141,7 +4133,7 @@ describe('restoring the last playback after a reload', () => {
 			await restoreLastPlayback();
 			expect(restoredLoad()).toMatchObject({ autoplay: false, startAt: SAVED_POSITION });
 			await playTheRestoredTake();
-			audioPlayer.seated.owner.onEnded?.('normal');
+			audioPlayer.seated.owner.onEnded?.();
 
 			expect(audioPlayer.current?.generation.id).toBe(nextTake.id);
 		}
@@ -4162,7 +4154,7 @@ describe('restoring the last playback after a reload', () => {
 
 			await restoreLastPlayback();
 			await playTheRestoredTake();
-			audioPlayer.seated.owner.onEnded?.('normal');
+			audioPlayer.seated.owner.onEnded?.();
 			audioPlayer.status = 'playing';
 			flushSync();
 
@@ -4274,7 +4266,7 @@ describe('restoring the last playback after a reload', () => {
 			await restoreLastPlayback();
 			audioPlayer.seated.owner.onPlaybackStarted?.();
 			audioPlayer.status = 'idle';
-			audioPlayer.seated.owner.onEnded?.('normal');
+			audioPlayer.seated.owner.onEnded?.();
 			audioPlayer.status = status;
 			serveAlbum();
 			await vi.waitFor(() => expect(audioPlayer.preload).toHaveBeenCalledWith(expect.anything()));
@@ -4484,12 +4476,20 @@ describe('a share link that takes the player (#1391)', () => {
 
 	let share: SharePlayback;
 
+	// What every take the player was handed shows of itself: only the share's
+	// song, from the share's own address, is ever loaded while a share is seated.
+	function takesLoaded() {
+		return vi.mocked(audioPlayer.load).mock.calls.map(([take]) => ({
+			songTitle: take.songTitle,
+			address: take.audioUrl.startsWith('/shared/'),
+			shared: take.generation.is_shared
+		}));
+	}
+	const sharedTake = { songTitle: 'Shared Song', address: true, shared: true };
+
 	beforeEach(() => {
 		currentUser.set(LISTENER);
 		share = new SharePlayback();
-		vi.spyOn(audioPlayer, 'loadUrl').mockImplementation((info) => {
-			audioPlayer.current = info;
-		});
 	});
 
 	afterEach(() => {
@@ -4515,7 +4515,7 @@ describe('a share link that takes the player (#1391)', () => {
 		'%s still waiting on the server when a share link takes the player loads nothing of the app',
 		async (kind) => {
 			const pending = await startWaitingOnTheServer(kind);
-			share.start(sharedSong(), null);
+			share.start(sharedSong());
 
 			pending.arrive();
 			await pending.settled;
@@ -4528,7 +4528,7 @@ describe('a share link that takes the player (#1391)', () => {
 		'%s, left behind for a share link, loads nothing once the listener is back',
 		async (kind) => {
 			const pending = await startWaitingOnTheServer(kind);
-			share.start(sharedSong(), null);
+			share.start(sharedSong());
 			share.stop();
 
 			pending.arrive();
@@ -4544,7 +4544,7 @@ describe('a share link that takes the player (#1391)', () => {
 			const pending = await startWaitingOnTheServer(kind);
 			void playIdleStart();
 			const pressKept = get(playStartNotice);
-			share.start(sharedSong(), null);
+			share.start(sharedSong());
 			share.stop();
 
 			pending.arrive();
@@ -4562,7 +4562,7 @@ describe('a share link that takes the player (#1391)', () => {
 		async (kind) => {
 			const ownTake = makePoolTake({ generation_id: 'own-take', song_id: 'own-song' });
 			const pending = await startWaitingOnTheServer(kind);
-			share.start(sharedSong(), null);
+			share.start(sharedSong());
 			share.stop();
 			const ownQueue = holdNextRequest<LibraryPoolQueue>(vi.mocked(fetchLibraryPoolQueue));
 
@@ -4582,26 +4582,26 @@ describe('a share link that takes the player (#1391)', () => {
 
 	it("leaves the share's own take in the player when the app's start arrives after Play", async () => {
 		const pending = await startWaitingOnTheServer('an album start');
-		share.start(sharedSong(), null);
+		share.start(sharedSong());
 		share.play();
 
 		pending.arrive();
 		await pending.settled;
 
 		expect(audioPlayer.current?.songTitle).toBe('Shared Song');
-		expect(audioPlayer.load).not.toHaveBeenCalled();
+		expect(takesLoaded()).toEqual([sharedTake]);
 	});
 
 	// A share page plays only what was shared, whatever reaches the app's Next.
 	it("the app's Next, pressed on a share page, plays nothing of the app's", () => {
 		songList.set([privateSong]);
 		queueContext.set({ type: 'album', albumId: PRIVATE_ALBUM_ID });
-		share.start(sharedSong(), null);
+		share.start(sharedSong());
 		share.play();
 
 		playNextSong();
 
-		expect(audioPlayer.load).not.toHaveBeenCalled();
+		expect(takesLoaded()).toEqual([sharedTake]);
 		expect(audioPlayer.current?.songTitle).toBe('Shared Song');
 	});
 
@@ -4611,7 +4611,7 @@ describe('a share link that takes the player (#1391)', () => {
 		audioPlayer.status = 'playing';
 		const whileTheAppPlays = { title: lockScreen.title, state: lockScreen.session.playbackState };
 
-		share.start(sharedSong(), null);
+		share.start(sharedSong());
 
 		expect({
 			whileTheAppPlays,
@@ -4684,6 +4684,130 @@ describe('collection transport', () => {
 			expect(get(pendingStart)).toBeNull();
 			expect(get(playStartNotice)).toBe('idle');
 			expect(get(shuffleEnabled)).toBe(true);
+		}
+	);
+});
+
+describe('what the lock screen shows of the app', () => {
+	const WAITING_SONG = { songTitle: 'Opening Move', artist: 'Artist', albumTitle: 'Nachtstrom' };
+	const PAST_THE_RECOVERY_DEADLINE_MS = RECOVERY_DEADLINE_MS + 1;
+
+	// An album start that could not read its takes offline, as the store holds it.
+	function holdAlbumStart(notice: 'awaiting-network' | 'gave-up-on-network' | 'idle'): void {
+		setPendingStart({ albumId: 'a1', songId: null, song: WAITING_SONG });
+		playStartNotice.set(notice);
+		onTestFinished(() => {
+			setPendingStart(null);
+		});
+	}
+
+	// The real engine on browser doubles, so a take's own stall drives the transport.
+	function playOnTheRealEngine() {
+		vi.mocked(audioPlayer.load).mockRestore();
+		const { fakeAudio } = stubPlayerGlobals();
+		vi.useFakeTimers({
+			toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+		});
+		onTestFinished(() => {
+			audioPlayer.destroy();
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		});
+		return fakeAudio;
+	}
+
+	async function stallWhilePlaying(): Promise<void> {
+		const fakeAudio = playOnTheRealEngine();
+		audioPlayer.load(makeInfo(), { autoplay: false });
+		await fakeAudio.play();
+		fakeAudio.fire('playing');
+		fakeAudio.fire('waiting');
+		flushSync();
+	}
+
+	it("a start waiting over a take paused partway shows none of that take's position", () => {
+		loadPausedTakeOfAnotherAlbum('Earlier Song');
+		audioPlayer.currentTime = 5;
+		audioPlayer.duration = 20;
+		onTestFinished(() => {
+			audioPlayer.duration = 0;
+		});
+		const lockScreen = watchLockScreen();
+		flushSync();
+		const overThePausedTake = lockScreen.session.positionStates.at(-1);
+
+		holdAlbumStart('awaiting-network');
+		flushSync();
+
+		expect({
+			overThePausedTake,
+			whileTheStartWaits: lockScreen.session.positionStates.at(-1)
+		}).toEqual({
+			overThePausedTake: { duration: 20, playbackRate: 1, position: 5 },
+			whileTheStartWaits: null
+		});
+	});
+
+	it.each([
+		{
+			start: 'waits for the network, like the bar',
+			notice: 'awaiting-network',
+			reads: 'playing'
+		},
+		{
+			start: 'was paused from the lock screen, like a paused take',
+			notice: 'idle',
+			reads: 'paused'
+		}
+	] as const)('the lock screen reads $reads while an album start $start', ({ notice, reads }) => {
+		const { session } = watchLockScreen();
+
+		holdAlbumStart(notice);
+		flushSync();
+
+		expect(session.playbackState).toBe(reads);
+	});
+
+	it('an offline take row start offers Pause on the lock screen from the tap', () => {
+		const { session } = watchLockScreen();
+		reportResourceStreamReachable(false);
+		playOnTheRealEngine();
+
+		audioPlayer.load(makeInfo());
+		flushSync();
+
+		expect(session.playbackState).toBe('playing');
+	});
+
+	it.each([
+		{ moment: 'while it buffers', reach: () => vi.advanceTimersByTimeAsync(0) },
+		{
+			moment: 'while a recovery reload runs',
+			reach: () => vi.advanceTimersByTimeAsync(STALL_RECOVERY_MS)
+		},
+		{
+			moment: 'while it waits for the network',
+			reach: async () => {
+				reportResourceStreamReachable(false);
+				await vi.advanceTimersByTimeAsync(PAST_THE_RECOVERY_DEADLINE_MS);
+			}
+		}
+	])(
+		'the lock screen offers Pause $moment, and reads Paused once it is paused',
+		async ({ reach }) => {
+			const { session } = watchLockScreen();
+			await stallWhilePlaying();
+			await reach();
+			flushSync();
+			const whileWaiting = session.playbackState;
+
+			pressLockScreenPause();
+			flushSync();
+
+			expect({ whileWaiting, afterPause: session.playbackState }).toEqual({
+				whileWaiting: 'playing',
+				afterPause: 'paused'
+			});
 		}
 	);
 });

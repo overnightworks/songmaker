@@ -1,4 +1,5 @@
 import { writable, derived, fromStore, get, readonly } from 'svelte/store';
+import { takeAudioUrl } from '#lib/api/audio.ts';
 import { NetworkError } from '#lib/api/fetch.ts';
 import { fetchLibraryPoolQueue, fetchSong } from '#lib/api/client.ts';
 import { recordSongListen } from '#lib/api/songs.ts';
@@ -350,6 +351,7 @@ function lockScreenTitleOf(song: SongItem): LockScreenTitle {
 
 function poolTakeToPlaybackInfo(take: LibraryPoolTakeItem): PlaybackInfo {
 	return {
+		audioUrl: takeAudioUrl(take.mp3_path),
 		generation: {
 			id: take.generation_id,
 			song_id: take.song_id,
@@ -765,7 +767,6 @@ export function canPlayPrevSong(
 	songs: SongItem[],
 	ctx: QueueContext
 ): boolean {
-	if (audioPlayer.mode === 'stream') return audioPlayer.canPrevStreamTrack;
 	if (!current) return false;
 	if (ctx.type === 'playlist' || (ctx.takes && ctx.takes.length > 0)) {
 		return adjacentQueueTake(ctx, songs, current, -1).kind === 'take';
@@ -781,7 +782,6 @@ export function canPlayNextSong(
 	ctx: QueueContext,
 	_shuffle = false
 ): boolean {
-	if (audioPlayer.mode === 'stream') return audioPlayer.canNextStreamTrack;
 	if (!current) return false;
 	if (ctx.type === 'playlist' || (ctx.takes && ctx.takes.length > 0)) {
 		return adjacentQueueTake(ctx, songs, current).kind === 'take';
@@ -843,15 +843,10 @@ function setAlbumQueueTakes(
 
 songList.subscribe(followPicksAheadInAlbumQueue);
 
-// Plays the queue row at `index` in whatever queue context is active. A
-// shared-link stream, native (library/album), and playlist contexts each
-// keep their own index semantics, so this dispatches to the matching
+// Plays the queue row at `index` in whatever queue context is active. Native
+// (library/album) and playlist contexts each keep their own index semantics, so this dispatches to the matching
 // internal player rather than duplicating that logic at the call site.
 export function jumpToQueueIndex(index: number): void {
-	if (audioPlayer.mode === 'stream') {
-		audioPlayer.seekToStreamTrack(index);
-		return;
-	}
 	const ctx = get(queueContext);
 	if (ctx.type === 'playlist') {
 		playPlaylistIndex(ctx, index, { restart: true });
@@ -1370,11 +1365,7 @@ export async function navigateToPlaying(): Promise<void> {
 	await revealPlayingSong(song, cur.generation.id);
 }
 
-function handlePlaybackEnded(reason: 'normal' | 'window-end' = 'normal'): void {
-	if (reason === 'window-end') {
-		windowEnded.set(true);
-		return;
-	}
+function handlePlaybackEnded(): void {
 	void playNextSongOnceRestoredAlbumIsGathered();
 }
 
@@ -1529,7 +1520,6 @@ const appOwner: SeatedOwner = {
 	onEnded: handlePlaybackEnded,
 	onPlaybackStarted: handlePlaybackStarted,
 	onAuthLost: handleSessionLost,
-	onStreamRebuild: null,
 	onCurrentChange: handleCurrentChange,
 	takeAfter,
 	onTakeSkipped: recordSkippedTake,

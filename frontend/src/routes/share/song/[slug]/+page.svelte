@@ -45,11 +45,4 @@
 	>
 </svelte:head>
 
-<SharedCollection
-	{loading}
-	{errorKind}
-	resource="song"
-	onretry={() => fetchData(slug)}
-	{view}
-	fetchStream={null}
-/>
+<SharedCollection {loading} {errorKind} resource="song" onretry={() => fetchData(slug)} {view} />

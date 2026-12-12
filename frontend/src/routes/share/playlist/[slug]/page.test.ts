@@ -1,9 +1,7 @@
 import { mount, tick, unmount } from 'svelte';
 import { words } from '#lib/words/en.ts';
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { QueueStreamManifest } from '#lib/api/types.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
-import { hangsUntilAborted } from '#lib/test-utils/network.ts';
 
 vi.mock('$app/state', () => ({ page: { params: { slug: 'shared-playlist' } } }));
 
@@ -63,37 +61,6 @@ const sharedPlaylist = {
 		}
 	]
 };
-
-function manifest(windowed: boolean): QueueStreamManifest {
-	return {
-		snapshot_id: 'shared-playlist-stream',
-		stream_url: '/shared-playlist-stream.mp3',
-		expires_at: '2099-01-01T00:00:00Z',
-		total_duration: 20,
-		windowed,
-		skipped: [],
-		skipped_complete: true,
-		tracks: sharedPlaylist.entries.map((entry, index) => ({
-			key: entry.entry_id,
-			index,
-			entry_id: entry.entry_id,
-			generation_id: `g${index + 1}`,
-			song_id: `s${index + 1}`,
-			song_title: entry.song_title,
-			artist: entry.artist,
-			album_title: entry.album_title,
-			lyrics: null,
-			generation_number: entry.generation_number,
-			mp3_path: `${entry.entry_id}.mp3`,
-			audio_url: entry.audio_url,
-			seed: null,
-			model_mode: 'sft',
-			duration: 10,
-			start_offset: index * 10,
-			end_offset: (index + 1) * 10
-		}))
-	};
-}
 
 const mockFetch = vi.fn();
 let component: ReturnType<typeof mount> | undefined;
@@ -167,73 +134,34 @@ describe('shared playlist page', () => {
 		expect(target.textContent).toContain('Album');
 	});
 
-	it('925_M2_T2: a stream build that outlasts its 120 second budget falls back to classic playback', async () => {
-		mockFetch.mockImplementation((path: string, init: RequestInit) =>
-			path.endsWith('/stream')
-				? hangsUntilAborted(path, init)
-				: Promise.resolve({ ok: true, status: 200, json: async () => sharedPlaylist })
-		);
+	it('a playlist stops at its last song and Play again starts song 1', async () => {
+		mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => sharedPlaylist });
 		const target = document.createElement('div');
 		document.body.appendChild(target);
 		component = mount(Page, { target });
 		await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
 
-		vi.useFakeTimers();
-		onTestFinished(() => void vi.useRealTimers());
-		target.querySelectorAll<HTMLButtonElement>('.queue-row')[0].click();
-		await vi.advanceTimersByTimeAsync(119_999);
-		expect(audioPlayer.current).toBeNull();
-		expect(audio.src).toBe('');
+		target.querySelectorAll<HTMLButtonElement>('.queue-row')[1].click();
+		await vi.waitFor(() => expect(audioPlayer.current?.songTitle).toBe('Second'));
+		expect(audioPlayer.current?.albumTitle).toBe('Album');
+		audio.fire('ended');
+		await tick();
 
-		await vi.advanceTimersByTimeAsync(1);
-		vi.useRealTimers();
+		const rows = () => target.querySelectorAll<HTMLButtonElement>('.queue-row');
+		expect(rows()[1].classList).toContain('current');
+		await vi.waitFor(() => expect(document.querySelector('.play-again')).not.toBeNull());
+		expect(document.querySelector('.play-again')?.textContent).toContain(
+			words['nowPlaying.playAgain']
+		);
+		expect(
+			document.querySelector<HTMLButtonElement>(
+				`button[aria-label="${words['nowPlaying.nextSong']}"]`
+			)?.disabled
+		).toBe(true);
 
-		await vi.waitFor(() => expect(audio.src).toBe('/audio/first.mp3'));
-		audio.fire('canplay');
-		expect(audioPlayer.current?.songTitle).toBe('First');
-		expect(audioPlayer.mode).toBe('classic');
-		expect(audioPlayer.transport).toBe('playing');
-		expect(audio.paused).toBe(false);
+		document.querySelector<HTMLButtonElement>('.play-again')?.click();
+		await vi.waitFor(() => expect(rows()[0].classList).toContain('current'));
 	});
-
-	it.each(['classic', 'stream'] as const)(
-		'1374_rule_7 a playlist %s stops at its last song and Play again starts song 1',
-		async (mode) => {
-			mockFetch
-				.mockResolvedValueOnce({ ok: true, status: 200, json: async () => sharedPlaylist })
-				.mockResolvedValue({
-					ok: mode === 'stream',
-					status: mode === 'stream' ? 200 : 503,
-					json: async () => manifest(false)
-				});
-			const target = document.createElement('div');
-			document.body.appendChild(target);
-			component = mount(Page, { target });
-			await vi.waitFor(() => expect(target.querySelectorAll('.queue-row')).toHaveLength(2));
-
-			target.querySelectorAll<HTMLButtonElement>('.queue-row')[1].click();
-			await vi.waitFor(() => expect(audioPlayer.current?.songTitle).toBe('Second'));
-			expect(audioPlayer.mode).toBe(mode);
-			expect(audioPlayer.current?.albumTitle).toBe('Album');
-			audio.fire('ended');
-			await tick();
-
-			const rows = () => target.querySelectorAll<HTMLButtonElement>('.queue-row');
-			expect(rows()[1].classList).toContain('current');
-			await vi.waitFor(() => expect(document.querySelector('.play-again')).not.toBeNull());
-			expect(document.querySelector('.play-again')?.textContent).toContain(
-				words['nowPlaying.playAgain']
-			);
-			expect(
-				document.querySelector<HTMLButtonElement>(
-					`button[aria-label="${words['nowPlaying.nextSong']}"]`
-				)?.disabled
-			).toBe(true);
-
-			document.querySelector<HTMLButtonElement>('.play-again')?.click();
-			await vi.waitFor(() => expect(rows()[0].classList).toContain('current'));
-		}
-	);
 });
 
 describe('shared playlist AI mark', () => {

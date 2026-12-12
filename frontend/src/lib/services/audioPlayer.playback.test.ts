@@ -84,7 +84,7 @@ describe('one take on the element', () => {
 	});
 
 	it('REQ-PLAYER-29: fetches a stalled take at a URL with a query again, keeping the query', () => {
-		audioPlayer.loadUrl(makeInfo(), '/shared/s/audio?token=abc');
+		audioPlayer.load(makeInfo({ audioUrl: '/shared/s/audio?token=abc' }));
 		fakeAudio.fire('play');
 		fakeAudio.fire('waiting');
 

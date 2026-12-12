@@ -23,7 +23,6 @@ frontend firePointer 2
 frontend flush 5
 frontend latestSource 2
 frontend lora 2
-frontend manifest 4
 frontend mockError 2
 frontend mockOk 6
 frontend openAddress 5
@@ -40,5 +39,4 @@ frontend requireElement 14
 frontend streamFrom 2
 frontend stubMatchMedia 5
 frontend sungCue 4
-frontend track 2
 frontend workspaceWrapper 5

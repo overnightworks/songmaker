@@ -14,12 +14,7 @@ import {
 	offlineStrip,
 	workspace
 } from './helpers';
-import {
-	control,
-	MOCK_STREAM_REFUSAL,
-	openMockSharedAlbum,
-	mockSongs
-} from './share-album-fixtures';
+import { control, openMockSharedAlbum, mockSongs } from './share-album-fixtures';
 
 async function openLibrary(page: Page): Promise<void> {
 	await page.goto(LIBRARY_PATH);
@@ -43,8 +38,7 @@ const CASES = [
 		height: 64,
 		open: openLibrary,
 		lastContent: lastAlbum,
-		offline: true,
-		refusals: []
+		offline: true
 	},
 	{
 		name: '1354_61_C18 app at 1440',
@@ -54,8 +48,7 @@ const CASES = [
 		height: 88,
 		open: openLibrary,
 		lastContent: lastAlbum,
-		offline: true,
-		refusals: []
+		offline: true
 	},
 	{
 		name: '1354_61_C21 Voices at 390',
@@ -67,8 +60,7 @@ const CASES = [
 			await page.goto('/settings/voices');
 		},
 		lastContent: (page: Page) => workspace(page).locator('.page > .empty, .lora-card:last-child'),
-		offline: true,
-		refusals: []
+		offline: true
 	},
 	...([true, false] as const).flatMap((signedIn) =>
 		(
@@ -89,8 +81,7 @@ const CASES = [
 			},
 			lastContent: (page: Page) =>
 				page.getByRole('link', { name: words['legal.imprint'], exact: true }),
-			offline: false,
-			refusals: [MOCK_STREAM_REFUSAL]
+			offline: false
 		}))
 	)
 ] as const;
@@ -100,10 +91,7 @@ for (const cell of CASES) {
 		`1354_37b_66: ${cell.name} keeps transport, offline strip and last content clear above the shell bottom`,
 		{ tag: ONLY_IN_SHELL[cell.shell] },
 		async ({ page, context }, testInfo) => {
-			const guard = new FlowGuard(page, {
-				losesNetworkOnPurpose: cell.offline,
-				refusalsExpectedOn: [...cell.refusals]
-			});
+			const guard = new FlowGuard(page, { losesNetworkOnPurpose: cell.offline });
 			await page.setViewportSize(cell.viewport);
 			await cell.open(page);
 			const lastContent = cell.lastContent(page);
