@@ -515,17 +515,9 @@ test.describe('one engine', () => {
 
 	function audioRequestsOf(page: Page): URL[] {
 		const requests: URL[] = [];
-		page.on('request', (request) => {
-			const url = new URL(request.url());
-			if (/^\/shared\/[^/]+\/(audio|stream)/.test(url.pathname)) requests.push(url);
-		});
-		return requests;
-	}
-
-	function mediaRequestsOf(page: Page): URL[] {
-		const requests: URL[] = [];
-		page.on('request', (request) => {
-			if (request.resourceType() === 'media') requests.push(new URL(request.url()));
+		page.on('response', (response) => {
+			if (response.headers()['content-type']?.startsWith('audio/'))
+				requests.push(new URL(response.url()));
 		});
 		return requests;
 	}
@@ -571,7 +563,7 @@ test.describe('one engine', () => {
 		visitor
 	}) => {
 		const { page } = visitor;
-		const requests = mediaRequestsOf(page);
+		const requests = audioRequestsOf(page);
 		await recordMediaEvents(page);
 		await openSeededAlbum(visitor);
 		const songFilePaths = await seededSongFilePaths(page);
