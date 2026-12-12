@@ -1,8 +1,0 @@
-claim_id = "773c587820d746f884181ce154d6b815"
-agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
-role = "builder"
-base = "5cf1b514edb70daad852f2326f52076dbe45391f"
-branch = "claude/issue-3793-songmaker-takes-agents-v0-108-0-s-moved"
-scope = ["pyproject.toml", "src/songmaker_cli/agent/mcp.py", "tests/songmaker_cli/test_mcp_server_agent_account.py", "uv.lock"]
-opened_commit = "36a54bd44a2a975ff1e50c2a5314dc2192a11124"
-whole_reason = "One pin move and the imports it breaks land together, or main stops type-checking."
