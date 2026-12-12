@@ -1,0 +1,8 @@
+claim_id = "1fee333afa5a4642b4f761de83d145f0"
+agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
+role = "builder"
+base = "23bf27f078085c912e8424f268a4d66c25ee892f"
+branch = "claude/issue-3798-test-helper-batch-lock-waits-image-bytes"
+scope = ["quality/baseline.toml", "tests/songmaker_cli", "tests/support", "tests/test_postgresql_databases.py", "tests/workflows/test_ci_quality_gate.py"]
+opened_commit = "cfcdb9a9a13a65b827ecc40135ccb8a847c88041"
+whole_reason = "Three test-helper owners take their copies in one test-only batch, as #3319 slices them."
