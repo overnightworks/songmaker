@@ -548,7 +548,7 @@ def test_classify_path(rate_limit_policy, path: str, expected_budget: str) -> No
     assert rate_limit_policy.budget_for(path).name == expected_budget
 
 
-# ── Rate limit classes (issue #257) ─────────────────────────────────
+# ── Rate limit classes ─────────────────────────────────
 
 
 @pytest.fixture
@@ -631,7 +631,7 @@ def test_unknown_path_falls_back_to_api_class(class_limited_client: TestClient) 
     assert resp.status_code == 429
 
 
-# ── Shared audio is Media, shared metadata stays API (issue #257) ──
+# ── Shared audio is Media, shared metadata stays API ──
 
 
 def _seed_shared_album_data(session) -> None:
