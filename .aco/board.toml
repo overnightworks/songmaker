@@ -12,15 +12,15 @@ dependency_paths = [
 [[audit]]
 name = "tests-and-ownership"
 label = "audit-tests-ownership"
-landings = 50
-days = 7
+landings = 100
+days = 30
 run = "Run the atelier audit skill with the cleanup goal: the tests, ownership, deadweight and depth lenses."
 
 [[audit]]
 name = "architecture"
 label = "audit-architecture"
-landings = 100
-days = 7
+landings = 200
+days = 30
 run = "Run the atelier audit skill with the architecture check goal."
 
 [[audit]]
