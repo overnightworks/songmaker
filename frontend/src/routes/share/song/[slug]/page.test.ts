@@ -1,4 +1,5 @@
-import { mount, tick, unmount } from 'svelte';
+import { mount, unmount } from 'svelte';
+import { openSharePage } from '#lib/test-utils/share-page.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { words } from '#lib/words/en.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
@@ -169,21 +170,14 @@ describe('shared song page', () => {
 });
 
 describe('shared song AI mark', () => {
-	async function openWith(response: unknown): Promise<HTMLElement> {
-		mockFetch.mockReturnValueOnce(response);
-		const target = document.createElement('div');
-		document.body.appendChild(target);
-		component = mount(Page, { target });
-		await tick();
-		return target;
-	}
-
 	it.each([
 		['with a playable take', sharedSongPayload()],
 		['without a playable take', sharedSongPayload({ audio_url: null, generation_id: null })],
 		['without a cover', sharedSongPayload({ cover: null, album_cover: null })]
 	])('shows the mark %s', async (_state, payload) => {
-		const target = await openWith(
+		const target = await openSharePage(
+			Page,
+			mockFetch,
 			Promise.resolve({ ok: true, status: 200, json: async () => payload })
 		);
 
@@ -195,9 +189,8 @@ describe('shared song AI mark', () => {
 		['while loading', new Promise(() => {})],
 		['after an error', Promise.resolve({ ok: false, status: 500 })]
 	])('shows nothing of the item %s', async (_state, response) => {
-		const target = await openWith(response);
+		const target = await openSharePage(Page, mockFetch, response);
 
-		await vi.waitFor(() => expect(target.querySelector('h1')).not.toBeNull());
 		expect(target.textContent).not.toContain('Solo Track');
 		expect(target.textContent).not.toContain(words['aiNotice.generated']);
 	});

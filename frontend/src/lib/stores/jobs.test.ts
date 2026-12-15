@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import {
 	GENERATE_TAKE_ARRIVAL_WAIT_MS,
 	JOB_STREAM_MAX_CONNECTION_ERRORS
@@ -60,47 +61,6 @@ import {
 // for any pending reconnect, at any attempt count, to have fired".
 const SAFE_RECONNECT_ADVANCE_MS = SSE_RECONNECT_MAX_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO);
 
-type EventSourceHandler = ((event: MessageEvent) => void) | null;
-type ErrorHandler = (() => void) | null;
-
-class MockEventSource {
-	static instances: MockEventSource[] = [];
-	url: string;
-	withCredentials: boolean;
-	onopen: ErrorHandler = null;
-	onmessage: EventSourceHandler = null;
-	onerror: ErrorHandler = null;
-	closed = false;
-
-	constructor(url: string, init?: { withCredentials?: boolean }) {
-		this.url = url;
-		this.withCredentials = init?.withCredentials ?? false;
-		MockEventSource.instances.push(this);
-	}
-
-	close(): void {
-		this.closed = true;
-	}
-
-	simulateOpen(): void {
-		if (this.onopen) {
-			this.onopen();
-		}
-	}
-
-	simulateMessage(data: JobStatus): void {
-		if (this.onmessage) {
-			this.onmessage(new MessageEvent('message', { data: JSON.stringify(data) }));
-		}
-	}
-
-	simulateError(): void {
-		if (this.onerror) {
-			this.onerror();
-		}
-	}
-}
-
 function makeJob(overrides: Partial<JobStatus> = {}): JobStatus {
 	return {
 		id: 'j1',
@@ -117,8 +77,8 @@ function makeJob(overrides: Partial<JobStatus> = {}): JobStatus {
 	};
 }
 
-function latestSource(): MockEventSource {
-	return MockEventSource.instances[MockEventSource.instances.length - 1];
+function latestSource(): FakeJobEventSource {
+	return FakeJobEventSource.sources[FakeJobEventSource.sources.length - 1];
 }
 
 beforeEach(() => {
@@ -129,8 +89,8 @@ beforeEach(() => {
 	mockFetchLastFailedGeneration.mockReset();
 	mockFetchActiveGeneration.mockReset();
 	mockFetchJob.mockReset();
-	MockEventSource.instances = [];
-	vi.stubGlobal('EventSource', MockEventSource);
+	FakeJobEventSource.sources.length = 0;
+	vi.stubGlobal('EventSource', FakeJobEventSource);
 	vi.useFakeTimers();
 });
 
@@ -166,7 +126,7 @@ describe('jobs store', () => {
 				take_index: 2,
 				remaining_time_estimate: 30
 			};
-			latestSource().simulateMessage(update);
+			latestSource().emit(update);
 			expect(get(activeJobs)).toEqual([{ job: update, songId: 's1' }]);
 		}
 	);
@@ -177,7 +137,7 @@ describe('jobs store', () => {
 		await hydrateActiveGeneration('s1');
 
 		expect(get(activeJobs)).toEqual([]);
-		expect(MockEventSource.instances).toHaveLength(0);
+		expect(FakeJobEventSource.sources).toHaveLength(0);
 	});
 
 	it('reuses the stream when an active generation is hydrated twice', async () => {
@@ -188,7 +148,7 @@ describe('jobs store', () => {
 		await hydrateActiveGeneration('s1');
 
 		expect(get(activeJobs)).toEqual([{ job, songId: 's1' }]);
-		expect(MockEventSource.instances).toHaveLength(1);
+		expect(FakeJobEventSource.sources).toHaveLength(1);
 	});
 
 	it('surfaces an active generation lookup failure', async () => {
@@ -197,7 +157,7 @@ describe('jobs store', () => {
 
 		await expect(hydrateActiveGeneration('s1')).rejects.toThrow(error);
 		expect(get(activeJobs)).toEqual([]);
-		expect(MockEventSource.instances).toHaveLength(0);
+		expect(FakeJobEventSource.sources).toHaveLength(0);
 	});
 
 	it('trackJob adds job to activeJobs and opens EventSource', () => {
@@ -206,7 +166,7 @@ describe('jobs store', () => {
 		expect(jobs).toHaveLength(1);
 		expect(jobs[0].job.id).toBe('j1');
 		expect(jobs[0].songId).toBe('s1');
-		expect(MockEventSource.instances).toHaveLength(1);
+		expect(FakeJobEventSource.sources).toHaveLength(1);
 		expect(latestSource().url).toBe('/api/jobs/j1/stream');
 	});
 
@@ -233,12 +193,12 @@ describe('jobs store', () => {
 				albumId: 'a-local'
 			}
 		]);
-		expect(MockEventSource.instances).toHaveLength(1);
+		expect(FakeJobEventSource.sources).toHaveLength(1);
 	});
 
 	it('updates job on SSE message', () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.5 }));
+		latestSource().emit(makeJob({ status: 'running', progress: 0.5 }));
 		expect(get(activeJobs)[0].job.status).toBe('running');
 		expect(get(activeJobs)[0].job.progress).toBe(0.5);
 	});
@@ -246,7 +206,7 @@ describe('jobs store', () => {
 	it('closes EventSource and removes job on completed', async () => {
 		trackJob(makeJob(), {});
 		const source = latestSource();
-		latestSource().simulateMessage(makeJob({ status: 'completed', progress: 1.0 }));
+		latestSource().emit(makeJob({ status: 'completed', progress: 1.0 }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(source.closed).toBe(true);
 		expect(get(activeJobs)).toHaveLength(0);
@@ -254,16 +214,14 @@ describe('jobs store', () => {
 
 	it('removes failed job immediately', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateMessage(makeJob({ status: 'failed', error_message: GENERATION_FAILED }));
+		latestSource().emit(makeJob({ status: 'failed', error_message: GENERATION_FAILED }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(get(activeJobs)).toHaveLength(0);
 	});
 
 	it('handles partial completion', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateMessage(
-			makeJob({ status: 'partial', error_message: GENERATION_FAILED })
-		);
+		latestSource().emit(makeJob({ status: 'partial', error_message: GENERATION_FAILED }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(latestSource().closed).toBe(true);
 		expect(get(activeJobs)).toHaveLength(0);
@@ -271,7 +229,7 @@ describe('jobs store', () => {
 
 	it('handles cancelled status', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateMessage(makeJob({ status: 'cancelled' }));
+		latestSource().emit(makeJob({ status: 'cancelled' }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(latestSource().closed).toBe(true);
 		expect(get(activeJobs)).toHaveLength(0);
@@ -288,7 +246,7 @@ describe('jobs store', () => {
 			toasts.set([]);
 			trackJob(makeJob({ type, status: 'running' }), { albumId: 'album-1' });
 
-			latestSource().simulateMessage(
+			latestSource().emit(
 				makeJob({ type, status, error_message: status === 'failed' ? GENERATION_FAILED : null })
 			);
 			await vi.advanceTimersByTimeAsync(0);
@@ -300,14 +258,14 @@ describe('jobs store', () => {
 
 	async function failEveryReopen(times: number): Promise<void> {
 		for (let i = 0; i < times; i++) {
-			latestSource().simulateError();
+			latestSource().fail();
 			await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
 		}
 	}
 
 	async function spendTheBudgetOnline(): Promise<void> {
 		await failEveryReopen(JOB_STREAM_MAX_CONNECTION_ERRORS - 1);
-		latestSource().simulateError();
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(0);
 	}
 
@@ -325,11 +283,11 @@ describe('jobs store', () => {
 			await failEveryReopen(JOB_STREAM_MAX_CONNECTION_ERRORS);
 			reportResourceStreamReachable(true);
 			window.dispatchEvent(new Event('online'));
-			latestSource().simulateOpen();
+			latestSource().open();
 		}
 
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.3]);
-		latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.6 }));
+		latestSource().emit(makeJob({ status: 'running', progress: 0.6 }));
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.6]);
 		expect(mockFetchJob).not.toHaveBeenCalled();
 		expect(lostConnectionToasts()).toEqual([]);
@@ -348,7 +306,7 @@ describe('jobs store', () => {
 	it('resets the give-up budget when a stream opens, even without a message', async () => {
 		trackJob(makeJob({ status: 'running' }), { songId: 'song-1' });
 		await failEveryReopen(JOB_STREAM_MAX_CONNECTION_ERRORS - 1);
-		latestSource().simulateOpen();
+		latestSource().open();
 		await failEveryReopen(JOB_STREAM_MAX_CONNECTION_ERRORS - 1);
 
 		expect(get(activeJobs)).toHaveLength(1);
@@ -378,12 +336,12 @@ describe('jobs store', () => {
 
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.7]);
 		expect(get(activeJobs)[0].streamStale).toBe(true);
-		const opensAfterTheReread = MockEventSource.instances.length;
+		const opensAfterTheReread = FakeJobEventSource.sources.length;
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(opensAfterTheReread + 1);
+		expect(FakeJobEventSource.sources).toHaveLength(opensAfterTheReread + 1);
 		await failEveryReopen(JOB_STREAM_MAX_CONNECTION_ERRORS - 1);
 		expect(get(activeJobs)).toHaveLength(1);
-		latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.8 }));
+		latestSource().emit(makeJob({ status: 'running', progress: 0.8 }));
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.8]);
 		expect(lostConnectionToasts()).toEqual([]);
 	});
@@ -398,7 +356,7 @@ describe('jobs store', () => {
 
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.2]);
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.5 }));
+		latestSource().emit(makeJob({ status: 'running', progress: 0.5 }));
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.5]);
 	});
 
@@ -411,9 +369,9 @@ describe('jobs store', () => {
 		expect(get(activeJobs)).toEqual([]);
 		expect(mockRequestSongRefresh).toHaveBeenCalledWith('song-1');
 		expect(get(toasts)).toEqual([]);
-		const opens = MockEventSource.instances.length;
+		const opens = FakeJobEventSource.sources.length;
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(opens);
+		expect(FakeJobEventSource.sources).toHaveLength(opens);
 	});
 
 	describe("while the page is online but the job's stream is down", () => {
@@ -424,14 +382,14 @@ describe('jobs store', () => {
 			expect(streamIsStale()).toBeFalsy();
 			await failEveryReopen(3);
 			expect(streamIsStale()).toBe(true);
-			latestSource().simulateOpen();
+			latestSource().open();
 			expect(streamIsStale()).toBe(true);
 		});
 
 		it('is fresh again with the first message after the return', async () => {
 			trackJob(makeJob({ status: 'running', progress: 0.55 }), { songId: 's1' });
 			await failEveryReopen(6);
-			latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.65 }));
+			latestSource().emit(makeJob({ status: 'running', progress: 0.65 }));
 			expect(get(activeJobs)).toEqual([
 				{ job: makeJob({ status: 'running', progress: 0.65 }), songId: 's1' }
 			]);
@@ -439,26 +397,26 @@ describe('jobs store', () => {
 
 		it('a stream that ends after speaking and reopens at once never reads stale', async () => {
 			trackJob(makeJob({ status: 'running', progress: 0.55 }), { songId: 's1' });
-			latestSource().simulateOpen();
-			latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.6 }));
+			latestSource().open();
+			latestSource().emit(makeJob({ status: 'running', progress: 0.6 }));
 
-			latestSource().simulateError();
+			latestSource().fail();
 			expect(streamIsStale()).toBeFalsy();
 			await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-			latestSource().simulateOpen();
+			latestSource().open();
 			expect(streamIsStale()).toBeFalsy();
-			latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.65 }));
+			latestSource().emit(makeJob({ status: 'running', progress: 0.65 }));
 
 			expect(streamIsStale()).toBeFalsy();
 		});
 
 		it('reads stale once the reopen after a spoken stream is refused', async () => {
 			trackJob(makeJob({ status: 'running', progress: 0.55 }), { songId: 's1' });
-			latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.6 }));
-			latestSource().simulateError();
+			latestSource().emit(makeJob({ status: 'running', progress: 0.6 }));
+			latestSource().fail();
 			await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
 
-			latestSource().simulateError();
+			latestSource().fail();
 
 			expect(streamIsStale()).toBe(true);
 		});
@@ -467,91 +425,91 @@ describe('jobs store', () => {
 	it('tolerates errors below max threshold, reconnecting with backoff each time', async () => {
 		trackJob(makeJob(), {});
 		for (let i = 0; i < 5; i++) {
-			latestSource().simulateError();
+			latestSource().fail();
 			await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
 		}
-		expect(MockEventSource.instances).toHaveLength(6);
+		expect(FakeJobEventSource.sources).toHaveLength(6);
 		expect(latestSource().closed).toBe(false);
 		expect(get(activeJobs)[0].job.status).toBe('queued');
 	});
 
 	it('does not reconnect before the first backoff delay elapses', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateError();
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(SSE_RECONNECT_BASE_DELAY_MS - 1);
-		expect(MockEventSource.instances).toHaveLength(1);
+		expect(FakeJobEventSource.sources).toHaveLength(1);
 		await vi.advanceTimersByTimeAsync(SSE_RECONNECT_BASE_DELAY_MS * SSE_RECONNECT_JITTER_RATIO + 1);
-		expect(MockEventSource.instances).toHaveLength(2);
+		expect(FakeJobEventSource.sources).toHaveLength(2);
 	});
 
 	it('grows the backoff delay on successive failures', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateError();
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(2);
+		expect(FakeJobEventSource.sources).toHaveLength(2);
 
-		latestSource().simulateError();
+		latestSource().fail();
 		// The second attempt's floor (base * factor) is well past the first
 		// attempt's ceiling (base * (1 + jitter)) -- advancing only to the
 		// first attempt's ceiling must not be enough for the second retry.
 		await vi.advanceTimersByTimeAsync(
 			SSE_RECONNECT_BASE_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO)
 		);
-		expect(MockEventSource.instances).toHaveLength(2);
+		expect(FakeJobEventSource.sources).toHaveLength(2);
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(3);
+		expect(FakeJobEventSource.sources).toHaveLength(3);
 	});
 
 	it('resets the backoff to the first interval after a successful message', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateError();
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		latestSource().simulateError();
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(3);
+		expect(FakeJobEventSource.sources).toHaveLength(3);
 
-		latestSource().simulateMessage(makeJob({ status: 'running' }));
-		latestSource().simulateError();
+		latestSource().emit(makeJob({ status: 'running' }));
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(
 			SSE_RECONNECT_BASE_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO)
 		);
-		expect(MockEventSource.instances).toHaveLength(4);
+		expect(FakeJobEventSource.sources).toHaveLength(4);
 	});
 
 	it('reopens a waiting job stream at once when the network comes back and reports its end', async () => {
 		trackJob(makeJob({ status: 'running' }), { songId: 'song-1' });
-		latestSource().simulateError();
+		latestSource().fail();
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		latestSource().simulateError();
-		expect(MockEventSource.instances).toHaveLength(2);
+		latestSource().fail();
+		expect(FakeJobEventSource.sources).toHaveLength(2);
 
 		window.dispatchEvent(new Event('online'));
-		expect(MockEventSource.instances).toHaveLength(3);
-		latestSource().simulateMessage(makeJob({ status: 'completed' }));
+		expect(FakeJobEventSource.sources).toHaveLength(3);
+		latestSource().emit(makeJob({ status: 'completed' }));
 
 		expect(get(activeJobs)).toEqual([
 			{ job: makeJob({ status: 'completed' }), songId: 'song-1', awaitingTakes: true }
 		]);
 		expect(mockRequestSongRefresh).toHaveBeenCalledWith('song-1');
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(3);
+		expect(FakeJobEventSource.sources).toHaveLength(3);
 	});
 
 	it('keeps a running job through an outage however often the user returns to the app', () => {
 		toasts.set([]);
 		trackJob(makeJob({ status: 'running' }), { songId: 'song-1' });
-		latestSource().simulateError();
+		latestSource().fail();
 		const returnsToTheApp = JOB_STREAM_MAX_CONNECTION_ERRORS * 2;
 		for (let i = 0; i < returnsToTheApp; i++) {
 			vi.setSystemTime(Date.now() + SSE_IMMEDIATE_REOPEN_MIN_GAP_MS);
 			document.dispatchEvent(new Event('visibilitychange'));
 			window.dispatchEvent(new Event('focus'));
-			latestSource().simulateError();
+			latestSource().fail();
 		}
-		expect(MockEventSource.instances).toHaveLength(returnsToTheApp + 1);
+		expect(FakeJobEventSource.sources).toHaveLength(returnsToTheApp + 1);
 
 		window.dispatchEvent(new Event('online'));
-		latestSource().simulateMessage(makeJob({ status: 'running', progress: 0.4 }));
+		latestSource().emit(makeJob({ status: 'running', progress: 0.4 }));
 
 		expect(get(activeJobs).map((active) => active.job.progress)).toEqual([0.4]);
 		expect(get(toasts).map((toast) => toast.message)).not.toContain('Lost connection to server');
@@ -560,10 +518,10 @@ describe('jobs store', () => {
 	it('reopens a failing job stream at most once per minimum gap however often the user switches apps', async () => {
 		trackJob(makeJob({ status: 'running' }), { songId: 'song-1' });
 		const failTheOpenStream = (): void => {
-			if (!latestSource().closed) latestSource().simulateError();
+			if (!latestSource().closed) latestSource().fail();
 		};
 		failTheOpenStream();
-		const opensBeforeTheStorm = MockEventSource.instances.length;
+		const opensBeforeTheStorm = FakeJobEventSource.sources.length;
 		const appSwitches = 20;
 		const switchIntervalMs = 150;
 		for (let i = 0; i < appSwitches; i++) {
@@ -577,7 +535,7 @@ describe('jobs store', () => {
 		const stormMs = appSwitches * switchIntervalMs;
 		const immediateReopens = Math.ceil(stormMs / SSE_IMMEDIATE_REOPEN_MIN_GAP_MS);
 		const backoffReopens = Math.ceil(stormMs / SSE_RECONNECT_BASE_DELAY_MS);
-		expect(MockEventSource.instances.length - opensBeforeTheStorm).toBeLessThanOrEqual(
+		expect(FakeJobEventSource.sources.length - opensBeforeTheStorm).toBeLessThanOrEqual(
 			immediateReopens + backoffReopens
 		);
 	});
@@ -585,16 +543,16 @@ describe('jobs store', () => {
 	it('leaves a live job stream alone when the window regains focus', () => {
 		trackJob(makeJob(), {});
 		window.dispatchEvent(new Event('focus'));
-		expect(MockEventSource.instances).toHaveLength(1);
+		expect(FakeJobEventSource.sources).toHaveLength(1);
 		expect(latestSource().closed).toBe(false);
 	});
 
 	it('removeJob cancels a pending reconnect', async () => {
 		trackJob(makeJob(), {});
-		latestSource().simulateError();
+		latestSource().fail();
 		removeJob('j1');
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
-		expect(MockEventSource.instances).toHaveLength(1);
+		expect(FakeJobEventSource.sources).toHaveLength(1);
 	});
 
 	it.each([
@@ -606,7 +564,7 @@ describe('jobs store', () => {
 		'refreshes the song through the resource-sync owner when a %s job ends %s',
 		async (type, status) => {
 			trackJob(makeJob({ type }), { songId: 's1' });
-			latestSource().simulateMessage(makeJob({ type, status }));
+			latestSource().emit(makeJob({ type, status }));
 			await vi.advanceTimersByTimeAsync(0);
 			expect(mockRequestSongRefresh).toHaveBeenCalledWith('s1');
 		}
@@ -627,7 +585,7 @@ describe('jobs store', () => {
 			const refreshRuns = songRefreshThatRunsLater();
 			trackJob(makeJob({ status: 'running' }), { songId: 's1' });
 			const ended = makeJob({ status });
-			latestSource().simulateMessage(ended);
+			latestSource().emit(ended);
 			return { ended, refreshRuns };
 		}
 
@@ -695,14 +653,14 @@ describe('jobs store', () => {
 		['score', 'completed']
 	] as const)('lets a %s job that ended %s go at once', async (type, status) => {
 		trackJob(makeJob({ type, status: 'running' }), { songId: 's1' });
-		latestSource().simulateMessage(makeJob({ type, status }));
+		latestSource().emit(makeJob({ type, status }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(get(activeJobs)).toEqual([]);
 	});
 
 	it('removeJob lets a finished generate job go before its wait is over', async () => {
 		trackJob(makeJob({ status: 'running' }), { songId: 's1' });
-		latestSource().simulateMessage(makeJob({ status: 'completed' }));
+		latestSource().emit(makeJob({ status: 'completed' }));
 		removeJob('j1');
 		trackJob(makeJob({ status: 'running' }), { songId: 's1' });
 
@@ -712,7 +670,7 @@ describe('jobs store', () => {
 
 	it('skips refresh when no songId', async () => {
 		trackJob(makeJob({ type: 'score' }), {});
-		latestSource().simulateMessage(makeJob({ type: 'score', status: 'completed' }));
+		latestSource().emit(makeJob({ type: 'score', status: 'completed' }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(mockRequestSongRefresh).not.toHaveBeenCalled();
 	});
@@ -742,7 +700,7 @@ describe('jobs store', () => {
 			const job = unavailableJob(errorType);
 			if (source === 'live') {
 				trackJob(makeJob(), { songId: 's1' });
-				latestSource().simulateMessage(job);
+				latestSource().emit(job);
 				await vi.advanceTimersByTimeAsync(0);
 			} else {
 				mockFetchLastFailedGeneration.mockResolvedValue({ job });
@@ -810,7 +768,7 @@ describe('jobs store', () => {
 
 	it('keeps no cause for a failed job of another type', async () => {
 		trackJob(makeJob({ type: 'score' }), { songId: 's1' });
-		latestSource().simulateMessage(
+		latestSource().emit(
 			makeJob({ type: 'score', status: 'failed', error_message: GENERATION_FAILED })
 		);
 		await vi.advanceTimersByTimeAsync(0);
@@ -854,7 +812,7 @@ describe('jobs store', () => {
 				else {
 					trackJob(makeJob({ id: 'j-live' }), { songId: 's1' });
 					if (resolution === 'live failure') {
-						latestSource().simulateMessage(
+						latestSource().emit(
 							makeJob({ id: 'j-live', status: 'failed', error_message: VRAM_FAILURE })
 						);
 						await vi.advanceTimersByTimeAsync(0);

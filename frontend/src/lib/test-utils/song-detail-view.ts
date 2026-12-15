@@ -1,4 +1,5 @@
 import { mount, tick, unmount } from 'svelte';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { vi } from 'vitest';
 import { addGenerationToPlaylist } from '#lib/api/client.ts';
 import type { GenerationItem, JobItem, SongItem } from '#lib/api/types.ts';
@@ -43,15 +44,6 @@ export function jobStatus(overrides: Partial<JobItem> = {}): JobItem {
 		progress: 1,
 		...overrides
 	};
-}
-
-// trackJob() opens a real EventSource once a generate call resolves; jsdom
-// ships none, so a click that lets its promise settle needs a stand-in.
-class MockEventSource {
-	closed = false;
-	close(): void {
-		this.closed = true;
-	}
 }
 
 export const mounted: Array<ReturnType<typeof mount>> = [];
@@ -144,7 +136,7 @@ export function resetSongDetailState(): void {
 	loras.set([]);
 	activeJobs.set([]);
 	generationFailures.set({});
-	vi.stubGlobal('EventSource', MockEventSource);
+	vi.stubGlobal('EventSource', FakeJobEventSource);
 	vi.mocked(addToast).mockClear();
 }
 

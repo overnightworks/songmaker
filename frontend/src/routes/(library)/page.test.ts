@@ -4,6 +4,7 @@ import {
 	replaceHistoryEntry
 } from '#lib/test-utils/library-history.ts';
 import { startFakeRouter } from '#lib/test-utils/app-navigation.ts';
+import { FakeResourceEventSource } from '#lib/test-utils/event-sources.ts';
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
 import { mount, unmount, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -91,37 +92,6 @@ const ROUTE_PAGES: RoutePage[] = [
 	}
 ];
 
-// The live stream the workspace bootstrap waits for -- same fake as the
-// sibling address suites (issue #276): emitting `hello` is all it takes to
-// make the real ResourceSyncController run its snapshot load.
-class FakeEventSource {
-	private readonly listeners = new Map<string, Array<(event: Event) => void>>();
-	onerror: ((event: Event) => void) | null = null;
-
-	constructor() {
-		queueMicrotask(() => this.emit('hello', JSON.stringify({ high_water_mark: '0' })));
-	}
-
-	addEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
-	}
-
-	removeEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.set(
-			type,
-			(this.listeners.get(type) ?? []).filter((l) => l !== listener)
-		);
-	}
-
-	close(): void {}
-
-	private emit(type: string, data: string): void {
-		for (const listener of this.listeners.get(type) ?? []) {
-			listener(new MessageEvent(type, { data }));
-		}
-	}
-}
-
 function page(items: SongItem[] | AlbumItem[]) {
 	return { items, total: items.length, offset: 0, limit: 50, has_more: false };
 }
@@ -169,7 +139,8 @@ function coldTabAt(search: string, route: string = HOME_ROUTE_PATH): void {
 }
 
 beforeEach(() => {
-	vi.stubGlobal('EventSource', FakeEventSource);
+	FakeResourceEventSource.reset(true);
+	vi.stubGlobal('EventSource', FakeResourceEventSource);
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async () => Response.json({ items: [] }))

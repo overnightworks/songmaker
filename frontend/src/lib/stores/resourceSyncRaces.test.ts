@@ -1,5 +1,6 @@
 import { makeGeneration, makeSong } from '#lib/test-utils/factories.ts';
 import { deferred } from '#lib/test-utils/deferred.ts';
+import { FakeResourceEventSource, generationCreatedEvent } from '#lib/test-utils/event-sources.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writable } from 'svelte/store';
 
@@ -8,8 +9,7 @@ vi.mock('$app/navigation', async () =>
 );
 
 import { ApiError, NetworkError } from '#lib/api/fetch.ts';
-import type { GenerationCreatedResourceEvent, SongItem } from '#lib/api/types.ts';
-import { EVENT_SOURCE_CLOSED } from '#lib/constants/resource-sync.ts';
+import type { SongItem } from '#lib/api/types.ts';
 import { SSE_RECONNECT_MAX_DELAY_MS } from '#lib/constants/sse-reconnect.ts';
 import { words } from '#lib/words/en.ts';
 import { ResourceSyncController } from './resourceSync';
@@ -17,7 +17,6 @@ import { ResourceSyncController } from './resourceSync';
 const SYNC_ERROR = words['resourceSync.error'];
 
 type Deps = ConstructorParameters<typeof ResourceSyncController>[0];
-type Source = ReturnType<Deps['openEventStream']>;
 type State = ResourceSyncController['state'];
 type Probe = Awaited<ReturnType<Deps['probeAuth']>>;
 type Deferred<T> = ReturnType<typeof deferred<T>>;
@@ -29,57 +28,6 @@ const DISCONNECTED: State = {
 	appliedSequence: null,
 	ready: false
 };
-
-/** A browser dispatches nothing to a source it closed, so neither does this one. */
-class ClosableSource implements Source {
-	closed = false;
-	readyState = 0;
-	onerror: ((event: Event) => void) | null = null;
-	private readonly listeners = new Map<string, Set<(event: Event) => void>>();
-
-	addEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
-	}
-
-	removeEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.get(type)?.delete(listener);
-	}
-
-	close(): void {
-		this.closed = true;
-	}
-
-	hello(highWaterMark = '0'): void {
-		this.dispatch('hello', { high_water_mark: highWaterMark });
-	}
-
-	generationCreated(sequence: string, generationId: string, songId = 's1'): void {
-		const event: GenerationCreatedResourceEvent = {
-			kind: 'generation.created',
-			sequence,
-			resource_type: 'song',
-			resource_id: songId,
-			generation_id: generationId,
-			created_at: '2026-01-01T00:00:00+00:00'
-		};
-		this.dispatch('generation.created', event);
-	}
-
-	failForGood(): void {
-		this.readyState = EVENT_SOURCE_CLOSED;
-		this.fail();
-	}
-
-	fail(): void {
-		if (!this.closed) this.onerror?.(new Event('error'));
-	}
-
-	private dispatch(type: string, data: unknown): void {
-		if (this.closed) return;
-		const event = new MessageEvent(type, { data: JSON.stringify(data) });
-		for (const listener of this.listeners.get(type) ?? []) listener(event);
-	}
-}
 
 function songWithGeneration(songId: string, generationId: string): SongItem {
 	return makeSong({
@@ -94,7 +42,7 @@ function serverError(detail: string): ApiError {
 }
 
 function arrange(options: Partial<Deps> = {}) {
-	const sources: ClosableSource[] = [];
+	const sources: FakeResourceEventSource[] = [];
 	const fetchCalls: string[] = [];
 	const store = writable<State>({ ...DISCONNECTED });
 	const loadedWatch: { notify: (() => void) | null } = { notify: null };
@@ -103,7 +51,7 @@ function arrange(options: Partial<Deps> = {}) {
 	const controller = new ResourceSyncController(
 		{
 			openEventStream: () => {
-				const source = new ClosableSource();
+				const source = new FakeResourceEventSource();
 				sources.push(source);
 				return source;
 			},
@@ -161,7 +109,7 @@ describe('resource sync after a reconnect or a stop', () => {
 		let probe: Probe = 'unauthorized';
 		const world = arrange({ probeAuth: async () => probe });
 		world.controller.start();
-		world.latest().fail();
+		world.latest().error();
 		await runMicrotasks();
 		expect(world.latest().closed).toBe(true);
 		probe = 'ok';
@@ -200,7 +148,7 @@ describe('resource sync after a reconnect or a stop', () => {
 				const world = arrange();
 				await goLive(world);
 				await world.controller.requestSongRefresh('s1');
-				world.latest().generationCreated('1', 'g-s1');
+				world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s1'));
 				await runMicrotasks();
 				return world;
 			}
@@ -215,7 +163,7 @@ describe('resource sync after a reconnect or a stop', () => {
 				world.controller.start();
 				world.latest().hello();
 				await runMicrotasks();
-				world.latest().generationCreated('1', 'g-s1');
+				world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s1'));
 				fetching.resolve(songWithGeneration('s1', 'g-s1'));
 				await refreshed;
 				await runMicrotasks();
@@ -229,7 +177,7 @@ describe('resource sync after a reconnect or a stop', () => {
 				let loaded = ['s1'];
 				const world = arrange({ listLoadedSongIds: () => loaded });
 				await goLive(world);
-				world.latest().generationCreated('1', 'g-s2', 's2');
+				world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s2', 's2'));
 				await world.controller.requestSongRefresh('s2');
 				loaded = ['s1', 's2'];
 				world.loadedWatch.notify?.();
@@ -248,8 +196,8 @@ describe('resource sync after a reconnect or a stop', () => {
 		const world = arrange();
 		await goLive(world);
 
-		world.latest().generationCreated('1', 'g-s2', 's2');
-		world.latest().generationCreated('1', 'g-s2', 's2');
+		world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s2', 's2'));
+		world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s2', 's2'));
 
 		expect(world.controller.trackedSizes.deferred).toBe(1);
 		world.controller.stop();
@@ -292,7 +240,7 @@ describe('resource sync bootstrap against a stop or a restart', () => {
 			});
 			world.controller.start();
 			world.latest().hello();
-			world.latest().generationCreated('1', 'g-s2', 's2');
+			world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s2', 's2'));
 			await runMicrotasks();
 
 			if (stopsFirst) world.controller.stop();
@@ -356,7 +304,7 @@ describe('resource sync bootstrap against a stop or a restart', () => {
 		});
 		world.controller.start();
 		world.latest().hello();
-		world.latest().generationCreated('1', 'g-s2', 's2');
+		world.latest().emit('generation.created', generationCreatedEvent('1', 'g-s2', 's2'));
 		await runMicrotasks();
 
 		let answered = false;
@@ -399,12 +347,12 @@ describe('resource sync bootstrap against a stop or a restart', () => {
 		vi.useFakeTimers();
 		const world = arrange();
 		world.controller.start();
-		world.latest().failForGood();
+		world.latest().failWithoutNativeRetry();
 		await runMicrotasks();
 
 		window.dispatchEvent(new Event('focus'));
 		expect(world.sources).toHaveLength(2);
-		world.latest().failForGood();
+		world.latest().failWithoutNativeRetry();
 		await runMicrotasks();
 		window.dispatchEvent(new Event('focus'));
 

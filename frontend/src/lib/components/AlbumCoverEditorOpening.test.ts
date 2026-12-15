@@ -4,6 +4,7 @@
 // retired holds nothing of what comes after it.
 
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetConnectivityForTests } from '#lib/stores/connectivity.ts';
@@ -13,7 +14,6 @@ import { activeJobs } from '#lib/stores/jobs.ts';
 import type { JobItem } from '#lib/api/types.ts';
 import { getByRoleButton } from '#lib/test-utils/accessible-name.ts';
 import {
-	FakeJobEventSource,
 	ONE_SUGGESTION,
 	UPLOADED,
 	afterPageRead,
