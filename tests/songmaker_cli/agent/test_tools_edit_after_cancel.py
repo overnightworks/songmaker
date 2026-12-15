@@ -8,6 +8,7 @@ import threading
 import pytest
 from agents.tools import Principal
 from sqlalchemy import text
+from support.postgres_lock_harness import wait_until_blocked_behind
 
 from songmaker_cli.agent.tools import CallingTurn, bound_to_turn, cowriter_hand_tools
 from songmaker_cli.db.models import Album, Job, Song, User
@@ -38,25 +39,15 @@ def _rename(factory, job_id: str, outcomes: list) -> None:
         ))
 
 
-def _count(factory, statement) -> int:
-    with factory() as observer:  # why: pg_stat_activity is fixed within one transaction.
-        return observer.execute(statement).scalar_one()
-
-
-def _wait_until_the_edit_waits_on_a_lock_or_ends(factory, edit: threading.Thread) -> None:
-    waiting = text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-    while edit.is_alive() and not _count(factory, waiting):
-        threading.Event().wait(0.01)
-
-
 def test_an_edit_waiting_on_a_cancel_that_commits_first_leaves_the_song_unchanged(pg_factory):
     job_id, song_id = _seed_a_running_turn(pg_factory)
     outcomes: list = []
     with pg_factory() as canceller:
         assert update_job_status(canceller, job_id, JobStatusUpdate(JobStatus.CANCELLED))
+        canceller_pid = canceller.execute(text("SELECT pg_backend_pid()")).scalar_one()
         edit = threading.Thread(target=_rename, args=(pg_factory, job_id, outcomes))
         edit.start()
-        _wait_until_the_edit_waits_on_a_lock_or_ends(pg_factory, edit)
+        wait_until_blocked_behind(pg_factory, canceller_pid)
         canceller.commit()
     edit.join(timeout=30)
 

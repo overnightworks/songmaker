@@ -18,6 +18,7 @@ _BACKENDS_BLOCKED_BEHIND = text("""
     SELECT pid FROM pg_stat_activity
     WHERE datname = current_database() AND :holder = ANY(pg_blocking_pids(pid))
 """)
+_WAITS_ON_A_LOCK = text("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid")
 _ADVISORY_WAITERS = text("""
     SELECT pid FROM pg_locks
     WHERE locktype = 'advisory' AND classid = 0 AND objid = :key AND objsubid = 1
@@ -154,6 +155,22 @@ def wait_until_blocked_behind(
                 return waiters[0]
             time.sleep(0.02)
     pytest.fail("No writer ever waited behind the paused one")
+
+
+def wait_until_waiting_on_a_lock(
+    observer_factory: sessionmaker[Session], waiter_pid: int, driver: threading.Thread,
+) -> None:
+    """Returns once the backend waits on a lock or the thread driving it has ended."""
+    deadline = time.monotonic() + WAIT_SECONDS
+    with observer_factory() as observer:
+        while driver.is_alive():
+            waiting = observer.execute(_WAITS_ON_A_LOCK, {"pid": waiter_pid}).scalar()
+            observer.rollback()
+            if waiting:
+                return
+            if time.monotonic() >= deadline:
+                pytest.fail(f"{driver.name} neither waited on a lock nor ended")
+            time.sleep(0.02)
 
 
 def in_thread(

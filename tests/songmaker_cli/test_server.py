@@ -695,13 +695,12 @@ def test_default_context_follows_wakes_through_a_quiet_channel_on_one_subscripti
             subscriptions += 1
 
         try:
-            async with ctx.following_wake_channel.following(
+            async with ctx.wake_channel.following(
                 on_resync=subscribed, on_wake=lambda _wake: None, on_failed=lambda _error: None,
                 ready_within=timedelta(seconds=5),
             ):
                 await asyncio.sleep(quiet_for)
         finally:
-            await ctx.wake_redis.aclose()
             await ctx.async_redis.aclose()
             ctx.redis.close()
             ctx.db.kw["bind"].dispose()
@@ -714,25 +713,21 @@ def test_lifespan_closes_the_clients_the_context_holds(tmp_path: Path, pg_factor
     from songmaker_cli.server import lifespan
 
     async_redis = make_fake_async_redis()
-    wake_redis = make_fake_async_redis()
     async_redis.aclose = AsyncMock()
-    wake_redis.aclose = AsyncMock()
     mock_app = MagicMock(**{"state.mcp_front": None, "state.agent_backend": None})
     mock_app.state.ctx = make_app_context(
         db=pg_factory, audio_dir=tmp_path / "audio", data_dir=tmp_path / "data",
-        redis=make_fake_redis(), async_redis=async_redis, wake_redis=wake_redis,
+        redis=make_fake_redis(), async_redis=async_redis,
     )
 
     async def _run():
         with patch("songmaker_cli.server.start_background_loops", return_value=[]):
             async with lifespan(mock_app):
                 async_redis.aclose.assert_not_awaited()
-                wake_redis.aclose.assert_not_awaited()
 
     asyncio.run(_run())
 
     async_redis.aclose.assert_awaited_once()
-    wake_redis.aclose.assert_awaited_once()
 
 
 def test_lifespan_schedules_stale_job_reaper_loop(tmp_path: Path, pg_factory) -> None:

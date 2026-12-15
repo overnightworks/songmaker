@@ -9,22 +9,33 @@ from io import BytesIO
 from PIL import Image
 
 
+def encoded_image(image: Image.Image, image_format: str, **save_options: object) -> bytes:
+    buf = BytesIO()
+    image.save(buf, format=image_format, **save_options)
+    return buf.getvalue()
+
+
+def image_bytes(
+    image_format: str,
+    size: tuple[int, int] = (32, 24),
+    color: tuple[int, int, int] = (40, 80, 200),
+    **save_options: object,
+) -> bytes:
+    return encoded_image(Image.new("RGB", size, color), image_format, **save_options)
+
+
 def jpeg_bytes(
     size: tuple[int, int] = (32, 24),
     color: tuple[int, int, int] = (200, 40, 40),
 ) -> bytes:
-    buf = BytesIO()
-    Image.new("RGB", size, color).save(buf, format="JPEG", quality=90)
-    return buf.getvalue()
+    return image_bytes("JPEG", size, color, quality=90)
 
 
 def png_bytes(
     size: tuple[int, int] = (32, 24),
     color: tuple[int, int, int] = (40, 80, 200),
 ) -> bytes:
-    buf = BytesIO()
-    Image.new("RGB", size, color).save(buf, format="PNG")
-    return buf.getvalue()
+    return image_bytes("PNG", size, color)
 
 
 def png_header(width: int, height: int) -> bytes:

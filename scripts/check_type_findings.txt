@@ -6,7 +6,6 @@ src/songmaker_acestep_worker/wrapper.py :: ANN401 :: Dynamically typed expressio
 src/songmaker_acestep_worker/wrapper.py :: ANN401 :: Dynamically typed expressions (typing.Any) are disallowed in `loaded`
 src/songmaker_acestep_worker/wrapper.py :: ANN401 :: Dynamically typed expressions (typing.Any) are disallowed in `loaded`
 src/songmaker_acestep_worker/wrapper.py :: nested-any :: dict[str, Any] in `build_state_payload`
-src/songmaker_cli/acestep_state.py :: misc :: Incompatible types in "await" (actual type "Awaitable[str] | str", expected type "Awaitable[Any]")
 src/songmaker_cli/acestep_state.py :: nested-any :: dict[str, Any] in `read_worker_state`
 src/songmaker_cli/admin_api.py :: pydantic-orm :: "AdminUserLoraResponse" does not have from_attributes=True
 src/songmaker_cli/admin_api.py :: pydantic-orm :: "JobResponse" does not have from_attributes=True
@@ -59,10 +58,10 @@ src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" i
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "AlbumResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryAlbumHit" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryListenItem" does not have from_attributes=True
+src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryPoolTakeResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibrarySongHit" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryWriteItem" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "SongSummaryResponse" does not have from_attributes=True
-src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryPoolTakeResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/loras.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/loras.py :: pydantic-orm :: "UserLoraSampleResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/playlists.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
@@ -157,9 +156,6 @@ src/songmaker_cli/library_api.py :: pydantic-orm :: "LibraryListenResponse" does
 src/songmaker_cli/library_api.py :: pydantic-orm :: "LibraryPoolQueueResponse" does not have from_attributes=True
 src/songmaker_cli/library_api.py :: pydantic-orm :: "LibrarySearchResponse" does not have from_attributes=True
 src/songmaker_cli/library_api.py :: pydantic-orm :: "LibraryWriteResponse" does not have from_attributes=True
-src/songmaker_cli/lifecycle.py :: misc :: Incompatible types in "await" (actual type "Awaitable[int] | int", expected type "Awaitable[Any]")
-src/songmaker_cli/lifecycle.py :: misc :: Incompatible types in "await" (actual type "Awaitable[int] | int", expected type "Awaitable[Any]")
-src/songmaker_cli/lifecycle.py :: misc :: Incompatible types in "await" (actual type "Awaitable[set[Any]] | set[Any]", expected type "Awaitable[Any]")
 src/songmaker_cli/lora_api.py :: arg-type :: Argument 1 to "from_orm" of "UserLoraResponse" has incompatible type "UserLora | None"; expected "UserLora"
 src/songmaker_cli/lora_api.py :: arg-type :: Argument 1 to "from_orm" of "UserLoraResponse" has incompatible type "UserLora | None"; expected "UserLora"
 src/songmaker_cli/lora_api.py :: operator :: Unsupported operand types for in ("str | Any" and "frozenset[LoraStatus]")
@@ -214,8 +210,6 @@ src/songmaker_cli/playlist_api.py :: pydantic-orm :: "PlaylistResponse" does not
 src/songmaker_cli/playlist_api.py :: pydantic-orm :: "PlaylistResponse" does not have from_attributes=True
 src/songmaker_cli/playlist_api.py :: pydantic-orm :: "PlaylistResponse" does not have from_attributes=True
 src/songmaker_cli/playlist_api.py :: union-attr :: Item "None" of "Playlist | None" has no attribute "entries"
-src/songmaker_cli/queue_streams.py :: arg-type :: Argument 2 to "_stored_manifest" has incompatible type "Awaitable[Any] | Any"; expected "str"
-src/songmaker_cli/redis_client.py :: return-value :: Incompatible return value type (got "Awaitable[Any] | Any", expected "bool")
 src/songmaker_cli/reference_api.py :: arg-type :: Argument 1 to "from_orm" of "ReferenceRecordingResponse" has incompatible type "ReferenceRecording | None"; expected "ReferenceRecording"
 src/songmaker_cli/reference_api.py :: arg-type :: Argument 2 to "can_access_album" has incompatible type "AuthenticatedUser"; expected "Actor"
 src/songmaker_cli/reference_api.py :: attr-defined :: "object" has no attribute "album_id"

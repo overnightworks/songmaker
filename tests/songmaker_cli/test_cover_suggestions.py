@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 from support.cover_album_world import album_owner, declared_suggest_refusal, seed_cover_albums
 from support.cowriter_gateway import attach_cowriter_gateway
+from support.image_files import png_bytes
 from support.session_ids import a_session_id
 from support.web_app import (
     make_authenticated_user,
@@ -45,14 +45,6 @@ from songmaker_cli.db.queries.albums import get_album
 from songmaker_cli.job_types import JobStatus, JobType
 
 pytestmark = pytest.mark.integration
-
-
-def _png_bytes() -> bytes:
-    from io import BytesIO
-
-    payload = BytesIO()
-    Image.new("RGB", (32, 32), (40, 80, 200)).save(payload, format="PNG")
-    return payload.getvalue()
 
 
 def _add_cover_job(
@@ -97,7 +89,7 @@ def _add_suggestion(
     path = audio_dir / ALBUM_COVER_SUGGESTIONS_DIRNAME / album_id / f"{suggestion_id}.png"
     if stored_path is None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(_png_bytes())
+        path.write_bytes(png_bytes((32, 32)))
     with factory() as session:
         album = session.query(Album).filter_by(id=album_id).one()
         job = Job(
@@ -301,7 +293,7 @@ def test_cover_suggestion_list_and_selection_use_the_existing_cover_writer(
         "id": suggestion_id,
         "url": f"/api/albums/alice-album/cover-suggestions/{suggestion_id}",
     }]
-    assert client.get(body["suggestions"][0]["url"]).content == _png_bytes()
+    assert client.get(body["suggestions"][0]["url"]).content == png_bytes((32, 32))
     selected = client.put(
         "/api/albums/alice-album/cover", json={"suggestion_id": suggestion_id},
     )
@@ -433,7 +425,7 @@ def test_put_cover_rejects_an_upload_without_changing_the_cover(
 
     response = client.put(
         "/api/albums/alice-album/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes((32, 32)), "image/png")},
     )
 
     assert response.status_code == 422
@@ -609,7 +601,7 @@ def test_a_suggestion_whose_row_and_file_disagree_answers_like_a_missing_one(
         skewed_path = f"{ALBUM_COVER_SUGGESTIONS_DIRNAME}/alice-album/skewed.png"
         suggestion_id = _add_suggestion(factory, audio_dir, stored_path=skewed_path)
         (audio_dir / skewed_path).parent.mkdir(parents=True, exist_ok=True)
-        (audio_dir / skewed_path).write_bytes(_png_bytes())
+        (audio_dir / skewed_path).write_bytes(png_bytes((32, 32)))
     else:
         suggestion_id = _add_suggestion(factory, audio_dir)
         _suggestion_file(audio_dir, suggestion_id).unlink()
@@ -644,7 +636,7 @@ def test_discarding_suggestions_with_a_path_outside_the_audio_root_leaves_that_f
     kept_id = _add_suggestion(factory, audio_dir, suggestion_id="b" * 36)
     escaping_id = _add_suggestion(factory, audio_dir, stored_path=ESCAPING_STORED_PATH)
     outside = tmp_path / "outside.png"
-    outside.write_bytes(_png_bytes())
+    outside.write_bytes(png_bytes((32, 32)))
 
     response = client.delete(
         "/api/albums/alice-album/cover-suggestions",
@@ -652,7 +644,7 @@ def test_discarding_suggestions_with_a_path_outside_the_audio_root_leaves_that_f
     )
 
     assert response.status_code == 200
-    assert outside.read_bytes() == _png_bytes()
+    assert outside.read_bytes() == png_bytes((32, 32))
     assert not _suggestion_file(audio_dir, kept_id).exists()
     with factory() as session:
         assert session.query(AlbumCoverSuggestion).count() == 0
@@ -671,7 +663,7 @@ def test_admin_can_list_and_read_another_users_suggestion(tmp_path: Path, pg_fac
     assert listed.status_code == 200
     assert listed.json()["suggestions"][0]["id"] == suggestion_id
     assert fetched.status_code == 200
-    assert fetched.content == _png_bytes()
+    assert fetched.content == png_bytes((32, 32))
 
 
 def test_active_cover_job_blocks_a_new_request_before_unavailable_response(
@@ -740,7 +732,7 @@ def test_suggestion_cleanup_refuses_paths_outside_its_private_tree(tmp_path: Pat
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     marker = tmp_path / "marker.png"
-    marker.write_bytes(_png_bytes())
+    marker.write_bytes(png_bytes((32, 32)))
 
     remove_cover_suggestion_files(
         audio_dir, ["../marker.png", "covers/album/original.png"], store=None,
