@@ -398,7 +398,7 @@ def test_none_of_the_coverage_steps_of_the_browser_aggregator_can_use_up_the_job
     coverage = BROWSER.measurement_steps(BROWSER_STEPS)
     assert coverage
     for step in coverage:
-        assert step["continue-on-error"]
+        assert step["continue-on-error"] is True
         assert expression(step["if"]) in CONTINUES_AFTER_A_FAILED_STEP
     assert sum(step["timeout-minutes"] for step in coverage) < BROWSER.aggregator["timeout-minutes"]
 
@@ -477,7 +477,7 @@ def test_a_missing_report_fails_its_leg_and_a_missing_coverage_store_never_does(
     assert "continue-on-error" not in report
     assert expression(report["if"]) in CONTINUES_AFTER_A_FAILED_STEP
     (store,) = [upload for upload in uploads if "coverage" in upload["with"]["name"]]
-    assert store["continue-on-error"]
+    assert store["continue-on-error"] is True
     assert any(part.startswith(".") for part in Path(store["with"]["path"]).parts) == bool(
         store["with"].get("include-hidden-files", False)
     )
