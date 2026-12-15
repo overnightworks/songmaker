@@ -71,6 +71,7 @@ def create_async_redis(url: str) -> AsyncRedis:
     from redis.asyncio import Redis as AsyncRedisClient
     from redis.asyncio.retry import Retry
     from redis.backoff import ExponentialBackoff
+
     return AsyncRedisClient.from_url(
         url,
         retry=Retry(ExponentialBackoff(), _ASYNC_REDIS_RETRY_ATTEMPTS),

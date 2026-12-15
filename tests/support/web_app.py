@@ -252,9 +252,7 @@ def make_app_context(
     async_redis=None, signing_key: bytes = TEST_SECRET,
     object_store: ObjectStore | None = None,
 ) -> AppContext:
-    """A context on fakes for the asyncio side, over the caller's database and Redis fakes.
-
-    """
+    """A context on fakes for the asyncio side, over the caller's database and Redis fakes."""
     if redis is None:
         redis = make_fake_redis()
     if async_redis is None:

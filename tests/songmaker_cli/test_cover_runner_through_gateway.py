@@ -591,7 +591,7 @@ def test_a_cancel_the_database_cannot_confirm_is_logged_as_an_error(world, caplo
     ctx = SimpleNamespace(
         db=unreachable_database,
         wake_channel=app_ctx.wake_channel,
-            )
+    )
 
     async def work() -> str:
         await ctx.wake_channel.publish("job")
