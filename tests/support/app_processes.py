@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
-import json
 import os
 import secrets
 import signal
@@ -32,6 +31,7 @@ from unittest.mock import patch
 
 import httpx
 import pytest
+from logline.testing import parse_lines
 from pydantic_settings import BaseSettings
 from redis import Redis
 from redis.asyncio import Redis as AsyncRedis
@@ -354,13 +354,12 @@ def poll_until(
 
 def _ended_lines(workers: list[WorkerProcess], event: str) -> list[dict]:
     """The workers' lines of ``event``, parsed."""
-    entries = (
-        json.loads(line)
+    return [
+        entry
         for worker in workers
-        for line in worker.log_text().splitlines()
-        if line.startswith("{")
-    )
-    return [entry for entry in entries if entry.get("event") == event]
+        for entry in parse_lines(worker.log_text(), strict=False)
+        if entry.get("event") == event
+    ]
 
 
 def times_run(workers: list[WorkerProcess], job_id: str) -> int:

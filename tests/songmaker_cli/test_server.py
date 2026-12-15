@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,10 +14,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from logline.testing import configured
+from logline.testing import captured, configured, parse_lines
 from sqlalchemy.engine import URL
 from support.object_store import configured_bucket
-from support.request_lines import request_lines
 from support.web_app import (
     BUILT_SHELL,
     hold_a_worker_lease,
@@ -366,7 +364,7 @@ def test_run_server_writes_its_lines_under_the_web_service_name(
         run_server(project_root=tmp_path, port=9999)
         logging.getLogger("songmaker_cli.probe").info("probe.ended")
 
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    lines = parse_lines(capsys.readouterr().out)
     assert {line["service"] for line in lines} == {"songmaker-web"}
     assert "probe.ended" in {line["event"] for line in lines}
 
@@ -564,36 +562,36 @@ def test_hsts_header_absent_when_cookie_secure_is_false(
 
 
 def test_request_line_names_the_forwarded_client(
-    server_app_behind_proxy: TestClient, capsys: pytest.CaptureFixture[str],
+    server_app_behind_proxy: TestClient,
 ) -> None:
     """The log is what an operator reads after an incident -- it must name the
     visitor, not the one gateway address every visitor arrives through."""
-    with configured("songmaker-web"):
+    with captured("songmaker-web") as stream:
         _get_through_peer(
             server_app_behind_proxy, _TRUSTED_PEER, {"x-forwarded-for": "203.0.113.1, 172.18.0.9"},
         )
 
-    (request_line,) = request_lines(capsys.readouterr().out)
+    (request_line,) = stream.request_lines()
     assert request_line["ip"] == "203.0.113.1"
 
 
 def test_request_line_names_the_peer_when_the_chain_is_malformed(
-    server_app_behind_proxy: TestClient, capsys: pytest.CaptureFixture[str],
+    server_app_behind_proxy: TestClient,
 ) -> None:
-    with configured("songmaker-web"):
+    with captured("songmaker-web") as stream:
         _get_through_peer(server_app_behind_proxy, _TRUSTED_PEER, {"x-forwarded-for": "garbage"})
 
-    (request_line,) = request_lines(capsys.readouterr().out)
+    (request_line,) = stream.request_lines()
     assert request_line["ip"] == _TRUSTED_PEER
 
 
 def test_request_line_names_the_route_status_and_service_of_an_api_request(
-    server_app: TestClient, capsys: pytest.CaptureFixture[str],
+    server_app: TestClient,
 ) -> None:
-    with configured("songmaker-web"):
+    with captured("songmaker-web") as stream:
         response = server_app.get("/api/songs/s1")
 
-    (request_line,) = request_lines(capsys.readouterr().out)
+    (request_line,) = stream.request_lines()
     assert response.status_code == 200
     assert request_line["service"] == "songmaker-web"
     assert request_line["route"] == "/api/songs/{song_id}"
@@ -603,12 +601,12 @@ def test_request_line_names_the_route_status_and_service_of_an_api_request(
 
 
 def test_a_request_the_security_stack_refuses_still_gets_its_request_line(
-    server_app: TestClient, capsys: pytest.CaptureFixture[str],
+    server_app: TestClient,
 ) -> None:
-    with configured("songmaker-web"):
+    with captured("songmaker-web") as stream:
         response = server_app.post("/api/songs", headers={"origin": "http://evil.com"})
 
-    (request_line,) = request_lines(capsys.readouterr().out)
+    (request_line,) = stream.request_lines()
     assert response.status_code == 403
     assert request_line["status"] == 403
     assert request_line["outcome"] == "ok"

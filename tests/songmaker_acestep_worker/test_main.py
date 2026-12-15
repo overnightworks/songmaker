@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import subprocess
 import sys
@@ -12,12 +11,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from logline import RequestLineMiddleware
-from logline.testing import configured
+from logline.testing import captured, configured, parse_lines
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
-from support.request_lines import request_lines
 from support.wrapper_deps import make_deps
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
@@ -185,7 +183,7 @@ def test_main_writes_the_workers_lines_under_the_acestep_worker_service_name(
     ):
         main(serve_deps=serve_and_log)
 
-    (line,) = [json.loads(text) for text in capsys.readouterr().out.splitlines()]
+    (line,) = parse_lines(capsys.readouterr().out)
     assert (line["service"], line["event"]) == ("songmaker-acestep-worker", "probe.ended")
 
 
@@ -212,14 +210,14 @@ def _web_app_calling_the_worker(worker_app: Starlette) -> Starlette:
 
 
 def test_a_request_to_the_worker_writes_its_request_line_in_the_callers_trace(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
-    with configured(SERVICE_NAME):
+    with captured(SERVICE_NAME) as stream:
         response = _served_worker_client(tmp_path).get(
             "/health", headers={"traceparent": _INCOMING_TRACEPARENT},
         )
 
-    (request_line,) = request_lines(capsys.readouterr().out)
+    (request_line,) = stream.request_lines()
     assert request_line["service"] == SERVICE_NAME
     assert request_line["status"] == response.status_code
     assert request_line["duration_ms"] is not None
@@ -227,14 +225,14 @@ def test_a_request_to_the_worker_writes_its_request_line_in_the_callers_trace(
 
 
 def test_a_trace_the_web_process_started_continues_in_the_worker(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
     deps, _ = make_deps(tmp_path)
 
-    with configured("songmaker-web"):
+    with captured("songmaker-web") as stream:
         web_response = TestClient(_web_app_calling_the_worker(build_app(deps))).get("/call")
 
-    worker_line, web_line = request_lines(capsys.readouterr().out)
+    worker_line, web_line = stream.request_lines()
     assert worker_line["status"] == web_response.json()["status"]
     assert worker_line["trace_id"] == web_line["trace_id"]
 
