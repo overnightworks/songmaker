@@ -98,7 +98,7 @@
 		<button
 			bind:this={triggerButton}
 			type="button"
-			class="trigger"
+			class="trigger field-box"
 			aria-expanded={$open}
 			aria-controls={$open ? 'reference-picker-options' : undefined}
 			aria-label={pageText('referencePicker.chosen', {
@@ -220,13 +220,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
-		min-width: 0;
-		min-height: var(--hitbox-frequent);
-		padding: 0;
-		border: none;
-		background: none;
-		color: var(--text);
-		font-size: var(--label-font-size);
 		cursor: pointer;
 	}
 
