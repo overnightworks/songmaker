@@ -331,6 +331,7 @@
 			<div class="preset-actions">
 				{#if savingPreset}
 					<input
+						class="field-box"
 						type="text"
 						aria-label={pageText('recipe.presetNamePlaceholder')}
 						placeholder={pageText('recipe.presetNamePlaceholder')}
@@ -439,20 +440,6 @@
 		flex-wrap: wrap;
 		gap: var(--row-gap);
 		min-width: 0;
-	}
-
-	.kv input,
-	.kv select,
-	.preset-actions input {
-		box-sizing: border-box;
-		min-width: 0;
-		min-height: var(--hitbox-frequent);
-		padding: var(--input-padding);
-		border: 1px solid var(--border);
-		border-radius: var(--input-radius);
-		background: var(--bg);
-		color: var(--text);
-		font-size: var(--input-font-size);
 	}
 
 	.kv input {

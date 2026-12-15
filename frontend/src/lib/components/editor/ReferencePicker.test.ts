@@ -95,6 +95,14 @@ afterEach(async () => {
 });
 
 describe('reference picker', () => {
+	it('shows its value in the boxed field the recipe rows share, with or without a reference', async () => {
+		await mountPicker();
+		expect(target.querySelector('.trigger')?.classList.contains('field-box')).toBe(true);
+		await unmount(mounted as object);
+		await mountPicker({ id: 'a', filename: 'storytime-drums.wav' });
+		expect(target.querySelector('.trigger')?.classList.contains('field-box')).toBe(true);
+	});
+
 	it('shows None closed when nothing is chosen and the chosen name when one is', async () => {
 		await mountPicker();
 		expect(target.querySelector('.trigger')?.textContent).toContain(words['referencePicker.none']);
