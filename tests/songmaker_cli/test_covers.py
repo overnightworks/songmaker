@@ -15,7 +15,7 @@ from support.cover_escape import (
     cover_escape_layout,
     unsafe_cover_id,
 )
-from support.image_files import jpeg_bytes, png_bytes, png_header
+from support.image_files import encoded_image, jpeg_bytes, png_bytes, png_header
 from support.log_fields import logged_field_values
 
 from songmaker_cli.constants import COVER_MAX_BYTES, COVER_VARIANT_CARD, COVER_VARIANT_DETAIL
@@ -77,9 +77,7 @@ def _jpeg_with_orientation(orientation: int) -> bytes:
     img.putpixel((0, 0), (0, 0, 255))
     exif = img.getexif()
     exif[274] = orientation
-    buf = BytesIO()
-    img.save(buf, format="JPEG", exif=exif)
-    return buf.getvalue()
+    return encoded_image(img, "JPEG", exif=exif)
 
 
 def test_decode_rejects_svg_and_webp() -> None:
@@ -131,9 +129,7 @@ def test_decode_rejects_unreadable_or_oversized_headers(
     ("mode", "decoded_mode"), [("P", "RGB"), ("LA", "RGBA"), ("I;16", "RGB")],
 )
 def test_decode_turns_other_png_modes_into_rgb_or_rgba(mode: str, decoded_mode: str) -> None:
-    source = BytesIO()
-    Image.new(mode, (4, 4)).save(source, format="PNG")
-    image, fmt = decode_cover_image(source.getvalue())
+    image, fmt = decode_cover_image(encoded_image(Image.new(mode, (4, 4)), "PNG"))
     assert fmt == "png"
     assert image.mode == decoded_mode
     image.save(BytesIO(), format="PNG")
