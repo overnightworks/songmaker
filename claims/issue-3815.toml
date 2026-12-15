@@ -1,8 +1,0 @@
-claim_id = "09a0056214974075a590758e9bf7823e"
-agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
-role = "builder"
-base = "4bafba9adfb06f778818f5ac551ce054cdceafa4"
-branch = "claude/issue-3815-songmaker-pins-webauth-v0-60-0-one-distr"
-scope = ["docker", "docs/testing.md", "pyproject.toml", "quality/baseline.toml", "tests/songmaker_cli/test_api.py", "tests/songmaker_cli/test_auth_api_backchannel_logout.py", "tests/songmaker_cli/test_auth_stores_contract_postgres.py", "tests/songmaker_cli/test_conversation_api_gateway_turn.py", "tests/songmaker_cli/test_server_middleware.py", "tests/support/cowriter_gateway.py", "tests/support/https_issuer.py", "tests/support/issuer_slot.py", "tests/support/web_app.py", "tests/support/web_cluster_world.py", "uv.lock"]
-opened_commit = "eccba89ba3d3661c5298e54431eba7f64b2ad610"
-whole_reason = "One pin move: the pin, the dropped second distribution and every import of it change together, or the tests import a package that is no longer installed."
