@@ -1,8 +1,0 @@
-claim_id = "a2bac861e69342b09af769027c231018"
-agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
-role = "builder"
-base = "07927260f687190c0a8f5889a83e94c4a60f54de"
-branch = "claude/issue-3826-event-source-fakes-and-share-page-helper"
-scope = ["frontend/src/lib/stores/jobs.end.test.ts", "frontend/src/lib/stores/jobs.test.ts", "frontend/src/lib/stores/libraryWrite.test.ts", "frontend/src/lib/stores/navigationLibrarySync.test.ts", "frontend/src/lib/stores/resourceSync.test.ts", "frontend/src/lib/stores/resourceSyncRaces.test.ts", "frontend/src/lib/stores/takeActions.test.ts", "frontend/src/lib/test-utils", "frontend/src/routes/(library)/album/[slug]/[song]/page.test.ts", "frontend/src/routes/(library)/album/[slug]/[song]/take/[n]/page.test.ts", "frontend/src/routes/(library)/album/[slug]/page.test.ts", "frontend/src/routes/(library)/page.test.ts", "frontend/src/routes/(library)/playlist/[slug]/page.test.ts", "frontend/src/routes/settings/generation/page.test.ts", "frontend/src/routes/share/[slug]/page.test.ts", "frontend/src/routes/share/gen/[slug]/page.test.ts", "frontend/src/routes/share/playlist/[slug]/page.test.ts", "frontend/src/routes/share/song/[slug]/page.test.ts", "scripts/test_helper_ratchet.txt"]
-opened_commit = "3b40aec1d912cacce5e219f71b8a7ef45691808a"
-whole_reason = "One test-helper consolidation: every copy of one fake or helper moves to its one owner in the same change, or the ratchet sees a shadowing copy."
