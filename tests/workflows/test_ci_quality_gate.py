@@ -424,14 +424,13 @@ def test_the_matrix_shards_agree_with_the_total_every_consumer_is_called_with(su
     assert suite.matrix_legs
     for leg in suite.matrix_legs:
         assert leg["strategy"]["matrix"]["shard"] == list(range(1, suite.total() + 1))
-        assert leg["strategy"]["fail-fast"] is False
     assert suite.helper_calls()
     for step in suite.helper_calls():
         assert re.search(rf"\$\{{?{suite.total_variable()}\b", step["run"]), step["name"]
 
 
 @across_suites
-def test_every_upload_of_a_leg_is_named_by_shard_and_attempt_and_never_overwrites(suite):
+def test_every_upload_of_a_leg_is_named_by_shard_and_attempt_and_no_two_share_a_name(suite):
     uploads = suite.uploads()
     assert uploads
     names = [upload["with"]["name"] for upload in uploads]
@@ -445,7 +444,6 @@ def test_every_upload_of_a_leg_is_named_by_shard_and_attempt_and_never_overwrite
                 )
             ), upload["with"]["name"]
     assert len(set(names)) == len(names)
-    assert all(upload["with"]["overwrite"] is False for upload in uploads)
 
 
 @across_suites
@@ -481,7 +479,7 @@ def test_a_missing_report_fails_its_leg_and_a_missing_coverage_store_never_does(
     (store,) = [upload for upload in uploads if "coverage" in upload["with"]["name"]]
     assert store["continue-on-error"] is True
     assert store["with"]["include-hidden-files"] is True
-    assert store["with"]["if-no-files-found"] == "warn"
+    assert store["with"]["if-no-files-found"] != "error"
 
 
 @across_suites

@@ -9,7 +9,6 @@ import os
 import subprocess
 import sys
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -17,9 +16,10 @@ from pathlib import Path
 import pytest
 from fastapi import UploadFile
 from pydantic import ValidationError
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from support.log_fields import logged_field_values
+from support.postgres_lock_harness import wait_until_blocked_behind
 from support.reference_rows import a_reference
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
@@ -256,18 +256,9 @@ def test_postgresql_reference_admission_is_atomic(
     """1301-F3-Q-CONCURRENT: observe contention before allowing the first write."""
     ctx = quota_context
     settings = _owner_with_room_for_one_more(ctx, capacity)
-    entered, release = held_reference_owner
+    entered, release, holder_pid = held_reference_owner
     engine = create_engine(ctx.db.kw["bind"].url)
     contender = sessionmaker(bind=engine)
-    waiting_pid = []
-    attempted = threading.Event()
-
-    def observe_lock(connection, cursor, statement, parameters, context, executemany):
-        if "pg_advisory_xact_lock" in statement:
-            waiting_pid.append(connection.connection.driver_connection.info.backend_pid)
-            attempted.set()
-
-    event.listen(engine, "before_cursor_execute", observe_lock)
     try:
         with ThreadPoolExecutor(max_workers=2) as workers:
             first = workers.submit(
@@ -280,16 +271,7 @@ def test_postgresql_reference_admission_is_atomic(
                     store_reference_audio, contender, ctx.audio_dir, "owner", ".wav",
                     b"b" * 100, settings, "second.wav",
                 )
-                assert attempted.wait(timeout=5)
-                deadline = time.monotonic() + 5
-                with ctx.db() as observer:
-                    while not observer.execute(
-                        text("SELECT count(*) FROM pg_locks WHERE locktype='advisory' "
-                             "AND NOT granted AND pid=:pid"),
-                        {"pid": waiting_pid[0]},
-                    ).scalar_one():
-                        assert time.monotonic() < deadline, "Contender never waited on lock"
-                        time.sleep(0.01)
+                wait_until_blocked_behind(ctx.db, holder_pid[0])
                 assert not second.done()
                 assert not _files(ctx)
             finally:
@@ -306,15 +288,17 @@ def test_postgresql_reference_admission_is_atomic(
 @pytest.fixture
 def held_reference_owner(quota_context):
     entered, release = threading.Event(), threading.Event()
+    holder_pid: list[int] = []
 
     def hold(session, instance):
         if isinstance(instance, User) and instance.id == "owner":
+            holder_pid.append(session.connection().connection.driver_connection.info.backend_pid)
             entered.set()
             assert release.wait(timeout=15), "Upload was never released"
 
     event.listen(quota_context.db, "loaded_as_persistent", hold)
     try:
-        yield entered, release
+        yield entered, release, holder_pid
     finally:
         release.set()
         event.remove(quota_context.db, "loaded_as_persistent", hold)
@@ -327,7 +311,7 @@ def test_postgresql_reference_owners_do_not_block_each_other(
     ctx = quota_context
     _seed_rows(ctx, "owner", 49)
     _seed_rows(ctx, "other", 49)
-    entered, release = held_reference_owner
+    entered, release, holder_pid = held_reference_owner
     with ThreadPoolExecutor(max_workers=2) as workers:
         first = workers.submit(
             store_reference_audio, ctx.db, ctx.audio_dir, "owner", ".wav", b"a", Settings(),
@@ -350,7 +334,7 @@ def test_postgresql_unrelated_user_write_completes_during_upload(
 ):
     """1301-F3-Q-CONCURRENT: issue criterion evidence."""
     ctx = quota_context
-    entered, release = held_reference_owner
+    entered, release, holder_pid = held_reference_owner
 
     def write_song():
         with ctx.db() as session:
@@ -380,7 +364,7 @@ def test_postgresql_cancelled_request_finishes_storage_under_its_lock(
 ):
     """1301-F3-Q-FAILURE: issue criterion evidence."""
     ctx = quota_context
-    entered, release = held_reference_owner
+    entered, release, holder_pid = held_reference_owner
 
     async def cancel_upload():
         task = asyncio.create_task(
