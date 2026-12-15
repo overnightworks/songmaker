@@ -1,0 +1,8 @@
+claim_id = "efe43ad796c04124a761c1ac51b72833"
+agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
+role = "builder"
+base = "07927260f687190c0a8f5889a83e94c4a60f54de"
+branch = "claude/issue-3831-take-design-v0-51-0"
+scope = ["frontend/e2e/language-render.spec.ts", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words", "pyproject.toml", "uv.lock"]
+opened_commit = "902c4785600aec52a9a2ae3cfbaacfa117ae928b"
+whole_reason = "One kit pin move: the pins, their lockfiles and the render-language test that the new finding changes go together."
