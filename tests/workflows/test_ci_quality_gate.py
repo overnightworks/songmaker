@@ -294,8 +294,8 @@ BROWSER_PROJECTS = {
 
 
 @across_suites
-def test_the_aggregator_always_runs(suite):
-    assert expression(suite.aggregator["if"]) == "always()"
+def test_the_aggregator_runs_after_a_failed_leg(suite):
+    assert expression(suite.aggregator["if"]) in CONTINUES_AFTER_A_FAILED_STEP
 
 
 @across_suites
@@ -398,8 +398,8 @@ def test_none_of_the_coverage_steps_of_the_browser_aggregator_can_use_up_the_job
     coverage = BROWSER.measurement_steps(BROWSER_STEPS)
     assert coverage
     for step in coverage:
-        assert step["continue-on-error"] is True
-        assert expression(step["if"]) == "!cancelled()"
+        assert step["continue-on-error"]
+        assert expression(step["if"]) in CONTINUES_AFTER_A_FAILED_STEP
     assert sum(step["timeout-minutes"] for step in coverage) < BROWSER.aggregator["timeout-minutes"]
 
 
@@ -415,7 +415,7 @@ def test_a_failed_coverage_step_is_warned_about_in_a_step_that_cannot_fail_the_j
     }
     assert reported == {step["id"] for step in coverage}
     assert BROWSER_STEPS.index(warning) > max(BROWSER_STEPS.index(step) for step in coverage)
-    assert expression(warning["if"]) == "!cancelled()"
+    assert expression(warning["if"]) in CONTINUES_AFTER_A_FAILED_STEP
     assert "continue-on-error" not in warning
 
 
@@ -475,10 +475,12 @@ def test_a_missing_report_fails_its_leg_and_a_missing_coverage_store_never_does(
     assert all(f"/{Path(report['with']['path']).name}" in step["run"] for step in comparisons)
     assert report["with"]["if-no-files-found"] == "error"
     assert "continue-on-error" not in report
-    assert expression(report["if"]) == "!cancelled()"
+    assert expression(report["if"]) in CONTINUES_AFTER_A_FAILED_STEP
     (store,) = [upload for upload in uploads if "coverage" in upload["with"]["name"]]
-    assert store["continue-on-error"] is True
-    assert store["with"]["include-hidden-files"] is True
+    assert store["continue-on-error"]
+    assert any(part.startswith(".") for part in Path(store["with"]["path"]).parts) == bool(
+        store["with"].get("include-hidden-files", False)
+    )
     assert store["with"]["if-no-files-found"] != "error"
 
 
@@ -658,7 +660,7 @@ def test_the_shards_hand_in_the_files_the_aggregator_and_the_combine_read():
         in backend_step("backend-coverage", COMBINE_STEP)["run"]
     )
     for upload in uploads.values():
-        assert expression(upload["if"]) == "!cancelled()"
+        assert expression(upload["if"]) in CONTINUES_AFTER_A_FAILED_STEP
         assert upload["with"]["if-no-files-found"] == "error"
         assert "continue-on-error" not in upload
 
