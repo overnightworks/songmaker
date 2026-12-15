@@ -525,20 +525,25 @@ const SUCCESSOR_REFETCH_TIMEOUT_MS = 30_000;
 export const SUCCESSOR_TAKES_TEST_TIMEOUT_MS = 120_000;
 
 /**
- * Passes once the media element the app last started has played on from where it stands when this
- * is called, so call it right after the tap's playing mark shows. A paused element has not played
- * on: a take the app only marked as playing, or the one it just left, does not pass. Position alone
- * proves nothing, because on the continuous deck `currentTime` is the position in the whole stream
- * and a tap on a take the deck already holds is a seek that moves it without a frame played. It
- * does not fit a load with a start position (`pendingRecoverySeek` in `audioPlayer.svelte.ts`):
- * that load seeks, so its first frames are a jump rather than a play-on from where it stood.
+ * Passes once the media element the app last started has played on 0.3 s from where it first stands
+ * playing, so call it right after the tap's playing mark shows. The mark can show while the element
+ * still sits paused on the take the tap left, until the player attaches the new source and plays it
+ * from the start: a position read in that gap belongs to the old take, so the baseline waits for the
+ * first sample the element plays. A paused element has not played on: a take the app only marked as
+ * playing, or the one it just left, does not pass. Position alone proves nothing, because on the
+ * continuous deck `currentTime` is the position in the whole stream and a tap on a take the deck
+ * already holds is a seek that moves it without a frame played. It does not fit a load with a start
+ * position (`pendingRecoverySeek` in `audioPlayer.svelte.ts`): that load seeks, so its first frames
+ * are a jump rather than a play-on from where it stood.
  */
 async function expectPlaybackAdvances(page: Page): Promise<void> {
-	const { time: startedAt } = await playingAudioState(page);
+	let startedAt: number | undefined;
 	await expect
 		.poll(async () => {
 			const { paused, time } = await playingAudioState(page);
-			return paused ? 0 : time - startedAt;
+			if (paused) return 0;
+			startedAt ??= time;
+			return time - startedAt;
 		})
 		.toBeGreaterThan(PLAYBACK_PROGRESS_SECONDS);
 }
