@@ -156,8 +156,8 @@
 
 	// True once this album's songs are already in songList -- re-expanding an
 	// already-loaded album on every click must not refetch it. Deliberately NOT
-	// short-circuited by album.song_count === 0: that count is never invalidated
-	// in this store and songs can appear from outside this tab (Co-Writer,
+	// short-circuited by album.song_count === 0: the count follows only the
+	// songs this tab saw move, and songs can appear from outside it (Co-Writer,
 	// another device), so a once-empty album would otherwise stay blind for the
 	// rest of the session. A genuinely empty album paying for a cheap empty
 	// fetch on every expand is the accepted cost -- librarySearch.ts already

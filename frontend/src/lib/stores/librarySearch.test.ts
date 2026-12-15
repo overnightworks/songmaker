@@ -389,6 +389,44 @@ describe('loadLibraryBrowse', () => {
 	});
 });
 
+describe('the album count after a synced delete or restore', () => {
+	const albumCount = () => get(albumList).find((item) => item.id === 'a-local')?.song_count;
+
+	beforeEach(() => {
+		albumList.set([album({ id: 'a-local', title: 'Local Album', song_count: 3 })]);
+	});
+
+	it('drops by one when a listed song is deleted elsewhere', () => {
+		forgetSyncedSong('s1');
+		expect(albumCount()).toBe(2);
+	});
+
+	it('does not count a repeated delete event twice', () => {
+		forgetSyncedSong('s1');
+		forgetSyncedSong('s1');
+		expect(albumCount()).toBe(2);
+	});
+
+	it('does not count a song that was never listed', () => {
+		forgetSyncedSong('unlisted');
+		expect(albumCount()).toBe(3);
+	});
+
+	it('returns by one when the deleted song is restored elsewhere, once', () => {
+		const restored = song({ album_id: 'a-local', album_title: 'Local Album', generation_count: 0 });
+		forgetSyncedSong('s1');
+		applySyncedSong(restored);
+		applySyncedSong(restored);
+		expect(albumCount()).toBe(3);
+		expect(get(songList).map((item) => item.id)).toEqual(['s1']);
+	});
+
+	it('does not count an update of a song that was never deleted here', () => {
+		applySyncedSong(song({ album_id: 'a-local', album_title: 'Local Album', generation_count: 0 }));
+		expect(albumCount()).toBe(3);
+	});
+});
+
 describe('applySyncedSong', () => {
 	it('updates selected and listed browse songs and loaded search hits', () => {
 		const listed = song({

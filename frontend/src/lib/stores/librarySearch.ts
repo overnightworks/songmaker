@@ -9,6 +9,7 @@ import {
 	LIBRARY_SONG_PAGE_SIZE
 } from '#lib/constants/library.ts';
 import {
+	adjustAlbumSongCount,
 	albumList,
 	overlaySongList,
 	resetAlbumList,
@@ -166,8 +167,16 @@ export async function loadLibraryBrowse(options: { reset: boolean }): Promise<bo
 	}
 }
 
+// Songs whose removal this tab counted out of their album, so a synced restore counts them back once.
+const countedOutBySync = new Map<string, string>();
+
 export function forgetSyncedSong(songId: string): void {
+	const listed = get(songList).find((item) => item.id === songId);
 	removeSongFromList(songId);
+	if (listed) {
+		adjustAlbumSongCount(listed.album_id, -1);
+		countedOutBySync.set(songId, listed.album_id);
+	}
 	librarySearch.update((state) => ({
 		...state,
 		items: state.items.filter((hit) => hit.type !== 'song' || hit.song.id !== songId)
@@ -177,9 +186,12 @@ export function forgetSyncedSong(songId: string): void {
 export function applySyncedSong(song: SongItem): void {
 	const selectedId = get(selectedSongId);
 	const listed = get(songList).some((item) => item.id === song.id);
-	if (selectedId === song.id || listed) {
+	const countedOutAlbumId = countedOutBySync.get(song.id);
+	countedOutBySync.delete(song.id);
+	if (selectedId === song.id || listed || countedOutAlbumId !== undefined) {
 		upsertSongInList(song);
 	}
+	if (countedOutAlbumId !== undefined) adjustAlbumSongCount(song.album_id, 1);
 	librarySearch.update((state) => ({
 		...state,
 		items: state.items.map((hit) =>
@@ -222,6 +234,7 @@ export function cancelLibraryDataLoads(): void {
 
 export function resetLibrarySearchForTests(): void {
 	cancelLibraryDataLoads();
+	countedOutBySync.clear();
 	librarySort.set('newest');
 	librarySearch.set({ ...EMPTY_SEARCH });
 	libraryBrowse.set({
