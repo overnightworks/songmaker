@@ -1,7 +1,0 @@
-claim_id = "da5d1f2badae457faddaefd2e65790ae"
-agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
-role = "builder"
-base = "e3d40a5945ada5d3217234fbbca93aa2d782c59a"
-branch = "claude/issue-3823-a-song-deleted-or-restored-on-another-de"
-scope = ["frontend/src/lib/components/shell/RailLibraryGroup.svelte", "frontend/src/lib/stores/librarySearch.test.ts", "frontend/src/lib/stores/librarySearch.ts"]
-opened_commit = "6ced1fa5f23238d80de0e4067fa15055f35627e6"
