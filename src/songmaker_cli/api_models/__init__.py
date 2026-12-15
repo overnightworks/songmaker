@@ -64,10 +64,6 @@ from songmaker_cli.api_models.playlists import (
     SharedPlaylistEntryResponse,
     SharedPlaylistResponse,
 )
-from songmaker_cli.api_models.queue_streams import (
-    QueueStreamManifestResponse,
-    QueueStreamTrackResponse,
-)
 from songmaker_cli.api_models.references import (
     ReferenceCountdownShownRequest,
     ReferenceListResponse,
@@ -310,8 +306,6 @@ __all__ = [
     "PresetCreateRequest",
     "PresetResponse",
     "PresetUpdateRequest",
-    "QueueStreamManifestResponse",
-    "QueueStreamTrackResponse",
     "RateLimitItem",
     "RateLimitUpdateRequest",
     "RateLimitsResponse",

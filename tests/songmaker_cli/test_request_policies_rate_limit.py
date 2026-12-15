@@ -509,7 +509,7 @@ def rate_limit_policy():
     ("/shared/song/realslug/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
     ("/shared/gen/realslug/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
     ("/shared/playlist/realslug/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
-    ("/shared/queue-streams/some-id/audio", MEDIA_BUDGET_NAME),
+    ("/shared/queue-streams/some-id/audio", API_BUDGET_NAME),
     ("/api/resource-events/stream", STREAM_BUDGET_NAME),
     ("/api/jobs/some-job-id/stream", STREAM_BUDGET_NAME),
     ("/this-path-does-not-exist", API_BUDGET_NAME),
@@ -536,10 +536,10 @@ def rate_limit_policy():
     ("/shared/song/audio", API_BUDGET_NAME),
     ("/shared/gen/audio", API_BUDGET_NAME),
     ("/shared/playlist/audio", API_BUDGET_NAME),
-    # Blocker fix: the router resolves this to the playlist manifest POST
-    # (`/shared/playlist/{slug}/stream`, slug="audio"), a metadata handler
-    # -- not the bare-slug audio route ([^/]+="playlist", filename="stream").
-    ("/shared/playlist/audio/stream", API_BUDGET_NAME),
+    # Blocker fix: the router resolves this to the cover of the playlist whose slug
+    # reads "audio" (`/shared/playlist/{slug}/cover`), a metadata handler
+    # -- not the bare-slug audio route ([^/]+="playlist", filename="cover").
+    ("/shared/playlist/audio/cover", API_BUDGET_NAME),
     # ...but the genuine media route for a slug literally named "audio"
     # still classifies as Media -- it has a filename segment after "audio/".
     ("/shared/audio/audio/owner/file.mp3", MEDIA_BUDGET_NAME),

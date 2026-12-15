@@ -561,45 +561,24 @@ that no longer serves it, or a server out of reach restores nothing and says
 nothing: no toast, no notice, no Retry.
 `e2e/playback-restore.spec.ts` drives the reload on both shells.
 
-Shared album and playlist streams release the request session before building
-count-windowed snapshots. Admission in `queue_streams.py` caps measured audio
-at six hours; a longer queue receives 422 rather than a shortened stream. A
-take whose duration cannot be read refuses the shared stream with 422.
-`queue_stream_takes.py` finds each take in the bucket first, else on the claim: a bucket take's
-duration is its row's (unreadable exactly when the row has none) and ffmpeg reads it from a
-temporary copy; a claim take is probed by reading it.
-The ffmpeg timeout is 336 seconds, derived from that cap, the measured-rate
-policy and its reserve. `tests/songmaker_cli/test_queue_streams.py` proves admission before
-ffmpeg and request-session release through the shared builders;
-`tests/songmaker_cli/test_queue_streams_refusals.py` proves the unreadable-duration
-refusal.
-
 `library_pool.py` owns the library pool that `GET /api/library/pool-queue` answers: the pool's
 rule, its order, the bounded scan for playable takes (`LIBRARY_POOL_SCAN_LIMIT`, one more playable
-take than a stream holds), and the per-user limiter that fails closed. It never builds a stream
-and imports nothing from `queue_streams.py`; `.importlinter` proves the import rule, and
-`tests/songmaker_cli/test_library_pool.py` and `tests/songmaker_cli/test_library_pool_scan.py`
+take than the pool holds), and the per-user limiter that fails closed. It decides a take's playability itself: a
+bucket take is playable exactly when its row has a measured length, a claim take when its file
+opens and reads one. It imports nothing from `queue_streams.py`; `.importlinter` proves the
+import rule, and `tests/songmaker_cli/test_library_pool.py` and `tests/songmaker_cli/test_library_pool_scan.py`
 prove the pool, the scan-window refusal included.
 
-Built snapshots live in the object store's bucket (`SONGMAKER_S3_BUCKET`, reached
+Earlier builds left snapshots in the object store's bucket (`SONGMAKER_S3_BUCKET`, reached
 through `object_store.py`, the one module that owns boto3) under `queue-streams/` as
-`<id>.json` and `<id>.mp3`, so every web process serves a snapshot whichever process
-built it, and nothing of a snapshot touches the claim. A build renders the takes in a
-temporary directory and puts the mp3, then the manifest, in the bucket; the web refuses
-to start without the bucket name. The audio route streams the object from the bucket
-with `Cache-Control: no-store` and forwards the player's `Range` header, answering
-`206` or `416` as the store does. Redis keeps only
-`songmaker:queue-stream:content:<hash>` (eight hours), which names the snapshot to reuse,
-and builds of one content hash are serialised across web processes by a tandem lock that
-the building process renews while ffmpeg runs, so a dead builder frees it within
-seconds, and whose waiters poll; neither the builder nor a waiter holds a database
-connection. A build reuses the unexpired snapshot Redis names for its content hash. A
-snapshot lives eight hours. The sweep (in the maintenance loop, whose failure shows in
-`/health/details`) removes
-the objects of expired or unreadable manifests, then every object under the prefix of no
-live snapshot older than 24 hours, then evicts the oldest snapshots once their audio
-exceeds 1 GiB; a build's own new snapshot is never evicted. A lost snapshot is rebuilt
-by the next request for its queue.
+`<id>.json` and `<id>.mp3`; no route reads or writes the prefix any more. The sweep (in the
+maintenance loop, whose failure shows in `/health/details`) removes the objects of expired or
+unreadable records, then every object under the prefix of no live snapshot older than 24 hours,
+then evicts the oldest snapshots once their audio exceeds 1 GiB. A record is read for its
+`expires_at` alone. After each pass the sweep lists the prefix again and logs
+`queue_stream_cleanup.swept` with the number `objects_left`;
+`tests/songmaker_cli/test_queue_streams_cache.py` proves the sweep's rules and that line against
+a real Garage.
 A store that cannot be reached (a refused connection, a timeout, a DNS failure) is
 `ObjectStoreUnavailableError` of `object_store.py`; one handler in `server.py` answers it on
 every route with `503` and `objectStoreRefusal.unavailable`, and the web starts and serves
@@ -614,10 +593,10 @@ the row's stored relative path, refused unless the path is canonical, `stored_ob
 deletion of an object (free of the web layer, so `reference_audio`, which the scoring worker
 imports, uses it without pulling in fastapi or PIL), and `stored_files.py` the answer: the
 ownership or presentation check of the route comes first, then the path rule, then the
-bucket, then the claim. The ranged store response is the one queue streams use too. A store
+bucket, then the claim. A store
 that cannot be reached is answered `503`, never from the claim, so every audio route is a
 plain `def` that runs in a worker thread and a stalled store holds only that thread.
-`tests/songmaker_cli/test_queue_streams_cache.py` proves each rule against a real
+`tests/songmaker_cli/test_stored_files.py` proves each rule against a real
 Garage, as `tests/songmaker_cli/test_object_store.py` does the adapter.
 
 A playlist's playable check asks the same two places (`take_is_present`). Deleting a take

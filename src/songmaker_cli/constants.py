@@ -169,8 +169,6 @@ HALLUCINATION_PHRASE_RATIO = 0.5
 
 SHARING_RATE_LIMIT = 60
 SHARING_RATE_WINDOW_SECONDS = 60
-SHARING_STREAM_RATE_LIMIT = 6
-SHARING_STREAM_RATE_WINDOW_SECONDS = 60
 LIBRARY_POOL_RATE_LIMIT = 12
 LIBRARY_POOL_RATE_WINDOW_SECONDS = 60
 
@@ -181,7 +179,6 @@ REDIS_METRICS_DURATION_KEY = f"{REDIS_KEY_PREFIX}:metrics:http:duration"
 REDIS_METRICS_TOTAL_KEY = f"{REDIS_KEY_PREFIX}:metrics:http:total"
 REDIS_RL_IP_PREFIX = "rl:ip"
 REDIS_RL_SHARED_PREFIX = "rl:shared"
-REDIS_RL_SHARED_STREAM_PREFIX = "rl:shared-stream"
 REDIS_RL_LIBRARY_POOL_PREFIX = "rl:library-pool"
 REDIS_RL_RESOURCE_STREAM_PREFIX = "rl:resource-stream"
 SESSION_CLEANUP_INTERVAL_SECONDS = 300
@@ -389,8 +386,8 @@ class LimiterFailurePolicy(StrEnum):
     endpoints (album/song/playlist share pages) where blocking real traffic
     on a transient Redis outage outweighs the abuse risk. FAIL_CLOSED
     rejects the request with 503 — used where an unenforced limit could let
-    resource exhaustion through unbounded (queue-stream creation, the
-    resource-event SSE stream's connection lease).
+    resource exhaustion through unbounded (the resource-event SSE stream's
+    connection lease).
     """
 
     FAIL_OPEN = "fail_open"

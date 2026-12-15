@@ -63,32 +63,30 @@ JOB_STREAM_PATH: Final = PathShape(starts_with="/api/jobs/", ends_with="/stream"
 # literal route in sharing_api.py and reference_api.py -- each requires
 # the `audio` segment at the exact position that route defines, so a slug
 # that literally reads "audio" cannot slide a real metadata route
-# (`/shared/{slug}`, `/shared/{slug}/cover`, the `/stream` manifest POSTs)
-# into the Media class by shape alone (issue #257 review finding:
-# `/shared/song/audio`, `/shared/audio/cover`, etc. must stay API).
+# (`/shared/{slug}`, `/shared/{slug}/cover`) into the Media class by shape
+# alone (issue #257 review finding: `/shared/song/audio`, `/shared/audio/cover`,
+# etc. must stay API).
 # `[^/]+` pins the slug/id to exactly one segment; the trailing `/.+` on
 # the filename routes requires an actual filename segment, so a bare
 # `.../audio` with nothing after it (what a same-shaped metadata slug
 # produces) does not match. The bare-slug pattern additionally excludes
-# the `song/`, `gen/`, `playlist/`, and `queue-streams/` prefixes via a
-# negative lookahead -- without it, `/shared/playlist/audio/stream`
-# ([^/]+="playlist", filename="stream") would misclassify the
-# `/shared/playlist/{slug}/stream` manifest POST (slug="audio") as Media;
-# the router resolves that path to the metadata handler, not the bare-slug
-# audio route, and the four sibling routes already have their own patterns
-# below, so excluding their prefixes here costs the bare-slug pattern
-# nothing. All are `FileResponse`, which serves Range requests -- the same
-# seek/scrub pattern as `/audio/*`, just for a stranger listening to a
+# the `song/`, `gen/` and `playlist/` prefixes via a negative lookahead --
+# without it, `/shared/playlist/audio/cover` ([^/]+="playlist",
+# filename="cover") would misclassify the cover route of the playlist whose
+# slug reads "audio" as Media; the router resolves that path to the cover
+# handler, not the bare-slug audio route, and the three sibling routes
+# already have their own patterns below, so excluding their prefixes here
+# costs the bare-slug pattern nothing. All are `FileResponse`, which serves
+# Range requests -- the same seek/scrub pattern as `/audio/*`, just for a stranger listening to a
 # public share instead of the owner's own player. A public share is the operator's
 # public face: a listener range-requesting a shared album must not be
 # locked out by the same API budget that locked out the operator's own
 # player.
 AUDIO_ROUTE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
-    re.compile(r"^/shared/(?!song/|gen/|playlist/|queue-streams/)[^/]+/audio/.+$"),
+    re.compile(r"^/shared/(?!song/|gen/|playlist/)[^/]+/audio/.+$"),
     re.compile(r"^/shared/song/[^/]+/audio/.+$"),        # /shared/song/{slug}/audio/{filename}
     re.compile(r"^/shared/gen/[^/]+/audio/.+$"),         # /shared/gen/{slug}/audio/{filename}
     re.compile(r"^/shared/playlist/[^/]+/audio/.+$"),    # /shared/playlist/{slug}/audio/{filename}
-    re.compile(r"^/shared/queue-streams/[^/]+/audio$"),  # /shared/queue-streams/{id}/audio
     re.compile(r"^/api/references/[^/]+/audio\Z"),       # reference_api.api_reference_audio
 )
 
@@ -122,12 +120,6 @@ RATE_LIMIT_EXEMPT_PATHS: Final[frozenset[str]] = (
 # Token signature is its only control, whatever the request's Host; keeping the path off the public
 # internet is the deployment's duty.
 SIGN_IN_PATHS: Final = SignInPaths()
-
-# The two POST routes of a public share that answer its stream manifest, one pattern each.
-SHARED_STREAM_MANIFEST_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
-    re.compile(rf"^{re.escape(SHARED_PATH_PREFIX)}[^/]+/stream\Z"),
-    re.compile(rf"^{re.escape(SHARED_PATH_PREFIX)}playlist/[^/]+/stream\Z"),
-)
 
 # Large multipart uploads are a path-exact allowlist, never a suffix match:
 # an unrelated route ending in `/samples` must not inherit an upload budget.
@@ -207,7 +199,6 @@ def build_session_gate() -> SessionGate:
             ),
             PublicRule(PathRules(exact=ROOT_STATIC_PATHS), methods=get),
             PublicRule(PathRules(prefixes=(SHARED_PATH_PREFIX,)), methods=get),
-            PublicRule(PathRules(patterns=SHARED_STREAM_MANIFEST_PATTERNS), methods=post),
             PublicRule(
                 PathRules(exact=frozenset({HEALTH_PATH, HEALTH_DETAILS_PATH, METRICS_PATH})),
                 methods=get,

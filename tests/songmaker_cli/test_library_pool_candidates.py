@@ -7,9 +7,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
 from support.web_app import make_test_app, sign_in_as
 
+from songmaker_cli import audio_files
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 from songmaker_cli.library_pool import library_skip
 
@@ -223,13 +223,7 @@ def test_library_skip_maps_file_failures_to_unreadable(
         monkeypatch.setattr(Path, "open", fail_read)
     else:
 
-        def fail_probe(_path: Path) -> float:
-            raise HTTPException(422, "probe failed")
-
-        monkeypatch.setattr(
-            "songmaker_cli.library_pool.probe_audio_duration",
-            fail_probe,
-        )
+        monkeypatch.setattr(audio_files, "read_audio_duration", lambda _path: None)
 
     skip = library_skip(ctx, generation)
 

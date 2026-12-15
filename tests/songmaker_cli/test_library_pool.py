@@ -32,26 +32,15 @@ from support.web_app import (
 )
 
 import songmaker_cli.constants as _consts
-from songmaker_cli import audio_files, library_pool
 from songmaker_cli.db.models import Generation, User
 from songmaker_cli.db.queries.songs import list_songs
 from songmaker_cli.library_pool import (
     check_library_pool_rate_limit,
     collect_library_pool_generations,
     generation_matches_pool,
-    probe_audio_duration,
 )
 
 pytestmark = pytest.mark.integration
-
-
-def test_probe_audio_duration_reports_what_audio_files_measures(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The pool asks audio_files for a take's length, so a measurement from that
-    one owner is what the pool gets."""
-    monkeypatch.setattr(audio_files, "read_audio_duration", lambda _path: 42.5)
-    assert probe_audio_duration(tmp_path / "take.mp3") == 42.5
 
 
 def test_library_pool_rate_limit_check_answers_503_when_the_limiter_fails(monkeypatch) -> None:
@@ -551,16 +540,8 @@ def test_a_take_the_pool_cannot_play_is_skipped_with_its_reason(
     assert [track["generation_id"] for track in answer["takes"]] == ["g1"]
 
 
-def test_a_claim_take_the_probe_cannot_read_is_skipped_as_unreadable(
-    held_library, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def failing_probe(_path: Path) -> float:
-        raise HTTPException(422, "unreadable")
-
-    client = held_library(TakeHeld("g0", CLAIM), TakeHeld("g1", STORE))
-    monkeypatch.setattr(library_pool, "probe_audio_duration", failing_probe)
-
-    answer = _pool_queue(client)
+def test_a_claim_take_the_probe_cannot_read_is_skipped_as_unreadable(held_library) -> None:
+    answer = _pool_queue(held_library(TakeHeld("g0", CLAIM), TakeHeld("g1", STORE)))
 
     assert [(skip["generation_id"], skip["reason"]) for skip in answer["skipped"]] == [
         ("g0", "unreadable_file"),

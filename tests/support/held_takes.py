@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 OWNER_ID = "user-a"
 MEASURED_SECONDS = 12.5
-PROBED_SECONDS = 10.0
 STORE = "store"
 CLAIM = "claim"
 STORE_BYTES = b"bucket-audio"
