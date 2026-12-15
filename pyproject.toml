@@ -186,6 +186,8 @@ markers = [
 [tool.mypy]
 files = ["src/songmaker_cli"]
 plugins = ["pydantic.mypy"]
+# The response models define their own `from_orm`, which the pydantic plugin reads as pydantic v1's.
+disable_error_code = ["pydantic-orm"]
 
 # Extras absent from the CI venv (audiobox_aesthetics, faster_whisper, torch) and scipy and
 # boto3, which ship no stubs, do not resolve; opentimestamps ships no py.typed.
