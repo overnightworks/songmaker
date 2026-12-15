@@ -50,7 +50,7 @@
 "reloadWhileUnreachable" = 68
 
 [function_lines."frontend/src/lib/stores/resourceSync.test.ts"]
-"setup" = 92
+"setup" = 83
 
 [function_lines."frontend/src/lib/test-utils/library-history.ts"]
 "describeBackClosesOverlay" = 88
