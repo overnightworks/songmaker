@@ -1,4 +1,5 @@
 import { replaceHistoryEntry } from '#lib/test-utils/library-history.ts';
+import { FakeResourceEventSource } from '#lib/test-utils/event-sources.ts';
 import { routerHistoryEntry } from '#lib/test-utils/router-history-layout.ts';
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -43,34 +44,13 @@ const CONTEXT_LOAD_PATH = `/api/songs/${STANDING_SONG_ID}/active-generation`;
 const OTHER_SONG_ID = 's2';
 const noItems = { items: [], total: 0, offset: 0, limit: 0, has_more: false };
 
-class FakeEventSource {
-	static instances: FakeEventSource[] = [];
-	readyState = 0;
-	onerror: ((event: Event) => void) | null = null;
-	private readonly listeners = new Map<string, Set<(event: Event) => void>>();
-	constructor(readonly url: string) {
-		FakeEventSource.instances.push(this);
-	}
-	addEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
-	}
-	removeEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.get(type)?.delete(listener);
-	}
-	close(): void {}
-	hello(): void {
-		const event = new MessageEvent('hello', { data: JSON.stringify({ high_water_mark: '0' }) });
-		for (const listener of this.listeners.get('hello') ?? []) listener(event);
-	}
-}
-
 let requests: string[] = [];
 let failLibraryLists = false;
 let goneSongId: string | null = null;
 let stopFollowingShellLayers: () => void = () => undefined;
 
 function stubNetwork(): void {
-	vi.stubGlobal('EventSource', FakeEventSource);
+	vi.stubGlobal('EventSource', FakeResourceEventSource);
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (input: string) => {
@@ -125,7 +105,7 @@ beforeEach(() => {
 	failLibraryLists = false;
 	goneSongId = null;
 	toasts.set([]);
-	FakeEventSource.instances = [];
+	FakeResourceEventSource.reset();
 	stubNetwork();
 	resetResourceSyncForTests();
 	resetNavigationForTests();
@@ -222,14 +202,14 @@ describe('navigation following the library sync', () => {
 	async function failBootstrapThenRetry(): Promise<void> {
 		failLibraryLists = true;
 		startLibraryResourceSync(vi.fn());
-		const stream = FakeEventSource.instances[0];
+		const stream = FakeResourceEventSource.sources[0];
 		expect(stream.url).toBe(RESOURCE_EVENT_STREAM_PATH);
 		stream.hello();
 		await vi.waitFor(() => expect(get(resourceSync).status).toBe('error'));
 
 		failLibraryLists = false;
 		const retried = retryResourceSync();
-		FakeEventSource.instances.at(-1)?.hello();
+		FakeResourceEventSource.sources.at(-1)?.hello();
 		expect(await retried).toBe(true);
 	}
 
@@ -238,7 +218,7 @@ describe('navigation following the library sync', () => {
 			'the first ready',
 			async () => {
 				startLibraryResourceSync(vi.fn());
-				FakeEventSource.instances[0].hello();
+				FakeResourceEventSource.sources[0].hello();
 			},
 			2
 		],

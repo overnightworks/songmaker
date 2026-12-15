@@ -1,4 +1,5 @@
 import { documentLoadsStandIn } from '#lib/test-utils/document-loads.ts';
+import { FakeResourceEventSource, generationCreatedEvent } from '#lib/test-utils/event-sources.ts';
 import { makeGeneration as gen, makeSong as song } from '#lib/test-utils/factories.ts';
 import { deferred } from '#lib/test-utils/deferred.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -16,9 +17,8 @@ import {
 	resetHistoryControllerForTests,
 	standInForDocumentLoadsForTests
 } from '#lib/history/historyController.ts';
-import type { AuthUser, GenerationCreatedResourceEvent, SongItem } from '#lib/api/types.ts';
+import type { AuthUser, SongItem } from '#lib/api/types.ts';
 import {
-	EVENT_SOURCE_CLOSED,
 	RESOURCE_EVENT_STREAM_PATH,
 	RESOURCE_SYNC_BOOTSTRAP_ERROR_LIMIT,
 	RESOURCE_SYNC_FETCH_CONCURRENCY,
@@ -45,7 +45,6 @@ import { words } from '#lib/words/en.ts';
 const SYNC_ERROR = words['resourceSync.error'];
 
 type ResourceSyncDeps = ConstructorParameters<typeof ResourceSyncController>[0];
-type ResourceEventSource = ReturnType<ResourceSyncDeps['openEventStream']>;
 type ResourceAuthProbe = Awaited<ReturnType<ResourceSyncDeps['probeAuth']>>;
 type ResourceSyncState = ResourceSyncController['state'];
 
@@ -64,67 +63,6 @@ const DISCONNECTED_SYNC: ResourceSyncState = {
 // for any pending reconnect, at any attempt count, to have fired".
 const SAFE_RECONNECT_ADVANCE_MS = SSE_RECONNECT_MAX_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO);
 const FIRST_RECONNECT_ADVANCE_MS = SSE_RECONNECT_BASE_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO);
-const EVENT_SOURCE_CONNECTING = 0;
-
-class MockEventSource implements ResourceEventSource {
-	static instances: MockEventSource[] = [];
-	url: string;
-	resumeId: string | null = null;
-	withCredentials: boolean;
-	closed = false;
-	readyState = EVENT_SOURCE_CONNECTING;
-	onerror: ((event: Event) => void) | null = null;
-	private readonly listeners = new Map<string, Set<(event: Event) => void>>();
-
-	constructor(url: string, init?: { withCredentials?: boolean }) {
-		this.url = url;
-		this.withCredentials = init?.withCredentials ?? false;
-		MockEventSource.instances.push(this);
-	}
-
-	addEventListener(type: string, listener: (event: Event) => void): void {
-		const listeners = this.listeners.get(type) ?? new Set();
-		listeners.add(listener);
-		this.listeners.set(type, listeners);
-	}
-
-	removeEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.get(type)?.delete(listener);
-	}
-
-	close(): void {
-		this.closed = true;
-	}
-
-	emit(type: string, data: unknown, lastEventId = ''): void {
-		const event = new MessageEvent(type, { data: JSON.stringify(data), lastEventId });
-		for (const listener of this.listeners.get(type) ?? []) listener(event);
-	}
-
-	error(): void {
-		this.onerror?.(new Event('error'));
-	}
-
-	failWithoutNativeRetry(): void {
-		this.readyState = EVENT_SOURCE_CLOSED;
-		this.error();
-	}
-}
-
-function created(
-	sequence: string,
-	generationId: string,
-	resourceId = 's1'
-): GenerationCreatedResourceEvent {
-	return {
-		kind: 'generation.created',
-		sequence,
-		resource_type: 'song',
-		resource_id: resourceId,
-		generation_id: generationId,
-		created_at: '2026-01-01T00:00:00+00:00'
-	};
-}
 
 async function flush(): Promise<void> {
 	for (let i = 0; i < 20; i++) {
@@ -134,6 +72,18 @@ async function flush(): Promise<void> {
 
 function offlineFailure(songId: string): NetworkError {
 	return new NetworkError(`/api/songs/${songId}`, new TypeError('Failed to fetch'));
+}
+
+async function serverSong(songId: string): Promise<SongItem> {
+	return song({
+		slug: 'track',
+		title: 'Track',
+		id: songId,
+		generation_count: 1,
+		generations: [
+			gen({ seed: 1, model_mode: 'sft', id: 'g-from-server', mp3_path: 'g-from-server.mp3' })
+		]
+	});
 }
 
 function setup(options?: {
@@ -147,7 +97,7 @@ function setup(options?: {
 	applySong?: ResourceSyncDeps['applySong'];
 	watchLoadedSongs?: ResourceSyncDeps['watchLoadedSongs'];
 }) {
-	const sources: MockEventSource[] = [];
+	const sources: FakeResourceEventSource[] = [];
 	const store = writable<ResourceSyncState>({ ...DISCONNECTED_SYNC });
 	const upserted: SongItem[] = [];
 	const fetchCalls: string[] = [];
@@ -157,22 +107,13 @@ function setup(options?: {
 	const left: { songId: string; forgottenBefore: string[] }[] = [];
 	const loadedWatch: { notify: (() => void) | null } = { notify: null };
 	const reachability: boolean[] = [];
-	const innerFetch =
-		options?.fetchSong ??
-		(async (songId: string) =>
-			song({
-				slug: 'track',
-				title: 'Track',
-				id: songId,
-				generation_count: 1,
-				generations: [
-					gen({ seed: 1, model_mode: 'sft', id: 'g-from-server', mp3_path: 'g-from-server.mp3' })
-				]
-			}));
+	const innerFetch = options?.fetchSong ?? serverSong;
 	const controller = new ResourceSyncController(
 		{
 			openEventStream: (resumeId) => {
-				const source = Object.assign(new MockEventSource(RESOURCE_EVENT_STREAM_PATH), { resumeId });
+				const source = Object.assign(new FakeResourceEventSource(RESOURCE_EVENT_STREAM_PATH), {
+					resumeId
+				});
 				sources.push(source);
 				return source;
 			},
@@ -229,12 +170,12 @@ function setup(options?: {
 	};
 }
 
-function latestSource(sources: MockEventSource[]): MockEventSource {
+function latestSource(sources: FakeResourceEventSource[]): FakeResourceEventSource {
 	return sources[sources.length - 1];
 }
 
 beforeEach(() => {
-	MockEventSource.instances = [];
+	FakeResourceEventSource.reset();
 });
 
 afterEach(() => {
@@ -267,7 +208,7 @@ describe('resource sync interleavings', () => {
 		});
 		controller.start();
 		latestSource(sources).emit('hello', { high_water_mark: '1' });
-		latestSource(sources).emit('generation.created', created('1', 'g-before'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-before'));
 		await flush();
 		await controller.waitForReady();
 		expect(get(store).status).toBe('live');
@@ -292,7 +233,7 @@ describe('resource sync interleavings', () => {
 		controller.start();
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
-		latestSource(sources).emit('generation.created', created('1', 'g-mid'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-mid'));
 		gate.resolve(true);
 		await flush();
 		await controller.waitForReady();
@@ -319,7 +260,7 @@ describe('resource sync interleavings', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		expect(fetchCalls).toEqual([]);
-		latestSource(sources).emit('generation.created', created('1', 'g-during'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-during'));
 		await flush();
 		expect(fetchCalls).toEqual([]);
 		gate.resolve(true);
@@ -352,7 +293,7 @@ describe('resource sync interleavings', () => {
 		await controller.waitForReady();
 		snapshotDone = true;
 		upserted.length = 0;
-		latestSource(sources).emit('generation.created', created('1', 'g-live'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-live'));
 		await flush();
 		expect(upserted).toHaveLength(1);
 		expect(upserted[0].generations[0].id).toBe('g-live');
@@ -443,7 +384,7 @@ describe('resource sync owner', () => {
 		});
 		controller.start();
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 
 		expect(get(store)).toMatchObject({
@@ -495,7 +436,7 @@ describe('resource sync owner', () => {
 		for (let sequence = 1; sequence <= RESOURCE_SYNC_TRACKED_EVENT_LIMIT + 1; sequence++) {
 			latestSource(sources).emit(
 				'generation.created',
-				created(String(sequence), `g-deferred-${sequence}`, `s-${sequence}`)
+				generationCreatedEvent(String(sequence), `g-deferred-${sequence}`, `s-${sequence}`)
 			);
 		}
 		await flush();
@@ -512,7 +453,10 @@ describe('resource sync owner', () => {
 		expect(fetchCalls).toEqual([newestSongId]);
 
 		loaded = [seenSongId];
-		latestSource(sources).emit('generation.created', created('258', 'g-seen-trigger', seenSongId));
+		latestSource(sources).emit(
+			'generation.created',
+			generationCreatedEvent('258', 'g-seen-trigger', seenSongId)
+		);
 		await flush();
 		expect(fetchCalls).toEqual([newestSongId, seenSongId]);
 		expect(controller.trackedSizes.seenGenerationIds).toBe(RESOURCE_SYNC_TRACKED_EVENT_LIMIT);
@@ -537,8 +481,8 @@ describe('resource sync owner', () => {
 		await controller.waitForReady();
 		snapshotDone = true;
 		const fetchesAfterReady = fetchCalls.length;
-		latestSource(sources).emit('generation.created', created('1', 'g-dup'));
-		latestSource(sources).emit('generation.created', created('1', 'g-dup'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-dup'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-dup'));
 		await flush();
 		expect(fetchCalls.length - fetchesAfterReady).toBe(1);
 		expect(upserted.filter((item) => item.generations[0]?.id === 'g-dup')).toHaveLength(1);
@@ -564,9 +508,9 @@ describe('resource sync owner', () => {
 		await flush();
 		await controller.waitForReady();
 		upserted.length = 0;
-		latestSource(sources).emit('generation.created', created('1', 'g-old'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-old'));
 		await flush();
-		latestSource(sources).emit('generation.created', created('2', 'g-new'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('2', 'g-new'));
 		await flush();
 		first.resolve(
 			song({
@@ -628,7 +572,7 @@ describe('resource sync owner', () => {
 	const goneSong = [{ songId: 's1', forgottenBefore: ['s1'] }];
 	const live = { status: 'live', error: null, ready: true };
 	it.each([
-		['a live event', 404, 'generation.created', created('1', 'g1'), goneSong, live],
+		['a live event', 404, 'generation.created', generationCreatedEvent('1', 'g1'), goneSong, live],
 		['a resync', 404, 'resync', { high_water_mark: '4' }, goneSong, live],
 		['a resync', 500, 'resync', { high_water_mark: '4' }, [], { status: 'error', ready: true }]
 	])('reloads the open song once on %s, a %i', async (_, status, type, data, gone, state) => {
@@ -685,7 +629,7 @@ describe('resource sync owner', () => {
 		await flush();
 		await controller.waitForReady();
 
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 		expect(get(store).error).toBe(SYNC_ERROR);
 		clearError = true;
@@ -714,7 +658,7 @@ describe('resource sync owner', () => {
 		});
 		controller.start();
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 
 		expect(get(store)).toMatchObject({ status: 'error', error: SYNC_ERROR, ready: false });
@@ -839,7 +783,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 		expect(get(store).status).toBe('error');
 		expect(get(store).error).toBe(SYNC_ERROR);
@@ -862,7 +806,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 		expect(get(store)).toMatchObject({ status: 'live', error: null });
 
@@ -1071,7 +1015,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 		expect(get(store)).toMatchObject({ status: 'error', error: SYNC_ERROR });
 	});
@@ -1085,7 +1029,7 @@ describe('resource sync owner', () => {
 			}
 		});
 		controller.start();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		expect(get(store)).toMatchObject({ status: 'error', error: null, ready: false });
@@ -1231,7 +1175,7 @@ describe('resource sync owner', () => {
 		controller.stop();
 
 		source.emit('hello', { high_water_mark: '0' });
-		source.emit('generation.created', created('1', 'g1'));
+		source.emit('generation.created', generationCreatedEvent('1', 'g1'));
 		source.error();
 		await flush();
 
@@ -1258,7 +1202,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 		expect(get(store).status).toBe('error');
 		latestSource(sources).error();
@@ -1284,7 +1228,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g-late'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g-late'));
 		await flush();
 		expect(fetchCalls).toEqual([]);
 		loaded = ['s1'];
@@ -1311,11 +1255,11 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 		expect(get(store).status).toBe('error');
 		fail = false;
-		latestSource(sources).emit('generation.created', created('2', 'g2'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('2', 'g2'));
 		await flush();
 		expect(get(store).status).toBe('live');
 		expect(get(store).error).toBeNull();
@@ -1723,7 +1667,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '4' }, '4');
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('5', 'g5'), '5');
+		latestSource(sources).emit('generation.created', generationCreatedEvent('5', 'g5'), '5');
 		await flush();
 
 		latestSource(sources).error();
@@ -1733,7 +1677,7 @@ describe('resource sync owner', () => {
 
 		expect(latestSource(sources).resumeId).toBe('5');
 		latestSource(sources).emit('hello', { high_water_mark: '6' }, '5');
-		latestSource(sources).emit('generation.created', created('6', 'g6'), '6');
+		latestSource(sources).emit('generation.created', generationCreatedEvent('6', 'g6'), '6');
 		await flush();
 		expect(upserted.at(-1)?.generations.map((take) => take.id)).toEqual(['g5', 'g6']);
 	});
@@ -1811,7 +1755,7 @@ describe('resource sync owner', () => {
 		latestSource(sources).emit('hello', { high_water_mark: '0' });
 		await flush();
 		await controller.waitForReady();
-		latestSource(sources).emit('generation.created', created('1', 'g1'));
+		latestSource(sources).emit('generation.created', generationCreatedEvent('1', 'g1'));
 		await flush();
 
 		expect(get(store)).toMatchObject({ status: 'error', error });
@@ -1827,13 +1771,19 @@ describe('resource sync owner', () => {
 		},
 		{
 			when: 'losing its live stream',
-			beforeTheLeave: async (controller: ResourceSyncController, sources: MockEventSource[]) => {
+			beforeTheLeave: async (
+				controller: ResourceSyncController,
+				sources: FakeResourceEventSource[]
+			) => {
 				controller.start();
 				latestSource(sources).emit('hello', { high_water_mark: '0' });
 				await flush();
 				await controller.waitForReady();
 			},
-			afterTheLeave: async (_controller: ResourceSyncController, sources: MockEventSource[]) => {
+			afterTheLeave: async (
+				_controller: ResourceSyncController,
+				sources: FakeResourceEventSource[]
+			) => {
 				latestSource(sources).error();
 				await flush();
 			}
@@ -1865,7 +1815,7 @@ describe('library resource sync wiring', () => {
 		async (_caseName, songId, expected) => {
 			vi.useFakeTimers();
 			const requests: string[] = [];
-			vi.stubGlobal('EventSource', MockEventSource);
+			vi.stubGlobal('EventSource', FakeResourceEventSource);
 			vi.stubGlobal(
 				'fetch',
 				vi.fn(async (input: string) => {
@@ -1889,7 +1839,7 @@ describe('library resource sync wiring', () => {
 			);
 
 			startLibraryResourceSync(vi.fn());
-			MockEventSource.instances[0].emit('hello', { high_water_mark: '0' });
+			FakeResourceEventSource.sources[0].emit('hello', { high_water_mark: '0' });
 			await flush();
 			expect(get(resourceSync).ready).toBe(true);
 			selectedSongId.set(songId);
@@ -1906,22 +1856,22 @@ describe('library resource sync wiring', () => {
 	);
 
 	it('keeps wrapper calls inert until the library owner is started', async () => {
-		vi.stubGlobal('EventSource', MockEventSource);
+		vi.stubGlobal('EventSource', FakeResourceEventSource);
 
 		await requestSongRefresh('s1');
-		expect(MockEventSource.instances).toHaveLength(0);
+		expect(FakeResourceEventSource.sources).toHaveLength(0);
 		expect(await retryResourceSync()).toBe(false);
-		expect(MockEventSource.instances).toHaveLength(0);
+		expect(FakeResourceEventSource.sources).toHaveLength(0);
 	});
 
 	it('starts a credentialed EventSource and stops it on demand', () => {
-		vi.stubGlobal('EventSource', MockEventSource);
+		vi.stubGlobal('EventSource', FakeResourceEventSource);
 		startLibraryResourceSync(vi.fn());
-		expect(MockEventSource.instances).toHaveLength(1);
-		expect(MockEventSource.instances[0].url).toBe(RESOURCE_EVENT_STREAM_PATH);
-		expect(MockEventSource.instances[0].withCredentials).toBe(true);
+		expect(FakeResourceEventSource.sources).toHaveLength(1);
+		expect(FakeResourceEventSource.sources[0].url).toBe(RESOURCE_EVENT_STREAM_PATH);
+		expect(FakeResourceEventSource.sources[0].withCredentials).toBe(true);
 		stopLibraryResourceSync();
-		expect(MockEventSource.instances[0].closed).toBe(true);
+		expect(FakeResourceEventSource.sources[0].closed).toBe(true);
 	});
 
 	it.each([
@@ -1935,7 +1885,7 @@ describe('library resource sync wiring', () => {
 			vi.useFakeTimers();
 			const documentLoads = documentLoadsStandIn();
 			standInForDocumentLoadsForTests(documentLoads);
-			vi.stubGlobal('EventSource', MockEventSource);
+			vi.stubGlobal('EventSource', FakeResourceEventSource);
 			vi.stubGlobal(
 				'fetch',
 				vi.fn().mockResolvedValue({
@@ -1948,14 +1898,14 @@ describe('library resource sync wiring', () => {
 			currentUser.set({ id: 'u1', username: 'felix', role: 'user' } as AuthUser);
 
 			startLibraryResourceSync(vi.fn());
-			MockEventSource.instances[0].error();
+			FakeResourceEventSource.sources[0].error();
 			await flush();
 			await flush();
 
 			expect(get(resourceSync)).toMatchObject({ status: syncStatus, error, ready: false });
 			expect(get(offline)).toBe(pageOffline);
 			expect(documentLoads.reload).not.toHaveBeenCalled();
-			expect(MockEventSource.instances[0].closed).toBe(false);
+			expect(FakeResourceEventSource.sources[0].closed).toBe(false);
 		}
 	);
 
@@ -1996,7 +1946,7 @@ describe('library resource sync wiring', () => {
 					if (state.error === SYNC_ERROR) happened.push('sync error');
 				})
 			);
-			vi.stubGlobal('EventSource', MockEventSource);
+			vi.stubGlobal('EventSource', FakeResourceEventSource);
 			vi.stubGlobal(
 				'fetch',
 				vi.fn().mockResolvedValue({
@@ -2009,7 +1959,7 @@ describe('library resource sync wiring', () => {
 			currentUser.set({ id: 'u1', username: 'felix', role: 'user' } as AuthUser);
 
 			startLibraryResourceSync(vi.fn());
-			MockEventSource.instances[0].error();
+			FakeResourceEventSource.sources[0].error();
 			await vi.waitFor(() => expect(happened).toContain('sync error'));
 			await flush();
 
