@@ -96,3 +96,9 @@ reason = "proves the shard selection of tests/conftest.py, which lies outside ev
 program = "songmaker"
 process = "src/songmaker_acestep_engine/processes.py"
 reason = "the web server and the audio engine start their ffmpeg and uv processes through this module; the package is the one every image installs"
+
+[[gate.loosened]]
+what = "import contract \"The application's layers point downward and routes stay apart\" changes layers"
+item = "#3796"
+date = 2026-12-15
+reason = "the operator ruled the mcp_server row dissolved and the co-writer's bodies contract an exhaustive layers contract"

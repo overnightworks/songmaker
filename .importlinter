@@ -22,7 +22,9 @@
 #   the agents library's `AgentConfig` does for every app).
 # cowriter-bodies-below-turn: the tool bodies, their results and the acting-user
 #   lookup (cowriter.tool_bodies, tool_results, acting_user) reach neither the tool
-#   catalog nor the history and turn context, directly or through another module.
+#   catalog nor the history and turn context, directly or through another module;
+#   exhaustive: a co-writer module without a row breaks the contract. A colon
+#   joins siblings that may import each other, as in application-layers.
 # scoring-is-self-contained: the scorers reach neither persistence nor the HTTP
 #   framework.
 # agents-importers: the installed agents library is one opaque node, so
@@ -127,15 +129,13 @@ ignore_imports =
 
 [importlinter:contract:cowriter-bodies-below-turn]
 name = The co-writer's tool bodies do not import its catalog, history or turn context
-type = forbidden
-source_modules =
-    songmaker_cli.cowriter.tool_bodies
-    songmaker_cli.cowriter.tool_results
-    songmaker_cli.cowriter.acting_user
-forbidden_modules =
-    songmaker_cli.cowriter.tools
-    songmaker_cli.cowriter.history
-    songmaker_cli.cowriter.turn_context
+type = layers
+containers =
+    songmaker_cli.cowriter
+exhaustive = true
+layers =
+    tools : history : turn_context
+    tool_bodies : tool_results : acting_user
 
 [importlinter:contract:scoring-is-self-contained]
 name = Scorers reach neither persistence nor HTTP
