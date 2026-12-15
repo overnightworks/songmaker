@@ -31,7 +31,7 @@ flowchart LR
     pg[("PostgreSQL<br/>all data, job rows")]
     redis[("Redis<br/>sessions, rate limits,<br/>wakes, worker heartbeats")]
     files[("Audio volume<br/>takes, covers")]
-    store[("Object store<br/>queue-stream snapshots")]
+    store[("Object store<br/>takes, covers")]
     web --> pg & redis & files & store
     music --> pg & redis & files
     score --> pg & redis & files

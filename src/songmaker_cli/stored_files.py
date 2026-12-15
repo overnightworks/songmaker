@@ -65,9 +65,6 @@ DEFAULT_AUDIO_MEDIA_TYPE: Final = "application/octet-stream"
 # may keep it for good; "private" forbids any shared cache (CDN, proxy) from
 # holding one.
 AUDIO_FILE_CACHE_CONTROL: Final = "private, max-age=31536000, immutable"
-# A queue-stream snapshot expires within hours and its share can be revoked, so
-# no cache may keep it past the request.
-QUEUE_STREAM_AUDIO_CACHE_CONTROL: Final = "no-store"
 RANGE_NOT_SATISFIABLE_DETAIL: Final = "Requested range not satisfiable"
 
 
@@ -202,14 +199,6 @@ def _delete_take_objects(store: ObjectStore, paths: list[str]) -> None:
     delete_stored_objects(
         store, [key for path in paths for key in stored_object_keys(path, generation_file_set)],
     )
-
-
-def fetch_stored_file(store: ObjectStore, stored_path: str, destination: Path) -> None:
-    """Write the stored file's object to `destination`; raises `ObjectMissingError`.
-
-    The destination is untouched when the bucket holds no object of the file.
-    """
-    _write_chunks(_bucket_file_chunks(store, stored_path), destination)
 
 
 def _bucket_file_chunks(store: ObjectStore, stored_path: str) -> Iterator[bytes]:

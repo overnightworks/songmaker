@@ -163,8 +163,6 @@ src/songmaker_cli/shared_views_api.py :: arg-type :: Argument 2 to "public_album
 src/songmaker_cli/shared_views_api.py :: arg-type :: Argument 2 to "public_album_cover_urls_at" has incompatible type "str | None"; expected "str"
 src/songmaker_cli/shared_views_api.py :: arg-type :: Argument 2 to "public_album_cover_urls_at" has incompatible type "str | None"; expected "str"
 src/songmaker_cli/shared_views_api.py :: arg-type :: Argument 2 to "public_song_cover_urls" has incompatible type "str | None"; expected "str"
-src/songmaker_cli/shared_views_api.py :: var-annotated :: Need type annotation for "sources" (hint: "sources: list[<type>] = ...")
-src/songmaker_cli/shared_views_api.py :: var-annotated :: Need type annotation for "sources" (hint: "sources: list[<type>] = ...")
 src/songmaker_cli/song_api.py :: arg-type :: Argument 2 to "public_share_url" has incompatible type "str | None"; expected "str"
 src/songmaker_cli/take_judging_api.py :: arg-type :: Argument 4 to "_toggle_generation" has incompatible type "Callable[[Session, str], Generation]"; expected "Callable[[Session, str], None]"
 src/songmaker_cli/worker_base.py :: union-attr :: Item "None" of "AsyncExitStack[bool | None] | None" has no attribute "aclose"
