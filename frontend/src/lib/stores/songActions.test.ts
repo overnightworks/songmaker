@@ -140,12 +140,15 @@ describe('deleting a song with undo', () => {
 		expect(get(albumList)[0].song_count).toBe(3);
 	});
 
-	it('leaves every album count alone when the deleted song was never listed', async () => {
+	it('keeps every album count unchanged through delete and Undo when the song was never listed', async () => {
 		albumList.set([makeAlbum({ id: FIRST.album_id, song_count: 3 })]);
 		vi.mocked(deleteSong).mockResolvedValue(undefined);
+		vi.mocked(restoreSong).mockResolvedValue(FIRST);
 
 		await deleteSongWithUndo('unlisted');
+		expect(get(albumList)[0].song_count).toBe(3);
 
+		await get(toasts)[0].action?.handler();
 		expect(get(albumList)[0].song_count).toBe(3);
 	});
 
