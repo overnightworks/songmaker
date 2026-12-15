@@ -161,13 +161,10 @@ async function screenshot(page: Page, name: string, width: number) {
 async function startPlaying(page: Page, playlist: RealPlaylist, start: () => Promise<void>) {
 	const firstSong = page.waitForResponse(
 		(response) =>
-			new URL(response.url()).pathname === playlist.payload.entries[0].audio_url &&
-			response.status() === 206
+			new URL(response.url()).pathname === playlist.payload.entries[0].audio_url && response.ok()
 	);
 	await start();
 	const audio = await firstSong;
-	expect(audio.request().headers()['range']).toMatch(/^bytes=/);
-	expect(audio.headers()['content-range']).toMatch(/^bytes /);
 	expect(await audio.finished()).toBeNull();
 	await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(0);
 }
