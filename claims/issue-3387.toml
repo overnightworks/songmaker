@@ -1,5 +1,5 @@
 claim_id = "5a58a8dd65314f3e8103ceb44c5b95e1"
-agent = "Claude 148bbace-2e9c-468f-8bec-24ec03873f3a"
+agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
 role = "builder"
 base = "23bf27f078085c912e8424f268a4d66c25ee892f"
 branch = "claude/issue-3387-people-in-a-hopin-call-listen-to-one-tak"
