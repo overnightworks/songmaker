@@ -9,6 +9,7 @@
 
 	const NO_LENGTH = '—';
 	const META_SEPARATOR = ' · ';
+	const WORD_GAP = ' ';
 
 	let {
 		reference,
@@ -81,7 +82,7 @@
 			<label class="reference-length" for={playId}>
 				{metaLabel()}
 			</label>{#if reference.deletes_at !== null}<label class="reference-expiry" for={playId}>
-					<ReferenceExpiry deletesAt={reference.deletes_at} {now} />
+					{WORD_GAP}<ReferenceExpiry deletesAt={reference.deletes_at} {now} />
 				</label>{/if}{#if reference.in_use}<button
 					type="button"
 					class="reference-used"
@@ -245,6 +246,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		overflow-x: clip;
+		/* The padding keeps the focus ring of a button at the left edge inside the clip. */
+		padding-inline-start: 4px;
+		margin-inline-start: -4px;
 		font-size: 12px;
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
@@ -259,7 +263,7 @@
 	}
 
 	.reference-used::before {
-		content: '·';
+		content: '·' / '';
 		position: absolute;
 		inset-inline-end: 100%;
 		width: 0.9em;
