@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from support.realm import LOGIN_GROUP
-from webauth.https_client import KeySetFetchError
+from webauth.issuer_exchange import KeySetFetchError
 from webauth.oidc import TokenEndpointAnswer, TokenEndpointError, TokenRequest
+from webauth.testing import FakeIssuer
 from webauth.web_auth import IssuerCalls
-from webauth_testing import FakeIssuer
 
 from songmaker_cli.settings import RealmSettings, get_settings
 

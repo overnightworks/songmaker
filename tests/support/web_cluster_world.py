@@ -22,7 +22,7 @@ from support.https_issuer import HttpsIssuer, serve_issuer
 from support.realm import CLIENT_ID
 from support.redis_proxy import redis_proxy
 from support.web_app import make_app_context, seed_user
-from webauth_testing import signed_in_session
+from webauth.testing import signed_in_session
 
 from songmaker_cli.app_context import build_web_auth_config
 from songmaker_cli.auth_stores import DatabaseSignInTransaction
