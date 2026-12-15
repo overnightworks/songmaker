@@ -520,11 +520,11 @@ def test_an_unpublished_cancel_does_not_write_the_job_id_into_the_log(world, mon
     [
         pytest.param(_redis_refuses_every_wake_publication, "wake_channel", id="publish_refused"),
         pytest.param(
-            _redis_does_not_confirm_the_subscription, "following_wake_channel",
+            _redis_does_not_confirm_the_subscription, "wake_channel",
             id="subscription_unconfirmed",
         ),
         pytest.param(
-            _redis_loses_the_channel_after_subscribing, "following_wake_channel",
+            _redis_loses_the_channel_after_subscribing, "wake_channel",
             id="channel_lost",
         ),
     ],
@@ -565,7 +565,7 @@ def test_a_cancel_the_channel_cannot_carry_is_logged_as_a_warning(
     world, monkeypatch, caplog, break_redis,
 ):
     ctx = world.app.state.ctx
-    break_redis(ctx.following_wake_channel, monkeypatch)
+    break_redis(ctx.wake_channel, monkeypatch)
 
     async def work() -> str:
         return "picture"
@@ -585,7 +585,6 @@ def test_a_cancel_the_database_cannot_confirm_is_logged_as_an_error(world, caplo
     ctx = SimpleNamespace(
         db=unreachable_database,
         wake_channel=app_ctx.wake_channel,
-        following_wake_channel=app_ctx.following_wake_channel,
     )
 
     async def work() -> str:
