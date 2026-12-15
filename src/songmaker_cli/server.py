@@ -204,7 +204,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     finally:
         await ctx.slot_releases.drain()
         await ctx.async_redis.aclose()
-        await ctx.wake_redis.aclose()
         await close_agent_backend(app)
 
 
@@ -437,7 +436,6 @@ def create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
         signing_key=settings.session_secret.get_secret_value().encode(),
         redis=redis_instance,
         async_redis=create_async_redis(settings.redis_url),
-        wake_redis=create_async_redis(settings.redis_url, follows_wakes=True),
         object_store=object_store,
     )
 

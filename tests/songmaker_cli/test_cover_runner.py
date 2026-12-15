@@ -427,10 +427,9 @@ def test_a_running_cover_s_cancel_listener_subscribes_once_while_the_channel_is_
             reads_of_the_job += 1
             return pg_factory()
 
-        wake_redis = create_async_redis(redis_url, follows_wakes=True)
         ctx = make_app_context(
             db=counting_db, audio_dir=tmp_path, data_dir=tmp_path, redis=make_fake_redis(),
-            async_redis=create_async_redis(redis_url), wake_redis=wake_redis,
+            async_redis=create_async_redis(redis_url),
         )
         try:
             work = await cover_runner.run_until_cancelled(
@@ -438,7 +437,6 @@ def test_a_running_cover_s_cancel_listener_subscribes_once_while_the_channel_is_
             )
         finally:
             await ctx.async_redis.aclose()
-            await wake_redis.aclose()
         return reads_of_the_job, work.cancelled()
 
     # Each subscription's confirmation makes the listener read the job again; the first is one.

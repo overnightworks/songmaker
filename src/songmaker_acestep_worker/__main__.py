@@ -13,8 +13,6 @@ from logline import RequestLineMiddleware, configure
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import ExponentialBackoff
-from redis.exceptions import ConnectionError as RedisConnectionError
-from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
 from songmaker_acestep_worker.gpu_util import check_gpu_health, read_gpu_vram_stats
@@ -79,13 +77,11 @@ def prepare_local_root(root: Path, setting: str, apart_from: Mapping[str, Path])
 
 def create_redis(url: str) -> Redis:
     """The worker's client: it rides out a Redis restart, replays a command whose reply a lost
-    connection took (redis-py 5.x retries only the errors named in ``retry_on_error``) and times
-    out on a silent Redis, as tandem's locks require."""
+    connection took and times out on a silent Redis, as tandem's locks require."""
     return Redis.from_url(
         url,
         decode_responses=False,
         retry=Retry(ExponentialBackoff(), REDIS_RETRY_ATTEMPTS),
-        retry_on_error=[RedisConnectionError, RedisTimeoutError],
         socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
         socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
     )
