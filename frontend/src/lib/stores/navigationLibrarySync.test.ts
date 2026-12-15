@@ -105,7 +105,7 @@ beforeEach(() => {
 	failLibraryLists = false;
 	goneSongId = null;
 	toasts.set([]);
-	FakeResourceEventSource.instances = [];
+	FakeResourceEventSource.sources = [];
 	stubNetwork();
 	resetResourceSyncForTests();
 	resetNavigationForTests();
@@ -202,14 +202,14 @@ describe('navigation following the library sync', () => {
 	async function failBootstrapThenRetry(): Promise<void> {
 		failLibraryLists = true;
 		startLibraryResourceSync(vi.fn());
-		const stream = FakeResourceEventSource.instances[0];
+		const stream = FakeResourceEventSource.sources[0];
 		expect(stream.url).toBe(RESOURCE_EVENT_STREAM_PATH);
 		stream.hello();
 		await vi.waitFor(() => expect(get(resourceSync).status).toBe('error'));
 
 		failLibraryLists = false;
 		const retried = retryResourceSync();
-		FakeResourceEventSource.instances.at(-1)?.hello();
+		FakeResourceEventSource.sources.at(-1)?.hello();
 		expect(await retried).toBe(true);
 	}
 
@@ -218,7 +218,7 @@ describe('navigation following the library sync', () => {
 			'the first ready',
 			async () => {
 				startLibraryResourceSync(vi.fn());
-				FakeResourceEventSource.instances[0].hello();
+				FakeResourceEventSource.sources[0].hello();
 			},
 			2
 		],

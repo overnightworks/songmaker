@@ -51,7 +51,7 @@ const EVENT_SOURCE_CONNECTING = 0;
 type Listener = (event: Event) => void;
 
 export class FakeResourceEventSource {
-	static instances: FakeResourceEventSource[] = [];
+	static sources: FakeResourceEventSource[] = [];
 	/** Sources opened while this is set greet like a server: a hello arrives on the next microtask. */
 	static greetsOnOpen = false;
 	readonly withCredentials: boolean;
@@ -66,7 +66,7 @@ export class FakeResourceEventSource {
 		init?: { withCredentials?: boolean }
 	) {
 		this.withCredentials = init?.withCredentials ?? false;
-		FakeResourceEventSource.instances.push(this);
+		FakeResourceEventSource.sources.push(this);
 		if (FakeResourceEventSource.greetsOnOpen) queueMicrotask(() => this.hello());
 	}
 

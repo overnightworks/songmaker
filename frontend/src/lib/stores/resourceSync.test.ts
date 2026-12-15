@@ -174,7 +174,7 @@ function latestSource(sources: FakeResourceEventSource[]): FakeResourceEventSour
 }
 
 beforeEach(() => {
-	FakeResourceEventSource.instances = [];
+	FakeResourceEventSource.sources = [];
 });
 
 afterEach(() => {
@@ -1838,7 +1838,7 @@ describe('library resource sync wiring', () => {
 			);
 
 			startLibraryResourceSync(vi.fn());
-			FakeResourceEventSource.instances[0].emit('hello', { high_water_mark: '0' });
+			FakeResourceEventSource.sources[0].emit('hello', { high_water_mark: '0' });
 			await flush();
 			expect(get(resourceSync).ready).toBe(true);
 			selectedSongId.set(songId);
@@ -1858,19 +1858,19 @@ describe('library resource sync wiring', () => {
 		vi.stubGlobal('EventSource', FakeResourceEventSource);
 
 		await requestSongRefresh('s1');
-		expect(FakeResourceEventSource.instances).toHaveLength(0);
+		expect(FakeResourceEventSource.sources).toHaveLength(0);
 		expect(await retryResourceSync()).toBe(false);
-		expect(FakeResourceEventSource.instances).toHaveLength(0);
+		expect(FakeResourceEventSource.sources).toHaveLength(0);
 	});
 
 	it('starts a credentialed EventSource and stops it on demand', () => {
 		vi.stubGlobal('EventSource', FakeResourceEventSource);
 		startLibraryResourceSync(vi.fn());
-		expect(FakeResourceEventSource.instances).toHaveLength(1);
-		expect(FakeResourceEventSource.instances[0].url).toBe(RESOURCE_EVENT_STREAM_PATH);
-		expect(FakeResourceEventSource.instances[0].withCredentials).toBe(true);
+		expect(FakeResourceEventSource.sources).toHaveLength(1);
+		expect(FakeResourceEventSource.sources[0].url).toBe(RESOURCE_EVENT_STREAM_PATH);
+		expect(FakeResourceEventSource.sources[0].withCredentials).toBe(true);
 		stopLibraryResourceSync();
-		expect(FakeResourceEventSource.instances[0].closed).toBe(true);
+		expect(FakeResourceEventSource.sources[0].closed).toBe(true);
 	});
 
 	it.each([
@@ -1897,14 +1897,14 @@ describe('library resource sync wiring', () => {
 			currentUser.set({ id: 'u1', username: 'felix', role: 'user' } as AuthUser);
 
 			startLibraryResourceSync(vi.fn());
-			FakeResourceEventSource.instances[0].error();
+			FakeResourceEventSource.sources[0].error();
 			await flush();
 			await flush();
 
 			expect(get(resourceSync)).toMatchObject({ status: syncStatus, error, ready: false });
 			expect(get(offline)).toBe(pageOffline);
 			expect(documentLoads.reload).not.toHaveBeenCalled();
-			expect(FakeResourceEventSource.instances[0].closed).toBe(false);
+			expect(FakeResourceEventSource.sources[0].closed).toBe(false);
 		}
 	);
 
@@ -1958,7 +1958,7 @@ describe('library resource sync wiring', () => {
 			currentUser.set({ id: 'u1', username: 'felix', role: 'user' } as AuthUser);
 
 			startLibraryResourceSync(vi.fn());
-			FakeResourceEventSource.instances[0].error();
+			FakeResourceEventSource.sources[0].error();
 			await vi.waitFor(() => expect(happened).toContain('sync error'));
 			await flush();
 
