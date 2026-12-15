@@ -1,0 +1,8 @@
+claim_id = "56fb1055caad4d48bf254c8a91838157"
+agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
+role = "builder"
+base = "6df3f30d116be1a2f438d73f87018e7d684416e7"
+branch = "claude/issue-3825-one-active-conversation"
+scope = ["docs/architecture.md", "quality/baseline.toml", "src/songmaker_cli/conversation_api.py", "src/songmaker_cli/db/advisory_locks.py", "src/songmaker_cli/db/migrations/versions", "src/songmaker_cli/db/models.py", "src/songmaker_cli/db/queries/conversations.py", "src/songmaker_cli/reference_audio.py", "tests/songmaker_cli/db/queries/test_conversations.py", "tests/songmaker_cli/db/test_migrations_one_active_conversation.py", "tests/songmaker_cli/test_conversation_api.py", "tests/songmaker_cli/test_conversation_api_start_races_postgres.py", "tests/support/conversation_world.py"]
+opened_commit = "e1345a375b71f4340195a61d58be7ec67c0c3afa"
+whole_reason = "One invariant enforced end to end: the migration, its model index, the shared lock and both writers must land together, or the index alone turns the race into 500s."
