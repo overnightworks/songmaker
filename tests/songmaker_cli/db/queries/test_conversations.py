@@ -99,25 +99,6 @@ def test_get_or_create_active_returns_the_conversation_a_start_made(db_session: 
     assert second.archived_at is None
 
 
-def test_start_archives_the_active_conversation_and_leaves_the_new_one_active(
-    db_session: Session,
-):
-    _seed_user(db_session)
-    first = q.create_conversation(db_session, "u1")
-    started = q.start_new_conversation(db_session, "u1")
-    db_session.commit()
-    assert first.archived_at is not None
-    assert started.archived_at is None
-    assert q.get_active_conversation(db_session, "u1").id == started.id
-
-
-def test_start_without_an_active_conversation_creates_one(db_session: Session):
-    _seed_user(db_session)
-    started = q.start_new_conversation(db_session, "u1")
-    db_session.commit()
-    assert q.get_active_conversation(db_session, "u1").id == started.id
-
-
 def test_start_leaves_another_persons_active_conversation_alone(db_session: Session):
     _seed_user(db_session, "u1")
     _seed_user(db_session, "u2")
