@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from support.issuer_slot import Person, a_fake_issuer
 from support.oidc_world import World
 from support.web_app import make_test_app, web_client
-from webauth_testing import ABSENT
+from webauth.testing import ABSENT
 
 from songmaker_cli.app_context import allowed_hosts
 from songmaker_cli.auth_stores import DatabaseAuditSink

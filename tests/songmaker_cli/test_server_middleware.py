@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
 from support.web_app import make_test_app, seed_user, sign_in_as
 from webauth.config import installed_web_auth_config
-from webauth_testing import session_cookies
+from webauth.testing import session_cookies
 
 from songmaker_cli.constants import GZIP_COMPRESS_LEVEL, GZIP_MINIMUM_SIZE_BYTES
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware, header_accepts_gzip

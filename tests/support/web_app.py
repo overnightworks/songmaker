@@ -20,7 +20,7 @@ from support.object_store import an_object_store
 from tandem.testing import aged_epoch, settle_epoch
 from webauth.config import installed_web_auth_config
 from webauth.ports import AuthenticatedUser
-from webauth_testing import SignedInSession, signed_in_session
+from webauth.testing import SignedInSession, signed_in_session
 
 from songmaker_cli.acestep_state import admitted_key, lm_failure_key, worker_state_key
 from songmaker_cli.app_context import AppContext
