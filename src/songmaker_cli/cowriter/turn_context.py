@@ -29,6 +29,7 @@ from songmaker_cli.constants import (
     TURN_BLOCK_SONG_MEMORY,
     TURN_BLOCK_USER_MEMORY,
 )
+from songmaker_cli.cowriter.tagged_block import TaggedBlock
 from songmaker_cli.db.models import Generation, Song
 from songmaker_cli.db.queries.albums import get_album
 from songmaker_cli.db.queries.memory import (
@@ -43,21 +44,8 @@ from songmaker_cli.refusals import Refusal
 
 
 @dataclass(frozen=True)
-class TurnContextBlock:
-    name: str
-    body: str
-    preface: str | None = None
-
-    def render(self) -> str:
-        tagged = f"<{self.name}>\n{self.body}\n</{self.name}>"
-        if self.preface is None:
-            return tagged
-        return f"{self.preface}\n{tagged}"
-
-
-@dataclass(frozen=True)
 class TurnContextEnvelope:
-    blocks: tuple[TurnContextBlock, ...]
+    blocks: tuple[TaggedBlock, ...]
 
     def wrap_user_message(self, message: str) -> str:
         parts = [block.render() for block in self.blocks]
@@ -95,33 +83,33 @@ def compose_turn_context(
     user_memory_body: str,
     song_memory_body: str | None,
     album_notes_body: str | None,
-    extra_blocks: Sequence[TurnContextBlock] = (),
+    extra_blocks: Sequence[TaggedBlock] = (),
 ) -> TurnContextEnvelope:
     """Assemble the provider-neutral turn envelope.
 
     Current song, memory scopes, and later mention/take blocks are wrapped
     here once. Providers must pass the result through unchanged.
     """
-    blocks: list[TurnContextBlock] = []
+    blocks: list[TaggedBlock] = []
     if current_song is not None:
         blocks.append(
-            TurnContextBlock(
+            TaggedBlock(
                 TURN_BLOCK_CURRENT_SONG,
                 _format_current_song(current_song),
                 preface=CURRENT_SONG_FRESHNESS_NOTE,
             )
         )
-    blocks.append(TurnContextBlock(TURN_BLOCK_USER_MEMORY, user_memory_body))
+    blocks.append(TaggedBlock(TURN_BLOCK_USER_MEMORY, user_memory_body))
     if current_song is not None:
         blocks.append(
-            TurnContextBlock(
+            TaggedBlock(
                 TURN_BLOCK_SONG_MEMORY,
                 song_memory_body or "",
             )
         )
         if album_notes_body:
             blocks.append(
-                TurnContextBlock(
+                TaggedBlock(
                     TURN_BLOCK_ALBUM_NOTES,
                     album_notes_body,
                 )
@@ -184,7 +172,7 @@ def resolve_mention_blocks(
     mentioned_song_ids: list[str],
     mentioned_version_ids: list[str],
     mentioned_album_id: str | None,
-) -> list[TurnContextBlock]:
+) -> list[TaggedBlock]:
     """Load picker-selected mention targets from the DB.
 
     Unknown, foreign, or unrelated IDs 404 the whole turn. The client
@@ -201,7 +189,7 @@ def _mentioned_song_blocks(
     user: AuthenticatedUser,
     current_song: Song | None,
     mentioned_song_ids: list[str],
-) -> list[TurnContextBlock]:
+) -> list[TaggedBlock]:
     current_id = current_song.id if current_song is not None else None
     songs = [
         check_song_access(session, song_id, user, require_owner=True)
@@ -211,7 +199,7 @@ def _mentioned_song_blocks(
     if not songs:
         return []
     body = "\n\n".join(_format_current_song(song) for song in songs)
-    return [TurnContextBlock(TURN_BLOCK_MENTIONED_SONGS, body)]
+    return [TaggedBlock(TURN_BLOCK_MENTIONED_SONGS, body)]
 
 
 def _mentioned_album_block(
@@ -219,7 +207,7 @@ def _mentioned_album_block(
     user: AuthenticatedUser,
     current_song: Song | None,
     mentioned_album_id: str | None,
-) -> TurnContextBlock | None:
+) -> TaggedBlock | None:
     if mentioned_album_id is None:
         return None
     if current_song is None or mentioned_album_id != current_song.album_id:
@@ -233,7 +221,7 @@ def _mentioned_album_block(
         light=True,
     )
     body = f"id: {album.id}\ntitle: {album.title}\ntracks:\n"
-    return TurnContextBlock(
+    return TaggedBlock(
         TURN_BLOCK_MENTIONED_ALBUM,
         body + "\n\n".join(_format_current_song(song) for song in tracks),
     )
@@ -243,7 +231,7 @@ def _mentioned_version_block(
     session: Session,
     current_song: Song | None,
     mentioned_version_ids: list[str],
-) -> TurnContextBlock | None:
+) -> TaggedBlock | None:
     version_ids = _unique_ids(mentioned_version_ids)
     if not version_ids:
         return None
@@ -253,7 +241,7 @@ def _mentioned_version_block(
     if any(version is None for version in versions):
         raise version_not_found()
     body = "\n\n".join(_format_version(version, current_song) for version in versions)
-    return TurnContextBlock(TURN_BLOCK_MENTIONED_VERSIONS, body)
+    return TaggedBlock(TURN_BLOCK_MENTIONED_VERSIONS, body)
 
 
 def _format_take(generation: Generation) -> str:
@@ -278,7 +266,7 @@ def resolve_take_block(
     user: AuthenticatedUser,
     current_song: Song | None,
     current_generation_id: str | None,
-) -> TurnContextBlock | None:
+) -> TaggedBlock | None:
     """Pick the relevant playable take for the open song.
 
     An explicit player id is used only when it is owned, belongs to the
@@ -294,14 +282,14 @@ def resolve_take_block(
             raise Refusal(422, "cowriterRefusal.takeNotInSong")
         if not is_playable_take(generation):
             raise Refusal(422, "takeRefusal.notPlayable")
-        return TurnContextBlock(TURN_BLOCK_CURRENT_TAKE, _format_take(generation))
+        return TaggedBlock(TURN_BLOCK_CURRENT_TAKE, _format_take(generation))
 
     if current_song is None:
         return None
     playable = presented_take(current_song.generations)
     if playable is None:
-        return TurnContextBlock(TURN_BLOCK_NO_TAKE, "no playable take")
-    return TurnContextBlock(TURN_BLOCK_CURRENT_TAKE, _format_take(playable))
+        return TaggedBlock(TURN_BLOCK_NO_TAKE, "no playable take")
+    return TaggedBlock(TURN_BLOCK_CURRENT_TAKE, _format_take(playable))
 
 
 def load_turn_context(
