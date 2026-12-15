@@ -35,7 +35,7 @@ from songmaker_cli.db.queries.jobs import (
 from songmaker_cli.db.queries.workers import list_worker_identities
 from songmaker_cli.job_queue import JobQueue
 from songmaker_cli.job_types import WorkerLivenessSignal
-from songmaker_cli.request_policies import HEALTH_DETAILS_PATH
+from songmaker_cli.request_policies import HEALTH_DETAILS_PATH, HEALTH_PATH, METRICS_PATH
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import kind_has_a_live_holder
 
@@ -318,7 +318,7 @@ def require_monitoring_token(
 
 
 @router.get(
-    "/metrics",
+    METRICS_PATH,
     dependencies=[Depends(require_monitoring_token)],
     openapi_extra=exclude_route(Exclusion.NOT_A_PERSONS_ACTION),
 )
@@ -455,7 +455,7 @@ async def _read_health_signals(request: Request) -> HealthSignals:
     )
 
 
-@router.get("/health", openapi_extra=exclude_route(Exclusion.NOT_A_PERSONS_ACTION))
+@router.get(HEALTH_PATH, openapi_extra=exclude_route(Exclusion.NOT_A_PERSONS_ACTION))
 async def health_check(
     request: Request,
     response: Response,

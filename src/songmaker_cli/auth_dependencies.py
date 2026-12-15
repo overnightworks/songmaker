@@ -1,9 +1,10 @@
 """songmaker's names for the library's auth dependencies.
 
-`WebAuth.install` binds the session transaction, so `current_user` renews and reads the session in
-its own short transaction before the endpoint runs. A stream endpoint calls it directly, before it
-opens the session its stream reads from, because a yield dependency would hold a pooled
-connection for the whole stream.
+The session gate (`request_policies.build_session_gate`) decides before routing whether a request
+needs a session, and `current_user` returns the account the gate admitted; only a path the gate
+opens leaves it to decide by itself, which no route that reads the person is. A stream endpoint
+calls it directly, before it opens the session its stream reads from, because a yield dependency
+would hold a pooled connection for the whole stream.
 """
 
 from __future__ import annotations

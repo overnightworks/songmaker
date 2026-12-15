@@ -608,6 +608,19 @@ export async function stubIdentityProvider(context: BrowserContext): Promise<voi
 	);
 }
 
+/**
+ * Opens an address the server answers with the sign-in start. The start's redirect to the issuer
+ * is not stubbed (see `stubIdentityProvider`), so the navigation ends with the browser's failure
+ * to resolve the issuer; that is the one failure this accepts.
+ */
+export async function openAddressThatSendsToSignIn(page: Page, address: string): Promise<void> {
+	try {
+		await page.goto(address);
+	} catch (error) {
+		if (!(error instanceof Error) || !error.message.includes(ISSUER_UNRESOLVED_ERROR)) throw error;
+	}
+}
+
 /** Whether the page stands outside the app's origin, as it does at the issuer. */
 export function leftTheApp(page: Page): boolean {
 	return new URL(page.url()).origin !== new URL(BASE_URL).origin;

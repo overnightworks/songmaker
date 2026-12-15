@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.testclient import TestClient
-from support.web_app import make_test_app
+from support.web_app import make_test_app, seed_user, sign_in_as
 from webauth.config import installed_web_auth_config
 from webauth_testing import session_cookies
 
@@ -269,7 +269,8 @@ def test_created_app_places_its_own_layers_in_the_two_slots_of_the_composition_c
     sit outside the stack, so they see every refusal with its headers and CORS answers a
     preflight itself; the metrics sit inside it, so they see only admitted requests. No layer
     reads the Host. CORS is registered for every configuration (`CORS_ORIGIN` only picks its
-    policy). The stack's own order is webauth's, driven by the refusal tests below.
+    policy). The stack's own order is webauth's, driven by the refusal tests below; the session
+    gate it carries is songmaker's (`build_session_gate`), driven by its own test module.
     """
     client, _ = make_test_app(tmp_path, factory=pg_factory)
 
@@ -392,11 +393,7 @@ def security_exchange(tmp_path: Path, pg_factory):
     return _security_exchange(tmp_path, pg_factory)
 
 
-def _security_exchange(tmp_path: Path, pg_factory):
-    """Drive the installed host stack without a TestClient worker thread."""
-    client, _ = make_test_app(tmp_path, factory=pg_factory)
-    app = client.app
-
+def _add_security_proof_routes(app: FastAPI) -> None:
     @app.post("/api/internal/security-proof")
     async def read_body(request: Request) -> Response:
         await request.body()
@@ -414,6 +411,20 @@ def _security_exchange(tmp_path: Path, pg_factory):
     async def validate(count: int) -> Response:
         return Response(str(count))
 
+
+def _security_exchange(tmp_path: Path, pg_factory):
+    """Drive the installed host stack without a TestClient worker thread, as a signed-in person.
+
+    An exchange that names its own `Cookie` header sends that one instead.
+    """
+    client, _ = make_test_app(
+        tmp_path, lambda session: seed_user(session, "felix", "user"), factory=pg_factory,
+    )
+    app = client.app
+    session_cookie = (b"cookie", sign_in_as(client, "felix").cookie_header.encode())
+
+    _add_security_proof_routes(app)
+
     async def exchange(
         path="/api/internal/security-proof", method="POST", headers=(), body=b"",
         *, expected_error=None,
@@ -430,7 +441,11 @@ def _security_exchange(tmp_path: Path, pg_factory):
             "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
             "http_version": "1.1", "scheme": "http", "method": method,
             "path": path, "raw_path": path.encode(), "query_string": b"",
-            "root_path": "", "headers": [(b"host", b"localhost"), *headers],
+            "root_path": "", "headers": [
+                (b"host", b"localhost"),
+                *([] if any(name == b"cookie" for name, _ in headers) else [session_cookie]),
+                *headers,
+            ],
             "client": ("203.0.113.9", 1234), "server": ("localhost", 80),
         }
         if expected_error is None:

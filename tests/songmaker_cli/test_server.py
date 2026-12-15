@@ -32,7 +32,12 @@ from support.web_app import (
     web_client,
 )
 
-from songmaker_cli.constants import ROOT_STATIC_FILES, RootStaticFile
+from songmaker_cli.constants import (
+    NO_ACCESS_PATH,
+    ROOT_STATIC_FILES,
+    SIGNED_OUT_PATH,
+    RootStaticFile,
+)
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, UserSession, Version
 from songmaker_cli.db.queries.auth import create_session as create_db_session
 from songmaker_cli.db.queries.jobs import create_job
@@ -180,7 +185,10 @@ def test_sveltekit_app_serves_woff2_fonts_as_font_woff2(tmp_path: Path, pg_facto
 
 @pytest.mark.parametrize(
     ("path", "expected"),
-    [("/", "no-cache"), ("/x", "no-cache"), ("/api/x", "no-store"), ("/_app/c.js", None)],
+    [
+        (SIGNED_OUT_PATH, "no-cache"), (NO_ACCESS_PATH, "no-cache"),
+        ("/api/x", "no-store"), ("/_app/c.js", None),
+    ],
 )
 def test_cache_control_per_response_kind(
     tmp_path: Path, path: str, expected: str | None, pg_factory,

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import dataclasses
 import re
+from http import HTTPMethod
 from typing import TYPE_CHECKING, Final
 
+from webauth.middleware.session_gate import SessionGate
 from webauth.policies import (
     BodySizePolicy,
     BodySizeRule,
@@ -20,6 +22,7 @@ from webauth.policies import (
     CsrfPolicy,
     PathRules,
     PathShape,
+    PublicRule,
     RateLimitBudget,
     RateLimitPolicy,
     RateLimitRule,
@@ -28,7 +31,13 @@ from webauth.policies import (
 )
 from webauth.sign_in_routes import SignInPaths
 
-from songmaker_cli.constants import RESOURCE_EVENT_STREAM_PATH, ROOT_STATIC_PATHS
+from songmaker_cli.api_models.songs import SHARE_PAGE_PREFIXES
+from songmaker_cli.constants import (
+    NO_ACCESS_PATH,
+    RESOURCE_EVENT_STREAM_PATH,
+    ROOT_STATIC_PATHS,
+    SIGNED_OUT_PATH,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -43,6 +52,10 @@ STREAM_BUDGET_NAME: Final = "stream"
 API_PATH_PREFIX: Final = "/api/"
 INTERNAL_API_PREFIX: Final = "/api/internal/"
 STATIC_ASSET_PREFIX: Final = "/_app/"
+# The service worker precaches the page shell under this name, signed out (`APP_SHELL_URL` in
+# `frontend/src/service-worker.ts` is its twin).
+APP_SHELL_PATH: Final = "/index.html"
+SHARED_PATH_PREFIX: Final = "/shared/"
 MEDIA_PATH_PREFIX: Final = "/audio/"
 JOB_STREAM_PATH: Final = PathShape(starts_with="/api/jobs/", ends_with="/stream")
 
@@ -96,7 +109,9 @@ AUDIO_ROUTE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
 # answer 503 while Redis is down, exactly when its body is needed to name the outage.
 # No budget limits guesses at the monitoring token on this path; the token's entropy
 # (the `monitoring-token` file the platform generates, no minimum length in code) is the bound.
+HEALTH_PATH: Final = "/health"
 HEALTH_DETAILS_PATH: Final = "/health/details"
+METRICS_PATH: Final = "/metrics"
 
 RATE_LIMIT_EXEMPT_PATHS: Final[frozenset[str]] = (
     frozenset({HEALTH_DETAILS_PATH}) | ROOT_STATIC_PATHS
@@ -107,6 +122,12 @@ RATE_LIMIT_EXEMPT_PATHS: Final[frozenset[str]] = (
 # Token signature is its only control, whatever the request's Host; keeping the path off the public
 # internet is the deployment's duty.
 SIGN_IN_PATHS: Final = SignInPaths()
+
+# The two POST routes of a public share that answer its stream manifest, one pattern each.
+SHARED_STREAM_MANIFEST_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    re.compile(rf"^{re.escape(SHARED_PATH_PREFIX)}[^/]+/stream\Z"),
+    re.compile(rf"^{re.escape(SHARED_PATH_PREFIX)}playlist/[^/]+/stream\Z"),
+)
 
 # Large multipart uploads are a path-exact allowlist, never a suffix match:
 # an unrelated route ending in `/samples` must not inherit an upload budget.
@@ -160,6 +181,39 @@ def build_rate_limit_policy(settings: Settings) -> RateLimitPolicy:
     return dataclasses.replace(
         policy,
         sign_in=dataclasses.replace(policy.sign_in, max_requests=settings.sign_in_rate_limit),
+    )
+
+
+def build_session_gate() -> SessionGate:
+    """Every request needs a live session except the paths below, which no person's data answers.
+
+    A public page is the shell, which holds no person's data; a share is public content; the
+    probes and the worker registration prove themselves by a token of their own.
+    A request the gate refuses is sent to sign-in when it asks for a page. A route that reads the
+    person is never public: the structure test holds both directions.
+    """
+    read = frozenset({HTTPMethod.GET, HTTPMethod.HEAD})
+    get = frozenset({HTTPMethod.GET})
+    post = frozenset({HTTPMethod.POST})
+    return SessionGate(
+        login_redirect=SIGN_IN_PATHS.login_redirect,
+        public=(
+            PublicRule(
+                PathRules(
+                    exact=frozenset({SIGNED_OUT_PATH, NO_ACCESS_PATH, APP_SHELL_PATH}),
+                    prefixes=(*SHARE_PAGE_PREFIXES.values(), STATIC_ASSET_PREFIX),
+                ),
+                methods=read,
+            ),
+            PublicRule(PathRules(exact=ROOT_STATIC_PATHS), methods=get),
+            PublicRule(PathRules(prefixes=(SHARED_PATH_PREFIX,)), methods=get),
+            PublicRule(PathRules(patterns=SHARED_STREAM_MANIFEST_PATTERNS), methods=post),
+            PublicRule(
+                PathRules(exact=frozenset({HEALTH_PATH, HEALTH_DETAILS_PATH, METRICS_PATH})),
+                methods=get,
+            ),
+            PublicRule(PathRules(prefixes=(INTERNAL_API_PREFIX,)), methods=post),
+        ),
     )
 
 

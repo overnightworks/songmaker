@@ -13,7 +13,9 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from agents.mcp_server import Caller, McpPersonFront, RouteTools, route_tools
+from agents.mcp_server import Caller
+from agents.mcp_server.person import McpPersonFront
+from agents.mcp_server.routes import RouteTools, route_tools
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from agents.tools import Principal, not_an_agent_tool
 from agents.tools import ToolEffect as ToolEffect
