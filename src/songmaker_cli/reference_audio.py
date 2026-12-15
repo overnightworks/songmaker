@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import stat
@@ -21,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from songmaker_cli.audio_files import read_audio_duration
 from songmaker_cli.audio_paths import is_plain_path_component
 from songmaker_cli.constants import REFERENCE_AUDIO_DIR, REFERENCE_AUDIO_EXTENSIONS
-from songmaker_cli.db.advisory_locks import lock_until_transaction_ends
+from songmaker_cli.db.advisory_locks import OwnerLock, lock_owner_until_transaction_ends
 from songmaker_cli.db.models import ReferenceRecording
 from songmaker_cli.db.queries.auth import get_user, list_user_ids
 from songmaker_cli.db.queries.reference_recordings import (
@@ -116,7 +115,6 @@ def resolve_linked_reference_audio(
 
 REFERENCE_AUDIO_QUOTA_DETAIL: Final = "Reference audio storage limit reached."
 REFERENCE_AUDIO_STORAGE_DETAIL: Final = "Reference audio storage could not be checked."
-_REFERENCE_LOCK_NAMESPACE: Final = "songmaker.reference-audio:"
 log = logging.getLogger(__name__)
 
 
@@ -176,9 +174,7 @@ def _lock_reference_owner(session: Session, user_id: str) -> None:
 
     The lock lasts until the caller commits or rolls back.
     """
-    digest = hashlib.sha256((_REFERENCE_LOCK_NAMESPACE + user_id).encode()).digest()
-    lock_id = int.from_bytes(digest[:8], "big", signed=True)
-    lock_until_transaction_ends(session, lock_id)
+    lock_owner_until_transaction_ends(session, OwnerLock.REFERENCE_AUDIO, user_id)
     if get_user(session, user_id) is None:
         raise ReferenceAudioStorageError(StorageFailure.MISSING_OWNER)
 
