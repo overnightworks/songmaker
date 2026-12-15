@@ -9,7 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
-from agents.mcp_server import relayed_call
+from agents.mcp_server.route_call import relayed_call
 from agents.member import CallMeta, Party, PartyKind, RelayedCallRefusal
 from agents.tools import ToolFacts, ToolKind
 from agents.turn import Principal
