@@ -1,4 +1,5 @@
-"""What the co-writer conversation tests share: the turn stream, the Rock album and the client.
+"""What the co-writer conversation tests share: the turn stream, the Rock album, the client and
+the gateway behind its turns.
 
 A module that uses the ``client`` fixture defines ``conversation_seed``, the function that writes
 its world into the throwaway database for the signed-in person ``u-test``.
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from support.cowriter_gateway import CowriterStack, attach_cowriter_gateway
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli.db.models import Album, AvailableModel, Song, User, Version
@@ -29,6 +31,14 @@ def stream_events(response) -> list[dict]:
         if line.startswith("data: "):
             events.append(json.loads(line[len("data: "):]))
     return events
+
+
+def final_event(events: list[dict]) -> dict:
+    """The turn's closing event."""
+    for event in events:
+        if event.get("type") == "final":
+            return event
+    raise AssertionError(f"no final event in {events!r}")
 
 
 def seed_thunder_album(session: Session, user_id: str, *, thunder_lyrics: str) -> None:
@@ -75,3 +85,10 @@ def client(
         user=make_authenticated_user("u-test", username="u-u-test"),
     )
     return web_client(app), pg_factory
+
+
+@pytest.fixture
+def service(client, tmp_path: Path) -> CowriterStack:
+    """The gateway and the realm behind the signed-in musician's turns."""
+    c, factory = client
+    return attach_cowriter_gateway(c, factory, tmp_path, "u-test")
