@@ -65,18 +65,18 @@ export async function deleteSongWithUndo(songId: string, ondeleted?: () => void)
 		ondeleted?.();
 		addUndoToast(pageText('songPage.deleted'), {
 			label: pageText('songPage.undo'),
-			handler: () => restoreDeletedSong(songId)
+			handler: () => restoreDeletedSong(songId, deleted !== undefined)
 		});
 	} catch (err) {
 		addToast(describeFailure(err, pageText('songPage.deleteFailed')), 'error');
 	}
 }
 
-async function restoreDeletedSong(songId: string): Promise<void> {
+async function restoreDeletedSong(songId: string, countedAtDelete: boolean): Promise<void> {
 	try {
 		const restored = await restoreSong(songId);
 		addSongsToList([restored]);
-		adjustAlbumSongCount(restored.album_id, 1);
+		if (countedAtDelete) adjustAlbumSongCount(restored.album_id, 1);
 		addToast(pageText('songPage.restored'), 'success');
 	} catch (err) {
 		addToast(describeFailure(err, pageText('songPage.restoreFailed')), 'error');
