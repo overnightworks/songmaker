@@ -20,6 +20,7 @@ import {
 	MOCK_ARTIST,
 	openMockSharedAlbum,
 	MOCK_ALBUM_TITLE,
+	MOCK_SONG_FILES,
 	MOCK_UNPLAYABLE_TITLE,
 	MOCK_URL,
 	mockSharedAlbum,
@@ -46,6 +47,7 @@ interface Visitor {
 	page: Page;
 	guard: FlowGuard;
 	expectedRefusals: ExpectedRefusal[];
+	takeDownloadsCutOn: string[];
 }
 
 const test = base.extend<{ visitor: Visitor }>({
@@ -59,9 +61,10 @@ const test = base.extend<{ visitor: Visitor }>({
 		});
 		const page = await context.newPage();
 		const expectedRefusals: ExpectedRefusal[] = [];
-		const guard = new FlowGuard(page, { refusalsExpectedOn: expectedRefusals });
+		const takeDownloadsCutOn: string[] = [];
+		const guard = new FlowGuard(page, { refusalsExpectedOn: expectedRefusals, takeDownloadsCutOn });
 		try {
-			await use({ page, guard, expectedRefusals });
+			await use({ page, guard, expectedRefusals, takeDownloadsCutOn });
 		} finally {
 			try {
 				guard.assertClean();
@@ -85,16 +88,19 @@ function playingRow(page: Page): Locator {
 }
 
 async function openMockAlbum(
-	{ page, guard }: Visitor,
+	{ page, guard, takeDownloadsCutOn }: Visitor,
 	albumSongs = mockSongs(3),
 	artist = MOCK_ARTIST
 ): Promise<FlowGuard> {
+	takeDownloadsCutOn.push(MOCK_SONG_FILES);
 	await openMockSharedAlbum(page, albumSongs, artist);
 	return guard;
 }
 
-async function openSeededAlbum({ page }: Visitor): Promise<void> {
-	await page.goto(readSeededLibrary().albumShareUrl);
+async function openSeededAlbum({ page, takeDownloadsCutOn }: Visitor): Promise<void> {
+	const { albumShareUrl } = readSeededLibrary();
+	takeDownloadsCutOn.push(`/shared/${new URL(albumShareUrl).pathname.split('/').at(-1)}/audio/`);
+	await page.goto(albumShareUrl);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(readSeededLibrary().albumTitle);
 }
 
@@ -508,6 +514,10 @@ test.describe('one engine', () => {
 	const seekSlider = (page: Page) =>
 		page.locator('.now-playing.page').getByRole('slider', { name: words['transport.seek'] });
 
+	// The deck downloads takes with fetch and the one element loads them itself, so only the path
+	// tells a request for a song file or a stream from any other.
+	const SHARE_AUDIO_PATH = /^\/shared\/.+\/(audio|stream)(\/|$)/;
+
 	interface MediaEvents {
 		elements: number;
 		events: string[];
@@ -515,9 +525,9 @@ test.describe('one engine', () => {
 
 	function audioRequestsOf(page: Page): URL[] {
 		const requests: URL[] = [];
-		page.on('response', (response) => {
-			if (response.headers()['content-type']?.startsWith('audio/'))
-				requests.push(new URL(response.url()));
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (SHARE_AUDIO_PATH.test(url.pathname)) requests.push(url);
 		});
 		return requests;
 	}
@@ -531,22 +541,23 @@ test.describe('one engine', () => {
 	}
 
 	async function recordMediaEvents(page: Page): Promise<void> {
+		// The player's elements are detached from the page, out of reach of a document listener,
+		// so each element that plays reports its own events from its first play on.
 		await page.addInitScript(() => {
 			const record: MediaEvents = { elements: 0, events: [] };
-			const seen = new Map<EventTarget, number>();
+			const seen = new Map<HTMLMediaElement, number>();
 			(window as unknown as { mediaEvents: MediaEvents }).mediaEvents = record;
-			for (const type of ['playing', 'pause', 'ended', 'emptied']) {
-				document.addEventListener(
-					type,
-					(event) => {
-						const target = event.target as EventTarget;
-						if (!seen.has(target)) seen.set(target, seen.size);
-						record.elements = seen.size;
-						record.events.push(`${type}:${seen.get(target)}`);
-					},
-					true
-				);
-			}
+			const play = HTMLMediaElement.prototype.play;
+			HTMLMediaElement.prototype.play = function () {
+				if (!seen.has(this)) {
+					const element = seen.size;
+					seen.set(this, element);
+					record.elements = seen.size;
+					for (const type of ['playing', 'pause', 'ended', 'emptied'])
+						this.addEventListener(type, () => record.events.push(`${type}:${element}`));
+				}
+				return play.call(this);
+			};
 		});
 	}
 
@@ -592,6 +603,8 @@ test.describe('one engine', () => {
 		await control(page, words['transport.play']).click();
 		await expect(control(page, words['transport.pause'])).toBeVisible();
 		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[0], 1, 3);
+		const slider = seekSlider(page);
+		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
 		const whileTheFirstPlays = requests.length;
 
 		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[1], 2, 3);

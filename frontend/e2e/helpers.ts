@@ -626,6 +626,10 @@ export function nextSignInStart(page: Page): Promise<SignInStart> {
 
 export interface FlowGuardOptions {
 	refusalsExpectedOn?: readonly ExpectedRefusal[];
+	// Path prefixes of take files whose downloads the player cuts on purpose: the deck cancels the
+	// look-ahead download of every take it jumps away from, which Chromium reports as an aborted
+	// request. A flow whose jumps are not wrapped in `abandoningTakes` lists the files it plays.
+	takeDownloadsCutOn?: readonly string[];
 	// A flow that calls `loseNetwork` drives that loss on purpose, so neither the failed request
 	// nor its console lines (Chromium's, the router's lost route stylesheet) fail it, and they do elsewhere.
 	losesNetworkOnPurpose?: boolean;
@@ -676,7 +680,7 @@ export class FlowGuard {
 
 	constructor(
 		private readonly page: Page,
-		options: FlowGuardOptions = {}
+		private readonly options: FlowGuardOptions = {}
 	) {
 		const refusalsExpectedOn = options.refusalsExpectedOn ?? [];
 		const losesNetworkOnPurpose = options.losesNetworkOnPurpose ?? false;
@@ -697,11 +701,7 @@ export class FlowGuard {
 			// Chromium reports a stream the client cancelled, a take the running step abandons and a
 			// request left behind after an expected refusal as this error, like any intentional
 			// client-side abort. Every other reason still fails the flow, a 429 or 5xx included.
-			const cutOffOnPurpose =
-				isClosedOnPurpose(request.url()) ||
-				this.forgivesAbandonedTake(request.url()) ||
-				this.refusedAsExpected.has(request);
-			if (errorText === 'net::ERR_ABORTED' && cutOffOnPurpose) {
+			if (errorText === 'net::ERR_ABORTED' && this.cutOffOnPurpose(request)) {
 				return;
 			}
 			if (losesNetworkOnPurpose && failedWithTheNetwork(page, errorText)) return;
@@ -782,6 +782,16 @@ export class FlowGuard {
 			this.successorPath = undefined;
 			this.abortedSuccessorUrls = [];
 		}
+	}
+
+	private cutOffOnPurpose(request: Request): boolean {
+		const pathname = new URL(request.url()).pathname;
+		return (
+			isClosedOnPurpose(request.url()) ||
+			this.forgivesAbandonedTake(request.url()) ||
+			(this.options.takeDownloadsCutOn ?? []).some((prefix) => pathname.startsWith(prefix)) ||
+			this.refusedAsExpected.has(request)
+		);
 	}
 
 	private forgivesAbandonedTake(url: string): boolean {

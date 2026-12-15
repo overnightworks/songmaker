@@ -16,6 +16,7 @@ export const MOCK_ALBUM_TITLE = 'Mocked Long Album';
 export const MOCK_ARTIST = 'Mock Artist';
 export const MOCK_UNPLAYABLE_TITLE = 'Hidden Draft';
 export const MOCK_URL = `${BASE_URL}/share/${MOCK_SLUG}`;
+export const MOCK_SONG_FILES = `/shared/${MOCK_SLUG}/audio/`;
 
 interface MockSong {
 	title: string;
@@ -59,7 +60,7 @@ function albumPayload(songs: MockSong[], artist: string) {
 			id: `mock-song-${index + 1}`,
 			title: song.title,
 			track_number: index + 1,
-			audio_url: song.playable ? `/shared/${MOCK_SLUG}/audio/${index + 1}` : null,
+			audio_url: song.playable ? `${MOCK_SONG_FILES}${index + 1}` : null,
 			generation_id: `mock-gen-${index + 1}`,
 			audio_duration: song.playable ? MOCK_SONG_SECONDS : null,
 			lyrics: song.lyrics,
@@ -77,7 +78,7 @@ export async function mockSharedAlbum(
 	await page.route(`**/shared/${MOCK_SLUG}`, (route) =>
 		route.fulfill({ json: albumPayload(songs, artist) })
 	);
-	await page.route(`**/shared/${MOCK_SLUG}/audio/*`, (route) => {
+	await page.route(`**${MOCK_SONG_FILES}*`, (route) => {
 		const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers()['range'] ?? '');
 		const start = range ? Number(range[1]) : 0;
 		const end = range?.[2] ? Number(range[2]) : audio.length - 1;

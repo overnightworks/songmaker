@@ -1,7 +1,7 @@
 # Measured by `quality check --fix`. Entries only ever go down.
 
 [ccn."frontend/e2e/helpers.ts"]
-"constructor" = 27
+"constructor" = 25
 
 [ccn."frontend/src/lib/services/audioPlayer.svelte.ts"]
 "attachListeners" = 35
@@ -17,7 +17,7 @@
 "test_shared_song_audio_authorization_matches_presented_share_selection" = 17
 
 [function_lines."frontend/e2e/helpers.ts"]
-"constructor" = 73
+"constructor" = 69
 
 [function_lines."frontend/e2e/seed.ts"]
 "seedLibrary" = 80
