@@ -33,11 +33,6 @@ const row = (id: string, album = 'album'): LibraryWriteItem => ({
 });
 const answer = (...items: LibraryWriteItem[]) => Response.json({ items });
 const ids = () => get(libraryWriteItems).map((item) => item.song_id);
-function deferredRead() {
-	const read = deferred<Response>();
-	fetch.mockReturnValueOnce(read.promise);
-	return read.resolve;
-}
 
 beforeEach(() => {
 	resetLibraryWriteForTests();
@@ -51,12 +46,13 @@ afterEach(() => {
 });
 
 it('1354_rule_14 joins concurrent readers and reuses the server order while fresh', async () => {
-	const resolve = deferredRead();
+	const read = deferred<Response>();
+	fetch.mockReturnValueOnce(read.promise);
 	const first = ensureLibraryWriteRead();
 	const second = ensureLibraryWriteRead();
 	expect(get(libraryWriteLoading)).toBe(true);
 	expect(first).toBe(second);
-	resolve(answer(row('b'), row('a')));
+	read.resolve(answer(row('b'), row('a')));
 	await first;
 	await ensureLibraryWriteRead();
 	expect(ids()).toEqual(['b', 'a']);
@@ -102,14 +98,16 @@ it.each([false, true])(
 it.each([{ removed: ['a'] }, { removed: ['a', 'b'] }, { removed: ['a', 'a'] }])(
 	'1354_rule_20 keeps removals $removed out of a read started before deletion and refills',
 	async ({ removed }) => {
-		const resolve = deferredRead();
+		const read = deferred<Response>();
+		fetch.mockReturnValueOnce(read.promise);
 		const first = ensureLibraryWriteRead();
-		const refill = deferredRead();
+		const refillRead = deferred<Response>();
+		fetch.mockReturnValueOnce(refillRead.promise);
 		for (const id of removed) removeSongFromList(id);
-		resolve(answer(row('a'), row('b'), row('c')));
+		read.resolve(answer(row('a'), row('b'), row('c')));
 		await first;
 		expect(ids()).toEqual(['a', 'b', 'c'].filter((id) => !removed.includes(id)));
-		refill(answer(row('c'), row('d')));
+		refillRead.resolve(answer(row('c'), row('d')));
 		await ensureLibraryWriteRead();
 		expect(ids()).toEqual(['c', 'd']);
 		expect(get(libraryWriteState)).toBe('ready');
@@ -123,22 +121,24 @@ it.each(['before deletion', 'between deletion and Undo', 'after Undo'])(
 	async (timing) => {
 		fetch.mockResolvedValueOnce(answer(row('a')));
 		await ensureLibraryWriteRead();
-		const resolve = deferredRead();
+		const read = deferred<Response>();
+		fetch.mockReturnValueOnce(read.promise);
 		if (timing === 'before deletion') {
 			outdateLibraryWrite();
 			void ensureLibraryWriteRead();
 		}
 		removeSongFromList('a');
 		expect(ids()).toEqual([]);
-		const restored = deferredRead();
+		const restoredRead = deferred<Response>();
+		fetch.mockReturnValueOnce(restoredRead.promise);
 		if (timing === 'after Undo') {
-			resolve(answer());
+			read.resolve(answer());
 			await ensureLibraryWriteRead();
 		}
 		addSongsToList([makeSong({ id: 'a' })]);
-		if (timing !== 'after Undo') resolve(answer());
+		if (timing !== 'after Undo') read.resolve(answer());
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-		restored(answer(row('a')));
+		restoredRead.resolve(answer(row('a')));
 		await ensureLibraryWriteRead();
 		expect(ids()).toEqual(['a']);
 		expect(get(libraryWriteState)).toBe('ready');
@@ -150,11 +150,12 @@ it.each(['before deletion', 'between deletion and Undo', 'after Undo'])(
 it('1354_rule_20 failed Undo refresh stays outdated and retries on the next entry', async () => {
 	fetch.mockResolvedValueOnce(answer(row('a')));
 	await ensureLibraryWriteRead();
-	const resolve = deferredRead();
+	const read = deferred<Response>();
+	fetch.mockReturnValueOnce(read.promise);
 	removeSongFromList('a');
 	fetch.mockRejectedValueOnce(lostNetwork());
 	addSongsToList([makeSong({ id: 'a' })]);
-	resolve(answer());
+	read.resolve(answer());
 	await vi.waitFor(() => {
 		expect(get(libraryWriteState)).toBe('outdated');
 		expect(get(libraryWriteLoading)).toBe(false);
@@ -215,16 +216,18 @@ it.each([
 ] as const)(
 	'1354_rule_20 accepts a cross-device restore after the read predating $kind deletion lands (ordinary addition: $ordinaryAddition)',
 	async ({ kind, ordinaryAddition }) => {
-		const resolve = deferredRead();
+		const read = deferred<Response>();
+		fetch.mockReturnValueOnce(read.promise);
 		const first = ensureLibraryWriteRead();
-		const refill = deferredRead();
+		const refillRead = deferred<Response>();
+		fetch.mockReturnValueOnce(refillRead.promise);
 		if (kind === 'song') removeSongFromList('a');
 		else removeSongsForAlbum('album');
 		if (ordinaryAddition) addAlbumToList(makeAlbum({ id: 'not-removed-here' }));
-		resolve(answer(row('a')));
+		read.resolve(answer(row('a')));
 		await first;
 		expect(ids()).toEqual([]);
-		refill(answer(row('b', 'other')));
+		refillRead.resolve(answer(row('b', 'other')));
 		await ensureLibraryWriteRead();
 		expect(ids()).toEqual(['b']);
 		fetch.mockResolvedValueOnce(answer(row('a'), row('b', 'other')));
@@ -264,9 +267,11 @@ it.each(['song', 'album'] as const)(
 it.each(['album', 'song'] as const)(
 	'1354_rule_20 defect:#1575 keeps a pre-removal %s answer excluded when the same ID is added before it settles',
 	async (kind) => {
-		const resolve = deferredRead();
+		const read = deferred<Response>();
+		fetch.mockReturnValueOnce(read.promise);
 		const oldRead = ensureLibraryWriteRead();
-		const restored = deferredRead();
+		const restoredRead = deferred<Response>();
+		fetch.mockReturnValueOnce(restoredRead.promise);
 		if (kind === 'album') {
 			removeSongsForAlbum('album');
 			addAlbumToList(makeAlbum({ id: 'album' }));
@@ -274,10 +279,10 @@ it.each(['album', 'song'] as const)(
 			removeSongFromList('a');
 			addSongsToList([makeSong({ id: 'a' })]);
 		}
-		resolve(answer(row('a'), row('b', 'other')));
+		read.resolve(answer(row('a'), row('b', 'other')));
 		await oldRead;
 		expect(ids()).toEqual(['b']);
-		restored(answer(row('a'), row('c', 'other')));
+		restoredRead.resolve(answer(row('a'), row('c', 'other')));
 		await ensureLibraryWriteRead();
 		expect(ids()).toEqual(['a', 'c']);
 		expect(get(libraryWriteState)).toBe('ready');
@@ -293,15 +298,17 @@ it.each(['song', 'album'] as const)(
 			kind === 'song'
 				? addSongsToList([makeSong({ id: 'a' })])
 				: addAlbumToList(makeAlbum({ id: 'album' }));
-		const resolve = deferredRead();
+		const read = deferred<Response>();
+		fetch.mockReturnValueOnce(read.promise);
 		const oldRead = ensureLibraryWriteRead();
 		remove();
 		undo();
 		remove();
-		const refill = deferredRead();
-		resolve(answer(row('a'), row('b', 'other')));
+		const refillRead = deferred<Response>();
+		fetch.mockReturnValueOnce(refillRead.promise);
+		read.resolve(answer(row('a'), row('b', 'other')));
 		await oldRead;
-		refill(answer(row('b', 'other')));
+		refillRead.resolve(answer(row('b', 'other')));
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
 		await ensureLibraryWriteRead();
 		expect(ids()).toEqual(['b']);
@@ -329,13 +336,14 @@ it.each(['song', 'album'] as const)(
 		outdateLibraryWrite();
 		await ensureLibraryWriteRead();
 		expect(ids()).toEqual(['a', 'b']);
-		const resolve = deferredRead();
+		const read = deferred<Response>();
+		fetch.mockReturnValueOnce(read.promise);
 		outdateLibraryWrite();
 		const inFlight = ensureLibraryWriteRead();
 		remove();
 		expect(ids()).toEqual(['b']);
 		fetch.mockResolvedValueOnce(answer(row('b', 'other')));
-		resolve(answer(row('a'), row('b', 'other')));
+		read.resolve(answer(row('a'), row('b', 'other')));
 		await inFlight;
 		expect(ids()).toEqual(['b']);
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(5));
