@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 from alembic import command
-from PIL import Image
 from sqlalchemy import inspect, text
+from support.image_files import image_bytes
 from support.reference_rows import a_reference
 
 from songmaker_cli.covers import write_album_cover, write_playlist_cover, write_song_cover
@@ -59,12 +58,6 @@ class World:
         )
 
 
-def _cover_image(image_format: str) -> bytes:
-    buffer = BytesIO()
-    Image.new("RGB", (32, 24), (40, 80, 200)).save(buffer, format=image_format)
-    return buffer.getvalue()
-
-
 def _write_file(audio_dir: Path, relative: str) -> str:
     path = audio_dir / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,17 +92,17 @@ def _add_covers(session, audio_dir: Path, owner_id: str, still_required, left_ou
     live = Album(id="album-live", title="L", artist="L", created_by=owner_id)
     session.add_all([trashed, keyless, live])
     session.flush()
-    trashed.cover_key = write_album_cover(audio_dir, trashed.id, _cover_image("JPEG"))
-    live.cover_key = write_album_cover(audio_dir, live.id, _cover_image("PNG"))
+    trashed.cover_key = write_album_cover(audio_dir, trashed.id, image_bytes("JPEG"))
+    live.cover_key = write_album_cover(audio_dir, live.id, image_bytes("PNG"))
     keyless.cover_key = "nodot"
     song = Song(id="song-covered", title="S", album_id=live.id, track_number=1)
     session.add(song)
     session.flush()
-    song.cover_key = write_song_cover(audio_dir, song.id, _cover_image("PNG"))
+    song.cover_key = write_song_cover(audio_dir, song.id, image_bytes("PNG"))
     playlist = Playlist(id="playlist-covered", title="P", slug="p", created_by=owner_id)
     session.add(playlist)
     session.flush()
-    playlist.cover_key = write_playlist_cover(audio_dir, playlist.id, _cover_image("JPEG"))
+    playlist.cover_key = write_playlist_cover(audio_dir, playlist.id, image_bytes("JPEG"))
     still_required["a soft-deleted album's cover"] = "covers/album-trashed/card.jpg"
     left_out["a cover key with no dot"] = _write_file(audio_dir, "covers/album-keyless/card.jpg")
 

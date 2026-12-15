@@ -7,7 +7,6 @@ import shutil
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from io import BytesIO
 from pathlib import Path
 
 import pytest
@@ -18,6 +17,7 @@ from PIL import Image
 from sqlalchemy import create_engine, delete, event, inspect, text
 from sqlalchemy.orm import sessionmaker
 from support.cowriter_gateway import HeldGateway, attach_cowriter_gateway
+from support.image_files import png_bytes
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli import cover_runner
@@ -32,12 +32,6 @@ STARTED = datetime(2026, 10, 18, tzinfo=timezone.utc)
 GENERATED_PIXEL = (20, 80, 160)
 PREVIOUS_REVISION = "5f4912bc4a31"
 ACCOUNTING_REVISION = "1968214a67b1"
-
-
-def _png_bytes() -> bytes:
-    output = BytesIO()
-    Image.new("RGB", (4, 4), GENERATED_PIXEL).save(output, format="PNG")
-    return output.getvalue()
 
 
 @pytest.fixture
@@ -67,7 +61,7 @@ def running_cover(accounting_factory, tmp_path):
     ctx = make_router_ctx(tmp_path, db=accounting_factory)
     client = web_client(make_router_app(ctx, user=make_authenticated_user("owner")))
     stack = attach_cowriter_gateway(client, accounting_factory, tmp_path, "owner")
-    gateway = HeldGateway(picture(_png_bytes()))
+    gateway = HeldGateway(picture(png_bytes((4, 4), GENERATED_PIXEL)))
     gateway.released.set()
     stack.uses(gateway)
     with accounting_factory() as session:

@@ -43,8 +43,6 @@ class AppContext:
     redis: Redis
     async_redis: AsyncRedis
     """The asyncio client of the leases; the sync ``redis`` serves everything else."""
-    wake_redis: AsyncRedis
-    """The client that follows the wake channel, with no socket timeout."""
     object_store: ObjectStore
     """The bucket that holds what more than one web process needs."""
     owner_id: str = field(default_factory=lambda: str(uuid.uuid4()))
@@ -55,10 +53,7 @@ class AppContext:
     owner: JobOwner = field(init=False)
     """This process as the owner of its jobs, set once its lease is held."""
     wake_channel: WakeChannel = field(init=False)
-    """The app's wake channel on the bounded client: where a job's cancel, and a queue's due row,
-    are published."""
-    following_wake_channel: WakeChannel = field(init=False)
-    """The same channel on the client that follows it: where this process hears a wake."""
+    """The app's wake channel: where a job's cancel and a queue's due row are published, heard."""
     slot_releases: SlotReleases = field(default_factory=SlotReleases)
     """The stream slot releases still running; the lifespan drains them before its loop closes."""
     background_loops: BackgroundLoopRegistry = field(
@@ -70,7 +65,6 @@ class AppContext:
         self.owner_leases = owner_leases(self.async_redis)
         self.kind_leases = every_worker_kind_leases(self.async_redis)
         self.wake_channel = app_wake_channel(self.async_redis)
-        self.following_wake_channel = app_wake_channel(self.wake_redis)
 
 
 # The setting that supplies each webauth field songmaker's start path can have refused, as the

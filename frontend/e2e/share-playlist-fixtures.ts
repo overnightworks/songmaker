@@ -17,7 +17,9 @@ export const coverOf = (position: number): AlbumCoverUrls => ({
 	detail: `${PLAYLIST_API}/album-covers/${position}?variant=detail`
 });
 
-function repeatedAudio(copies = 40): Buffer {
+export const SEEDED_MEMBER_COPIES = 10;
+
+export function repeatedAudio(copies = 40): Buffer {
 	const take = readFileSync(TAKE_FIXTURE);
 	const firstFrame = take.indexOf(Buffer.from([0xff, 0xf3, 0x40]));
 	if (firstFrame < 0) throw new Error('The audio fixture has no MPEG frame');
@@ -60,15 +62,8 @@ async function rangeableAudio(route: Route, audio: Buffer): Promise<void> {
 	});
 }
 
-async function refusePlaylistStream(page: Page, api = PLAYLIST_API): Promise<void> {
-	await page.route(`**${api}/stream`, (route) =>
-		route.fulfill({ status: 404, json: { detail: 'Stream unavailable' } })
-	);
-}
-
 export async function mockPlaylist(page: Page, payload = playlistPayload()): Promise<void> {
 	await page.route(`**${PLAYLIST_API}`, (route) => route.fulfill({ json: payload }));
-	await refusePlaylistStream(page);
 	const audio = repeatedAudio();
 	await page.route(`**${PLAYLIST_API}/audio/*`, (route) => rangeableAudio(route, audio));
 	await page.route(`**${PLAYLIST_API}/album-covers/*`, (route) => {
@@ -116,7 +111,7 @@ function seedMemberSong(albumId: string, position: number): Promise<string> {
 		['--album-id', albumId, '--title', songTitle(position)],
 		1,
 		requiredAdminUsername(),
-		repeatedAudio(10),
+		repeatedAudio(SEEDED_MEMBER_COPIES),
 		['--lyrics', songLyrics(position), '--prompt', 'E2E tone']
 	);
 }

@@ -156,6 +156,7 @@ function queuePlays(kind: HeaderKind, collectionId: string, status: 'playing' | 
 	}
 	audioPlayer.current = {
 		generation: makeGeneration(),
+		audioUrl: '/audio/take.mp3',
 		songId: 's1',
 		songTitle: 'Song',
 		artist: 'Artist',

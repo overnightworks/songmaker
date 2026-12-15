@@ -73,6 +73,7 @@ function loadBoundaryTake(): HTMLAudioElement {
 	audioPlayer.load(
 		{
 			generation: makeGeneration({ song_id: song.id }),
+			audioUrl: '/audio/take.mp3',
 			songId: song.id,
 			songTitle: song.title,
 			artist: song.artist,
@@ -110,6 +111,7 @@ function playTake(
 	const song = makeSong({ id: songId });
 	audioPlayer.current = {
 		generation: makeGeneration({ id: generationId, song_id: song.id }),
+		audioUrl: '/audio/take.mp3',
 		songId: song.id,
 		songTitle: song.title,
 		artist: song.artist,

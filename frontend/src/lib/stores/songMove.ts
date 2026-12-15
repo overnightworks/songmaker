@@ -8,7 +8,7 @@ import {
 	overlaySongList,
 	replaceSongInList,
 	songList,
-	updateAlbumInList
+	adjustAlbumSongCount
 } from '#lib/stores/libraryData.ts';
 import {
 	ensureLastPlayedRead,
@@ -175,11 +175,8 @@ async function moveSongTo(
 	replaceSongInList(
 		overlaySongList(get(songList), [{ ...moved, generations: moved.generations ?? [] }])[0]
 	);
-	updateAlbumInList(song.album_id, (previous) => ({
-		...previous,
-		song_count: Math.max(0, previous.song_count - 1)
-	}));
-	updateAlbumInList(album.id, (target) => ({ ...target, song_count: target.song_count + 1 }));
+	adjustAlbumSongCount(song.album_id, -1);
+	adjustAlbumSongCount(album.id, 1);
 	// The menu's history layer leaves before the address is replaced, or its step back undoes the replace.
 	onlanded();
 	if (get(selectedSongId) === moved.id) await reselectMovedSong(moved);

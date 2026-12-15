@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import threading
-import time
 from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import text
+from support.postgres_lock_harness import wait_until_blocked_behind
 
 from songmaker_cli.constants import SETTING_REFERENCE_COUNTDOWN_VISIBLE_SINCE
 from songmaker_cli.db.queries.reference_recordings import (
@@ -30,22 +30,13 @@ def _count_countdown_rows(session) -> int:
     ).scalar_one()
 
 
-def _a_session_waits_on_a_lock(session) -> bool:
-    return session.execute(
-        text(
-            "SELECT count(*) FROM pg_stat_activity "
-            "WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        ),
-    ).scalar_one() > 0
-
-
 def test_the_migrated_test_database_has_exactly_one_countdown_row(pg_factory) -> None:
     with pg_factory() as session:
         assert _count_countdown_rows(session) == 1
 
 
 def test_two_concurrent_acknowledgements_write_once_and_both_succeed(pg_factory) -> None:
-    with pg_factory() as first, pg_factory() as observer:
+    with pg_factory() as first:
         epoch = get_countdown_publication(first).epoch
         results: list[bool] = []
 
@@ -58,17 +49,13 @@ def test_two_concurrent_acknowledgements_write_once_and_both_succeed(pg_factory)
         waiting = threading.Thread(target=second_acknowledgement, daemon=True)
         waiting.start()
         try:
-            deadline = time.monotonic() + WAIT_BOUND_SECONDS
-            poll = threading.Event()
-            while waiting.is_alive() and not _a_session_waits_on_a_lock(observer):
-                assert time.monotonic() < deadline, "the second acknowledgement never waited"
-                observer.rollback()  # a fresh snapshot of the activity view
-                poll.wait(0.01)
+            wait_until_blocked_behind(
+                pg_factory, first.execute(text("SELECT pg_backend_pid()")).scalar_one(),
+            )
         finally:
             first.commit()
             waiting.join(WAIT_BOUND_SECONDS)
         assert not waiting.is_alive(), "the second acknowledgement did not finish"
-        observer.rollback()
 
         assert results == [True]
         assert get_countdown_publication(first).published == FIRST_SHOWN

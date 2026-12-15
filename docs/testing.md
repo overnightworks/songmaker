@@ -258,14 +258,14 @@ request budget per shell.
   (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The spec's numbers live in `frontend/e2e/README.md`.
 - **Sign-in routes run against webauth's fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
   drives `/auth/start`, `/auth/callback` and `/logout` (webauth's routes) through the real
-  relying party; only the token request and the key set come from `webauth_testing.FakeIssuer`,
+  relying party; only the token request and the key set come from `webauth.testing.FakeIssuer`,
   which signs ID tokens with its own RSA key, so every token is verified as in production.
   `tests/support/issuer_slot.py` adds only what the fake lacks: the realm's people, a clock a test
   advances and the slot one test app's relying party talks to.
 - **A signed-in request passes the real gate.** A test opens its session through
-  `webauth_testing.signed_in_session` (`sign_in_session` and `sign_in_as` of `tests/support/web_app.py`
+  `webauth.testing.signed_in_session` (`sign_in_session` and `sign_in_as` of `tests/support/web_app.py`
   wrap it) and sends the cookies it returns; no test overrides `get_current_user`.
-- **The stores keep webauth's store contract.** `tests/songmaker_cli/test_auth_stores_contract_postgres.py` runs every check of `webauth_testing.store_contract.STORE_CHECKS` against the account and session stores on PostgreSQL, the cross-process sign-in check included (it spawns a second process on the same database). Run it with `scripts/test_postgresql.sh`.
+- **The stores keep webauth's store contract.** `tests/songmaker_cli/test_auth_stores_contract_postgres.py` runs every check of `webauth.testing.store_contract.STORE_CHECKS` against the account and session stores on PostgreSQL, the cross-process sign-in check included (it spawns a second process on the same database). Run it with `scripts/test_postgresql.sh`.
 - **Selectors are roles and accessible names** from the domain modules under `frontend/src/lib/constants/`.
   No `data-testid`. A row that cannot be found by its accessible name is an
   accessibility defect, not a selector problem.
@@ -347,14 +347,14 @@ frontend/src/
 │                                  bootstrap disconnect, resync, focus, retry, cleanup),
 │                                  navigation, LoRA, player, playlists, toast
 ├── lib/services/*.test.ts         Audio player service tests (incl. the seat, the lock screen's
-│                                  routing and following, loadUrl, unload); lyrics alignment transport (latest take wins,
+│                                  routing and following, a take's own address, unload); lyrics alignment transport (latest take wins,
 │                                  synchronous fallback where the platform has no Worker)
-├── lib/share/*.test.ts            Pure sharedCollection adapters; SharePlayback's classic/stream
-│                                  dispatch, shuffle, seat ownership, and the share's lock screen
+├── lib/share/*.test.ts            Pure sharedCollection adapters; SharePlayback's places, order,
+│                                  shuffle, seat ownership, and the share's lock screen
 ├── lib/utils/*.test.ts            Chat context, contrast, diff, and format helpers
 └── routes/share/**/page.test.ts   Album/playlist/song/take share pages through their real
-                                   +page.svelte entry points (loading/error/retry, stream vs
-                                   classic playback, windowed-stream stop, Now Playing)
+                                   +page.svelte entry points (loading/error/retry, the end of
+                                   an album or playlist, Now Playing)
 ```
 
 ```
@@ -381,7 +381,7 @@ A core test belongs to code that `core-imports-no-adapter` in `.importlinter` li
 
 `tests/support/app_processes.py` starts real `songmaker server` processes for a test that needs more than one. Each gets a free port, its own worker id and data directory, one shared audio directory, throwaway secrets, and the case's database and Redis; the test waits for `/health` with a deadline. Every process is ended when the case ends, and the children die with the test process even if it is killed. `tests/songmaker_cli/test_server_two_web_processes.py` (shared sessions and rate window) and `tests/songmaker_cli/test_server_owner_recovery.py` (a process fails only the jobs of an owner that is gone) are the callers; `tests/support/web_cluster_world.py` holds their fixtures. Run one locally with `scripts/test_postgresql.sh tests/songmaker_cli/test_server_owner_recovery.py`. `tests/support/redis_proxy.py` puts a TCP hop between the processes and the case's Redis so a case can cut the line or pose as a Redis that restarted empty (its reported uptime restarts from zero); the case waits with `poll_until` and never sleeps.
 
-A case that needs a co-writer turn passes `StandIns` to `web_processes`, and the children reach two stand-ins by origin. `tests/support/gateway_server.py` serves a `FakeGateway` (or `HeldGateway`) over HTTP, so a test scripts held, released, raising and stopped turns as it does in-process. `tests/support/https_issuer.py` serves `webauth_testing.FakeIssuer`'s key set and token answers over HTTPS behind a certificate that `trustme` issues, the source of every test certificate; the children trust it only through `SSL_CERT_FILE`, so the token refresh runs the production client. The `stand_in_cluster` fixture of `tests/support/web_cluster_world.py` starts both; `tests/songmaker_cli/test_server_cowriter_turn_across_processes.py` holds a turn in A and reads its reply in B.
+A case that needs a co-writer turn passes `StandIns` to `web_processes`, and the children reach two stand-ins by origin. `tests/support/gateway_server.py` serves a `FakeGateway` (or `HeldGateway`) over HTTP, so a test scripts held, released, raising and stopped turns as it does in-process. `tests/support/https_issuer.py` serves `webauth.testing.FakeIssuer`'s key set and token answers over HTTPS behind a certificate that `trustme` issues, the source of every test certificate; the children trust it only through `SSL_CERT_FILE`, so the token refresh runs the production client. The `stand_in_cluster` fixture of `tests/support/web_cluster_world.py` starts both; `tests/songmaker_cli/test_server_cowriter_turn_across_processes.py` holds a turn in A and reads its reply in B.
 
 `patch = subprocess` in `.github/workflows/coveragerc-ci.ini` makes the children and the xdist workers measure into the shard's combine.
 

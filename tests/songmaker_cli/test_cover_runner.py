@@ -5,20 +5,19 @@ from __future__ import annotations
 import asyncio
 import json
 import shutil
-from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Final
 
 import pytest
 from agents.backend.fake_gateway import picture
-from PIL import Image
 from support.cowriter_gateway import (
     CowriterStack,
     HeldGateway,
     attach_cowriter_gateway,
     raises,
 )
+from support.image_files import png_bytes
 from support.web_app import (
     make_app_context,
     make_authenticated_user,
@@ -53,12 +52,6 @@ OWNER: Final = "u1"
 DEAD_OWNER: Final = "dead-owner"
 
 
-def _png_bytes() -> bytes:
-    output = BytesIO()
-    Image.new("RGB", (16, 16), (20, 80, 160)).save(output, format="PNG")
-    return output.getvalue()
-
-
 def _cover_world(tmp_path: Path, factory, *, song_field: str = "words"):
     with factory() as session:
         session.add(User(id=OWNER, username="owner"))
@@ -73,7 +66,7 @@ def _cover_world(tmp_path: Path, factory, *, song_field: str = "words"):
     ctx = make_router_ctx(tmp_path, db=factory)
     client = web_client(make_router_app(ctx, user=make_authenticated_user(OWNER)))
     stack = attach_cowriter_gateway(client, factory, tmp_path, OWNER)
-    stack.replies(picture(_png_bytes()))
+    stack.replies(picture(png_bytes((16, 16))))
     return client.app, factory, ctx.audio_dir, stack
 
 
@@ -105,7 +98,7 @@ def _add_pending_suggestion(factory, audio_dir: Path) -> Path:
     """Publish one earlier suggestion from a completed cover job."""
     pending_png = audio_dir / "cover-suggestions" / "album" / "pending.png"
     pending_png.parent.mkdir(parents=True, exist_ok=True)
-    pending_png.write_bytes(_png_bytes())
+    pending_png.write_bytes(png_bytes((16, 16)))
     with factory() as session:
         session.add(Job(
             id="earlier",
@@ -132,7 +125,7 @@ def test_web_runner_exclusively_claims_and_adds_one_suggestion_to_the_pending_on
     app, factory, audio_dir, stack = _cover_world(tmp_path, pg_factory)
     job_id = _queue(factory, stack)
     pending_png = _add_pending_suggestion(factory, audio_dir)
-    held = HeldGateway(picture(_png_bytes()))
+    held = HeldGateway(picture(png_bytes((16, 16))))
     stack.uses(held)
 
     async def run_race() -> tuple[bool, bool]:
@@ -168,10 +161,10 @@ def _leave_suggestion_and_staging(factory, audio_dir: Path, job_id: str) -> tupl
     """Give a job the published suggestion and the staging directory a cover leaves behind."""
     png = audio_dir / "cover-suggestions" / "album" / f"{job_id}.png"
     png.parent.mkdir(parents=True, exist_ok=True)
-    png.write_bytes(_png_bytes())
+    png.write_bytes(png_bytes((16, 16)))
     staging_dir = cover_runner.cover_staging_path(audio_dir, job_id)
     staging_dir.mkdir(parents=True, exist_ok=True)
-    (staging_dir / "partial.png").write_bytes(_png_bytes())
+    (staging_dir / "partial.png").write_bytes(png_bytes((16, 16)))
     with factory() as session:
         session.add(AlbumCoverSuggestion(
             id=job_id, album_id="album", job_id=job_id,
@@ -427,10 +420,9 @@ def test_a_running_cover_s_cancel_listener_subscribes_once_while_the_channel_is_
             reads_of_the_job += 1
             return pg_factory()
 
-        wake_redis = create_async_redis(redis_url, follows_wakes=True)
         ctx = make_app_context(
             db=counting_db, audio_dir=tmp_path, data_dir=tmp_path, redis=make_fake_redis(),
-            async_redis=create_async_redis(redis_url), wake_redis=wake_redis,
+            async_redis=create_async_redis(redis_url),
         )
         try:
             work = await cover_runner.run_until_cancelled(
@@ -438,7 +430,6 @@ def test_a_running_cover_s_cancel_listener_subscribes_once_while_the_channel_is_
             )
         finally:
             await ctx.async_redis.aclose()
-            await wake_redis.aclose()
         return reads_of_the_job, work.cancelled()
 
     # Each subscription's confirmation makes the listener read the job again; the first is one.

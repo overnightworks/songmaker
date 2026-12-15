@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
-import type { QueueStreamManifest } from '#lib/api/types.ts';
-import type { PlaybackInfo, SeatedOwner } from './audioPlayer.svelte';
+import { takeAudioUrl } from '#lib/api/audio.ts';
+import type { PlaybackInfo } from './audioPlayer.svelte';
+import { NO_OWNER, type SeatedOwner } from './seat';
 import { makeGeneration as makeGen } from '#lib/test-utils/factories.ts';
 
 // The doubles the player's tests share: a fake <audio> element, the continuous
@@ -128,35 +129,23 @@ export function continuousDeckModule() {
 	return { ContinuousDeck: ContinuousDeckDouble, TakeNotAppended };
 }
 
-export const NO_STRIP_SHOWN = (): boolean => false;
-
 export function seatedOwner(overrides: Partial<SeatedOwner> = {}): SeatedOwner {
-	return {
-		onEnded: null,
-		onPlaybackStarted: null,
-		onAuthLost: null,
-		onStreamRebuild: null,
-		onCurrentChange: null,
-		networkFailureIsAnnounced: NO_STRIP_SHOWN,
-		lockScreen: () => ({ title: null, state: 'none', position: null }),
-		play: () => {},
-		pause: () => {},
-		next: () => {},
-		prev: () => {},
-		seekTo: () => {},
-		...overrides
-	};
+	return { ...NO_OWNER, ...overrides };
 }
 
 export function makeInfo(overrides: Partial<PlaybackInfo> = {}): PlaybackInfo {
-	return {
-		generation: makeGen({
+	const generation =
+		overrides.generation ??
+		makeGen({
 			mp3_path: 'a1/song_v1.mp3',
 			wav_path: 'a1/song_v1.wav',
 			seed: 42,
 			model_mode: 'sft',
 			created_at: '2026-01-01T00:00:00Z'
-		}),
+		});
+	return {
+		generation,
+		audioUrl: takeAudioUrl(generation.mp3_path),
 		songId: 's1',
 		songTitle: 'Song',
 		artist: 'Artist',
@@ -173,58 +162,6 @@ export function takeInfo(id: string, mp3Path: string): PlaybackInfo {
 export function recoveryUrlOf(url: string): RegExp {
 	const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 	return new RegExp(String.raw`^${escaped}\?recover=\S+$`);
-}
-
-export function makeStreamManifest(): QueueStreamManifest {
-	return {
-		snapshot_id: 'snap',
-		stream_url: '/shared/queue-streams/snap/audio',
-		expires_at: '2026-01-01T00:00:00Z',
-		total_duration: 30,
-		tracks: [
-			{
-				key: 'one',
-				index: 0,
-				entry_id: 'one',
-				generation_id: 'g1',
-				song_id: 's1',
-				song_title: 'First',
-				artist: 'Artist',
-				album_title: 'Album',
-				lyrics: 'first verse',
-				generation_number: 1,
-				mp3_path: 'a1/first.mp3',
-				audio_url: '/audio/a1/first.mp3',
-				seed: 1,
-				model_mode: 'sft',
-				duration: 10,
-				start_offset: 0,
-				end_offset: 10
-			},
-			{
-				key: 'two',
-				index: 1,
-				entry_id: 'two',
-				generation_id: 'g2',
-				song_id: 's2',
-				song_title: 'Second',
-				artist: 'Artist',
-				album_title: 'Album',
-				lyrics: 'second verse',
-				generation_number: 1,
-				mp3_path: 'a1/second.mp3',
-				audio_url: '/audio/a1/second.mp3',
-				seed: 2,
-				model_mode: 'sft',
-				duration: 20,
-				start_offset: 10,
-				end_offset: 30
-			}
-		],
-		windowed: false,
-		skipped: [],
-		skipped_complete: true
-	};
 }
 
 export class FakeAudio {

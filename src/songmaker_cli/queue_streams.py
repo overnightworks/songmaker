@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 
 import songmaker_cli.constants as _consts
 from songmaker_acestep_engine.processes import run_process
+from songmaker_cli.acestep_state import decode_redis_text
 from songmaker_cli.api_models.queue_streams import (
     QueueStreamManifestResponse,
     QueueStreamTrackResponse,
@@ -348,7 +349,7 @@ def _stored_manifest(ctx: AppContext, snapshot_id: str) -> QueueStreamManifest |
 def _find_reusable_snapshot(
     ctx: AppContext, content_hash: str, stream_url: str,
 ) -> QueueStreamManifestResponse | None:
-    snapshot_id = ctx.redis.get(_content_hash_key(content_hash))
+    snapshot_id = decode_redis_text(ctx.redis.get(_content_hash_key(content_hash)))
     manifest = None if snapshot_id is None else _stored_manifest(ctx, snapshot_id)
     if manifest is None or manifest.expires_at < utcnow():
         return None

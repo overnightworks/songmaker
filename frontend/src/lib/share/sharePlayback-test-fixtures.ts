@@ -1,6 +1,16 @@
 import { vi } from 'vitest';
-import type { QueueStreamManifest, SharedAlbumSongPayload, WhisperCue } from '#lib/api/types.ts';
-import { fromSharedAlbum, fromSharedSong, type SharedCollectionView } from './sharedCollection';
+import type {
+	SharedAlbumSongPayload,
+	SharedPlaylistEntryPayload,
+	WhisperCue
+} from '#lib/api/types.ts';
+import {
+	fromSharedAlbum,
+	fromSharedPlaylist,
+	fromSharedSong,
+	playableTracks,
+	type SharedCollectionView
+} from './sharedCollection';
 
 export class FakeAudio {
 	src = '';
@@ -95,6 +105,11 @@ export function albumView(slug = 'slug'): SharedCollectionView {
 	});
 }
 
+// A share view's tracks as the page hands them to playback: the playable ones.
+export function tracksOf(view: SharedCollectionView) {
+	return playableTracks(view.tracks);
+}
+
 export function songView(): SharedCollectionView {
 	return fromSharedSong({
 		title: 'Solo',
@@ -110,55 +125,35 @@ export function songView(): SharedCollectionView {
 	});
 }
 
-export function streamManifest(windowed: boolean): QueueStreamManifest {
+function playlistEntry(
+	entryId: string,
+	title: string,
+	audioUrl: string,
+	audioDuration: number
+): SharedPlaylistEntryPayload {
 	return {
-		snapshot_id: 'snap',
-		stream_url: '/shared-stream.mp3',
-		expires_at: '2099-01-01T00:00:00Z',
-		total_duration: 20,
-		windowed,
-		skipped: [],
-		skipped_complete: true,
-		tracks: [
-			{
-				key: 's1',
-				index: 0,
-				entry_id: null,
-				generation_id: 'g1',
-				song_id: 's1',
-				song_title: 'First',
-				artist: 'Artist',
-				album_title: 'Album',
-				// public_queue_stream_manifest() redacts lyrics on a share stream.
-				lyrics: null,
-				generation_number: 1,
-				mp3_path: 's1.mp3',
-				audio_url: '/shared/slug/audio/s1.mp3',
-				seed: null,
-				model_mode: 'sft',
-				duration: 10,
-				start_offset: 0,
-				end_offset: 10
-			},
-			{
-				key: 's2',
-				index: 1,
-				entry_id: null,
-				generation_id: 'g2',
-				song_id: 's2',
-				song_title: 'Second',
-				artist: 'Artist',
-				album_title: 'Album',
-				lyrics: null,
-				generation_number: 1,
-				mp3_path: 's2.mp3',
-				audio_url: '/shared/slug/audio/s2.mp3',
-				seed: null,
-				model_mode: 'sft',
-				duration: 10,
-				start_offset: 10,
-				end_offset: 20
-			}
-		]
+		entry_id: entryId,
+		song_title: title,
+		album_title: 'Album',
+		artist: 'Artist',
+		generation_number: 1,
+		audio_url: audioUrl,
+		generation_id: `gen-${entryId}`,
+		audio_duration: audioDuration,
+		lyrics: null,
+		whisper_cues: null
 	};
+}
+
+// A playlist holding the take at x.mp3 twice, around another: [X, Y, X].
+export function playlistView(): SharedCollectionView {
+	return fromSharedPlaylist({
+		title: 'Mix',
+		album_covers: [],
+		entries: [
+			playlistEntry('e1', 'X', '/shared/playlist/mix/audio/x.mp3', 10),
+			playlistEntry('e2', 'Y', '/shared/playlist/mix/audio/y.mp3', 20),
+			playlistEntry('e3', 'X', '/shared/playlist/mix/audio/x.mp3', 10)
+		]
+	});
 }

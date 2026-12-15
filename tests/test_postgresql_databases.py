@@ -20,7 +20,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 from support import postgresql as owner_module
-from support.postgres_lock_harness import WAIT_SECONDS, in_thread, wait_until_blocked_behind
+from support.postgres_lock_harness import (
+    WAIT_SECONDS,
+    in_thread,
+    wait_until_blocked_behind,
+    wait_until_waiting_on_a_lock,
+)
 from support.postgresql import (
     ALEMBIC_VERSION_TABLE,
     CONNECT_TIMEOUT_SECONDS,
@@ -46,7 +51,6 @@ THREAD_POLL_SECONDS = 0.02
 _END_BACKENDS_OF = text(
     "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :database"
 )
-_WAITS_ON_A_LOCK = text("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid")
 
 
 @pytest.fixture
@@ -118,24 +122,6 @@ def _stop_thread_working_in(
     finally:
         engine.dispose()
     return not thread.is_alive()
-
-
-def _wait_until_waiting_on_a_lock_or_done(
-    administration_url: URL, pid: int, thread: threading.Thread,
-) -> None:
-    """Return once the backend waits on a lock or the thread driving it has ended."""
-    deadline = time.monotonic() + WAIT_SECONDS
-    engine = create_engine(administration_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
-    try:
-        with engine.connect() as observer:
-            while thread.is_alive():
-                if observer.execute(_WAITS_ON_A_LOCK, {"pid": pid}).scalar():
-                    return
-                if time.monotonic() >= deadline:
-                    pytest.fail(f"{thread.name} neither waited on a lock nor ended")
-                time.sleep(THREAD_POLL_SECONDS)
-    finally:
-        engine.dispose()
 
 
 def _child_environment() -> dict[str, str]:
@@ -324,9 +310,16 @@ def test_a_write_from_a_connection_left_open_never_outlives_the_reset(
     def write_once_the_reset_counts_clients(connection):
         if late_write.ident is None:
             late_write.start()
-            _wait_until_waiting_on_a_lock_or_done(
-                postgresql_databases.administration_url, leaked_pid, late_write,
+            observer_engine = create_engine(
+                postgresql_databases.administration_url,
+                isolation_level="AUTOCOMMIT", poolclass=NullPool,
             )
+            try:
+                wait_until_waiting_on_a_lock(
+                    sessionmaker(bind=observer_engine), leaked_pid, late_write,
+                )
+            finally:
+                observer_engine.dispose()
         return count_clients(connection)
 
     monkeypatch.setattr(owner_module, "_other_clients", write_once_the_reset_counts_clients)

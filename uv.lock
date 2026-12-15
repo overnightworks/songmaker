@@ -493,15 +493,15 @@ wheels = [
 
 [[package]]
 name = "fakeredis"
-version = "2.34.1"
+version = "2.41.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "redis" },
     { name = "sortedcontainers" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/11/40/fd09efa66205eb32253d2b2ebc63537281384d2040f0a88bcd2289e120e4/fakeredis-2.34.1.tar.gz", hash = "sha256:4ff55606982972eecce3ab410e03d746c11fe5deda6381d913641fbd8865ea9b", size = 177315, upload-time = "2026-02-25T13:17:51.315Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8e/74/1d78df11d3c168a7fe4e11315e77b762c1f89b8ddeaeb0f0486c55fd64cd/fakeredis-2.41.0.tar.gz", hash = "sha256:a10d97197e6c6e9e98affc10abba9fb0efa9bc5671bbc425dca7f47063c2c577", size = 351444, upload-time = "2026-11-23T14:47:49.136Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/49/b5/82f89307d0d769cd9bf46a54fb9136be08e4e57c5570ae421db4c9a2ba62/fakeredis-2.34.1-py3-none-any.whl", hash = "sha256:0107ec99d48913e7eec2a5e3e2403d1bd5f8aa6489d1a634571b975289c48f12", size = 122160, upload-time = "2026-02-25T13:17:49.701Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/47/1a20be7813c4f079b478d9d2c54fcfc4178062a3acd028dd289cdced3904/fakeredis-2.41.0-py3-none-any.whl", hash = "sha256:9a2bb58889e8bf646b991324ac4d226a3ae74a3bdde7b6e533c7072c853f236e", size = 211330, upload-time = "2026-11-23T14:47:47.667Z" },
 ]
 
 [package.optional-dependencies]
@@ -1484,8 +1484,8 @@ mcp-server = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.49.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.49.0#72f43905a054c99b078951613596be7a449e5d4b" }
+version = "0.50.0"
+source = { git = "https://github.com/overnightworks/design?tag=v0.50.0#2fe0a128e99957ca17881e67888a11b3fa982d4b" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -1494,8 +1494,8 @@ catalogs = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.19.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.19.0#1f30e98a4598d2154dae340b78185cf81ebd057f" }
+version = "1.21.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -1503,8 +1503,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-tandem"
-version = "0.19.0"
-source = { git = "https://github.com/overnightworks/tandem?tag=v0.19.0#d3a49de9223b1c7ca4ce4a7c46a7ebf10d14dd9f" }
+version = "0.20.0"
+source = { git = "https://github.com/overnightworks/tandem?tag=v0.20.0#92102188c244e76321d921539b419e2ac1c81c24" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "redis" },
@@ -1512,8 +1512,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.58.0"
-source = { git = "https://github.com/overnightworks/webauth?tag=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
+version = "0.60.0"
+source = { git = "https://github.com/overnightworks/webauth?tag=v0.60.0#8a20835945a6b18cf5e16e35b4a17b098c57cc95" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
@@ -1531,17 +1531,6 @@ postgres = [
 ]
 redis = [
     { name = "redis" },
-]
-
-[[package]]
-name = "overnightworks-webauth-testing"
-version = "0.58.0"
-source = { git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&tag=v0.58.0#6b3f7ef63f6319d56977fe3449c32c6f7e2d293c" }
-dependencies = [
-    { name = "cryptography" },
-    { name = "overnightworks-webauth" },
-    { name = "pydantic" },
-    { name = "pyjwt", extra = ["crypto"] },
 ]
 
 [[package]]
@@ -2030,14 +2019,11 @@ wheels = [
 
 [[package]]
 name = "redis"
-version = "5.3.1"
+version = "8.2.1"
 source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pyjwt" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6a/cf/128b1b6d7086200c9f387bd4be9b2572a30b90745ef078bd8b235042dc9f/redis-5.3.1.tar.gz", hash = "sha256:ca49577a531ea64039b5a36db3d6cd1a0c7a60c34124d46924a45b956e8cf14c", size = 4626200, upload-time = "2025-07-25T08:06:27.778Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/82/98/b959e0b1c336b3057d1e7b647dc4a11915be1b52314ee00ca85bde731f33/redis-8.2.1.tar.gz", hash = "sha256:5006c60d5f9d2e907cd8e6c6c86353cac4e98373a3325f12bbfca8d160c5f9c7", size = 5927942, upload-time = "2026-12-14T14:36:38.114Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/26/5c5fa0e83c3621db835cfc1f1d789b37e7fa99ed54423b5f519beb931aa7/redis-5.3.1-py3-none-any.whl", hash = "sha256:dc1909bd24669cc31b5f67a039700b16ec30571096c5f1f0d9d2324bff31af97", size = 272833, upload-time = "2025-07-25T08:06:26.317Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/ac/32e3a507056214c5432fd1912784d1ba69330b0eef434873531c5b467994/redis-8.2.1-py3-none-any.whl", hash = "sha256:950fa56fe0e16d12f82ab793875f7516dcb3d0d42151accbdfed5a8775c971b1", size = 752147, upload-time = "2026-12-14T14:36:36.881Z" },
 ]
 
 [package.optional-dependencies]
@@ -2366,7 +2352,6 @@ dev = [
     { name = "import-linter" },
     { name = "mypy" },
     { name = "overnightworks-design", extra = ["catalogs"] },
-    { name = "overnightworks-webauth-testing" },
     { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-randomly" },
@@ -2426,7 +2411,7 @@ requires-dist = [
     { name = "boto3", marker = "extra == 'server'", specifier = ">=1.36,<2" },
     { name = "coverage", marker = "extra == 'dev'", specifier = ">=7.10,<8" },
     { name = "cyclopts", specifier = ">=4.0,<6" },
-    { name = "fakeredis", extras = ["lua"], marker = "extra == 'dev'", specifier = ">=2.0,<3" },
+    { name = "fakeredis", extras = ["lua"], marker = "extra == 'dev'", specifier = ">=2.41,<3" },
     { name = "fastapi", marker = "extra == 'acestep-worker'", specifier = ">=0.100,<1" },
     { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.100,<1" },
     { name = "faster-whisper", marker = "extra == 'whisper'", specifier = ">=1.1,<2" },
@@ -2443,13 +2428,12 @@ requires-dist = [
     { name = "opentimestamps", marker = "extra == 'server'", specifier = ">=0.5,<0.6" },
     { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.49.0" },
-    { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.19.0" },
-    { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.19.0" },
-    { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.19.0" },
-    { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?tag=v0.19.0" },
-    { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?tag=v0.58.0" },
-    { name = "overnightworks-webauth-testing", marker = "extra == 'dev'", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&tag=v0.58.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.50.0" },
+    { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
+    { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
+    { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
+    { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
+    { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=24.1" },
     { name = "pillow", marker = "extra == 'image'", specifier = ">=13,<14" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'server'", specifier = ">=3.2,<4" },
@@ -2462,8 +2446,8 @@ requires-dist = [
     { name = "python-multipart", marker = "extra == 'server'", specifier = ">=0.0.7,<1" },
     { name = "python-slugify", specifier = ">=8.0,<10" },
     { name = "pyyaml", marker = "extra == 'dev'", specifier = ">=6.0,<7" },
-    { name = "redis", extras = ["hiredis"], marker = "extra == 'acestep-worker'", specifier = ">=5.0,<9" },
-    { name = "redis", extras = ["hiredis"], marker = "extra == 'server'", specifier = ">=5.0,<9" },
+    { name = "redis", extras = ["hiredis"], marker = "extra == 'acestep-worker'", specifier = ">=8.2,<9" },
+    { name = "redis", extras = ["hiredis"], marker = "extra == 'server'", specifier = ">=8.2,<9" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4,<1" },
     { name = "scipy", specifier = ">=1.12,<2" },
     { name = "songmaker", extras = ["signal"], marker = "extra == 'scoring'" },

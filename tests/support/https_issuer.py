@@ -20,7 +20,7 @@ from typing import Final
 import trustme
 from pydantic import SecretStr
 from webauth.oidc import TokenRequest
-from webauth_testing import FakeIssuer
+from webauth.testing import FakeIssuer
 
 LOOPBACK: Final = "127.0.0.1"
 REALM_PATH: Final = "/realms/test"

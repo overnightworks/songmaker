@@ -30,7 +30,7 @@ from pydantic import SecretStr
 from support.issuer_slot import Person, RealmIssuer, a_fake_issuer
 from support.realm import AI_GROUP
 from support.web_app import hold_session_cookies, sign_in_session
-from webauth_testing import SignedInSession
+from webauth.testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
 

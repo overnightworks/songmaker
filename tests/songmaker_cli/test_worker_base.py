@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from collections.abc import Callable, Coroutine, Iterator
@@ -12,7 +11,7 @@ from typing import NamedTuple
 from unittest.mock import MagicMock, patch
 
 import pytest
-from logline.testing import configured
+from logline.testing import configured, parse_lines
 from support.log_fields import logged_field_values
 from support.redis_proxy import redis_proxy
 
@@ -116,7 +115,7 @@ def test_a_worker_writes_its_lines_under_its_own_service_name(
     with configured("restored-after-the-test"):
         _run(start_log_and_stop())
 
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    lines = parse_lines(capsys.readouterr().out)
     assert {line["service"] for line in lines} == {service}
     assert "probe.ended" in {line["event"] for line in lines}
 

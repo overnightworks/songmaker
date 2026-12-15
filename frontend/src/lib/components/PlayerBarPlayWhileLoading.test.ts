@@ -46,6 +46,7 @@ class FakeAudio {
 
 const loadingTake: PlaybackInfo = {
 	generation: makeGeneration({ mp3_path: 'take.mp3' }),
+	audioUrl: '/audio/take.mp3',
 	songId: 's1',
 	songTitle: 'Opening Move',
 	artist: 'Artist',
@@ -101,8 +102,7 @@ const SURFACES = [
 					loading: false,
 					errorKind: null,
 					resource: 'album',
-					view: sharedView,
-					fetchStream: null
+					view: sharedView
 				}
 			})
 	}

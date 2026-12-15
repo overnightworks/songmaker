@@ -25,7 +25,7 @@ from support.web_app import (
     sign_in_session,
     web_client,
 )
-from webauth_testing import SignedInSession
+from webauth.testing import SignedInSession
 
 from songmaker_cli import audio_files
 from songmaker_cli.app_context import AppContext

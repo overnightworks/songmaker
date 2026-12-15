@@ -107,6 +107,7 @@ function info(overrides: Partial<PlaybackInfo> = {}): PlaybackInfo {
 			version_lyrics: 'old verse',
 			created_at: ''
 		}),
+		audioUrl: '/audio/a.mp3',
 		songId: 's1',
 		songTitle: 'Tide',
 		artist: 'Artist',

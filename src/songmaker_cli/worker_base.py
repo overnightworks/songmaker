@@ -303,16 +303,10 @@ class WorkerBase:
             log.info("database_pool.disposed")
 
     async def _start_owner_lease(self) -> None:
-        """Say this process lives, on a client of its own with retries and timeouts.
-
-        The wake channel gets a second client: its quiet subscription must not end on the
-        owner client's socket timeout.
-        """
+        """Say this process lives, on a client of its own with retries and timeouts."""
         self._owner_redis = create_async_redis(self._settings.redis_url)
-        wake_redis = create_async_redis(self._settings.redis_url, follows_wakes=True)
-        self.wake_channel = app_wake_channel(wake_redis)
+        self.wake_channel = app_wake_channel(self._owner_redis)
         self._lease_stack = AsyncExitStack()
-        self._lease_stack.push_async_callback(wake_redis.aclose)
         try:
             self.owner = await self._lease_stack.enter_async_context(
                 keep_owner_lease(owner_leases(self._owner_redis), self.owner_id),

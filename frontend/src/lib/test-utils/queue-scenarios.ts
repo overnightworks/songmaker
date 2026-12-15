@@ -4,6 +4,7 @@ import type {
 	PlaylistEntryItem,
 	SongItem
 } from '#lib/api/types.ts';
+import { takeAudioUrl } from '#lib/api/audio.ts';
 import type { LockScreenTitle } from '#lib/services/mediaSession.ts';
 import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
 import { makeGeneration as makeGen, makeSong } from '#lib/test-utils/factories.ts';
@@ -49,6 +50,7 @@ export function playlistQueue(entries: PlaylistEntryItem[], index: number): Queu
 export function makePlayback(gen: GenerationItem, song: SongItem): PlaybackInfo {
 	return {
 		generation: gen,
+		audioUrl: takeAudioUrl(gen.mp3_path),
 		songId: song.id,
 		songTitle: song.title,
 		artist: song.artist,

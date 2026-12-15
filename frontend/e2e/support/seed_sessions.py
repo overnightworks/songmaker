@@ -52,7 +52,7 @@ DEFAULT_ROLE = "user"
 UNUSED_DIRECTORY = Path("/nonexistent")
 
 
-def _auth_config(session_factory, async_redis: AsyncRedis, wake_redis: AsyncRedis) -> WebAuthConfig:
+def _auth_config(session_factory, async_redis: AsyncRedis) -> WebAuthConfig:
     settings = get_settings()
     context = AppContext(
         db=session_factory,
@@ -61,7 +61,6 @@ def _auth_config(session_factory, async_redis: AsyncRedis, wake_redis: AsyncRedi
         signing_key=settings.session_secret.get_secret_value().encode(),
         redis=create_redis(settings.redis_url),
         async_redis=async_redis,
-        wake_redis=wake_redis,
         object_store=object_store_of(settings),
     )
     return build_web_auth_config(context, settings)
@@ -99,15 +98,13 @@ def main() -> int:
     session_factory = connect_db(resolve_database_url())
     redis_url = get_settings().redis_url
     async_redis = create_async_redis(redis_url)
-    wake_redis = create_async_redis(redis_url, follows_wakes=True)
     try:
-        config = _auth_config(session_factory, async_redis, wake_redis)
+        config = _auth_config(session_factory, async_redis)
         with session_factory() as session:
             seeded = [_seed(session, config, entry) for entry in request.get("seed", [])]
             session.commit()
     finally:
         asyncio.run(async_redis.aclose())
-        asyncio.run(wake_redis.aclose())
     print(json.dumps(seeded))
     return 0
 

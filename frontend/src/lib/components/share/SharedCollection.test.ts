@@ -76,8 +76,7 @@ async function renderShare(view: Partial<SharedCollectionView> = {}): Promise<HT
 				playlistCovers: [],
 				tracks: [],
 				...view
-			},
-			fetchStream: null
+			}
 		}
 	});
 	await tick();
@@ -297,10 +296,10 @@ describe('SharedCollection player page (#1391)', () => {
 			playlistCovers: [],
 			tracks: []
 		};
-		return trackPlaybackInfo(
-			library,
-			sharedTrack('private-take', 'Private Draft', { durationSec: 240 })
-		);
+		return trackPlaybackInfo(library, {
+			...sharedTrack('private-take', 'Private Draft', { durationSec: 240 }),
+			audioUrl: '/audio/private-take.mp3'
+		});
 	}
 
 	function shownTimes(target: HTMLElement): string[] {
@@ -322,7 +321,7 @@ describe('SharedCollection player page (#1391)', () => {
 		'shows none of the take the app was playing when a shared %s opens',
 		async (kind) => {
 			stubLayout(true);
-			audioPlayer.loadUrl(appTake(), '/audio/private-take.mp3', { autoplay: false, startAt: 75 });
+			audioPlayer.load(appTake(), { autoplay: false, startAt: 75 });
 
 			const target = await renderSharedSong(kind);
 
