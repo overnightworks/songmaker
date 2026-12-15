@@ -1484,8 +1484,8 @@ mcp-server = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.50.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.50.0#2fe0a128e99957ca17881e67888a11b3fa982d4b" }
+version = "0.51.0"
+source = { git = "https://github.com/overnightworks/design?tag=v0.51.0#946ca09139ddf4234795925a11688b85db52deeb" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -2428,7 +2428,7 @@ requires-dist = [
     { name = "opentimestamps", marker = "extra == 'server'", specifier = ">=0.5,<0.6" },
     { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.50.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.51.0" },
     { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },

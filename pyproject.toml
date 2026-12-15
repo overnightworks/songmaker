@@ -120,6 +120,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.design-catalogs]
 source = "en"
+templates = true
 python = "src/songmaker_cli/words.py"
 
 [tool.setuptools.packages.find]
@@ -152,7 +153,7 @@ overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", ta
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.108.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.20.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.21.0" }
-overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.50.0" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.51.0" }
 
 # ---------------------------------------------------------------
 # Tool configuration

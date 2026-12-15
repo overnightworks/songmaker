@@ -8,6 +8,7 @@ import { expect, test, type Page } from './coverage-test';
 import { COMPACT_LAYOUT_MAX_PX } from '../src/lib/constants/media';
 import { words, type Key } from '../src/lib/words/en';
 import { languages, loadWords, sourceLanguage, type Language } from '../src/lib/words/index';
+import { templates } from '../src/lib/words/templates';
 import { escapeForRegExp, ONLY_IN_SHELL, workspace, type Shell } from './helpers';
 import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
 import { readSeededLibrary, seedPlaylist, type SeededLibrary } from './seed';
@@ -167,6 +168,7 @@ for (const language of languages.filter((offered) => offered !== sourceLanguage)
 									assertRenderPass(page, {
 										language,
 										keys: Object.keys(words),
+										words: templates,
 										allowOverflow: allowedOverflows.map(({ selector }) => selector)
 									})
 								).toPass();
