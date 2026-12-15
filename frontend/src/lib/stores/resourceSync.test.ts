@@ -74,6 +74,18 @@ function offlineFailure(songId: string): NetworkError {
 	return new NetworkError(`/api/songs/${songId}`, new TypeError('Failed to fetch'));
 }
 
+async function serverSong(songId: string): Promise<SongItem> {
+	return song({
+		slug: 'track',
+		title: 'Track',
+		id: songId,
+		generation_count: 1,
+		generations: [
+			gen({ seed: 1, model_mode: 'sft', id: 'g-from-server', mp3_path: 'g-from-server.mp3' })
+		]
+	});
+}
+
 function setup(options?: {
 	loadSnapshot?: ResourceSyncDeps['loadSnapshot'];
 	fetchSong?: ResourceSyncDeps['fetchSong'];
@@ -95,18 +107,7 @@ function setup(options?: {
 	const left: { songId: string; forgottenBefore: string[] }[] = [];
 	const loadedWatch: { notify: (() => void) | null } = { notify: null };
 	const reachability: boolean[] = [];
-	const innerFetch =
-		options?.fetchSong ??
-		(async (songId: string) =>
-			song({
-				slug: 'track',
-				title: 'Track',
-				id: songId,
-				generation_count: 1,
-				generations: [
-					gen({ seed: 1, model_mode: 'sft', id: 'g-from-server', mp3_path: 'g-from-server.mp3' })
-				]
-			}));
+	const innerFetch = options?.fetchSong ?? serverSong;
 	const controller = new ResourceSyncController(
 		{
 			openEventStream: (resumeId) => {
@@ -174,7 +175,7 @@ function latestSource(sources: FakeResourceEventSource[]): FakeResourceEventSour
 }
 
 beforeEach(() => {
-	FakeResourceEventSource.sources = [];
+	FakeResourceEventSource.reset();
 });
 
 afterEach(() => {

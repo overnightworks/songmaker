@@ -48,12 +48,12 @@ export class FakeJobEventSource {
 
 const EVENT_SOURCE_CONNECTING = 0;
 
+let greetingOnOpen = false;
+
 type Listener = (event: Event) => void;
 
 export class FakeResourceEventSource {
-	static sources: FakeResourceEventSource[] = [];
-	/** Sources opened while this is set greet like a server: a hello arrives on the next microtask. */
-	static greetsOnOpen = false;
+	static readonly sources: FakeResourceEventSource[] = [];
 	readonly withCredentials: boolean;
 	resumeId: string | null = null;
 	closed = false;
@@ -61,13 +61,19 @@ export class FakeResourceEventSource {
 	onerror: Listener | null = null;
 	private readonly listeners = new Map<string, Set<Listener>>();
 
+	/** Forgets the opened sources; with `greetsOnOpen`, later sources greet like a server: a hello arrives on the next microtask. */
+	static reset(greetsOnOpen = false): void {
+		FakeResourceEventSource.sources.length = 0;
+		greetingOnOpen = greetsOnOpen;
+	}
+
 	constructor(
 		readonly url = '',
 		init?: { withCredentials?: boolean }
 	) {
 		this.withCredentials = init?.withCredentials ?? false;
 		FakeResourceEventSource.sources.push(this);
-		if (FakeResourceEventSource.greetsOnOpen) queueMicrotask(() => this.hello());
+		if (greetingOnOpen) queueMicrotask(() => this.hello());
 	}
 
 	addEventListener(type: string, listener: Listener): void {

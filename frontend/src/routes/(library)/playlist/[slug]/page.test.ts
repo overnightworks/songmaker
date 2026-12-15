@@ -126,7 +126,7 @@ function coldTabAt(pathname: string): void {
 }
 
 beforeEach(() => {
-	FakeResourceEventSource.greetsOnOpen = true;
+	FakeResourceEventSource.reset(true);
 	vi.stubGlobal('EventSource', FakeResourceEventSource);
 	api.fetchPlaylists
 		.mockReset()

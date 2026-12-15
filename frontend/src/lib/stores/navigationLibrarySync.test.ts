@@ -105,7 +105,7 @@ beforeEach(() => {
 	failLibraryLists = false;
 	goneSongId = null;
 	toasts.set([]);
-	FakeResourceEventSource.sources = [];
+	FakeResourceEventSource.reset();
 	stubNetwork();
 	resetResourceSyncForTests();
 	resetNavigationForTests();

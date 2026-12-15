@@ -139,7 +139,7 @@ function coldTabAt(search: string, route: string = HOME_ROUTE_PATH): void {
 }
 
 beforeEach(() => {
-	FakeResourceEventSource.greetsOnOpen = true;
+	FakeResourceEventSource.reset(true);
 	vi.stubGlobal('EventSource', FakeResourceEventSource);
 	vi.stubGlobal(
 		'fetch',
