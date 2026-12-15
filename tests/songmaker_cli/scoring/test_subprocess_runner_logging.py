@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import signal
 import subprocess
@@ -11,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from logline.testing import parse_lines
 from support.log_fields import logged_events
 
 from songmaker_cli.scoring.pipeline import PipelineConfig
@@ -35,7 +35,7 @@ def test_a_scorer_failing_in_the_child_is_one_json_line_with_its_exception(
     finally:
         sp.shutdown()
 
-    lines = [json.loads(line) for line in capfd.readouterr().out.splitlines()]
+    lines = parse_lines(capfd.readouterr().out)
     (failure,) = [line for line in lines if line["level"] == "error"]
     assert "SCORING_AUDIOBOX_CHECKPOINT" in failure["exception"]
 
@@ -51,7 +51,7 @@ def test_a_scorer_process_that_crashes_leaves_one_json_line_with_its_traceback()
         capture_output=True, text=True, timeout=60, check=False,
     )
 
-    lines = [json.loads(line) for line in completed.stdout.splitlines()]
+    lines = parse_lines(completed.stdout)
     (crash,) = [line for line in lines if line["level"] == "critical"]
     assert completed.returncode != 0
     assert "Traceback" in crash["exception"]

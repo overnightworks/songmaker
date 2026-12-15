@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -10,8 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from logline import REQUEST_EVENT
-from logline.testing import configured
+from logline.testing import captured
 from sqlalchemy.orm import Session
 from support.session_ids import a_session_id
 from support.web_app import (
@@ -160,20 +158,17 @@ def test_valid_session_returns_200(auth_app: TestClient, create_session_id) -> N
 
 
 def test_an_authenticated_request_line_names_the_account(
-    auth_app: TestClient, create_session_id, capsys
+    auth_app: TestClient, create_session_id
 ) -> None:
     sid = create_session_id()
     auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     session_factory = auth_app.app.state.ctx.db
 
-    with configured("songmaker-test"):
+    with captured("songmaker-test") as stream:
         auth_app.get("/protected")
         auth_app.get(SIGNED_OUT_PATH)
 
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    request_lines = {
-        line["route"]: line["sub"] for line in lines if line["event"] == REQUEST_EVENT
-    }
+    request_lines = {line["route"]: line["sub"] for line in stream.request_lines()}
     with session_factory() as db:
         account_id = get_session_with_user(db, sid).user_id
     assert request_lines == {"/protected": account_id, SIGNED_OUT_PATH: None}

@@ -11,8 +11,7 @@ import e2e_rate_window as rate_window
 import httpx
 import pytest
 from logline import REQUEST_EVENT
-from logline.testing import configured
-from support.request_lines import request_lines
+from logline.testing import captured
 from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.request_policies import (
@@ -192,8 +191,7 @@ def test_each_budget_is_measured_over_its_own_window(policy, path: str, budget_o
 
 
 def record_of_the_line_the_server_writes(
-    tmp_path: Path, pg_factory, capsys: pytest.CaptureFixture[str],
-    path: str, expected_status: int, *, signed_in: bool,
+    tmp_path: Path, pg_factory, path: str, expected_status: int, *, signed_in: bool,
 ) -> rate_window.RequestRecord:
     server_app, _ = make_test_app(
         tmp_path, lambda session: seed_user(session, "felix", "user"), factory=pg_factory,
@@ -209,11 +207,11 @@ def record_of_the_line_the_server_writes(
             assert response.status_code == expected_status
 
     before = datetime.now(timezone.utc)
-    with configured("songmaker-web"):
+    with captured("songmaker-web") as stream:
         asyncio.run(request())
     after = datetime.now(timezone.utc)
 
-    (line,) = request_lines(capsys.readouterr().out)
+    (line,) = stream.request_lines()
     record = rate_window.parse_request_record(json.dumps(line))
     assert record is not None
     assert before <= record.at <= after
@@ -228,12 +226,12 @@ def record_of_the_line_the_server_writes(
     ],
 )
 def test_the_request_line_the_server_writes_names_a_route_that_spends_its_paths_budget(
-    tmp_path: Path, pg_factory, capsys: pytest.CaptureFixture[str], policy,
+    tmp_path: Path, pg_factory, policy,
     path: str, route: str, budget_name: str,
 ) -> None:
     """defect:#1576 -- the report that sizes the E2E rate limit reads the line the server writes."""
     record = record_of_the_line_the_server_writes(
-        tmp_path, pg_factory, capsys, path, 404, signed_in=True,
+        tmp_path, pg_factory, path, 404, signed_in=True,
     )
 
     assert (record.client_ip, record.route) == (RUNNER_IP, route)
@@ -241,11 +239,11 @@ def test_the_request_line_the_server_writes_names_a_route_that_spends_its_paths_
 
 
 def test_the_request_line_of_a_signed_out_page_the_gate_refused_spends_the_api_budget(
-    tmp_path: Path, pg_factory, capsys: pytest.CaptureFixture[str], policy,
+    tmp_path: Path, pg_factory, policy,
 ) -> None:
     """The limiter runs before the gate, so the report counts the request it sent to sign-in."""
     record = record_of_the_line_the_server_writes(
-        tmp_path, pg_factory, capsys, "/library", 302, signed_in=False,
+        tmp_path, pg_factory, "/library", 302, signed_in=False,
     )
 
     assert (record.client_ip, record.route) == (RUNNER_IP, None)

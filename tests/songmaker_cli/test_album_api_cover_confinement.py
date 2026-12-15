@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import logging
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from support.image_files import png_bytes
 from support.web_app import make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.constants import ALBUM_COVER_SUGGESTIONS_DIRNAME
@@ -29,20 +28,13 @@ TRAVERSAL_EVENT = "cover_path.traversal_blocked"
 SUGGESTION_RELATIVE = f"{ALBUM_COVER_SUGGESTIONS_DIRNAME}/{ALBUM_ID}/s1.png"
 
 
-def _tiny_png() -> bytes:
-    image = Image.new("RGB", (32, 24), (40, 80, 200))
-    with BytesIO() as buffer:
-        image.save(buffer, "PNG")
-        return buffer.getvalue()
-
-
 def _seed_alice_album(session) -> None:
     alice = seed_user(session, "alice", role="user")
     session.add(Album(id=ALBUM_ID, title="Alice Album", artist="Alice", created_by=alice.id))
 
 
 def _post_cover(client: TestClient):
-    return client.post(COVER_URL, files={"file": ("cover.png", _tiny_png(), "image/png")})
+    return client.post(COVER_URL, files={"file": ("cover.png", png_bytes(), "image/png")})
 
 
 @pytest.fixture
@@ -62,7 +54,7 @@ def elsewhere(tmp_path: Path) -> Path:
     """A folder beside the audio folder, holding a file nothing may touch."""
     folder = tmp_path / "elsewhere"
     folder.mkdir()
-    (folder / "original.png").write_bytes(_tiny_png())
+    (folder / "original.png").write_bytes(png_bytes())
     (folder / "keep.txt").write_text("keep")
     return folder
 
@@ -210,7 +202,7 @@ def test_a_covers_folder_that_is_a_link_still_deletes_covers(
 def _suggestion(audio_dir: Path, relative: str = SUGGESTION_RELATIVE) -> Path:
     path = audio_dir / relative
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(_tiny_png())
+    path.write_bytes(png_bytes())
     return path
 
 

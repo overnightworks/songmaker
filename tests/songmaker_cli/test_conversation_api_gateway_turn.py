@@ -37,7 +37,7 @@ from support.cowriter_gateway import (
 from support.log_fields import logged_field_values
 from support.realm import AI_GROUP
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
-from webauth_testing import SignedInSession
+from webauth.testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
 from songmaker_cli.db.models import (
