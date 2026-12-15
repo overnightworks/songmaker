@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import type { WhisperCue } from '#lib/api/types.ts';
-	import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
+	import type { TakeShown } from '#lib/services/playbackTypes.ts';
 	import {
 		audioPlayer,
 		transportButtonFace,
@@ -62,10 +62,6 @@
 		// be a thin library-pool stub. Null means no cues yet: static lyrics.
 		lyricsCues = null,
 		whisperText = null,
-		// The resolved take's lyrics, for callers whose `info` cannot carry
-		// them: a share page in stream mode builds `info` from a manifest that
-		// redacts `lyrics`, so the text comes from the share payload.
-		lyricsText = null,
 		rightPanel,
 		judging,
 		scores,
@@ -78,7 +74,7 @@
 		stacked?: boolean;
 		collectionHead?: { title: string; subtitle: string; nowPlaying: string };
 		songs?: Snippet;
-		info: PlaybackInfo;
+		info: TakeShown;
 		coverUrl: string | null;
 		artwork?: Snippet;
 		onCoverError?: () => void;
@@ -124,7 +120,6 @@
 		lyricsEmptyLabel?: string;
 		lyricsCues?: WhisperCue[] | null;
 		whisperText?: string | null;
-		lyricsText?: string | null;
 		// The queue or take panel; a single shared song has none, so it shows
 		// neither the column nor the phone's sheet trigger.
 		rightPanel?: Snippet;
@@ -316,7 +311,7 @@
 
 {#snippet lyrics()}
 	<NowPlayingLyrics
-		lyrics={lyricsText ?? info.lyrics}
+		lyrics={info.lyrics}
 		cues={lyricsCues}
 		{whisperText}
 		emptyLabel={lyricsEmptyLabel}

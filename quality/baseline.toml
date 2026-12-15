@@ -1,10 +1,10 @@
 # Measured by `quality check --fix`. Entries only ever go down.
 
 [ccn."frontend/e2e/helpers.ts"]
-"constructor" = 27
+"constructor" = 25
 
 [ccn."frontend/src/lib/services/audioPlayer.svelte.ts"]
-"attachListeners" = 44
+"attachListeners" = 35
 
 [ccn."src/songmaker_cli/scoring/pipeline.py"]
 "run_scoring_pipeline" = 16
@@ -17,7 +17,7 @@
 "test_shared_song_audio_authorization_matches_presented_share_selection" = 16
 
 [function_lines."frontend/e2e/helpers.ts"]
-"constructor" = 73
+"constructor" = 69
 
 [function_lines."frontend/e2e/seed.ts"]
 "seedLibrary" = 80
@@ -35,7 +35,7 @@
 "continuousDeckModule" = 88
 
 [function_lines."frontend/src/lib/services/audioPlayer.svelte.ts"]
-"attachListeners" = 120
+"attachListeners" = 101
 
 [function_lines."frontend/src/lib/services/referencePreview.svelte.ts"]
 "createReferencePreview" = 66

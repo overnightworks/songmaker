@@ -40,6 +40,10 @@ For anyone building or reviewing public shares and administration: the ruled pro
 
 - REQ-SHARE-29: A public share's lock screen shows the playing song's title, its play state and its position, and acts on play, pause, seek, Next and Previous in every order, with shuffle on or off.
 
+- REQ-SHARE-30: Shared albums and playlists play their songs one by one instead of as one stream the server builds.
+
+- REQ-SHARE-31: Visitors of shared albums and playlists get each song's original file.
+
 - REQ-ADMIN-01: A user has exactly one role: administrator or user.
 
 - REQ-ADMIN-05: A user cannot create another user.

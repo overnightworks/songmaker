@@ -337,6 +337,7 @@ describe('1354_rule_14 Listen', () => {
 		);
 		audioPlayer.current = {
 			generation: makeGeneration(),
+			audioUrl: '/audio/take.mp3',
 			songId: 'song',
 			songTitle: 'Song',
 			albumTitle: 'Place 0',

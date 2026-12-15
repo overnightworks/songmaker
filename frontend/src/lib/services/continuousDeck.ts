@@ -1,5 +1,3 @@
-import type { QueueStreamTrackItem } from '#lib/api/types.ts';
-
 const MP3_MIME_TYPE = 'audio/mpeg';
 const CHUNK_BYTES = 1024 * 1024;
 const SECONDS_BUFFERED_AHEAD = 60;
@@ -9,10 +7,15 @@ const SECONDS_KEPT_BEHIND_WHEN_FULL = 10;
 // Attempts in a row before a download parks until the player retries it.
 const DOWNLOAD_ATTEMPTS = 3;
 const QUOTA_EXCEEDED = 'QuotaExceededError';
+// Too many requests and unavailable say the take is fine and the server is not
+// ready for it, so the ask is made again; any other status is its answer about the take.
+const ANSWERS_FOR_NOW: ReadonlySet<number> = new Set([429, 503]);
 
-export type DeckEntry<Take> = Pick<QueueStreamTrackItem, 'start_offset' | 'duration'> & {
+export interface DeckEntry<Take> {
+	start_offset: number;
+	duration: number;
 	take: Take;
-};
+}
 
 interface ContinuousDeckPorts {
 	element: HTMLMediaElement;
@@ -346,7 +349,11 @@ export class ContinuousDeck<Take> {
 			signal
 		});
 		const refusal = refusalOf(response, fromByte);
-		if (refusal) throw new TakeRefused(url, refusal, await cancelFailureOf(response));
+		if (refusal) {
+			const cancelFailure = await cancelFailureOf(response);
+			if (!refusal.ofTheTake) throw new Error(`${url} ${refusal.reason}`, { cause: cancelFailure });
+			throw new TakeRefused(url, refusal.reason, cancelFailure);
+		}
 		if (!response.body) throw new TakeRefused(url, `answered ${response.status} without a body`);
 		return response.body;
 	}
@@ -421,18 +428,32 @@ async function attachSourceBuffer(ports: ContinuousDeckPorts): Promise<SourceBuf
 	return buffer;
 }
 
+interface Refusal {
+	reason: string;
+	// False for an answer for now: the take is not refused, only not served yet.
+	ofTheTake: boolean;
+}
+
+function refusedTake(reason: string): Refusal {
+	return { reason, ofTheTake: true };
+}
+
 // A resume appends behind the bytes already received, so an answer starting
 // anywhere else would duplicate or skip audio inside the take.
-function refusalOf(response: Response, fromByte: number): string | null {
+function refusalOf(response: Response, fromByte: number): Refusal | null {
+	if (ANSWERS_FOR_NOW.has(response.status))
+		return { reason: `answered ${response.status}`, ofTheTake: false };
 	const resuming = fromByte > 0;
-	if (resuming && response.status === 200) return 'ignored Range';
-	if (response.status !== (resuming ? 206 : 200)) return `answered ${response.status}`;
+	if (resuming && response.status === 200) return refusedTake('ignored Range');
+	if (response.status !== (resuming ? 206 : 200)) return refusedTake(`answered ${response.status}`);
 	if (!resuming) return null;
 	const contentRange = response.headers.get('Content-Range');
-	if (contentRange === null) return 'missing Content-Range';
+	if (contentRange === null) return refusedTake('missing Content-Range');
 	const answeredFrom = Number(/^bytes (\d+)-/.exec(contentRange)?.[1]);
 	if (answeredFrom === fromByte) return null;
-	return `Content-Range mismatch: asked from byte ${fromByte}, answered ${contentRange}`;
+	return refusedTake(
+		`Content-Range mismatch: asked from byte ${fromByte}, answered ${contentRange}`
+	);
 }
 
 // A body that has already errored cannot be cancelled; that failure is

@@ -4,7 +4,7 @@
 // to end; the mocked one (share-album-fixtures.ts) holds a state still and
 // is long enough to scroll.
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test as base, type Locator, type Page } from './coverage-test';
 import { LEGAL_SECTIONS } from '../src/lib/constants/legal';
 import { words } from '../src/lib/words/en';
@@ -12,18 +12,21 @@ import {
 	boundingBoxes,
 	FlowGuard,
 	nameStartingWith,
+	observePlayingAudio,
 	ONLY_IN_SHELL,
 	type ExpectedRefusal
 } from './helpers';
 import {
 	control,
 	MOCK_ARTIST,
-	MOCK_STREAM_REFUSAL,
 	openMockSharedAlbum,
 	MOCK_ALBUM_TITLE,
 	MOCK_UNPLAYABLE_TITLE,
 	MOCK_URL,
 	mockSharedAlbum,
+	mockSongFile,
+	mockSongFileNamedIn,
+	mockSongFiles,
 	mockSongLyrics,
 	mockSongs,
 	mockSongTitle
@@ -35,7 +38,7 @@ import {
 	pressOnTheLockScreen,
 	watchTheLockScreen
 } from './lock-screen';
-import { readSeededLibrary } from './seed';
+import { readSeededLibrary, TAKE_FIXTURE } from './seed';
 
 const SEEDED_SONG_TITLES = ['Opening Move', 'Second Wind', 'Closing Time'];
 const SHORT_WINDOW_HEIGHT_PX = 600;
@@ -86,18 +89,26 @@ function playingRow(page: Page): Locator {
 }
 
 async function openMockAlbum(
-	{ page, guard, expectedRefusals }: Visitor,
+	{ page, guard }: Visitor,
 	albumSongs = mockSongs(3),
 	artist = MOCK_ARTIST
 ): Promise<FlowGuard> {
-	expectedRefusals.push(MOCK_STREAM_REFUSAL);
 	await openMockSharedAlbum(page, albumSongs, artist);
 	return guard;
 }
 
 async function openSeededAlbum({ page }: Visitor): Promise<void> {
-	await page.goto(readSeededLibrary().albumShareUrl);
+	const { albumShareUrl } = readSeededLibrary();
+	await page.goto(albumShareUrl);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(readSeededLibrary().albumTitle);
+}
+
+async function seededSongFilePaths(page: Page): Promise<string[]> {
+	const slug = new URL(readSeededLibrary().albumShareUrl).pathname.split('/').at(-1);
+	const payload = await (await page.request.get(`/shared/${slug}`)).json();
+	return payload.songs.map(
+		(song: { audio_url: string }) => new URL(song.audio_url, page.url()).pathname
+	);
 }
 
 async function expectNowPlayingLine(page: Page, title: string, position: number, total: number) {
@@ -419,6 +430,7 @@ test.describe('the lock screen', () => {
 	}) => {
 		const { page } = visitor;
 		await watchTheLockScreen(page);
+		await observePlayingAudio(page);
 		await openMockAlbum(visitor);
 
 		await control(page, words['transport.play']).click();
@@ -435,12 +447,17 @@ test.describe('the lock screen', () => {
 
 		await pauseThenPlayThenSeek(page, mockSongTitle(1));
 
-		await pressOnTheLockScreen(page, 'nexttrack');
-		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(2));
-		await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
-		await pressOnTheLockScreen(page, 'previoustrack');
-		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(1));
-		await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+		const files = mockSongFiles(3);
+		await visitor.guard.abandoningTakes(files, mockSongFile(2), async () => {
+			await pressOnTheLockScreen(page, 'nexttrack');
+			await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(2));
+			await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
+		});
+		await visitor.guard.abandoningTakes(files, mockSongFile(1), async () => {
+			await pressOnTheLockScreen(page, 'previoustrack');
+			await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(1));
+			await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+		});
 	});
 
 	test('REQ-SHARE-29: with shuffle on, Next and Previous land on the neighbouring rows of the shown list, and pause, play and seek act', async ({
@@ -448,6 +465,7 @@ test.describe('the lock screen', () => {
 	}) => {
 		const { page } = visitor;
 		await watchTheLockScreen(page);
+		await observePlayingAudio(page);
 		await openMockAlbum(visitor, mockSongs(6));
 		await songRow(page, mockSongTitle(3)).click();
 		await control(page, words['share.shuffle']).click();
@@ -460,26 +478,32 @@ test.describe('the lock screen', () => {
 			all.findIndex((row) => row.getAttribute('aria-current') === 'true')
 		);
 
-		await pressOnTheLockScreen(page, 'nexttrack');
-
-		await expect(rows.nth(playingPlace + 1)).toHaveAttribute('aria-current', 'true');
+		const files = mockSongFiles(6);
+		const shownNext = rows.nth(playingPlace + 1);
+		const nextFile = mockSongFileNamedIn((await shownNext.textContent()) ?? '', files.length);
+		await visitor.guard.abandoningTakes(files, nextFile, async () => {
+			await pressOnTheLockScreen(page, 'nexttrack');
+			await expect(shownNext).toHaveAttribute('aria-current', 'true');
+		});
 		const onLockScreen = (await lockScreenNow(page))?.title ?? '';
-		await expect(rows.nth(playingPlace + 1)).toHaveAccessibleName(nameStartingWith(onLockScreen));
+		await expect(shownNext).toHaveAccessibleName(nameStartingWith(onLockScreen));
 
-		await pressOnTheLockScreen(page, 'previoustrack');
-
-		await expect(rows.nth(playingPlace)).toHaveAttribute('aria-current', 'true');
+		await visitor.guard.abandoningTakes(files, mockSongFile(3), async () => {
+			await pressOnTheLockScreen(page, 'previoustrack');
+			await expect(rows.nth(playingPlace)).toHaveAttribute('aria-current', 'true');
+		});
 		const afterPrevious = (await lockScreenNow(page))?.title ?? '';
 		await expect(rows.nth(playingPlace)).toHaveAccessibleName(nameStartingWith(afterPrevious));
 
 		await pauseThenPlayThenSeek(page, afterPrevious);
 	});
 
-	test('REQ-SHARE-29: on the real stream, Next and Previous from a paused lock screen name the songs beside the one it paused on', async ({
+	test('REQ-SHARE-29: on the real album, Next and Previous from a paused lock screen name the songs beside the one it paused on', async ({
 		visitor
 	}) => {
 		const { page } = visitor;
 		await watchTheLockScreen(page);
+		await observePlayingAudio(page);
 		await openSeededAlbum(visitor);
 		const lastPlace = SEEDED_SONG_TITLES.length - 1;
 
@@ -493,14 +517,192 @@ test.describe('the lock screen', () => {
 		const titlesShownSince = async (since: number) =>
 			(await lockScreenMoments(page)).slice(since).map((moment) => moment.title);
 
-		const beforeNext = (await lockScreenMoments(page)).length;
-		await pressOnTheLockScreen(page, 'nexttrack');
-		await expect.poll(() => titlesShownSince(beforeNext)).toContain(SEEDED_SONG_TITLES[place + 1]);
-		const beforePrevious = (await lockScreenMoments(page)).length;
-		await pressOnTheLockScreen(page, 'previoustrack');
-		await expect.poll(() => titlesShownSince(beforePrevious)).toContain(SEEDED_SONG_TITLES[place]);
-		await pressOnTheLockScreen(page, 'play');
-		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
+		const files = await seededSongFilePaths(page);
+		await visitor.guard.abandoningTakes(files, files[place], async () => {
+			const beforeNext = (await lockScreenMoments(page)).length;
+			await pressOnTheLockScreen(page, 'nexttrack');
+			await expect
+				.poll(() => titlesShownSince(beforeNext))
+				.toContain(SEEDED_SONG_TITLES[place + 1]);
+			const beforePrevious = (await lockScreenMoments(page)).length;
+			await pressOnTheLockScreen(page, 'previoustrack');
+			await expect
+				.poll(() => titlesShownSince(beforePrevious))
+				.toContain(SEEDED_SONG_TITLES[place]);
+			await pressOnTheLockScreen(page, 'play');
+			await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
+		});
+	});
+});
+
+test.describe('one engine', () => {
+	const NEAR_THE_END_SECONDS = 0.5;
+
+	const seekSlider = (page: Page) =>
+		page.locator('.now-playing.page').getByRole('slider', { name: words['transport.seek'] });
+
+	// The deck downloads takes with fetch and the one element loads them itself, so only the path
+	// tells a request for a song file or a stream from any other.
+	const SHARE_AUDIO_PATH = /^\/shared\/.+\/(audio|stream)(\/|$)/;
+
+	interface MediaEvents {
+		elements: number;
+		events: string[];
+	}
+
+	function audioRequestsOf(page: Page): URL[] {
+		const requests: URL[] = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (SHARE_AUDIO_PATH.test(url.pathname)) requests.push(url);
+		});
+		return requests;
+	}
+
+	async function recordMediaEvents(page: Page): Promise<void> {
+		// The player's elements are detached from the page, out of reach of a document listener,
+		// so each element that plays reports its own events from its first play on.
+		await page.addInitScript(() => {
+			const record: MediaEvents = { elements: 0, events: [] };
+			const seen = new Map<HTMLMediaElement, number>();
+			(window as unknown as { mediaEvents: MediaEvents }).mediaEvents = record;
+			const play = HTMLMediaElement.prototype.play;
+			HTMLMediaElement.prototype.play = function () {
+				if (!seen.has(this)) {
+					const element = seen.size;
+					seen.set(this, element);
+					record.elements = seen.size;
+					for (const type of ['playing', 'pause', 'ended', 'emptied'])
+						this.addEventListener(type, () => record.events.push(`${type}:${element}`));
+				}
+				return play.call(this);
+			};
+		});
+	}
+
+	function mediaEvents(page: Page): Promise<MediaEvents> {
+		return page.evaluate(() => (window as unknown as { mediaEvents: MediaEvents }).mediaEvents);
+	}
+
+	// A seek before the song has data is dropped, so a cell that seeks or counts what a song asked
+	// for first waits until the slider has moved: the sound is then really playing.
+	async function expectSoundPlaying(page: Page): Promise<void> {
+		const slider = seekSlider(page);
+		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+	}
+
+	async function seekToTheEnd(page: Page): Promise<void> {
+		const slider = seekSlider(page);
+		await slider.fill((Number(await slider.getAttribute('max')) - NEAR_THE_END_SECONDS).toFixed(1));
+	}
+
+	test('REQ-SHARE-30: a shared album plays from one song into the next on one element that never pauses or ends, and asks for no stream', async ({
+		visitor
+	}) => {
+		const { page } = visitor;
+		const requests = audioRequestsOf(page);
+		await recordMediaEvents(page);
+		await openSeededAlbum(visitor);
+		const songFilePaths = await seededSongFilePaths(page);
+
+		await control(page, words['transport.play']).click();
+		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[1], 2, 3);
+		await expect(control(page, words['transport.pause'])).toBeVisible();
+
+		const { elements, events } = await mediaEvents(page);
+		expect({
+			elements,
+			leftTheElement: events.filter((event) => !event.startsWith('playing:')),
+			requestsOutsideTheSongFiles: requests.filter((url) => !songFilePaths.includes(url.pathname))
+		}).toEqual({ elements: 1, leftTheElement: [], requestsOutsideTheSongFiles: [] });
+		expect(requests.length).toBeGreaterThan(0);
+	});
+
+	test('REQ-SHARE-30: without MediaSource it plays the next song by itself and asks for no later song file while one plays', async ({
+		visitor
+	}) => {
+		const { page } = visitor;
+		await page.addInitScript(() => Reflect.deleteProperty(window, 'MediaSource'));
+		const requests = audioRequestsOf(page);
+		await openSeededAlbum(visitor);
+
+		await control(page, words['transport.play']).click();
+		await expect(control(page, words['transport.pause'])).toBeVisible();
+		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[0], 1, 3);
+		await expectSoundPlaying(page);
+		const whileTheFirstPlays = requests.length;
+
+		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[1], 2, 3);
+
+		expect(new Set(requests.slice(0, whileTheFirstPlays).map((url) => url.pathname)).size).toBe(1);
+	});
+
+	test('REQ-SHARE-30: with shuffle on, the playing song plays on and the next song follows the shown order', async ({
+		visitor
+	}) => {
+		const { page } = visitor;
+		const requests = audioRequestsOf(page);
+		await openMockAlbum(visitor, mockSongs(6));
+		await songRow(page, mockSongTitle(3)).click();
+		await expect(control(page, words['transport.pause'])).toBeVisible();
+		await expectSoundPlaying(page);
+		const slider = seekSlider(page);
+		const playingFile = '/shared/mock-album/audio/3';
+		const askedBefore = requests.filter((url) => url.pathname === playingFile).length;
+		const heardAt = Number(await slider.inputValue());
+
+		await control(page, words['share.shuffle']).click();
+		await expect(control(page, words['share.disableShuffle'])).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+
+		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(heardAt);
+		expect(requests.filter((url) => url.pathname === playingFile)).toHaveLength(askedBefore);
+		const rows = songs(page).locator('.queue-row');
+		const playingPlace = await rows.evaluateAll((all) =>
+			all.findIndex((row) => row.getAttribute('aria-current') === 'true')
+		);
+		await seekToTheEnd(page);
+		await expect(rows.nth((playingPlace + 1) % 6)).toHaveAttribute('aria-current', 'true');
+	});
+
+	test('REQ-SHARE-30: when the second song file answers 429 once, the song is neither skipped nor named but plays', async ({
+		visitor
+	}) => {
+		const { page, expectedRefusals } = visitor;
+		expectedRefusals.push({ path: '/shared/mock-album/audio/2', statuses: [429] });
+		let answered = false;
+		await openMockAlbum(visitor);
+		await page.route('**/shared/mock-album/audio/2', (route) => {
+			if (answered) return route.fallback();
+			answered = true;
+			return route.fulfill({ status: 429, json: { detail: 'Try again later' } });
+		});
+		await control(page, words['transport.play']).click();
+		await expect(control(page, words['transport.pause'])).toBeVisible();
+		await expectSoundPlaying(page);
+
+		await seekToTheEnd(page);
+
+		await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
+		await expect(playingRow(page)).toHaveAccessibleName(nameStartingWith(mockSongTitle(2)));
+		await expect(control(page, words['transport.pause'])).toBeVisible();
+		const slider = seekSlider(page);
+		const heardAt = Number(await slider.inputValue());
+		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(heardAt);
+		expect(answered).toBe(true);
+	});
+
+	test("REQ-SHARE-31: a shared album's song is the seeded take's own file", async ({ visitor }) => {
+		const { page } = visitor;
+		await openSeededAlbum(visitor);
+		const [firstSongFilePath] = await seededSongFilePaths(page);
+
+		const song = await page.request.get(firstSongFilePath);
+
+		expect(song.ok()).toBe(true);
+		expect(await song.body()).toEqual(readFileSync(TAKE_FIXTURE));
 	});
 });
 
@@ -573,12 +775,15 @@ test.describe('a long album', () => {
 			async ({ visitor }, testInfo) => {
 				if (testInfo.project.name === 'desktop')
 					await visitor.page.setViewportSize({ width: 1440, height });
+				const { page, guard } = visitor;
+				await observePlayingAudio(page);
 				await openMockAlbum(visitor, mockSongs(40));
-				const { page } = visitor;
 				const bar = page.locator('footer.player-bar');
 				await control(page, words['transport.play']).click();
-				await control(page, words['nowPlaying.nextSong']).click();
-				await expectNowPlayingLine(page, mockSongTitle(2), 2, 40);
+				await guard.abandoningTakes(mockSongFiles(40), mockSongFile(2), async () => {
+					await control(page, words['nowPlaying.nextSong']).click();
+					await expectNowPlayingLine(page, mockSongTitle(2), 2, 40);
+				});
 
 				const [transportBox] = await boundingBoxes(control(page, words['transport.pause']));
 				const history = await page.evaluate(() => window.history.length);

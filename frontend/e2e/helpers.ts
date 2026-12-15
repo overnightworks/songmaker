@@ -710,11 +710,7 @@ export class FlowGuard {
 			// Chromium reports a stream the client cancelled, a take the running step abandons and a
 			// request left behind after an expected refusal as this error, like any intentional
 			// client-side abort. Every other reason still fails the flow, a 429 or 5xx included.
-			const cutOffOnPurpose =
-				isClosedOnPurpose(request.url()) ||
-				this.forgivesAbandonedTake(request.url()) ||
-				this.refusedAsExpected.has(request);
-			if (errorText === 'net::ERR_ABORTED' && cutOffOnPurpose) {
+			if (errorText === 'net::ERR_ABORTED' && this.cutOffOnPurpose(request)) {
 				return;
 			}
 			if (losesNetworkOnPurpose && failedWithTheNetwork(page, errorText)) return;
@@ -795,6 +791,14 @@ export class FlowGuard {
 			this.successorPath = undefined;
 			this.abortedSuccessorUrls = [];
 		}
+	}
+
+	private cutOffOnPurpose(request: Request): boolean {
+		return (
+			isClosedOnPurpose(request.url()) ||
+			this.forgivesAbandonedTake(request.url()) ||
+			this.refusedAsExpected.has(request)
+		);
 	}
 
 	private forgivesAbandonedTake(url: string): boolean {
