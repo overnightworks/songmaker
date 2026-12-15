@@ -13,13 +13,16 @@
 # persistence-below-http-framework: songmaker_cli.db never imports fastapi or
 #   starlette.
 # application-layers: songmaker_cli modules import only downward (entry points,
-#   workers, routes, runners, the gateway turn, co-writer and MCP, services,
+#   workers, routes, runners, the gateway turn, co-writer, services,
 #   HTTP contract, scoring and health types, persistence, below persistence,
 #   settings, job timing, constants, leaves), and the routes never import each other.
 #   exhaustive: a module without a row breaks the contract. The one ignored import is
 #   settings reading the `agent` section's model from `agent.settings`, a leaf that
 #   imports no in-tree module (it holds the section the settings embed, as
 #   the agents library's `AgentConfig` does for every app).
+# cowriter-bodies-below-turn: the tool bodies, their results and the acting-user
+#   lookup (cowriter.tool_bodies, tool_results, acting_user) reach neither the tool
+#   catalog nor the history and turn context, directly or through another module.
 # scoring-is-self-contained: the scorers reach neither persistence nor the HTTP
 #   framework.
 # agents-importers: the installed agents library is one opaque node, so
@@ -106,7 +109,6 @@ layers =
     jobs
     agent
     cowriter
-    mcp_server
     (api_helpers) : (auth_dependencies) : (auth_stores) : (cleanup) : (config) : (cover_suggestions) : (oidc_client) : (page_language) : (object_store) : (library_pool) : (queue_stream_build_lock) : (queue_stream_takes) : (queue_streams) : (reference_audio) : (refusals) : (scheduler) : (app_context) : (covers) : (generate) : (logging_config) : (middleware) : (redis_client) : (request_policies) : (library_cursor) : (shared_access) : (stored_files) : (stored_objects) : (lora_adapters) : (take_evidence)
     api_models
     (health_types) | (scoring)
@@ -122,6 +124,18 @@ layers =
     (acestep_capabilities) | (audio_files) | (audio_paths) | (env_override) | (errors) | (generation_params) | (invariants) | (job_types) | (theme_types) | (timestamp_proofs) | (timestamps) | (whisper_cues) | (words)
 ignore_imports =
     songmaker_cli.settings -> songmaker_cli.agent.settings
+
+[importlinter:contract:cowriter-bodies-below-turn]
+name = The co-writer's tool bodies do not import its catalog, history or turn context
+type = forbidden
+source_modules =
+    songmaker_cli.cowriter.tool_bodies
+    songmaker_cli.cowriter.tool_results
+    songmaker_cli.cowriter.acting_user
+forbidden_modules =
+    songmaker_cli.cowriter.tools
+    songmaker_cli.cowriter.history
+    songmaker_cli.cowriter.turn_context
 
 [importlinter:contract:scoring-is-self-contained]
 name = Scorers reach neither persistence nor HTTP

@@ -14,6 +14,7 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 
 from songmaker_cli.agent.tools import CallingTurn, bound_to_turn, cowriter_hand_tools
 from songmaker_cli.auth_stores import DatabaseSessionRecordStore
+from songmaker_cli.cowriter import acting_user as auth
 from songmaker_cli.cowriter.tools import COWRITER_TOOLS, execute_cowriter_tool
 from songmaker_cli.db.models import (
     Album,
@@ -27,7 +28,6 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.mcp_server import auth
 
 pytestmark = pytest.mark.integration
 

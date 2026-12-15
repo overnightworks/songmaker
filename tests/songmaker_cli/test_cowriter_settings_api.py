@@ -22,6 +22,7 @@ from songmaker_cli.constants import (
     COWRITER_MAX_TAIL_TOKEN_BUDGET,
     COWRITER_MIN_TAIL_TOKEN_BUDGET,
 )
+from songmaker_cli.cowriter.tool_bodies import tool_create_song
 from songmaker_cli.cowriter.tools import execute_cowriter_tool
 from songmaker_cli.db.models import (
     Album,
@@ -34,7 +35,6 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.mcp_server.tools import tool_create_song
 
 pytestmark = pytest.mark.integration
 

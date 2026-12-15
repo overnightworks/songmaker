@@ -59,10 +59,10 @@ src/songmaker_cli/api_models/library.py :: override :: Signature of "from_orm" i
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "AlbumResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryAlbumHit" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryListenItem" does not have from_attributes=True
+src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryPoolTakeResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibrarySongHit" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryWriteItem" does not have from_attributes=True
 src/songmaker_cli/api_models/library.py :: pydantic-orm :: "SongSummaryResponse" does not have from_attributes=True
-src/songmaker_cli/api_models/library.py :: pydantic-orm :: "LibraryPoolTakeResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/loras.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
 src/songmaker_cli/api_models/loras.py :: pydantic-orm :: "UserLoraSampleResponse" does not have from_attributes=True
 src/songmaker_cli/api_models/playlists.py :: override :: Signature of "from_orm" incompatible with supertype "pydantic.main.BaseModel"
@@ -107,6 +107,22 @@ src/songmaker_cli/conversation_api.py :: pydantic-orm :: "ConversationResponse" 
 src/songmaker_cli/covers.py :: arg-type :: Argument 2 to "save" of "Image" has incompatible type "**dict[str, object]"; expected "str | None"
 src/songmaker_cli/covers.py :: arg-type :: Argument 2 to "save" of "Image" has incompatible type "**dict[str, object]"; expected "str | None"
 src/songmaker_cli/covers.py :: arg-type :: Argument 2 to "save" of "Image" has incompatible type "**dict[str, object]"; expected "str | None"
+src/songmaker_cli/cowriter/tool_bodies.py :: arg-type :: Argument 3 to "request_cover_suggestions" has incompatible type "AuthenticatedUser"; expected "Actor"
+src/songmaker_cli/cowriter/tool_bodies.py :: arg-type :: Argument 5 to "record_audit" has incompatible type "str | None"; expected "str"
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "GenerationDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "GenerationDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongSummary" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "SongSummary" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: pydantic-orm :: "VersionSummary" does not have from_attributes=True
+src/songmaker_cli/cowriter/tool_bodies.py :: union-attr :: Item "None" of "Album | None" has no attribute "title"
+src/songmaker_cli/cowriter/tool_bodies.py :: union-attr :: Item "None" of "Version | None" has no attribute "version_number"
+src/songmaker_cli/cowriter/tool_results.py :: pydantic-orm :: "VersionSummary" does not have from_attributes=True
 src/songmaker_cli/cowriter/tools.py :: nested-any :: dict[str, Any] in `CowriterTool`
 src/songmaker_cli/cowriter/tools.py :: nested-any :: dict[str, Any] in `_object`
 src/songmaker_cli/cowriter/tools.py :: nested-any :: dict[str, Any] in `_object`
@@ -183,22 +199,6 @@ src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | 
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | None" has no attribute "user_lora"
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | None" has no attribute "user_lora_id"
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | None" has no attribute "user_lora_id"
-src/songmaker_cli/mcp_server/schemas.py :: pydantic-orm :: "VersionSummary" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: arg-type :: Argument 3 to "request_cover_suggestions" has incompatible type "AuthenticatedUser"; expected "Actor"
-src/songmaker_cli/mcp_server/tools.py :: arg-type :: Argument 5 to "record_audit" has incompatible type "str | None"; expected "str"
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "GenerationDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "GenerationDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongDetail" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongSummary" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "SongSummary" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: pydantic-orm :: "VersionSummary" does not have from_attributes=True
-src/songmaker_cli/mcp_server/tools.py :: union-attr :: Item "None" of "Album | None" has no attribute "title"
-src/songmaker_cli/mcp_server/tools.py :: union-attr :: Item "None" of "Version | None" has no attribute "version_number"
 src/songmaker_cli/memory_api.py :: pydantic-orm :: "MemoryScopeResponse" does not have from_attributes=True
 src/songmaker_cli/memory_api.py :: pydantic-orm :: "MemoryScopeResponse" does not have from_attributes=True
 src/songmaker_cli/memory_api.py :: pydantic-orm :: "MemoryScopeResponse" does not have from_attributes=True

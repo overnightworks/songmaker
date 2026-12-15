@@ -21,6 +21,8 @@ from songmaker_cli.constants import (
     ResourceType,
     SongWorkKind,
 )
+from songmaker_cli.cowriter import acting_user as auth
+from songmaker_cli.cowriter import tool_bodies as tools
 from songmaker_cli.cowriter.tools import COWRITER_TOOLS, execute_cowriter_tool
 from songmaker_cli.db.models import (
     Album,
@@ -33,7 +35,6 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.db.queries.auth import create_session
-from songmaker_cli.mcp_server import auth, tools
 
 pytestmark = pytest.mark.integration
 
@@ -135,7 +136,7 @@ def test_list_songs_filtered_by_album(db_session: Session):
 def test_list_songs_rejects_other_users_album(db_session: Session):
     owner_id, stranger_id, album_id, _, _ = _seed_owned_song(db_session)
     stranger = _owner(db_session, stranger_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_list_songs(db_session, stranger, album_id=album_id)
 
 
@@ -151,16 +152,16 @@ def test_search_songs_matches_title(db_session: Session):
 def test_search_songs_rejects_empty(db_session: Session):
     owner_id, _, _, _, _ = _seed_owned_song(db_session)
     owner = _owner(db_session, owner_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_search_songs(db_session, owner, query="   ")
 
 
 def test_search_songs_limit_validated(db_session: Session):
     owner_id, _, _, _, _ = _seed_owned_song(db_session)
     owner = _owner(db_session, owner_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_search_songs(db_session, owner, query="a", limit=0)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_search_songs(
             db_session, owner, query="a", limit=tools.MAX_SEARCH_RESULTS + 1,
         )
@@ -181,7 +182,7 @@ def test_get_song_returns_current_draft(db_session: Session):
 def test_get_song_blocks_other_user(db_session: Session):
     _, stranger_id, _, song_id, _ = _seed_owned_song(db_session)
     stranger = _owner(db_session, stranger_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_get_song(db_session, stranger, song_id=song_id)
 
 
@@ -190,14 +191,14 @@ def test_get_version_and_not_found(db_session: Session):
     owner = _owner(db_session, owner_id)
     v = tools.tool_get_version(db_session, owner, song_id=song_id, version_id=version_id)
     assert v.lyrics == "verse one"
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_get_version(db_session, owner, song_id=song_id, version_id="bogus")
 
 
 def test_get_version_blocks_other_user(db_session: Session):
     _, stranger_id, _, song_id, version_id = _seed_owned_song(db_session)
     stranger = _owner(db_session, stranger_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_get_version(
             db_session, stranger, song_id=song_id, version_id=version_id,
         )
@@ -261,7 +262,7 @@ def test_get_generation_blocks_other_user(db_session: Session):
     db_session.commit()
 
     stranger = _owner(db_session, stranger_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_get_generation(db_session, stranger, generation_id="gen1")
 
 
@@ -271,7 +272,7 @@ def test_get_generation_blocks_other_user(db_session: Session):
 def test_create_song_requires_access(db_session: Session):
     _, stranger_id, album_id, _, _ = _seed_owned_song(db_session)
     stranger = _owner(db_session, stranger_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_create_song(
             db_session, stranger, album_id=album_id, title="Sneak",
         )
@@ -365,7 +366,7 @@ def test_update_prompt(db_session: Session):
 def test_update_style_requires_at_least_one_param(db_session: Session):
     owner_id, _, _, song_id, _ = _seed_owned_song(db_session)
     owner = _owner(db_session, owner_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_update_song_style(db_session, owner, song_id=song_id)
 
 
@@ -445,7 +446,7 @@ def test_co_writer_refuses_unstorable_title_before_any_write(db_session, tool_na
     tool = getattr(tools, f"tool_{tool_name}")
     owner = _owner(db_session, owner_id)
     # The tool body runs outside the executor, whose rollback would hide an earlier write.
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tool(db_session, owner, **{target: target_id}, title=title)
 
     assert not db_session.new
@@ -457,19 +458,19 @@ def test_co_writer_refuses_unstorable_title_before_any_write(db_session, tool_na
 def test_write_tools_block_other_users(db_session: Session):
     _, stranger_id, _, song_id, _ = _seed_owned_song(db_session)
     stranger = _owner(db_session, stranger_id)
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_update_song_lyrics(
             db_session, stranger, song_id=song_id, lyrics="hack",
         )
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_update_song_prompt(
             db_session, stranger, song_id=song_id, prompt="hack",
         )
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_update_song_style(
             db_session, stranger, song_id=song_id, bpm=100,
         )
-    with pytest.raises(tools.MCPToolError):
+    with pytest.raises(tools.CowriterToolError):
         tools.tool_rename_song(
             db_session, stranger, song_id=song_id, title="hack",
         )
@@ -589,7 +590,7 @@ def test_co_writer_song_creation_records_the_creators_own_work(
     assert work.edit_kind == SongWorkKind.CREATED
 
 
-# ── End-to-end via MCPServer.call_tool ──────────────────────────────────
+# ── End-to-end via the co-writer tool dispatch ──────────────────────────────────
 
 
 def test_every_co_writer_route_reads_the_same_get_song_rule(tmp_path: Path, pg_factory):

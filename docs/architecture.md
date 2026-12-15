@@ -952,7 +952,7 @@ starts with the creator's account id: a stream track carries `seed: null` and
 | MCP front | The marked routes served as tools on `/mcp` to a person's own agent or to an agent with its own account (kind `agent`, admitted as `user`), and the `agent` settings section | `agent/mcp.py`, `agent/settings.py` |
 | Conversation | Conversation-scoped co-writer turns and history; the turn context (current song, mentions, take, notes) | `conversation_api.py`, `cowriter/turn_context.py` |
 | Memory | The co-writer's durable user, song and album notes | `memory_api.py` |
-| Tool bodies | The co-writer's tool declarations and their execution, which the hand tools call | `mcp_server/`, `cowriter/tools.py` |
+| Tool bodies | The co-writer's tool declarations and their execution, which the hand tools call | `cowriter/tools.py`, `cowriter/tool_bodies.py`, `cowriter/tool_results.py`, `cowriter/acting_user.py` |
 | CLI | Starts the server | `main.py` |
 
 ### The co-writer turn
@@ -1183,7 +1183,7 @@ flowchart TB
     workers["Workers and server: server, music_worker, scoring_worker"]
     routes["Routes: the *_api modules, api, worker_base"]
     runtime["Runners, lifecycle, jobs"]
-    ai["Gateway turn, co-writer and tool bodies"]
+    ai["Gateway turn and co-writer"]
     services["Services: auth, config, cleanup, scheduler, library_pool, queue_streams, ..."]
     contract["HTTP contract: api_models"]
     typed["Scoring and health types: scoring, health_types"]

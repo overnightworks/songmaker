@@ -7,8 +7,8 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 from support.coherence_verdicts import add_take, save_verdict, seed_verdict_world, stored_scores
 
+from songmaker_cli.cowriter import tool_bodies as tools
 from songmaker_cli.db.models import Score, User
-from songmaker_cli.mcp_server import tools
 
 pytestmark = pytest.mark.integration
 
@@ -182,7 +182,7 @@ def test_a_refused_later_verdict_keeps_the_earlier_one(factory):
 @pytest.mark.parametrize(
     ("failure", "raised"),
     [
-        (tools.MCPToolError("boom"), False),
+        (tools.CowriterToolError("boom"), False),
         (RuntimeError("boom"), True),
     ],
 )
