@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import os
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from support.image_files import encoded_image
 from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.constants import (
@@ -129,9 +129,7 @@ def test_create_app_accepts_a_2mib_playlist_cover_put(tmp_path: Path, pg_factory
     client = _authed_app(tmp_path, pg_factory)
     playlist_id = client.post("/api/playlists", json={"title": "Covered"}).json()["id"]
     noise = Image.frombytes("RGB", (900, 900), os.urandom(900 * 900 * 3))
-    buffer = BytesIO()
-    noise.save(buffer, format="PNG")
-    payload = buffer.getvalue()
+    payload = encoded_image(noise, "PNG")
     assert len(payload) > JSON_REQUEST_BODY_MAX_BYTES
     resp = client.put(
         f"/api/playlists/{playlist_id}/cover",

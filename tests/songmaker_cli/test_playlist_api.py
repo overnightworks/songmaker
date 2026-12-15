@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 from support.cover_refusals import COVER_UNSUPPORTED_TYPE
+from support.image_files import png_bytes
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.log_fields import logged_field_values
 from support.web_app import (
@@ -63,12 +62,6 @@ pytestmark = pytest.mark.integration
 
 
 _DEFAULT_USER_ID = "u-test"
-
-
-def _png_bytes() -> bytes:
-    buffer = BytesIO()
-    Image.new("RGB", (32, 24), (40, 80, 200)).save(buffer, format="PNG")
-    return buffer.getvalue()
 
 
 def _create_playlist(session: Session, title: str, user_id: str = _DEFAULT_USER_ID) -> Playlist:
@@ -555,7 +548,7 @@ def test_api_uploads_playlist_cover_variants_and_remove_restores_mosaic(
 
     uploaded = client.put(
         f"/api/playlists/{playlist_id}/cover",
-        files={"file": ("cover.png", _png_bytes(), "image/png")},
+        files={"file": ("cover.png", png_bytes(), "image/png")},
     )
     assert uploaded.status_code == 200, uploaded.text
     cover = uploaded.json()["cover"]
@@ -607,7 +600,7 @@ def test_foreign_playlist_cover_routes_are_not_found(client: TestClient) -> None
     path = "/api/playlists/foreign-playlist/cover"
     assert client.get(path).status_code == 404
     assert client.put(
-        path, files={"file": ("cover.png", _png_bytes(), "image/png")},
+        path, files={"file": ("cover.png", png_bytes(), "image/png")},
     ).status_code == 404
     assert client.delete(path).status_code == 404
 
@@ -647,7 +640,7 @@ def test_api_delete_playlist_removes_its_cover_after_commit(
 ) -> None:
     playlist_id = client.post("/api/playlists", json={"title": "Doomed"}).json()["id"]
     cover_dir = client.app.state.ctx.audio_dir / PLAYLIST_COVER_DIRNAME / playlist_id
-    write_playlist_cover(client.app.state.ctx.audio_dir, playlist_id, _png_bytes())
+    write_playlist_cover(client.app.state.ctx.audio_dir, playlist_id, png_bytes())
 
     response = client.delete(f"/api/playlists/{playlist_id}")
 
@@ -660,7 +653,7 @@ def test_api_delete_playlist_keeps_its_cover_when_commit_fails(
 ) -> None:
     playlist_id = client.post("/api/playlists", json={"title": "Doomed"}).json()["id"]
     cover_dir = client.app.state.ctx.audio_dir / PLAYLIST_COVER_DIRNAME / playlist_id
-    write_playlist_cover(client.app.state.ctx.audio_dir, playlist_id, _png_bytes())
+    write_playlist_cover(client.app.state.ctx.audio_dir, playlist_id, png_bytes())
 
     with patch(
         "songmaker_cli.playlist_api.Session.commit",

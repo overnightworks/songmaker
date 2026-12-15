@@ -15,7 +15,6 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from importlib.resources import files
-from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -43,6 +42,7 @@ from support.cowriter_gateway import (
     closed_port_origin,
     stops,
 )
+from support.image_files import image_bytes
 from support.issuer_slot import Person
 from support.log_fields import logged_field_values
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
@@ -71,12 +71,6 @@ USER_ID = "u-cover"
 ALBUM_ID = "alb-cover"
 SUGGEST = f"/api/albums/{ALBUM_ID}/cover-suggestions"
 NOT_A_MEMBER = ("/apps/songmaker",)
-
-
-def _image_bytes(image_format: str, size: tuple[int, int] = (16, 16)) -> bytes:
-    output = BytesIO()
-    Image.new("RGB", size, (20, 80, 160)).save(output, format=image_format)
-    return output.getvalue()
 
 
 def _seed_open_windows_album(session) -> None:
@@ -147,7 +141,7 @@ def build_world(tmp_path: Path, factory, **attach) -> CoverWorld:
     app = make_router_app(ctx, user=make_authenticated_user(USER_ID))
     client = web_client(app)
     stack = attach_cowriter_gateway(client, factory, tmp_path, USER_ID, **attach)
-    stack.replies(picture(_image_bytes("PNG")))
+    stack.replies(picture(image_bytes("PNG")))
     return CoverWorld(client, factory, stack, ctx.audio_dir)
 
 
@@ -188,7 +182,7 @@ def test_a_member_gets_one_suggestion_drawn_by_the_picture_agent(world):
 
 
 def test_a_jpeg_picture_is_stored_as_png(world):
-    world.stack.replies(picture(_image_bytes("JPEG")))
+    world.stack.replies(picture(image_bytes("JPEG")))
     job_id = world.queue()
 
     world.run_next()
@@ -303,7 +297,7 @@ _OVER_COVER_PIXELS = (5000, 4001)
 
 
 def _two_entries() -> Reply:
-    entry = {"b64_json": base64.b64encode(_image_bytes("PNG")).decode("ascii")}
+    entry = {"b64_json": base64.b64encode(image_bytes("PNG")).decode("ascii")}
     return Reply(body=json.dumps({"data": [entry, entry]}).encode())
 
 
@@ -331,8 +325,8 @@ def _empty_entry() -> Reply:
         (_empty_entry(), AgentProblem.UNAVAILABLE),
         (picture(b"not an image at all"), AgentProblem.UNAVAILABLE),
         (picture(b"\x89PNG\r\n\x1a\n" + b"\0" * (8 * 1024 * 1024)), AgentProblem.UNAVAILABLE),
-        (picture(_image_bytes("PNG", _OVER_COVER_PIXELS)), AgentProblem.UNAVAILABLE),
-        (picture(_image_bytes("WEBP")), AgentProblem.UNAVAILABLE),
+        (picture(image_bytes("PNG", _OVER_COVER_PIXELS)), AgentProblem.UNAVAILABLE),
+        (picture(image_bytes("WEBP")), AgentProblem.UNAVAILABLE),
     ],
     ids=[
         "moderation-400", "model-403", "gateway-500", "two-entries", "url",
@@ -480,7 +474,7 @@ def test_cancel_during_the_picture_closes_the_request_and_the_next_job_runs(worl
     assert not list(world.audio_dir.rglob(".*.staging"))
     assert caplog.records == []
 
-    world.stack.replies(picture(_image_bytes("PNG")))
+    world.stack.replies(picture(image_bytes("PNG")))
     second = world.queue()
     assert world.run_next() is True
     assert world.job(second).status == JobStatus.COMPLETED
@@ -538,7 +532,7 @@ def test_an_unpublished_cancel_does_not_write_the_job_id_into_the_log(world, mon
 def test_a_cancel_with_redis_down_answers_and_the_picture_ends_cancelled(
     world, monkeypatch, break_redis, broken_channel,
 ):
-    held = HeldGateway(picture(_image_bytes("PNG")))
+    held = HeldGateway(picture(image_bytes("PNG")))
     world.stack.uses(held)
     ctx = world.app.state.ctx
     break_redis(getattr(ctx, broken_channel), monkeypatch)
@@ -670,7 +664,7 @@ def test_the_runner_loop_survives_a_cancelled_picture(world):
         assert await asyncio.to_thread(held.received.wait, 10)
         await asyncio.to_thread(world.client.post, f"/api/jobs/{job_id}/cancel")
         assert await asyncio.to_thread(held.closed.wait, 10)
-        world.stack.replies(picture(_image_bytes("PNG")))
+        world.stack.replies(picture(image_bytes("PNG")))
         second = await asyncio.to_thread(world.queue)
         async with asyncio.timeout(10):
             while world.job(second).status != JobStatus.COMPLETED:
@@ -697,7 +691,7 @@ def _issued_access_tokens(world: CoverWorld) -> list[str]:
 def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, extra_pg_factory):
     caplog.set_level(logging.DEBUG)
     outcomes = []
-    for reply in (picture(_image_bytes("PNG")), Reply(status=429), Reply(status=400)):
+    for reply in (picture(image_bytes("PNG")), Reply(status=429), Reply(status=400)):
         (tmp_path / str(len(outcomes))).mkdir()
         world = build_world(
             tmp_path / str(len(outcomes)), extra_pg_factory(),
@@ -739,7 +733,7 @@ def _turn_that_asks_for_a_cover(world: CoverWorld) -> str:
     world.stack.replies(
         tool_round(tool_call("call-1", "suggest_album_cover", {"album_id": ALBUM_ID})),
         completion("I asked for a cover."),
-        picture(_image_bytes("PNG")),
+        picture(image_bytes("PNG")),
     )
     response = world.client.post("/api/chat/turn", json={"message": "make a cover"})
     assert response.status_code == 200
