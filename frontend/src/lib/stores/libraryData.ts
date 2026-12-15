@@ -177,6 +177,14 @@ export function updateAlbumInList(albumId: string, updater: (a: AlbumItem) => Al
 	albumList.update((list) => list.map((a) => (a.id === albumId ? updater(a) : a)));
 }
 
+/** The one writer of an album's song count after a song moves in or out, is deleted or is restored. */
+export function adjustAlbumSongCount(albumId: string, change: number): void {
+	updateAlbumInList(albumId, (album) => ({
+		...album,
+		song_count: Math.max(0, album.song_count + change)
+	}));
+}
+
 export function removeAlbumFromList(albumId: string): void {
 	albumList.update((list) => list.filter((a) => a.id !== albumId));
 }

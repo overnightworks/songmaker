@@ -1,7 +1,14 @@
+import { get } from 'svelte/store';
 import { deleteSong, renameSong, restoreSong, shareSong, unshareSong } from '#lib/api/client.ts';
 import { describeFailure } from '#lib/api/fetch.ts';
 import type { ShareResult } from '#lib/api/types.ts';
-import { addSongsToList, removeSongFromList, updateSongInList } from '#lib/stores/libraryData.ts';
+import {
+	adjustAlbumSongCount,
+	addSongsToList,
+	removeSongFromList,
+	songList,
+	updateSongInList
+} from '#lib/stores/libraryData.ts';
 import { addSongToPlaylist } from '#lib/stores/playlists.ts';
 import { addToast, addUndoToast } from '#lib/stores/toast.ts';
 import { pageText } from '#lib/utils/page-words.ts';
@@ -52,7 +59,9 @@ export async function addSongToPlaylistWithToast(
 export async function deleteSongWithUndo(songId: string, ondeleted?: () => void): Promise<void> {
 	try {
 		await deleteSong(songId);
+		const deleted = get(songList).find((song) => song.id === songId);
 		removeSongFromList(songId);
+		if (deleted) adjustAlbumSongCount(deleted.album_id, -1);
 		ondeleted?.();
 		addUndoToast(pageText('songPage.deleted'), {
 			label: pageText('songPage.undo'),
@@ -67,6 +76,7 @@ async function restoreDeletedSong(songId: string): Promise<void> {
 	try {
 		const restored = await restoreSong(songId);
 		addSongsToList([restored]);
+		adjustAlbumSongCount(restored.album_id, 1);
 		addToast(pageText('songPage.restored'), 'success');
 	} catch (err) {
 		addToast(describeFailure(err, pageText('songPage.restoreFailed')), 'error');
