@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { makeSong } from '#lib/test-utils/factories.ts';
+import { makeAlbum, makeSong } from '#lib/test-utils/factories.ts';
 import { words } from '#lib/words/en.ts';
 
 vi.mock('#lib/api/client.ts', async (importOriginal) => ({
@@ -14,7 +14,7 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
 vi.mock('#lib/stores/playlists.ts', () => ({ addSongToPlaylist: vi.fn() }));
 
 import { deleteSong, renameSong, restoreSong, shareSong, unshareSong } from '#lib/api/client.ts';
-import { resetLibraryDataForTests, songList } from '#lib/stores/libraryData.ts';
+import { albumList, resetLibraryDataForTests, songList } from '#lib/stores/libraryData.ts';
 import { addSongToPlaylist } from '#lib/stores/playlists.ts';
 import { toasts } from '#lib/stores/toast.ts';
 import {
@@ -126,6 +126,30 @@ describe('deleting a song with undo', () => {
 
 		expect(get(songList).map((song) => song.id)).toContain('s1');
 		expect(toastLines()).toContain(words['songPage.restored']);
+	});
+
+	it('lowers its album’s song count on delete and raises it again on Undo', async () => {
+		albumList.set([makeAlbum({ id: FIRST.album_id, song_count: 3 })]);
+		vi.mocked(deleteSong).mockResolvedValue(undefined);
+		vi.mocked(restoreSong).mockResolvedValue(FIRST);
+
+		await deleteSongWithUndo('s1');
+		expect(get(albumList)[0].song_count).toBe(2);
+
+		await get(toasts)[0].action?.handler();
+		expect(get(albumList)[0].song_count).toBe(3);
+	});
+
+	it('keeps every album count unchanged through delete and Undo when the song was never listed', async () => {
+		albumList.set([makeAlbum({ id: FIRST.album_id, song_count: 3 })]);
+		vi.mocked(deleteSong).mockResolvedValue(undefined);
+		vi.mocked(restoreSong).mockResolvedValue(FIRST);
+
+		await deleteSongWithUndo('unlisted');
+		expect(get(albumList)[0].song_count).toBe(3);
+
+		await get(toasts)[0].action?.handler();
+		expect(get(albumList)[0].song_count).toBe(3);
 	});
 
 	it('keeps the song and runs no follow-up when the delete is refused', async () => {

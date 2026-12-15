@@ -37,6 +37,7 @@ import {
 	albumSongsLoadFailure,
 	allAlbumsLoad,
 	addAlbumToList,
+	adjustAlbumSongCount,
 	allAlbumsLoadFailure,
 	cancelAlbumSongLoads,
 	ensureAllAlbumsLoaded,
@@ -429,6 +430,21 @@ describe('addAlbumToList', () => {
 		addAlbumToList(makeAlbum({ id: 'a2', title: 'Demo 10' }));
 		addAlbumToList(makeAlbum({ id: 'a3', title: 'demo 1' }));
 		expect(get(albumList).map((album) => album.title)).toEqual(['demo 1', 'Demo 2', 'Demo 10']);
+	});
+});
+
+describe('adjustAlbumSongCount', () => {
+	it('never takes a count below zero', () => {
+		albumList.set([makeAlbum({ id: 'a1', song_count: 0 })]);
+		adjustAlbumSongCount('a1', -1);
+		expect(get(albumList)[0].song_count).toBe(0);
+	});
+
+	it('changes only the named album', () => {
+		albumList.set([makeAlbum({ id: 'a1', song_count: 2 }), makeAlbum({ id: 'a2', song_count: 5 })]);
+		adjustAlbumSongCount('a1', 1);
+		adjustAlbumSongCount('a2', -2);
+		expect(get(albumList).map((album) => album.song_count)).toEqual([3, 3]);
 	});
 });
 
