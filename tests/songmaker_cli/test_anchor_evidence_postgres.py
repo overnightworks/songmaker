@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from urllib.error import URLError
 
 import pytest
-from logline.testing import configured
+from logline.testing import LogStream, configured
 from sqlalchemy import func, select
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session, sessionmaker
@@ -333,8 +332,7 @@ def main_runs_on(
 
 
 def _ended_line(output: str) -> dict[str, object]:
-    lines = [json.loads(line) for line in output.splitlines()]
-    ended = [line for line in lines if line["event"] == CRON_ENDED_EVENT]
+    ended = LogStream(output).events(CRON_ENDED_EVENT)
     assert len(ended) == 1
     return ended[0]
 
