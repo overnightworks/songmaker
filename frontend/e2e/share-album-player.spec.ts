@@ -584,6 +584,13 @@ test.describe('one engine', () => {
 		return page.evaluate(() => (window as unknown as { mediaEvents: MediaEvents }).mediaEvents);
 	}
 
+	// A seek before the song has data is dropped, so a cell that seeks or counts what a song asked
+	// for first waits until the slider has moved: the sound is then really playing.
+	async function expectSoundPlaying(page: Page): Promise<void> {
+		const slider = seekSlider(page);
+		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+	}
+
 	async function seekToTheEnd(page: Page): Promise<void> {
 		const slider = seekSlider(page);
 		await slider.fill((Number(await slider.getAttribute('max')) - NEAR_THE_END_SECONDS).toFixed(1));
@@ -622,8 +629,7 @@ test.describe('one engine', () => {
 		await control(page, words['transport.play']).click();
 		await expect(control(page, words['transport.pause'])).toBeVisible();
 		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[0], 1, 3);
-		const slider = seekSlider(page);
-		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+		await expectSoundPlaying(page);
 		const whileTheFirstPlays = requests.length;
 
 		await expectNowPlayingLine(page, SEEDED_SONG_TITLES[1], 2, 3);
@@ -639,8 +645,8 @@ test.describe('one engine', () => {
 		await openMockAlbum(visitor, mockSongs(6));
 		await songRow(page, mockSongTitle(3)).click();
 		await expect(control(page, words['transport.pause'])).toBeVisible();
+		await expectSoundPlaying(page);
 		const slider = seekSlider(page);
-		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
 		const playingFile = '/shared/mock-album/audio/3';
 		const askedBefore = requests.filter((url) => url.pathname === playingFile).length;
 		const heardAt = Number(await slider.inputValue());
@@ -675,6 +681,7 @@ test.describe('one engine', () => {
 		});
 		await control(page, words['transport.play']).click();
 		await expect(control(page, words['transport.pause'])).toBeVisible();
+		await expectSoundPlaying(page);
 
 		await seekToTheEnd(page);
 
