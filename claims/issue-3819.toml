@@ -1,8 +1,0 @@
-claim_id = "2c469a06c0e644a88240b11ea282a61c"
-agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
-role = "builder"
-base = "5e7e4eca656b053a28ce235bca107a638f7a7885"
-branch = "claude/issue-3819-finding-15-an-album-s-song-count-has-one"
-scope = ["frontend/src/lib/stores/libraryData.test.ts", "frontend/src/lib/stores/libraryData.ts", "frontend/src/lib/stores/songMove.test.ts", "frontend/src/lib/stores/songMove.ts"]
-opened_commit = "0054a289e339428dab6197da5de25aa1bc53e986"
-whole_reason = "One writer of an album's song count: the new owner in libraryData and the move store's removed copy change together, each with its store test."
