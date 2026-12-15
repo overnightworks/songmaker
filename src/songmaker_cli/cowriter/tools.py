@@ -1,13 +1,13 @@
 """Canonical songmaker tool catalog for the co-writer.
 
 The gateway backend reaches these functions through the hand tools of ``agent.tools``. Query
-logic and ownership checks stay in ``mcp_server.tools``.
+logic and ownership checks stay in ``cowriter.tool_bodies``.
 
 ``execute_cowriter_tool``'s ``arguments: dict[str, Any]`` is exempt from
 ``scripts/check_no_silent_fallbacks.py``'s dict-any-in-signature rule:
 the tools below share no single argument shape, only their own JSON
 Schema in ``CowriterTool.parameters``. Collapsing that into named
-per-tool argument models is tracked as a follow-up — see #332, finding F15.
+per-tool argument models is a follow-up.
 """
 
 from __future__ import annotations
@@ -23,9 +23,8 @@ from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
 
 from songmaker_cli.constants import GET_SONG_TOOL_DESCRIPTION
-from songmaker_cli.db.queries.jobs import lock_active_job
-from songmaker_cli.mcp_server.tools import (
-    MCPToolError,
+from songmaker_cli.cowriter.tool_bodies import (
+    CowriterToolError,
     tool_create_song,
     tool_get_generation,
     tool_get_song,
@@ -40,6 +39,7 @@ from songmaker_cli.mcp_server.tools import (
     tool_update_song_prompt,
     tool_update_song_style,
 )
+from songmaker_cli.db.queries.jobs import lock_active_job
 
 _TURN_ENDED: Final = "The turn has ended, so the edit was not made."
 _STRING = {"type": "string"}
@@ -274,7 +274,7 @@ def execute_cowriter_tool(
                 return ToolOutcome(_TURN_ENDED, True)
             session.commit()
         return ToolOutcome(_serialize(result), False)
-    except MCPToolError as exc:
+    except CowriterToolError as exc:
         session.rollback()
         return ToolOutcome(str(exc), True)
     except TypeError as exc:

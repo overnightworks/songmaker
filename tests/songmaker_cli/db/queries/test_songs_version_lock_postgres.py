@@ -12,6 +12,7 @@ from support.reference_rows import a_reference
 from support.web_app import make_authenticated_user, make_test_app, refusal_body, sign_in_as
 
 from songmaker_cli.constants import REFERENCE_AUDIO_DIR
+from songmaker_cli.cowriter.tool_bodies import tool_rename_song, tool_update_song_lyrics
 from songmaker_cli.db.models import (
     Album,
     AvailableModel,
@@ -21,7 +22,6 @@ from songmaker_cli.db.models import (
     Version,
 )
 from songmaker_cli.db.queries.songs import create_song, update_song
-from songmaker_cli.mcp_server.tools import tool_rename_song, tool_update_song_lyrics
 
 pytestmark = pytest.mark.integration
 

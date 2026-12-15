@@ -21,6 +21,7 @@ from support.web_app import (
 )
 
 from songmaker_cli.api_helpers import create_job_with_rate_limit
+from songmaker_cli.cowriter.tool_bodies import tool_rename_song, tool_update_song_lyrics
 from songmaker_cli.db.models import (
     Album,
     AvailableModel,
@@ -34,7 +35,6 @@ from songmaker_cli.db.queries.albums import delete_album
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
 from songmaker_cli.db.queries.songs import delete_song
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.mcp_server.tools import tool_rename_song, tool_update_song_lyrics
 from songmaker_cli.worker_liveness import every_worker_kind_leases, owner_leases
 
 pytestmark = pytest.mark.integration

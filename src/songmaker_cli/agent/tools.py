@@ -23,8 +23,8 @@ from agents.tools import (
 )
 from sqlalchemy.orm import Session, sessionmaker
 
+from songmaker_cli.cowriter.acting_user import ToolUserNotFoundError, load_user
 from songmaker_cli.cowriter.tools import COWRITER_TOOLS, execute_cowriter_tool
-from songmaker_cli.mcp_server.auth import ToolUserNotFoundError, load_user
 
 _REFUSED: Final = ToolOutcome("The tool call was refused.", is_error=True)
 

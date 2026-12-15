@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from songmaker_cli.cowriter import acting_user as auth
 from songmaker_cli.cowriter.tools import execute_cowriter_tool
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
-from songmaker_cli.mcp_server import auth
 
 
 def seed_verdict_world(session_factory):
