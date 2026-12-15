@@ -9,7 +9,7 @@ import pytest
 from agents.backend.fake_gateway import completion, tool_call, tool_round
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
-from support.conversation_world import final_event, seed_thunder_album, stream_events
+from support.conversation_world import final_event, seed_owned_thunder_album, stream_events
 from support.cowriter_gateway import (
     attach_cowriter_gateway,
     held_until,
@@ -39,20 +39,15 @@ pytestmark = pytest.mark.integration
 # ── fixtures ──────────────────────────────────────────────────────────
 
 
-def _seed_owned(session, user_id: str) -> None:
-    seed_thunder_album(session, user_id, thunder_lyrics="verse")
-    session.commit()
-
-
 @pytest.fixture
 def conversation_seed():
-    return _seed_owned
+    return seed_owned_thunder_album
 
 
 @pytest.fixture
 def stranger_client(tmp_path: Path, pg_factory) -> tuple[TestClient, sessionmaker[Session]]:
     with pg_factory() as session:
-        _seed_owned(session, "u-owner")
+        seed_owned_thunder_album(session, "u-owner")
         session.add(User(
             id="u-spy", username="spy", role="user",
         ))

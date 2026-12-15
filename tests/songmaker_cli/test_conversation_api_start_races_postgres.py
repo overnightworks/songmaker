@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 from agents.backend.fake_gateway import completion
-from support.conversation_world import final_event, seed_thunder_album, stream_events
+from support.conversation_world import final_event, seed_owned_thunder_album, stream_events
 from support.postgres_lock_harness import CommitPause, race, wrote_to_tables
 
 from songmaker_cli.db.models import Conversation
@@ -13,21 +13,16 @@ from songmaker_cli.db.models import Conversation
 pytestmark = pytest.mark.integration
 
 
-def _seed_signed_in_person(session, user_id: str) -> None:
-    seed_thunder_album(session, user_id, thunder_lyrics="verse")
-    session.commit()
-
-
 @pytest.fixture
 def conversation_seed():
-    return _seed_signed_in_person
+    return seed_owned_thunder_album
 
 
 def _holding_a_conversation_write() -> CommitPause:
     return CommitPause(lambda session: wrote_to_tables(session, "conversations"))
 
 
-def _unarchived_ids(factory) -> list[str]:
+def _ids_of_unarchived_conversations(factory) -> list[str]:
     with factory() as session:
         return [
             conversation.id
@@ -48,7 +43,7 @@ def test_two_starts_beside_an_active_conversation_leave_the_later_one_active(cli
 
     assert answers["first"].status_code == 200
     assert answers["second"].status_code == 200
-    assert _unarchived_ids(factory) == [answers["second"].json()["id"]]
+    assert _ids_of_unarchived_conversations(factory) == [answers["second"].json()["id"]]
 
 
 def test_a_turn_beside_a_start_without_an_active_conversation_writes_to_the_started_one(
@@ -67,4 +62,4 @@ def test_a_turn_beside_a_start_without_an_active_conversation_writes_to_the_star
     started_id = answers["first"].json()["id"]
     assert answers["second"].status_code == 200
     assert final_event(stream_events(answers["second"]))["conversation_id"] == started_id
-    assert _unarchived_ids(factory) == [started_id]
+    assert _ids_of_unarchived_conversations(factory) == [started_id]

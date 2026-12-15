@@ -73,7 +73,7 @@ def test_get_active_returns_only_non_archived(db_session: Session):
 def test_get_active_returns_none_when_all_archived(db_session: Session):
     _seed_user(db_session)
     conv = q.create_conversation(db_session, "u1")
-    q.archive_conversation(db_session, conv.id)
+    conv.archived_at = conv.created_at + timedelta(minutes=1)
     db_session.commit()
     assert q.get_active_conversation(db_session, "u1") is None
 
@@ -87,30 +87,44 @@ def test_get_or_create_active_reuses_existing(db_session: Session):
     assert first.id == second.id
 
 
-def test_get_or_create_active_creates_new_after_archive(db_session: Session):
+def test_get_or_create_active_returns_the_conversation_a_start_made(db_session: Session):
     _seed_user(db_session)
     first = q.get_or_create_active_conversation(db_session, "u1")
-    q.archive_conversation(db_session, first.id)
+    started = q.start_new_conversation(db_session, "u1")
     db_session.commit()
     second = q.get_or_create_active_conversation(db_session, "u1")
     db_session.commit()
     assert first.id != second.id
+    assert second.id == started.id
     assert second.archived_at is None
 
 
-def test_archive_idempotent(db_session: Session):
+def test_start_archives_the_active_conversation_and_leaves_the_new_one_active(
+    db_session: Session,
+):
     _seed_user(db_session)
-    conv = q.create_conversation(db_session, "u1")
+    first = q.create_conversation(db_session, "u1")
+    started = q.start_new_conversation(db_session, "u1")
     db_session.commit()
-    q.archive_conversation(db_session, conv.id)
-    first_at = conv.archived_at
-    q.archive_conversation(db_session, conv.id)
-    assert conv.archived_at == first_at
+    assert first.archived_at is not None
+    assert started.archived_at is None
+    assert q.get_active_conversation(db_session, "u1").id == started.id
 
 
-def test_archive_unknown_id_raises(db_session: Session):
-    with pytest.raises(ValueError):
-        q.archive_conversation(db_session, "bogus")
+def test_start_without_an_active_conversation_creates_one(db_session: Session):
+    _seed_user(db_session)
+    started = q.start_new_conversation(db_session, "u1")
+    db_session.commit()
+    assert q.get_active_conversation(db_session, "u1").id == started.id
+
+
+def test_start_leaves_another_persons_active_conversation_alone(db_session: Session):
+    _seed_user(db_session, "u1")
+    _seed_user(db_session, "u2")
+    yours = q.create_conversation(db_session, "u2")
+    q.start_new_conversation(db_session, "u1")
+    db_session.commit()
+    assert yours.archived_at is None
 
 
 def test_delete_conversation_removes_messages(db_session: Session):
@@ -226,6 +240,7 @@ def test_recent_conversations_counts_messages(db_session: Session):
     conv = q.create_conversation(db_session, "u1", title="Talking")
     q.append_message(db_session, conv.id, "user", "a", song_id="s1")
     q.append_message(db_session, conv.id, "assistant", "b", song_id="s1")
+    conv.archived_at = conv.created_at + timedelta(minutes=1)
     empty_conv = q.create_conversation(db_session, "u1", title="Empty")
     db_session.commit()
 
@@ -256,7 +271,7 @@ def test_archived_conversation_keeps_messages(db_session: Session):
     _seed_album_song(db_session, "u1")
     conv = q.create_conversation(db_session, "u1")
     q.append_message(db_session, conv.id, "user", "hi", song_id="s1")
-    q.archive_conversation(db_session, conv.id)
+    conv.archived_at = conv.created_at + timedelta(minutes=1)
     db_session.commit()
 
     assert _message_count(db_session, conv.id) == 1

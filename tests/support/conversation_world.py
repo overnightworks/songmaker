@@ -59,6 +59,12 @@ def seed_thunder_album(session: Session, user_id: str, *, thunder_lyrics: str) -
     ).update({"is_active": True}, synchronize_session=False)
 
 
+def seed_owned_thunder_album(session: Session, user_id: str) -> None:
+    """Write the user's album "Rock" with song "Thunder", then commit."""
+    seed_thunder_album(session, user_id, thunder_lyrics="verse")
+    session.commit()
+
+
 def seed_rock_album(
     session: Session, user_id: str, *, thunder_lyrics: str, rain_lyrics: str,
 ) -> None:

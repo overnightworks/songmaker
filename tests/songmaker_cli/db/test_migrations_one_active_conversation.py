@@ -40,7 +40,7 @@ def _insert_conversation(
     )
 
 
-def _seed_duplicates(engine: Engine) -> None:
+def _seed_extra_active_rows(engine: Engine) -> None:
     seed_users(engine)
     _insert_conversation(engine, "u1-old", "u1", "2026-01-01T00:00:00Z")
     _insert_conversation(engine, "u1-newest", "u1", "2026-01-03T00:00:00Z")
@@ -55,28 +55,28 @@ def _archived_at_by_id(engine: Engine) -> dict[str, object]:
         return dict(connection.execute(text("SELECT id, archived_at FROM conversations")).all())
 
 
-def _unarchived_ids(engine: Engine) -> set[str]:
+def _unarchived_conversation_ids(engine: Engine) -> set[str]:
     return {id_ for id_, archived_at in _archived_at_by_id(engine).items() if archived_at is None}
 
 
-def _upgraded_with_duplicates(reference_link_database) -> Engine:
+def _upgraded_with_extra_active_rows(reference_link_database) -> Engine:
     return seeded_then_upgraded(
-        reference_link_database, PREVIOUS_REVISION, ONE_ACTIVE_REVISION, _seed_duplicates,
+        reference_link_database, PREVIOUS_REVISION, ONE_ACTIVE_REVISION, _seed_extra_active_rows,
     )
 
 
 def test_the_upgrade_keeps_the_newest_unarchived_conversation_of_each_person_and_ties_by_id(
     reference_link_database,
 ) -> None:
-    engine = _upgraded_with_duplicates(reference_link_database)
+    engine = _upgraded_with_extra_active_rows(reference_link_database)
 
-    assert _unarchived_ids(engine) == {"u1-newest", "u2-tie-b"}
+    assert _unarchived_conversation_ids(engine) == {"u1-newest", "u2-tie-b"}
 
 
 def test_the_upgrade_archives_the_others_together_and_leaves_archived_rows_as_they_were(
     reference_link_database,
 ) -> None:
-    stored = _archived_at_by_id(_upgraded_with_duplicates(reference_link_database))
+    stored = _archived_at_by_id(_upgraded_with_extra_active_rows(reference_link_database))
 
     archived_by_upgrade = {stored[id_] for id_ in ("u1-old", "u1-middle", "u2-tie-a")}
     assert len(archived_by_upgrade) == 1
@@ -88,7 +88,7 @@ def test_the_upgrade_logs_how_many_conversations_it_archived(
     reference_link_database, caplog,
 ) -> None:
     with caplog.at_level(logging.INFO, logger="alembic"):
-        _upgraded_with_duplicates(reference_link_database)
+        _upgraded_with_extra_active_rows(reference_link_database)
 
     assert logged_field_values(
         caplog, "conversation_count", event="conversations.archived_as_duplicates",
@@ -98,7 +98,7 @@ def test_the_upgrade_logs_how_many_conversations_it_archived(
 def test_a_second_unarchived_conversation_is_refused_after_the_upgrade(
     reference_link_database,
 ) -> None:
-    engine = _upgraded_with_duplicates(reference_link_database)
+    engine = _upgraded_with_extra_active_rows(reference_link_database)
 
     with pytest.raises(IntegrityError):
         _insert_conversation(engine, "again", "u1", "2026-02-01T00:00:00Z")
@@ -107,7 +107,7 @@ def test_a_second_unarchived_conversation_is_refused_after_the_upgrade(
 def test_an_archived_conversation_beside_the_active_one_is_accepted_after_the_upgrade(
     reference_link_database,
 ) -> None:
-    engine = _upgraded_with_duplicates(reference_link_database)
+    engine = _upgraded_with_extra_active_rows(reference_link_database)
 
     _insert_conversation(engine, "more-archived", "u1", "2026-02-01T00:00:00Z", ARCHIVED_EARLIER)
 
@@ -117,10 +117,10 @@ def test_an_archived_conversation_beside_the_active_one_is_accepted_after_the_up
 def test_the_downgrade_allows_a_second_unarchived_conversation_again_and_keeps_the_archive(
     reference_link_database,
 ) -> None:
-    engine = _upgraded_with_duplicates(reference_link_database)
+    engine = _upgraded_with_extra_active_rows(reference_link_database)
     config = reference_link_database[0]
 
     command.downgrade(config, PREVIOUS_REVISION)
     _insert_conversation(engine, "again", "u1", "2026-02-01T00:00:00Z")
 
-    assert _unarchived_ids(engine) == {"u1-newest", "u2-tie-b", "again"}
+    assert _unarchived_conversation_ids(engine) == {"u1-newest", "u2-tie-b", "again"}
