@@ -1,4 +1,5 @@
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetConnectivityForTests } from '#lib/stores/connectivity.ts';
@@ -12,7 +13,6 @@ import { albumList, resetLibraryDataForTests, songList } from '#lib/stores/libra
 import { selectedAlbumId } from '#lib/stores/player.ts';
 import { activeJobs } from '#lib/stores/jobs.ts';
 import {
-	FakeJobEventSource,
 	coverSuggestions,
 	coverJob,
 	UPLOADED,

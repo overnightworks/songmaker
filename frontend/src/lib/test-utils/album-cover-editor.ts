@@ -11,24 +11,6 @@ import { words } from '#lib/words/en.ts';
 // What the album cover editor tests share: the editor is reached through the
 // album header, so these helpers drive the page as a person does.
 
-export class FakeJobEventSource {
-	static readonly sources: FakeJobEventSource[] = [];
-	onmessage: ((event: MessageEvent) => void) | null = null;
-	onerror: ((event: Event) => void) | null = null;
-
-	constructor(readonly url: string) {
-		FakeJobEventSource.sources.push(this);
-	}
-
-	close(): void {
-		// The fake holds no connection, so there is nothing to release.
-	}
-
-	emit(job: JobItem): void {
-		this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(job) }));
-	}
-}
-
 export function coverSuggestions(
 	overrides: Partial<CoverSuggestionsResponse> = {}
 ): CoverSuggestionsResponse {

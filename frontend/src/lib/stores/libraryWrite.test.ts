@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deferred } from '#lib/test-utils/deferred.ts';
 import { get } from 'svelte/store';
 import type { LibraryWriteItem } from '#lib/api/types.ts';
 import { lostNetwork } from '#lib/test-utils/network.ts';
@@ -33,12 +34,9 @@ const row = (id: string, album = 'album'): LibraryWriteItem => ({
 const answer = (...items: LibraryWriteItem[]) => Response.json({ items });
 const ids = () => get(libraryWriteItems).map((item) => item.song_id);
 function deferredRead() {
-	let resolve!: (value: Response) => void;
-	const promise = new Promise<Response>((done) => {
-		resolve = done;
-	});
-	fetch.mockReturnValueOnce(promise);
-	return resolve;
+	const read = deferred<Response>();
+	fetch.mockReturnValueOnce(read.promise);
+	return read.resolve;
 }
 
 beforeEach(() => {

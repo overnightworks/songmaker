@@ -1,4 +1,5 @@
 import { makeGeneration as generation, makeSong as song } from '#lib/test-utils/factories.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { ShareResult, SongItem } from '#lib/api/types.ts';
@@ -72,12 +73,6 @@ function actionSongDefaults(): Partial<SongItem> {
 	};
 }
 
-// The score job's progress arrives over a server-sent event stream jsdom does
-// not implement, so the store gets an EventSource that records nothing.
-class SilentEventSource {
-	close(): void {}
-}
-
 function scoreJob(overrides: Partial<JobStatus> = {}): JobStatus {
 	return {
 		id: 'j1',
@@ -98,7 +93,7 @@ beforeEach(() => {
 	songList.set([]);
 	toasts.set([]);
 	activeJobs.set([]);
-	vi.stubGlobal('EventSource', SilentEventSource);
+	vi.stubGlobal('EventSource', FakeJobEventSource);
 	vi.resetAllMocks();
 });
 

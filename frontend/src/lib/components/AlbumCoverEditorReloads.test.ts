@@ -2,6 +2,7 @@
 // connection is back, through a bounded run of retries, and never past a Suggest.
 
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { JobItem } from '#lib/api/types.ts';
@@ -15,7 +16,6 @@ import { selectedAlbumId } from '#lib/stores/player.ts';
 import { activeJobs } from '#lib/stores/jobs.ts';
 import { lostNetwork } from '#lib/test-utils/network.ts';
 import {
-	FakeJobEventSource,
 	ONE_SUGGESTION,
 	PAST_EVERY_RELOAD_MS,
 	RELOAD_ATTEMPTS,

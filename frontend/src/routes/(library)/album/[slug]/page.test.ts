@@ -1,4 +1,5 @@
 import { mountAddressRoute } from '#lib/test-utils/library-history.ts';
+import { FakeResourceEventSource } from '#lib/test-utils/event-sources.ts';
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
 import { mount, tick, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,38 +74,6 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
 
 import AlbumAddressHarness from './harness.svelte';
 
-// The live stream the workspace bootstrap waits for. Emitting `hello` is all
-// it takes to make the real ResourceSyncController run its snapshot load, so
-// the cold start below exercises the production restore path instead of a
-// stand-in for it.
-class FakeEventSource {
-	private readonly listeners = new Map<string, Array<(event: Event) => void>>();
-	onerror: ((event: Event) => void) | null = null;
-
-	constructor() {
-		queueMicrotask(() => this.emit('hello', JSON.stringify({ high_water_mark: '0' })));
-	}
-
-	addEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
-	}
-
-	removeEventListener(type: string, listener: (event: Event) => void): void {
-		this.listeners.set(
-			type,
-			(this.listeners.get(type) ?? []).filter((l) => l !== listener)
-		);
-	}
-
-	close(): void {}
-
-	private emit(type: string, data: string): void {
-		for (const listener of this.listeners.get(type) ?? []) {
-			listener(new MessageEvent(type, { data }));
-		}
-	}
-}
-
 function page(items: SongItem[] | AlbumItem[]) {
 	return { items, total: items.length, offset: 0, limit: 50, has_more: false };
 }
@@ -150,7 +119,8 @@ function coldTabAt(pathname: string): void {
 }
 
 beforeEach(() => {
-	vi.stubGlobal('EventSource', FakeEventSource);
+	FakeResourceEventSource.greetsOnOpen = true;
+	vi.stubGlobal('EventSource', FakeResourceEventSource);
 	api.fetchAlbum.mockReset().mockResolvedValue(album({ id: ALBUM_SLUG, title: ALBUM_TITLE }));
 	api.fetchAlbums.mockReset().mockResolvedValue(page([]));
 	api.fetchSongs.mockReset().mockResolvedValue(
