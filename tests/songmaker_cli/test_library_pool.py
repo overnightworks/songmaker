@@ -540,7 +540,7 @@ def test_a_take_the_pool_cannot_play_is_skipped_with_its_reason(
     assert [track["generation_id"] for track in answer["takes"]] == ["g1"]
 
 
-def test_a_claim_take_the_probe_cannot_read_is_skipped_as_unreadable(held_library) -> None:
+def test_a_claim_take_whose_length_cannot_be_read_is_skipped_as_unreadable(held_library) -> None:
     answer = _pool_queue(held_library(TakeHeld("g0", CLAIM), TakeHeld("g1", STORE)))
 
     assert [(skip["generation_id"], skip["reason"]) for skip in answer["skipped"]] == [

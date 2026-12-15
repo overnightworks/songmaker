@@ -528,7 +528,7 @@ def rate_limit_policy():
     ("/shared/gen/realslug", API_BUDGET_NAME),
     ("/shared/playlist/realslug", API_BUDGET_NAME),
     ("/shared/playlist/realslug/stream", API_BUDGET_NAME),
-    # Regression (review finding 1): a slug that literally reads "audio"
+    # A slug that literally reads "audio"
     # must not slide a real metadata route into Media by shape alone.
     ("/shared/audio", API_BUDGET_NAME),
     ("/shared/audio/cover", API_BUDGET_NAME),
@@ -536,9 +536,9 @@ def rate_limit_policy():
     ("/shared/song/audio", API_BUDGET_NAME),
     ("/shared/gen/audio", API_BUDGET_NAME),
     ("/shared/playlist/audio", API_BUDGET_NAME),
-    # Blocker fix: the router resolves this to the cover of the playlist whose slug
-    # reads "audio" (`/shared/playlist/{slug}/cover`), a metadata handler
-    # -- not the bare-slug audio route ([^/]+="playlist", filename="cover").
+    # The `playlist/` prefix stays out of the bare-slug audio pattern
+    # ([^/]+="playlist", filename="cover"); share slugs are UUIDs, so no
+    # such slug exists.
     ("/shared/playlist/audio/cover", API_BUDGET_NAME),
     # ...but the genuine media route for a slug literally named "audio"
     # still classifies as Media -- it has a filename segment after "audio/".

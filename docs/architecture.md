@@ -571,7 +571,7 @@ prove the pool, the scan-window refusal included.
 
 Earlier builds left snapshots in the object store's bucket (`SONGMAKER_S3_BUCKET`, reached
 through `object_store.py`, the one module that owns boto3) under `queue-streams/` as
-`<id>.json` and `<id>.mp3`; no route reads or writes the prefix any more. The sweep (in the
+`<id>.json` and `<id>.mp3`; no route reads or writes the prefix. The sweep (in the
 maintenance loop, whose failure shows in `/health/details`) removes the objects of expired or
 unreadable records, then every object under the prefix of no live snapshot older than 24 hours,
 then evicts the oldest snapshots once their audio exceeds 1 GiB. A record is read for its

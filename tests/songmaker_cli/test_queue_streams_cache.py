@@ -15,7 +15,6 @@ from songmaker_cli import queue_streams
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.queue_streams import (
     QUEUE_STREAM_ORPHAN_MAX_AGE,
-    QueueStreamManifest,
     cleanup_expired_queue_streams,
     queue_stream_audio_object_key,
     queue_stream_manifest_object_key,
@@ -91,17 +90,6 @@ def _plant_snapshot(
     )
 
 
-def test_a_record_the_sweep_cannot_read_is_ignored() -> None:
-    parse = QueueStreamManifest.parse
-    snapshot_id = "0" * 32
-
-    assert (
-        parse(snapshot_id, b"{not-json"), parse(snapshot_id, b"[]"),
-        parse(snapshot_id, b'{"expires_at": "not-a-date"}'),
-        parse(snapshot_id, b'{"snapshot_id": "abc"}'),
-    ) == (None, None, None, None)
-
-
 def test_the_sweep_keeps_every_object_of_a_live_snapshot_however_old(ctx) -> None:
     _plant_snapshot(ctx, OTHER_SNAPSHOT_ID, expires_in=timedelta(hours=1))
     for key in _snapshot_keys(OTHER_SNAPSHOT_ID):
@@ -127,8 +115,8 @@ def test_the_sweep_removes_the_objects_of_an_expired_snapshot(ctx, legacy_fields
 
 @pytest.mark.parametrize(
     "unreadable_record",
-    [b"{", b'{"snapshot_id": "abc"}'],
-    ids=["malformed-json", "missing-required-fields"],
+    [b"{", b"[]", b'{"snapshot_id": "abc"}', b'{"expires_at": "not-a-date"}'],
+    ids=["malformed-json", "not-an-object", "missing-required-fields", "unparseable-expiry"],
 )
 def test_the_sweep_removes_the_objects_of_a_snapshot_whose_record_is_unreadable(
     ctx, unreadable_record: bytes,

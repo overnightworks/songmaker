@@ -64,24 +64,21 @@ JOB_STREAM_PATH: Final = PathShape(starts_with="/api/jobs/", ends_with="/stream"
 # the `audio` segment at the exact position that route defines, so a slug
 # that literally reads "audio" cannot slide a real metadata route
 # (`/shared/{slug}`, `/shared/{slug}/cover`) into the Media class by shape
-# alone (issue #257 review finding: `/shared/song/audio`, `/shared/audio/cover`,
-# etc. must stay API).
+# alone (`/shared/song/audio`, `/shared/audio/cover`, etc. must stay API).
 # `[^/]+` pins the slug/id to exactly one segment; the trailing `/.+` on
 # the filename routes requires an actual filename segment, so a bare
 # `.../audio` with nothing after it (what a same-shaped metadata slug
 # produces) does not match. The bare-slug pattern additionally excludes
-# the `song/`, `gen/` and `playlist/` prefixes via a negative lookahead --
-# without it, `/shared/playlist/audio/cover` ([^/]+="playlist",
-# filename="cover") would misclassify the cover route of the playlist whose
-# slug reads "audio" as Media; the router resolves that path to the cover
-# handler, not the bare-slug audio route, and the three sibling routes
-# already have their own patterns below, so excluding their prefixes here
-# costs the bare-slug pattern nothing. All are `FileResponse`, which serves
-# Range requests -- the same seek/scrub pattern as `/audio/*`, just for a stranger listening to a
-# public share instead of the owner's own player. A public share is the operator's
-# public face: a listener range-requesting a shared album must not be
-# locked out by the same API budget that locked out the operator's own
-# player.
+# the `song/`, `gen/` and `playlist/` prefixes via a negative lookahead, so a
+# path under a sibling prefix is classified by its own pattern below and never
+# by the bare-slug one; excluding them costs the bare-slug pattern nothing.
+# (The router matches `/shared/playlist/audio/cover` to the bare-slug audio
+# route first, but share slugs are UUIDs, so neither slug exists.) All are
+# `FileResponse`, which serves Range requests -- the same seek/scrub pattern
+# as `/audio/*`, just for a stranger listening to a public share instead of
+# the owner's own player. A public share is the operator's public face:
+# a listener range-requesting a shared album must not be locked out by the
+# same API budget that locked out the operator's own player.
 AUDIO_ROUTE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
     re.compile(r"^/shared/(?!song/|gen/|playlist/)[^/]+/audio/.+$"),
     re.compile(r"^/shared/song/[^/]+/audio/.+$"),        # /shared/song/{slug}/audio/{filename}

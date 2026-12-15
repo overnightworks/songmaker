@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from support.web_app import make_test_app, sign_in_as
 
-from songmaker_cli import audio_files
 from songmaker_cli.db.models import Album, Generation, Song, User, Version
 from songmaker_cli.library_pool import library_skip
 
@@ -183,7 +182,7 @@ def test_library_skip_rejects_fifo_before_open(
     assert skip.reason == "missing_file"
 
 
-@pytest.mark.parametrize("failure", ["open", "read", "probe"])
+@pytest.mark.parametrize("failure", ["open", "read"])
 def test_library_skip_maps_file_failures_to_unreadable(
     tmp_path: Path, monkeypatch, failure: str, object_store,
 ) -> None:
@@ -213,7 +212,7 @@ def test_library_skip_maps_file_failures_to_unreadable(
             return original_open(path, *args, **kwargs)
 
         monkeypatch.setattr(Path, "open", fail_open)
-    elif failure == "read":
+    else:
 
         def fail_read(path: Path, *args, **kwargs):
             if path == audio_path:
@@ -221,9 +220,6 @@ def test_library_skip_maps_file_failures_to_unreadable(
             return original_open(path, *args, **kwargs)
 
         monkeypatch.setattr(Path, "open", fail_read)
-    else:
-
-        monkeypatch.setattr(audio_files, "read_audio_duration", lambda _path: None)
 
     skip = library_skip(ctx, generation)
 
