@@ -16,7 +16,7 @@ export const MOCK_ALBUM_TITLE = 'Mocked Long Album';
 export const MOCK_ARTIST = 'Mock Artist';
 export const MOCK_UNPLAYABLE_TITLE = 'Hidden Draft';
 export const MOCK_URL = `${BASE_URL}/share/${MOCK_SLUG}`;
-export const MOCK_SONG_FILES = `/shared/${MOCK_SLUG}/audio/`;
+const MOCK_SONG_FILES = `/shared/${MOCK_SLUG}/audio/`;
 
 interface MockSong {
 	title: string;
@@ -30,6 +30,23 @@ export function mockSongTitle(position: number): string {
 
 export function mockSongLyrics(position: number): string {
 	return `Words of mock song ${position}`;
+}
+
+export function mockSongFile(position: number): string {
+	return `${MOCK_SONG_FILES}${position}`;
+}
+
+export function mockSongFiles(count: number): string[] {
+	return Array.from({ length: count }, (_, index) => mockSongFile(index + 1));
+}
+
+/** The file of the mock song a row's text names (a title may start with another's, as 1 does 10). */
+export function mockSongFileNamedIn(text: string, count: number): string {
+	const file = mockSongFiles(count).find((_, index) =>
+		new RegExp(`${mockSongTitle(index + 1)}(?!\\d)`).test(text)
+	);
+	if (!file) throw new Error(`No mock song of ${count} is named in "${text}"`);
+	return file;
 }
 
 export function mockSongs(count: number): MockSong[] {
@@ -60,7 +77,7 @@ function albumPayload(songs: MockSong[], artist: string) {
 			id: `mock-song-${index + 1}`,
 			title: song.title,
 			track_number: index + 1,
-			audio_url: song.playable ? `${MOCK_SONG_FILES}${index + 1}` : null,
+			audio_url: song.playable ? mockSongFile(index + 1) : null,
 			generation_id: `mock-gen-${index + 1}`,
 			audio_duration: song.playable ? MOCK_SONG_SECONDS : null,
 			lyrics: song.lyrics,

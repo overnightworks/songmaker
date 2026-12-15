@@ -12,6 +12,7 @@ import {
 	boundingBoxes,
 	FlowGuard,
 	nameStartingWith,
+	observePlayingAudio,
 	ONLY_IN_SHELL,
 	type ExpectedRefusal
 } from './helpers';
@@ -20,10 +21,12 @@ import {
 	MOCK_ARTIST,
 	openMockSharedAlbum,
 	MOCK_ALBUM_TITLE,
-	MOCK_SONG_FILES,
 	MOCK_UNPLAYABLE_TITLE,
 	MOCK_URL,
 	mockSharedAlbum,
+	mockSongFile,
+	mockSongFileNamedIn,
+	mockSongFiles,
 	mockSongLyrics,
 	mockSongs,
 	mockSongTitle
@@ -47,7 +50,6 @@ interface Visitor {
 	page: Page;
 	guard: FlowGuard;
 	expectedRefusals: ExpectedRefusal[];
-	takeDownloadsCutOn: string[];
 }
 
 const test = base.extend<{ visitor: Visitor }>({
@@ -61,10 +63,9 @@ const test = base.extend<{ visitor: Visitor }>({
 		});
 		const page = await context.newPage();
 		const expectedRefusals: ExpectedRefusal[] = [];
-		const takeDownloadsCutOn: string[] = [];
-		const guard = new FlowGuard(page, { refusalsExpectedOn: expectedRefusals, takeDownloadsCutOn });
+		const guard = new FlowGuard(page, { refusalsExpectedOn: expectedRefusals });
 		try {
-			await use({ page, guard, expectedRefusals, takeDownloadsCutOn });
+			await use({ page, guard, expectedRefusals });
 		} finally {
 			try {
 				guard.assertClean();
@@ -88,20 +89,26 @@ function playingRow(page: Page): Locator {
 }
 
 async function openMockAlbum(
-	{ page, guard, takeDownloadsCutOn }: Visitor,
+	{ page, guard }: Visitor,
 	albumSongs = mockSongs(3),
 	artist = MOCK_ARTIST
 ): Promise<FlowGuard> {
-	takeDownloadsCutOn.push(MOCK_SONG_FILES);
 	await openMockSharedAlbum(page, albumSongs, artist);
 	return guard;
 }
 
-async function openSeededAlbum({ page, takeDownloadsCutOn }: Visitor): Promise<void> {
+async function openSeededAlbum({ page }: Visitor): Promise<void> {
 	const { albumShareUrl } = readSeededLibrary();
-	takeDownloadsCutOn.push(`/shared/${new URL(albumShareUrl).pathname.split('/').at(-1)}/audio/`);
 	await page.goto(albumShareUrl);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(readSeededLibrary().albumTitle);
+}
+
+async function seededSongFilePaths(page: Page): Promise<string[]> {
+	const slug = new URL(readSeededLibrary().albumShareUrl).pathname.split('/').at(-1);
+	const payload = await (await page.request.get(`/shared/${slug}`)).json();
+	return payload.songs.map(
+		(song: { audio_url: string }) => new URL(song.audio_url, page.url()).pathname
+	);
 }
 
 async function expectNowPlayingLine(page: Page, title: string, position: number, total: number) {
@@ -423,6 +430,7 @@ test.describe('the lock screen', () => {
 	}) => {
 		const { page } = visitor;
 		await watchTheLockScreen(page);
+		await observePlayingAudio(page);
 		await openMockAlbum(visitor);
 
 		await control(page, words['transport.play']).click();
@@ -439,12 +447,17 @@ test.describe('the lock screen', () => {
 
 		await pauseThenPlayThenSeek(page, mockSongTitle(1));
 
-		await pressOnTheLockScreen(page, 'nexttrack');
-		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(2));
-		await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
-		await pressOnTheLockScreen(page, 'previoustrack');
-		await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(1));
-		await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+		const files = mockSongFiles(3);
+		await visitor.guard.abandoningTakes(files, mockSongFile(2), async () => {
+			await pressOnTheLockScreen(page, 'nexttrack');
+			await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(2));
+			await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
+		});
+		await visitor.guard.abandoningTakes(files, mockSongFile(1), async () => {
+			await pressOnTheLockScreen(page, 'previoustrack');
+			await expect.poll(async () => (await lockScreenNow(page))?.title).toBe(mockSongTitle(1));
+			await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+		});
 	});
 
 	test('REQ-SHARE-29: with shuffle on, Next and Previous land on the neighbouring rows of the shown list, and pause, play and seek act', async ({
@@ -452,6 +465,7 @@ test.describe('the lock screen', () => {
 	}) => {
 		const { page } = visitor;
 		await watchTheLockScreen(page);
+		await observePlayingAudio(page);
 		await openMockAlbum(visitor, mockSongs(6));
 		await songRow(page, mockSongTitle(3)).click();
 		await control(page, words['share.shuffle']).click();
@@ -464,15 +478,20 @@ test.describe('the lock screen', () => {
 			all.findIndex((row) => row.getAttribute('aria-current') === 'true')
 		);
 
-		await pressOnTheLockScreen(page, 'nexttrack');
-
-		await expect(rows.nth(playingPlace + 1)).toHaveAttribute('aria-current', 'true');
+		const files = mockSongFiles(6);
+		const shownNext = rows.nth(playingPlace + 1);
+		const nextFile = mockSongFileNamedIn((await shownNext.textContent()) ?? '', files.length);
+		await visitor.guard.abandoningTakes(files, nextFile, async () => {
+			await pressOnTheLockScreen(page, 'nexttrack');
+			await expect(shownNext).toHaveAttribute('aria-current', 'true');
+		});
 		const onLockScreen = (await lockScreenNow(page))?.title ?? '';
-		await expect(rows.nth(playingPlace + 1)).toHaveAccessibleName(nameStartingWith(onLockScreen));
+		await expect(shownNext).toHaveAccessibleName(nameStartingWith(onLockScreen));
 
-		await pressOnTheLockScreen(page, 'previoustrack');
-
-		await expect(rows.nth(playingPlace)).toHaveAttribute('aria-current', 'true');
+		await visitor.guard.abandoningTakes(files, mockSongFile(3), async () => {
+			await pressOnTheLockScreen(page, 'previoustrack');
+			await expect(rows.nth(playingPlace)).toHaveAttribute('aria-current', 'true');
+		});
 		const afterPrevious = (await lockScreenNow(page))?.title ?? '';
 		await expect(rows.nth(playingPlace)).toHaveAccessibleName(nameStartingWith(afterPrevious));
 
@@ -484,6 +503,7 @@ test.describe('the lock screen', () => {
 	}) => {
 		const { page } = visitor;
 		await watchTheLockScreen(page);
+		await observePlayingAudio(page);
 		await openSeededAlbum(visitor);
 		const lastPlace = SEEDED_SONG_TITLES.length - 1;
 
@@ -497,14 +517,21 @@ test.describe('the lock screen', () => {
 		const titlesShownSince = async (since: number) =>
 			(await lockScreenMoments(page)).slice(since).map((moment) => moment.title);
 
-		const beforeNext = (await lockScreenMoments(page)).length;
-		await pressOnTheLockScreen(page, 'nexttrack');
-		await expect.poll(() => titlesShownSince(beforeNext)).toContain(SEEDED_SONG_TITLES[place + 1]);
-		const beforePrevious = (await lockScreenMoments(page)).length;
-		await pressOnTheLockScreen(page, 'previoustrack');
-		await expect.poll(() => titlesShownSince(beforePrevious)).toContain(SEEDED_SONG_TITLES[place]);
-		await pressOnTheLockScreen(page, 'play');
-		await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
+		const files = await seededSongFilePaths(page);
+		await visitor.guard.abandoningTakes(files, files[place], async () => {
+			const beforeNext = (await lockScreenMoments(page)).length;
+			await pressOnTheLockScreen(page, 'nexttrack');
+			await expect
+				.poll(() => titlesShownSince(beforeNext))
+				.toContain(SEEDED_SONG_TITLES[place + 1]);
+			const beforePrevious = (await lockScreenMoments(page)).length;
+			await pressOnTheLockScreen(page, 'previoustrack');
+			await expect
+				.poll(() => titlesShownSince(beforePrevious))
+				.toContain(SEEDED_SONG_TITLES[place]);
+			await pressOnTheLockScreen(page, 'play');
+			await expect.poll(async () => (await lockScreenNow(page))?.state).toBe('playing');
+		});
 	});
 });
 
@@ -530,14 +557,6 @@ test.describe('one engine', () => {
 			if (SHARE_AUDIO_PATH.test(url.pathname)) requests.push(url);
 		});
 		return requests;
-	}
-
-	async function seededSongFilePaths(page: Page): Promise<string[]> {
-		const slug = new URL(readSeededLibrary().albumShareUrl).pathname.split('/').at(-1);
-		const payload = await (await page.request.get(`/shared/${slug}`)).json();
-		return payload.songs.map(
-			(song: { audio_url: string }) => new URL(song.audio_url, page.url()).pathname
-		);
 	}
 
 	async function recordMediaEvents(page: Page): Promise<void> {
@@ -749,12 +768,15 @@ test.describe('a long album', () => {
 			async ({ visitor }, testInfo) => {
 				if (testInfo.project.name === 'desktop')
 					await visitor.page.setViewportSize({ width: 1440, height });
+				const { page, guard } = visitor;
+				await observePlayingAudio(page);
 				await openMockAlbum(visitor, mockSongs(40));
-				const { page } = visitor;
 				const bar = page.locator('footer.player-bar');
 				await control(page, words['transport.play']).click();
-				await control(page, words['nowPlaying.nextSong']).click();
-				await expectNowPlayingLine(page, mockSongTitle(2), 2, 40);
+				await guard.abandoningTakes(mockSongFiles(40), mockSongFile(2), async () => {
+					await control(page, words['nowPlaying.nextSong']).click();
+					await expectNowPlayingLine(page, mockSongTitle(2), 2, 40);
+				});
 
 				const [transportBox] = await boundingBoxes(control(page, words['transport.pause']));
 				const history = await page.evaluate(() => window.history.length);
