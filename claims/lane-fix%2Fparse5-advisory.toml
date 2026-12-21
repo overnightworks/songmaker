@@ -1,0 +1,7 @@
+claim_id = "ea1df54f741342a7964063703f447630"
+agent = "Claude 90a20e9e-1566-46e7-a29e-68807242947c"
+role = "builder"
+base = "40aee034dd8b02ca821398a1816e1fea87dfbcd3"
+branch = "fix/parse5-advisory"
+scope = ["frontend/pnpm-lock.yaml"]
+opened_commit = "1fe0707b1bc7d6a340aa18eba6caafedbe585649"
