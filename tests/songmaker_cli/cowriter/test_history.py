@@ -121,6 +121,21 @@ def test_the_newest_message_stays_in_the_tail_however_large():
     assert summarizer.requests
 
 
+def test_a_message_over_the_budget_with_nothing_older_folds_nothing():
+    summarizer = _Summarizer()
+
+    compacted = _compact(
+        _messages(2) + [_msg(2, tokens=300)],
+        stored=StoredSummary("earlier talk", "m1"),
+        summarizer=summarizer,
+    )
+
+    assert compacted.source is SummarySource.STORED
+    assert _ids(compacted.tail) == ["m2"]
+    assert compacted.summary == "earlier talk"
+    assert summarizer.requests == []
+
+
 def test_a_single_message_above_the_cap_is_folded_alone():
     summarizer = _Summarizer()
     messages = [_msg(0, tokens=300), *_messages(6)[1:]]

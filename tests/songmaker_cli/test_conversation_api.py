@@ -898,6 +898,17 @@ def test_the_first_message_of_a_conversation_marks_no_cached_prefix(client, serv
     assert [m.ends_cached_prefix for m in service.last_turn.request.turn.messages] == [False]
 
 
+def test_a_turn_after_a_blank_reply_marks_the_last_message_that_has_text(client, service):
+    c, factory = client
+    _seed_conversation(factory, ["first", ""])
+
+    final = _a_turn(c, "second")
+
+    assert final["assistant_message"]["content"] == "ok"
+    messages = service.last_turn.request.turn.messages
+    assert [(m.text, m.ends_cached_prefix) for m in messages[:2]] == [("first", True), ("", False)]
+
+
 def test_a_folded_turn_marks_its_last_stored_message(client, service):
     c, factory = client
     history = _long_history()

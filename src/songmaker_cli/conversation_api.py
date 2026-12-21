@@ -385,7 +385,11 @@ def _prepare_chat_messages(
             history = history[:-1]
         stored = conversation.summary
         user_message = retried or append_message(
-            session, conversation.id, "user", req.message, song_id=req.current_song_id,
+            session,
+            conversation.id,
+            "user",
+            req.message,
+            song_id=req.current_song_id,
         )
         prepared = PreparedChatTurn(
             history=tuple(
@@ -480,13 +484,17 @@ async def _folded_history(
 
 
 def _turn_messages(compacted: CompactedHistory, new_message: str) -> list[TurnMessage]:
-    """The stored history, whose last message ends the cached prefix, then the turn's own."""
+    """The stored history, marked where the cached prefix ends, then the turn's own message."""
     history = compacted.to_api_messages()
+    # A stored reply can be blank, and the agents library refuses a cache mark on blank text.
+    prefix_end = max(
+        (index for index, entry in enumerate(history) if entry["content"].strip()), default=None,
+    )
     messages = [
         TurnMessage(
             role=entry["role"],
             text=entry["content"],
-            ends_cached_prefix=index == len(history) - 1,
+            ends_cached_prefix=index == prefix_end,
         )
         for index, entry in enumerate(history)
     ]

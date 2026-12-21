@@ -976,7 +976,7 @@ starts no job. The turn then runs as a task of its own through
    is left; between two folds the summary block and the first tail message stay
    byte-identical. The newest unfolded piece then rides word for word before the
    tail, and any older rest as `fold_summary` words in a block before it.
-   The fold is one run of `agents/summarizer.md` (no tools, `text/haiku-fast`)
+   The fold is one run of `agents/summarizer.md` (no tools)
    through `summarize_conversation`, on the same backend, key and person as the
    turn. It receives the previous summary and the piece, and its answer is stored
    only when it holds the five sections of `cowriter/rolling_summary.py` (album
@@ -985,11 +985,11 @@ starts no job. The turn then runs as a task of its own through
    unavailable, busy, over its budget or rejected, the turn continues on a
    fallback, the stored summary whole, the words of the unfolded messages and a
    tail of about half the budget; nothing is stored, the log shows
-   `cowriter_summary.failed` and the next turn asks again. A summary stored
-   before the summarizer existed is a plain concatenation until its next fold
-   takes it as the previous summary. An unexpected failure ends the turn with
+   `cowriter_summary.failed` and the next turn asks again. A stored summary that
+   is a plain concatenation, without the sections, rides as it is until its next
+   fold takes it as the previous summary. An unexpected failure ends the turn with
    `chat_error`. Each turn logs its `summary_source` (none, stored, folded or
-   fallback). The last stored message before the turn's own carries
+   fallback). The last stored message before the turn's own that has text carries
    `TurnMessage.ends_cached_prefix`, so the provider's cache holds the system
    text, the tools and that history for five minutes; a fallback turn changes
    its earlier-words block each turn and caches less.
@@ -1023,8 +1023,8 @@ Trust, tokens and the network: [Security](security.md#co-writer-turn-through-the
 ### The Models page
 
 No agent has a route to choose any more: each agent file names its model
-(`agents/cowriter.md` for the turn, `agents/summarizer.md` for its summary, `agents/cover.md` for the cover picture),
-and both run through the gateway. Settings › Admin › **Models** shows the
+(`agents/cowriter.md` for the turn, `agents/summarizer.md` for its summary,
+`agents/cover.md` for the cover picture), and all run through the gateway. Settings › Admin › **Models** shows the
 Co-Writer and the Cover: one table, one row per task, with Task, Provider,
 Route, Model and Status. Both rows are read-only `ModelsServiceRow`s: "Set by
 the agent file" in the Provider and Model cells, Gateway as the route, and no
