@@ -20,10 +20,10 @@
 #   settings reading the `agent` section's model from `agent.settings`, a leaf that
 #   imports no in-tree module (it holds the section the settings embed, as
 #   the agents library's `AgentConfig` does for every app).
-# cowriter-bodies-below-turn: the tool bodies, their results, the acting-user
-#   lookup and the shared tagged-text renderer (cowriter.tool_bodies,
-#   tool_results, acting_user, tagged_block) reach neither the tool catalog nor
-#   the history and turn context, directly or through another module;
+# cowriter-bodies-below-turn: the tool bodies, their results and the acting-user
+#   lookup (cowriter.tool_bodies, tool_results, acting_user) reach neither the
+#   tool catalog, the history and turn context nor the two modules those share
+#   (cowriter.rolling_summary, tagged_block), directly or through another module;
 #   exhaustive: a co-writer module without a row breaks the contract. A colon
 #   joins siblings that may import each other, as in application-layers.
 # scoring-is-self-contained: the scorers reach neither persistence nor the HTTP
@@ -136,7 +136,8 @@ containers =
 exhaustive = true
 layers =
     tools : history : turn_context
-    tool_bodies : tool_results : acting_user : tagged_block
+    rolling_summary | tagged_block
+    tool_bodies : tool_results : acting_user
 
 [importlinter:contract:scoring-is-self-contained]
 name = Scorers reach neither persistence nor HTTP
@@ -177,6 +178,8 @@ source_modules =
     songmaker_cli.audio_paths
     songmaker_cli.constants
     songmaker_cli.covers
+    songmaker_cli.cowriter.history
+    songmaker_cli.cowriter.rolling_summary
     songmaker_cli.cowriter.tagged_block
     songmaker_cli.env_override
     songmaker_cli.errors
@@ -238,6 +241,8 @@ source_modules =
     songmaker_cli.audio_paths
     songmaker_cli.constants
     songmaker_cli.covers
+    songmaker_cli.cowriter.history
+    songmaker_cli.cowriter.rolling_summary
     songmaker_cli.cowriter.tagged_block
     songmaker_cli.env_override
     songmaker_cli.errors

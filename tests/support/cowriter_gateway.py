@@ -205,6 +205,10 @@ class CowriterStack:
     def last_turn(self) -> RecordedTurn:
         return self.turns[-1]
 
+    def turns_of(self, agent: str) -> list[RecordedTurn]:
+        """The recorded turns that ran the agent file named ``agent``, oldest first."""
+        return [turn for turn in self.turns if turn.request.agent == agent]
+
     @property
     def gateway_requests(self) -> list:
         return [request for gateway in self.gateways for request in gateway.requests]
