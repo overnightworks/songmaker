@@ -1,5 +1,5 @@
 claim_id = "56fb1055caad4d48bf254c8a91838157"
-agent = "Claude 6bb192ad-b24b-4781-8c61-7cc4e1347164"
+agent = "Claude 90a20e9e-1566-46e7-a29e-68807242947c"
 role = "builder"
 base = "6df3f30d116be1a2f438d73f87018e7d684416e7"
 branch = "claude/issue-3825-one-active-conversation"
