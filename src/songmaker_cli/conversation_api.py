@@ -440,7 +440,10 @@ def _gateway_summarizer(caller: TurnCaller, job_id: str) -> Summarizer:
         try:
             return _accepted_summary(outcome)
         except SummaryFailed as failed:
-            log.warning("cowriter_summary.failed", extra={"reason": str(failed), "job_id": job_id})
+            extra = {"reason": str(failed), "job_id": job_id}
+            if isinstance(outcome, TurnProblem):
+                extra["problem"] = outcome.problem.value
+            log.warning("cowriter_summary.failed", extra=extra)
             raise
 
     return summarize
@@ -448,7 +451,7 @@ def _gateway_summarizer(caller: TurnCaller, job_id: str) -> Summarizer:
 
 def _accepted_summary(outcome: str | TurnProblem) -> str:
     if isinstance(outcome, TurnProblem):
-        raise SummaryFailed(f"{outcome.problem.value} {outcome.detail}")
+        raise SummaryFailed(outcome.detail)
     try:
         return checked_summary(outcome)
     except SummaryRejected as rejected:

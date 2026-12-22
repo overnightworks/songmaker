@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 from agents.backend.fake_gateway import Reply, completion, tool_call, tool_round
+from agents.turn_events import FinalEvent
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from support.conversation_world import final_event, seed_owned_thunder_album, stream_events
@@ -852,6 +853,23 @@ def test_a_turn_that_cannot_fold_for_an_unexpected_reason_ends_with_a_named_erro
     with factory() as session:
         assert session.query(Job).filter_by(type="chat").one().status == "failed"
     assert _stored_summary(factory) is None
+
+
+def test_the_summarizer_runs_while_no_database_connection_is_held(client, service):
+    c, factory = client
+    _seed_conversation(factory, _long_history())
+    held: list[int] = []
+
+    async def _answer(request, _person):
+        if request.agent == SUMMARIZER:
+            held.append(factory.kw["bind"].pool.checkedout())
+        yield FinalEvent(text=_a_summary())
+
+    service.behaves(_answer)
+
+    _a_turn(c)
+
+    assert held == [0]
 
 
 def test_the_last_stored_message_ends_the_cached_prefix_and_the_new_one_does_not(
