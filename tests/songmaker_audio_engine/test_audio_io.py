@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import struct
 import subprocess
 from pathlib import Path
@@ -234,6 +235,25 @@ def test_encode_mp3_ffmpeg_failure(tmp_path: Path) -> None:
         other_signal = signal.copy()
         with pytest.raises(MasteringError, match="MP3 encoding failed"):
             encode_mp3(signal, other_signal, str(tmp_path / "test.mp3"))
+
+
+def test_an_ffmpeg_that_never_ends_fails_the_encode_and_leaves_no_temporary_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stand_in = tmp_path / "bin" / "ffmpeg"
+    stand_in.parent.mkdir()
+    stand_in.write_text("#!/bin/sh\nexec sleep 5\n")
+    stand_in.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{stand_in.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr("songmaker_audio_engine.audio_io.MP3_ENCODE_TIMEOUT_SECONDS", 0.2)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    signal = np.zeros(100, dtype=np.float64)
+
+    with pytest.raises(MasteringError, match="MP3 encoding failed"):
+        encode_mp3(signal, signal.copy(), str(out_dir / "song.mp3"))
+
+    assert list(out_dir.iterdir()) == []
 
 
 def test_build_ffmpeg_cmd_pipe_input() -> None:
