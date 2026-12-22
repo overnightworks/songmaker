@@ -11,11 +11,13 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy.exc import IntegrityError
 from support.generation_job_world import (
+    job_outcome,
     make_generation_dto,
     patch_generation_dispatch,
     persist_via_post_process,
     post_process_with_stubbed_audio,
     run_async,
+    saved_takes,
 )
 from support.job_owner import an_owner
 from support.reference_rows import a_reference
@@ -39,7 +41,7 @@ from songmaker_cli.db.queries.jobs import JobStatusUpdate, get_job, update_job_s
 from songmaker_cli.db.queries.songs import update_song
 from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.jobs._runtime import ReferenceDeletedDuringTake
-from songmaker_cli.messages import Message, message
+from songmaker_cli.messages import message
 from songmaker_cli.scheduler import WorkerGpuOutOfMemory, WorkerTaskFailed
 
 pytestmark = pytest.mark.integration
@@ -279,17 +281,6 @@ def _delete_reference(seeded_db, reference_id: str, *, takes: tuple[str, ...] = 
         session.commit()
 
 
-def _saved_takes(seeded_db) -> list[str]:
-    with seeded_db() as session:
-        return [take.id for take in session.query(Generation).filter_by(song_id="s1")]
-
-
-def _job_outcome(seeded_db) -> tuple[str, Message | None, str | None]:
-    with seeded_db() as session:
-        job = get_job(session, "j1")
-        return job.status, job.error_message, job.error_type
-
-
 def _dispatching(tmp_path: Path, steps) -> tuple[list[int], object]:
     """A dispatch that writes each take's worker audio, then runs that take's step."""
     calls: list[int] = []
@@ -329,8 +320,8 @@ def test_a_reference_gone_at_persistence_fails_the_job_and_saves_nothing(
     assert existed == [True] * 4
     assert files[-1] == tmp_path / "worker-0.wav"
     assert not any(path.exists() for path in files)
-    assert _job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
-    assert _saved_takes(seeded_db) == []
+    assert job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
+    assert saved_takes(seeded_db) == []
 
 
 def test_a_reference_gone_on_the_first_of_three_takes_submits_no_further_take(
@@ -343,7 +334,7 @@ def test_a_reference_gone_on_the_first_of_three_takes_submits_no_further_take(
     _run_job(seeded_db, tmp_path, count=3, on_dispatch=dispatch)
 
     assert calls == [0]
-    assert _job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
+    assert job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
 
 
 def test_a_reference_gone_after_a_gpu_memory_failure_ends_with_the_deletion_line(
@@ -358,7 +349,7 @@ def test_a_reference_gone_after_a_gpu_memory_failure_ends_with_the_deletion_line
 
     _run_job(seeded_db, tmp_path, count=2, on_dispatch=dispatch)
 
-    assert _job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
+    assert job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
 
 
 def test_a_gpu_memory_failure_still_wins_over_a_later_take_failure(
@@ -372,7 +363,7 @@ def test_a_gpu_memory_failure_still_wins_over_a_later_take_failure(
 
     _run_job(seeded_db, tmp_path, count=2, on_dispatch=dispatch)
 
-    status, error, error_type = _job_outcome(seeded_db)
+    status, error, error_type = job_outcome(seeded_db)
     assert (status, error_type) == ("failed", "gpu_out_of_memory")
     assert error == message("jobFailure.gpuOutOfMemory")
 
@@ -384,14 +375,15 @@ def test_a_reference_gone_after_an_earlier_take_was_saved_and_deleted_fails_the_
     reference_id = _name_version_reference(seeded_db, REFERENCE_A)
 
     def delete_first_take_and_reference() -> None:
-        _delete_reference(seeded_db, reference_id, takes=tuple(_saved_takes(seeded_db)))
+        saved = tuple(take.id for take in saved_takes(seeded_db))
+        _delete_reference(seeded_db, reference_id, takes=saved)
 
     _, dispatch = _dispatching(tmp_path, [lambda: None, delete_first_take_and_reference])
 
     _run_job(seeded_db, tmp_path, count=2, on_dispatch=dispatch)
 
-    assert _job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
-    assert _saved_takes(seeded_db) == []
+    assert job_outcome(seeded_db) == ("failed", DELETED_DURING_TAKE, "generation_error")
+    assert saved_takes(seeded_db) == []
 
 
 def test_a_job_cancelled_before_the_deletion_is_reported_stays_cancelled(
@@ -414,7 +406,7 @@ def test_a_job_cancelled_before_the_deletion_is_reported_stays_cancelled(
         seeded_db, tmp_path, on_dispatch=dispatch, post_process=cancel_as_the_deletion_surfaces,
     )
 
-    assert _job_outcome(seeded_db)[0] == "cancelled"
+    assert job_outcome(seeded_db)[0] == "cancelled"
 
 
 def test_a_take_number_conflict_fails_the_job_as_unexpected_and_saves_no_take(
@@ -427,9 +419,9 @@ def test_a_take_number_conflict_fails_the_job_as_unexpected_and_saves_no_take(
     with patch("songmaker_cli.jobs.take_persistence.create_generation", side_effect=conflict):
         _run_job(seeded_db, tmp_path)
 
-    status, error, _ = _job_outcome(seeded_db)
+    status, error, _ = job_outcome(seeded_db)
     assert (status, error) == ("failed", message("jobFailure.unexpected"))
-    assert _saved_takes(seeded_db) == []
+    assert saved_takes(seeded_db) == []
 
 
 def test_deleting_a_reference_a_take_links_is_refused_by_the_database(

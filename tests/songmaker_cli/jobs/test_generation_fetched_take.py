@@ -13,6 +13,7 @@ from support.generation_job_world import (
     post_process_with_stubbed_audio,
     run_async,
     run_generation_with_doubles,
+    saved_takes,
     worker_up,
 )
 from support.job_owner import an_owner
@@ -28,11 +29,6 @@ from songmaker_cli.scheduler import WorkerTaskFailed
 pytestmark = pytest.mark.integration
 
 
-def _count_saved_takes(seeded_db) -> int:
-    with seeded_db() as session:
-        return session.query(Generation).filter_by(song_id="s1").count()
-
-
 def _write_fetched_take(tmp_path: Path) -> Path:
     fetched = tmp_path / "music-take.wav"
     fetched.write_bytes(b"RIFF")
@@ -45,14 +41,14 @@ def test_a_take_whose_fetch_failed_leaves_the_jobs_other_takes_saved(
     fetch_failed = WorkerTaskFailed("Worker result fetch failed: peer closed connection")
 
     takes = [make_generation_dto(seed=1), fetch_failed, make_generation_dto(seed=3)]
-    saved_before = _count_saved_takes(seeded_db)
+    saved_before = len(saved_takes(seeded_db))
 
     run_generation_with_doubles(seeded_db, tmp_path, takes, count=3)
 
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert (job.status, job.completed_takes, job.take_count) == ("partial", 2, 3)
-    assert _count_saved_takes(seeded_db) == saved_before + 2
+    assert len(saved_takes(seeded_db)) == saved_before + 2
 
 
 def test_a_take_fetched_for_a_job_cancelled_meanwhile_leaves_no_local_file(
@@ -67,11 +63,11 @@ def test_a_take_fetched_for_a_job_cancelled_meanwhile_leaves_no_local_file(
             session.commit()
         return make_generation_dto(audio_path=str(fetched))
 
-    saved_before = _count_saved_takes(seeded_db)
+    saved_before = len(saved_takes(seeded_db))
 
     run_generation_with_doubles(seeded_db, tmp_path, dispatch, count=1)
 
-    assert _count_saved_takes(seeded_db) == saved_before
+    assert len(saved_takes(seeded_db)) == saved_before
     assert not fetched.exists()
 
 
@@ -92,7 +88,7 @@ def test_a_take_whose_job_is_cancelled_during_its_write_leaves_no_file_and_no_ro
         return post_process_with_stubbed_audio(on_outputs_written=record_written, **kwargs)
 
     fetched = _write_fetched_take(tmp_path)
-    saved_before = _count_saved_takes(seeded_db)
+    saved_before = len(saved_takes(seeded_db))
     files_before = files_under_audio(tmp_path)
 
     run_generation_with_doubles(
@@ -104,7 +100,7 @@ def test_a_take_whose_job_is_cancelled_during_its_write_leaves_no_file_and_no_ro
     assert all(existed_when_written)
     assert not any(path.exists() for path in written_paths)
     assert files_under_audio(tmp_path) == files_before
-    assert _count_saved_takes(seeded_db) == saved_before
+    assert len(saved_takes(seeded_db)) == saved_before
     with seeded_db() as session:
         assert get_job(session, "j1").status == "cancelled"
         assert session.query(Job).filter_by(type="score", song_id="s1").count() == 0

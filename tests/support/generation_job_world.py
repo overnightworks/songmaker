@@ -18,10 +18,12 @@ from support.take_evidence_builder import an_evidence_record
 from support.web_app import hold_a_worker_lease, publish_worker_heartbeat
 
 from songmaker_cli.acestep_state import worker_state_key
-from songmaker_cli.db.models import AceStepWorker, Album, Job, Song, User, Version
+from songmaker_cli.db.models import AceStepWorker, Album, Generation, Job, Song, User, Version
+from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.jobs.take_persistence import persist_generation_row, stored_generation_params
+from songmaker_cli.messages import Message
 from songmaker_cli.scheduler import FetchedGeneration
 
 ONLINE_GPU_WORKER_ID = "online-gpu-worker"
@@ -203,6 +205,19 @@ def run_generation_with_doubles(
             target_model="sft",
             owner=an_owner("o1"),
         ))
+
+
+def saved_takes(factory: sessionmaker[Session]) -> list[Generation]:
+    """The takes of the seeded song."""
+    with factory() as session:
+        return session.query(Generation).filter_by(song_id="s1").all()
+
+
+def job_outcome(factory: sessionmaker[Session]) -> tuple[str, Message | None, str | None]:
+    """The seeded generate job's status and failure pair."""
+    with factory() as session:
+        job = get_job(session, "j1")
+        return job.status, job.error_message, job.error_type
 
 
 def files_under_audio(tmp_path: Path) -> set[Path]:

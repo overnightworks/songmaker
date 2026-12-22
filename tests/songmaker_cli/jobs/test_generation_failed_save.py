@@ -12,15 +12,15 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from support.generation_job_world import (
     files_under_audio,
+    job_outcome,
     make_generation_dto,
     post_process_with_stubbed_audio,
     run_generation_with_doubles,
+    saved_takes,
 )
 
 from songmaker_audio_engine import write_stereo_wav
 from songmaker_audio_engine.errors import MasteringError
-from songmaker_cli.db.models import Generation
-from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs.generation import post_process_generation
 
 pytestmark = pytest.mark.integration
@@ -42,22 +42,12 @@ def _fetching_takes(tmp_path: Path):
     return dispatch
 
 
-def _saved_takes(factory: sessionmaker[Session]) -> list[Generation]:
-    with factory() as session:
-        return session.query(Generation).filter_by(song_id="s1").all()
-
-
-def _job_status(factory: sessionmaker[Session]) -> str:
-    with factory() as session:
-        return get_job(session, "j1").status
-
-
 def _unreachable_database() -> OperationalError:
     return OperationalError("SELECT", None, ConnectionRefusedError())
 
 
 def _losing_the_commit_answer(factory: sessionmaker[Session]):
-    """Sessions whose commit lands and then raises, as when the connection drops before the answer."""
+    """Sessions whose commit lands and then raises, as when the connection drops mid-answer."""
     def open_session() -> Session:
         session = factory()
         commit = session.commit
@@ -100,8 +90,8 @@ def test_a_take_that_fails_after_its_first_file_leaves_no_file_and_no_row(
         )
 
     assert files_under_audio(tmp_path) == files_before
-    assert _saved_takes(seeded_db) == []
-    assert _job_status(seeded_db) == "failed"
+    assert saved_takes(seeded_db) == []
+    assert job_outcome(seeded_db)[0] == "failed"
 
 
 def test_a_take_whose_commit_answer_was_lost_keeps_its_three_files(
@@ -114,7 +104,7 @@ def test_a_take_whose_commit_answer_was_lost_keeps_its_three_files(
         post_process=_save_through(_losing_the_commit_answer(seeded_db)),
     )
 
-    [take] = _saved_takes(seeded_db)
+    [take] = saved_takes(seeded_db)
     audio_dir = tmp_path / "audio"
     assert {audio_dir / take.mp3_path, audio_dir / take.wav_path} < files_under_audio(tmp_path)
     assert len(files_under_audio(tmp_path) - files_before) == 3
@@ -133,7 +123,7 @@ def test_a_take_whose_check_the_database_cannot_answer_keeps_its_files_and_says_
 
     assert len(files_under_audio(tmp_path) - files_before) == 3
     assert "unsaved_take.check_failed" in [record.getMessage() for record in caplog.records]
-    assert _job_status(seeded_db) == "failed"
+    assert job_outcome(seeded_db)[0] == "failed"
 
 
 def test_a_saved_take_keeps_its_files_when_the_jobs_next_take_fails(
@@ -153,9 +143,9 @@ def test_a_saved_take_keeps_its_files_when_the_jobs_next_take_fails(
             post_process=post_process_generation,
         )
 
-    [take] = _saved_takes(seeded_db)
+    [take] = saved_takes(seeded_db)
     audio_dir = tmp_path / "audio"
     mp3 = audio_dir / take.mp3_path
     saved_files = {mp3, audio_dir / take.wav_path, mp3.with_suffix(".raw.wav")}
     assert saved_files <= files_under_audio(tmp_path)
-    assert _job_status(seeded_db) == "partial"
+    assert job_outcome(seeded_db)[0] == "partial"
