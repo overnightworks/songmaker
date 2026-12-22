@@ -206,6 +206,27 @@ def test_a_job_that_outlasts_its_own_time_limit_is_cut(
         _run(running)
 
 
+@pytest.mark.parametrize(
+    ("payload", "limits_applied"),
+    [
+        (A_GENERATE.model_copy(update={"count": 1}), 1),
+        (A_GENERATE.model_copy(update={"count": 3}), 3),
+        (A_MODEL_LOAD, 1),
+    ],
+    ids=["one take", "three takes", "a model job"],
+)
+def test_the_job_time_limit_is_applied_once_per_take(
+    payload, limits_applied: int, readiness_file: Path,
+) -> None:
+    settings = get_settings().model_copy(update={"worker_job_timeout": FOREVER_SECONDS})
+    worker = _make_worker(readiness_file, MusicWorker(settings, readiness_file=readiness_file))
+
+    with patch.object(mw_mod.asyncio, "timeout", wraps=asyncio.timeout) as limit:
+        _run_claimed(worker, _claimed(payload))
+
+    limit.assert_called_once_with(limits_applied * FOREVER_SECONDS)
+
+
 def test_file_cleanup_cron_audits_orphans_and_expires_files(
     tmp_path, caplog, pg_factory, readiness_file: Path,
 ) -> None:

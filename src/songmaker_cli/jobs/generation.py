@@ -9,7 +9,7 @@ import os
 import shutil
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Final, cast
@@ -39,6 +39,7 @@ from songmaker_cli.db.queries.settings import effective_default_config, get_defa
 from songmaker_cli.db.queries.songs import get_song
 from songmaker_cli.db.queries.versions import get_version
 from songmaker_cli.generate import (
+    DecodedAudio,
     decode_audio,
     splice_repaint_raw,
     write_output,
@@ -82,7 +83,7 @@ from .generation_failure import (
 )
 from .generation_request import GenerationJobRequest
 from .generation_wait import requeue_generation
-from .take_persistence import persist_take, take_file_paths
+from .take_persistence import persist_take
 
 log = logging.getLogger(__name__)
 
@@ -390,6 +391,15 @@ def build_generation_context(
     )
 
 
+def _with_repaint_source(decoded: DecodedAudio, ctx: GenerationContext) -> DecodedAudio:
+    """A repaint's source spliced back around the repainted window, unless the server did it."""
+    config = ctx.ace_config
+    server_handles_crossfade = bool(config.repaint_mode or config.repaint_wav_crossfade_sec > 0)
+    if config.task_type != "repaint" or not config.src_audio_path or server_handles_crossfade:
+        return decoded
+    return splice_repaint_raw(decoded, config, ctx.raw_src_audio or config.src_audio_path)
+
+
 def post_process_generation(
     *,
     worker_audio_path: str,
@@ -416,32 +426,24 @@ def post_process_generation(
     """
     src_wav = Path(worker_audio_path)
     try:
-        decoded = decode_audio(_DecodedAudioInput(wav_bytes=src_wav.read_bytes()))
+        decoded = _with_repaint_source(
+            decode_audio(_DecodedAudioInput(wav_bytes=src_wav.read_bytes())), ctx,
+        )
 
-        server_handles_crossfade = bool(
-            ctx.ace_config.repaint_mode or ctx.ace_config.repaint_wav_crossfade_sec > 0
-        )
-        needs_splice = (
-            ctx.ace_config.task_type == "repaint"
-            and ctx.ace_config.src_audio_path
-            and not server_handles_crossfade
-        )
-        if needs_splice:
-            splice_src = ctx.raw_src_audio or ctx.ace_config.src_audio_path
-            decoded = splice_repaint_raw(decoded, ctx.ace_config, splice_src)
+        def write_files(files: Mapping[EvidencePart, Path]) -> None:
+            write_stereo_wav(
+                str(files[EvidencePart.RAW]), decoded.left, decoded.right, decoded.sample_rate,
+            )
+            write_output(
+                decoded, worker_seed, files[EvidencePart.MP3], files[EvidencePart.MASTER],
+                ctx.meta, ctx.album_meta,
+            )
 
-        files = take_file_paths(ctx, generation_id)
-        write_stereo_wav(
-            str(files[EvidencePart.RAW]), decoded.left, decoded.right, decoded.sample_rate,
-        )
-        write_output(
-            decoded, worker_seed, files[EvidencePart.MP3], files[EvidencePart.MASTER],
-            ctx.meta, ctx.album_meta,
-        )
         return persist_take(
             db_factory=db_factory,
             ctx=ctx,
             generation_id=generation_id,
+            write_files=write_files,
             seed=worker_seed,
             cot_caption=worker_cot_caption,
             cot_lyrics=worker_cot_lyrics,

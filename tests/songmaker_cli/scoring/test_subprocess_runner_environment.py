@@ -11,7 +11,7 @@ from support.scorer_child_environment import (
     child_main_reporting_environment,
 )
 
-from songmaker_cli.constants import SECRET_ENV_KEYS
+from songmaker_acestep_engine.processes import SECRET_ENV_KEYS
 from songmaker_cli.scoring.subprocess_runner import ShutdownRequest, spawn_scorer_child
 
 pytestmark = pytest.mark.integration

@@ -59,13 +59,15 @@ class MusicWorker(WorkerBase):
         }
 
     async def run_claimed(self, claimed: ClaimedJob) -> None:
-        """Run the claimed row within its type's time limit."""
-        async with asyncio.timeout(self._timeout_seconds(claimed.job_type)):
+        """Run the claimed row within its time limit."""
+        async with asyncio.timeout(self._timeout_seconds(claimed)):
             await self._run_logged[claimed.job_type](claimed.job_id, claimed.payload)
 
-    def _timeout_seconds(self, job_type: JobType) -> int:
-        if job_type is JobType.LORA_TRAINING:
+    def _timeout_seconds(self, claimed: ClaimedJob) -> int:
+        if claimed.job_type is JobType.LORA_TRAINING:
             return self._settings.lora_training_job_timeout
+        if isinstance(claimed.payload, GeneratePayload):
+            return self._settings.worker_job_timeout * claimed.payload.count
         return self._settings.worker_job_timeout
 
     async def _run_payload(self, job_id: str, payload: JobPayload | None) -> None:

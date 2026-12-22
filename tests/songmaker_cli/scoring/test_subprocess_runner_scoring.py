@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from songmaker_cli.constants import SECRET_ENV_KEYS
+from songmaker_acestep_engine.processes import SECRET_ENV_KEYS
 from songmaker_cli.invariants import expect_present
 from songmaker_cli.scoring.models import ScorerOutcome, ScorerRun, SongScores
 from songmaker_cli.scoring.subprocess_runner import (

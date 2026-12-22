@@ -448,6 +448,8 @@ class Settings(BaseSettings):
     job_stream_lease_max_global: int = 40
 
     # ── workers ─────────────────────────────────────────────────────
+    # The limit per take: a generate job gets it once for each take it makes, every other job once,
+    # except voice training, which has its own limit (lora_training_job_timeout).
     worker_job_timeout: int = 1000
     # Platform's grace period for music-worker and scoring-worker must stay above this drain plus
     # the stop work, or a stop kills running jobs; a change here moves both.

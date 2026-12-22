@@ -12,14 +12,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from support.job_owner import an_owner
+from support.score_jobs import ScoringRedis
 from support.take_evidence_builder import an_evidence_record
 from support.web_app import hold_a_worker_lease, publish_worker_heartbeat
 
 from songmaker_cli.acestep_state import worker_state_key
-from songmaker_cli.db.models import AceStepWorker, Album, Job, Song, User, Version
+from songmaker_cli.db.models import AceStepWorker, Album, Generation, Job, Song, User, Version
+from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.jobs.take_persistence import persist_generation_row, stored_generation_params
+from songmaker_cli.messages import Message
 from songmaker_cli.scheduler import FetchedGeneration
 
 ONLINE_GPU_WORKER_ID = "online-gpu-worker"
@@ -183,6 +187,45 @@ def patch_generation_dispatch(dto_or_side_effect, post_process=persist_via_post_
         patch("songmaker_cli.jobs.post_process_generation", side_effect=post_process),
         patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
     )
+
+
+def run_generation_with_doubles(
+    seeded_db, tmp_path: Path, dispatch, *, count: int = 1, post_process=persist_via_post_process,
+    redis: ScoringRedis | None = None, **task,
+) -> None:
+    """Run the seeded generate job with the GPU dispatch and the post-processing doubled.
+
+    ``task`` reaches the job as further keyword arguments.
+    """
+    from songmaker_cli.jobs import run_generation_job
+
+    dispatch_patch, post_process_patch, defaults = patch_generation_dispatch(dispatch, post_process)
+    with dispatch_patch, post_process_patch, defaults:
+        run_async(run_generation_job(
+            "j1", "s1", "v1", count, "u1", db_factory=seeded_db, audio_dir=tmp_path / "audio",
+            data_dir=tmp_path / "data",
+            redis=ScoringRedis(worker_running=False) if redis is None else redis,
+            target_model="sft",
+            owner=an_owner("o1"),
+            **task,
+        ))
+
+
+def saved_takes(factory: sessionmaker[Session]) -> list[Generation]:
+    """The takes of the seeded song."""
+    with factory() as session:
+        return session.query(Generation).filter_by(song_id="s1").all()
+
+
+def job_outcome(factory: sessionmaker[Session]) -> tuple[str, Message | None, str | None]:
+    """The seeded generate job's status and failure pair."""
+    with factory() as session:
+        job = get_job(session, "j1")
+        return job.status, job.error_message, job.error_type
+
+
+def files_under_audio(tmp_path: Path) -> set[Path]:
+    return {path for path in (tmp_path / "audio").rglob("*") if path.is_file()}
 
 
 def register_online_gpu_worker(factory: sessionmaker[Session]) -> None:

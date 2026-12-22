@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import Sequence
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-from agents.backend.fake_gateway import completion, tool_call, tool_round
+from agents.backend.fake_gateway import Reply, completion, tool_call, tool_round
+from agents.turn_events import FinalEvent
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from support.conversation_world import final_event, seed_owned_thunder_album, stream_events
@@ -16,6 +20,7 @@ from support.cowriter_gateway import (
     raises,
     signed_in_request,
 )
+from support.log_fields import logged_field_values
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -23,15 +28,25 @@ from support.web_app import (
     web_client,
 )
 
-from songmaker_cli.constants import CURRENT_SONG_FRESHNESS_NOTE
+from songmaker_cli.constants import (
+    COWRITER_MAX_SUMMARY_CHARS,
+    COWRITER_MIN_TAIL_TOKEN_BUDGET,
+    COWRITER_SUMMARY_TAG,
+    CURRENT_SONG_FRESHNESS_NOTE,
+)
+from songmaker_cli.cowriter.rolling_summary import SummarySection
 from songmaker_cli.db.models import (
     ChatMessage,
     Conversation,
+    ConversationSummary,
     Generation,
     Job,
     Song,
     User,
 )
+from songmaker_cli.db.queries.conversations import create_conversation
+from songmaker_cli.db.queries.settings import set_cowriter_tail_token_budget
+from songmaker_cli.timestamps import utcnow
 
 pytestmark = pytest.mark.integration
 
@@ -538,6 +553,399 @@ def test_a_turn_after_an_unanswered_one_keeps_the_message_it_left(
     with factory() as session:
         messages = session.query(ChatMessage).order_by(ChatMessage.created_at).all()
         assert [(m.role, m.content) for m in messages] == expected_history
+
+
+# ── the rolling summary ───────────────────────────────────────────────
+
+BUDGET = COWRITER_MIN_TAIL_TOKEN_BUDGET
+THE_TAIL_BUDGET = BUDGET // 2
+CHARS_PER_TOKEN = 4
+SUMMARIZER = "summarizer"
+THE_STORED_SUMMARY = "the stored summary of the first two messages"
+
+
+def _text_of_tokens(label: str, tokens: int) -> str:
+    """Text of exactly ``tokens`` tokens that starts with the unique ``label``."""
+    return f"{label} ".ljust(tokens * CHARS_PER_TOKEN, "x")
+
+
+def _a_summary(album_concept: str = "a lullaby album") -> str:
+    sections = {section: "kept" for section in SummarySection}
+    sections[SummarySection.ALBUM_CONCEPT] = album_concept
+    return "\n".join(f"<{name}>\n{body}\n</{name}>" for name, body in sections.items())
+
+
+def _seed_conversation(
+    factory, contents: Sequence[str], *, stored_through: int | None = None,
+) -> None:
+    """Store ``contents`` as the active conversation, a user message first, answering in turn.
+
+    A ``stored_through`` index makes ``THE_STORED_SUMMARY`` cover the messages up to it.
+    """
+    with factory() as session:
+        conversation = create_conversation(session, "u-test")
+        started = utcnow() - timedelta(hours=1)
+        rows = [
+            ChatMessage(
+                conversation_id=conversation.id,
+                role="assistant" if index % 2 else "user",
+                content=content,
+                created_at=started + timedelta(seconds=index),
+            )
+            for index, content in enumerate(contents)
+        ]
+        session.add_all(rows)
+        session.flush()
+        if stored_through is not None:
+            session.add(ConversationSummary(
+                conversation_id=conversation.id,
+                summary_text=THE_STORED_SUMMARY,
+                last_summarized_message_id=rows[stored_through].id,
+                message_count=stored_through + 1,
+                token_count=0,
+            ))
+        set_cowriter_tail_token_budget(session, BUDGET)
+        session.commit()
+
+
+def _long_history(count: int = 10, tokens: int = 250) -> list[str]:
+    return [_text_of_tokens(f"<<{index:02d}>>", tokens) for index in range(count)]
+
+
+def _stored_summary(factory) -> tuple[str, str | None] | None:
+    with factory() as session:
+        row = session.query(ConversationSummary).one_or_none()
+        return None if row is None else (row.summary_text, row.last_summarized_message_id)
+
+
+def _stored_message_ids(factory) -> list[str]:
+    with factory() as session:
+        return [m.id for m in session.query(ChatMessage).order_by(ChatMessage.created_at)]
+
+
+def _a_turn(client, message: str = "next") -> dict:
+    return final_event(stream_events(client.post("/api/chat/turn", json={"message": message})))
+
+
+def _what_the_summarizer_read(service, content: str) -> int:
+    (turn,) = service.turns_of(SUMMARIZER)
+    return sum(message["text"].count(content) for message in turn.messages)
+
+
+def test_a_long_history_reaches_the_turn_as_a_summary_and_a_tail_that_cover_it_once(
+    client, service,
+):
+    """Spec: REQ-COWRITER-06 -- over the token budget the turn gets a rolling summary and a
+    tail that together cover every historical message once."""
+    c, factory = client
+    history = _long_history()
+    _seed_conversation(factory, history)
+    service.replies(completion(_a_summary()), completion("ok"))
+
+    _a_turn(c)
+
+    folded, tail = history[:6], history[6:]
+    for content in folded:
+        assert _what_the_summarizer_read(service, content) == 1
+    for content in tail:
+        assert _what_the_summarizer_read(service, content) == 0
+    turn_messages = [message["text"] for message in service.turns_of("cowriter")[-1].messages]
+    assert turn_messages[0].startswith(f"<{COWRITER_SUMMARY_TAG}>\n{_a_summary()}")
+    assert turn_messages[1:-1] == tail
+    assert "next" in turn_messages[-1]
+
+
+def test_a_turn_within_the_budget_after_a_fold_sends_the_same_summary_and_first_tail_message(
+    client, service,
+):
+    """The summary block and the first tail message stay byte-identical between two folds."""
+    c, factory = client
+    _seed_conversation(factory, _long_history())
+    gateway = service.replies(completion(_a_summary()), completion("ok"))
+    _a_turn(c)
+    first = service.turns_of("cowriter")[-1].messages
+    second_gateway = service.replies(completion("ok again"))
+
+    _a_turn(c, "and then")
+
+    second = service.turns_of("cowriter")[-1].messages
+    assert (first[0], first[1]) == (second[0], second[1])
+    assert len(second_gateway.requests) == 1
+    assert len(gateway.requests) == 2
+
+
+def test_a_second_fold_reads_the_summary_so_far(client, service):
+    """Spec: REQ-COWRITER-08 -- the summarizer merges the previous summary with the new
+    messages."""
+    c, factory = client
+    _seed_conversation(factory, _long_history(12), stored_through=1)
+    service.replies(completion(_a_summary()), completion("ok"))
+
+    _a_turn(c)
+
+    (turn,) = service.turns_of(SUMMARIZER)
+    assert THE_STORED_SUMMARY in turn.messages[0]["text"]
+
+
+def test_a_complete_summary_is_stored_and_every_section_reaches_the_turn(client, service):
+    """Spec: REQ-COWRITER-08 -- the summary keeps the album concept, the locked and the open
+    decisions, the names and the characters, and the open questions."""
+    c, factory = client
+    _seed_conversation(factory, _long_history())
+    service.replies(completion(_a_summary()), completion("ok"))
+
+    _a_turn(c)
+
+    block = service.turns_of("cowriter")[-1].messages[0]["text"]
+    assert all(f"<{section}>" in block for section in SummarySection)
+    stored = _stored_summary(factory)
+    assert stored is not None
+    assert stored[0] == _a_summary()
+
+
+def test_a_section_with_nothing_in_it_is_accepted(client, service):
+    c, factory = client
+    _seed_conversation(factory, _long_history())
+    empty = "\n".join(f"<{section}>\n\n</{section}>" for section in SummarySection)
+    service.replies(completion(empty), completion("ok"))
+
+    _a_turn(c)
+
+    stored = _stored_summary(factory)
+    assert stored is not None
+    assert stored[0] == empty
+
+
+def _without(section: SummarySection) -> str:
+    return _a_summary().replace(f"<{section}>", "").replace(f"</{section}>", "")
+
+
+SUMMARIZER_FAILURES = {
+    "gateway 500": (Reply(status=500), ["unavailable"]),
+    "gateway busy": (Reply(status=429, headers={"Retry-After": "7"}), ["busy"]),
+    "budget spent": (
+        Reply(status=422, body=b'{"error": {"type": "budget_exceeded", "code": "422"}}'),
+        ["budget_spent"],
+    ),
+    **{
+        f"without {section.value.replace('_', ' ')}": (completion(_without(section)), [])
+        for section in SummarySection
+    },
+    "over the cap": (completion(_a_summary("x" * COWRITER_MAX_SUMMARY_CHARS)), []),
+}
+
+
+@pytest.mark.parametrize(
+    ("failing_reply", "logged_problems"),
+    SUMMARIZER_FAILURES.values(),
+    ids=list(SUMMARIZER_FAILURES),
+)
+def test_a_summary_that_fails_leaves_a_limited_tail_with_the_stored_summary_and_the_folded_words(
+    client, service, caplog, failing_reply, logged_problems,
+):
+    """Spec: REQ-COWRITER-07, REQ-COWRITER-08 -- the turn answers on a limited tail, a summary
+    that lacks a section is not kept, and the next turn asks the summarizer again."""
+    c, factory = client
+    history = _long_history(12)
+    _seed_conversation(factory, history, stored_through=1)
+    service.replies(failing_reply, completion("ok"))
+
+    with caplog.at_level(logging.WARNING):
+        final = _a_turn(c)
+
+    assert final["assistant_message"]["content"] == "ok"
+    assert logged_field_values(
+        caplog, "problem", event="cowriter_summary.failed",
+    ) == logged_problems
+    [reason] = logged_field_values(caplog, "reason", event="cowriter_summary.failed")
+    assert reason
+    sent = service.turns_of("cowriter")[-1].messages
+    leading = "".join(message["text"] for message in sent if message["text"] not in history)
+    assert THE_STORED_SUMMARY in leading
+    assert all(content in leading for content in history[2:8])
+    verbatim = [message["text"] for message in sent if message["text"] in history]
+    assert verbatim == history[8:]
+    assert sum(len(text) for text in verbatim) // CHARS_PER_TOKEN <= THE_TAIL_BUDGET
+    assert _stored_summary(factory) == (THE_STORED_SUMMARY, _stored_message_ids(factory)[1])
+
+    service.replies(completion(_a_summary()), completion("ok"))
+    _a_turn(c, "once more")
+    assert len(service.turns_of(SUMMARIZER)) == 2
+
+
+def test_a_paste_larger_than_the_budget_is_carried_word_for_word_and_folded_next_turn(
+    client, service,
+):
+    """Folding in pieces: no fold is skipped, and every earlier message is covered once."""
+    c, factory = client
+    smalls = [_text_of_tokens(f"<<{index:02d}>>", 100) for index in range(6)]
+    paste = _text_of_tokens("<<paste>>", 3_000)
+    reply = _text_of_tokens("<<reply>>", 25)
+    _seed_conversation(factory, [*smalls, paste, reply])
+    service.replies(
+        completion(_a_summary("first")), completion("ok"),
+        completion(_a_summary("second")), completion("ok"),
+    )
+
+    _a_turn(c)
+
+    (first_fold,) = service.turns_of(SUMMARIZER)
+    assert all(first_fold.messages[0]["text"].count(small) == 1 for small in smalls)
+    assert paste not in first_fold.messages[0]["text"]
+    sent = [message["text"] for message in service.turns_of("cowriter")[-1].messages]
+    assert sent[1:3] == [paste, reply]
+    first_boundary = _stored_summary(factory)
+    assert first_boundary is not None
+    assert first_boundary[1] == _stored_message_ids(factory)[5]
+
+    _a_turn(c, "after the paste")
+
+    second_fold = service.turns_of(SUMMARIZER)[1]
+    assert paste in second_fold.messages[0]["text"]
+    assert _stored_summary(factory) == (_a_summary("second"), _stored_message_ids(factory)[6])
+    after = [message["text"] for message in service.turns_of("cowriter")[-1].messages]
+    assert sum(len(text) for text in after[1:-1]) // CHARS_PER_TOKEN <= THE_TAIL_BUDGET
+
+
+def test_an_answered_turn_logs_where_its_summary_came_from_and_what_it_carried(
+    client, service, caplog,
+):
+    c, factory = client
+    paste = _text_of_tokens("<<paste>>", 3_000)
+    _seed_conversation(factory, [_text_of_tokens("<<00>>", 100), paste, "noted", "agreed"])
+    service.replies(completion(_a_summary()), completion("ok"))
+
+    with caplog.at_level(logging.INFO):
+        _a_turn(c)
+
+    assert logged_field_values(caplog, "summary_source", event="chat_turn.answered") == ["folded"]
+    assert logged_field_values(caplog, "carried_messages", event="chat_turn.answered") == [1]
+
+
+def test_a_streak_of_failures_keeps_every_request_bounded_and_a_success_catches_up(
+    client, service,
+):
+    """No fold is skipped: a summarizer that fails for many turns costs a bounded request each
+    time, and its first success carries the newest piece and keeps the older rest in a block."""
+    c, factory = client
+    _seed_conversation(factory, _long_history(14, tokens=150))
+    failing_turns = 12
+    replies: list[Reply] = []
+    for number in range(failing_turns):
+        replies += [Reply(status=500), completion(_text_of_tokens(f"<<reply-{number:02d}>>", 150))]
+    replies += [completion(_a_summary()), completion("done")]
+    service.replies(*replies)
+
+    for number in range(failing_turns):
+        _a_turn(c, _text_of_tokens(f"<<ask-{number:02d}>>", 150))
+    _a_turn(c, "finally")
+
+    bound = (
+        2 * COWRITER_MAX_SUMMARY_CHARS
+        + (BUDGET + THE_TAIL_BUDGET + 150) * CHARS_PER_TOKEN
+    )
+    cowriter_turns = service.turns_of("cowriter")
+    assert len(cowriter_turns) == failing_turns + 1
+    for turn in cowriter_turns:
+        assert sum(len(message["text"]) for message in turn.messages[:-1]) <= bound
+    final = [message["text"] for message in cowriter_turns[-1].messages]
+    with factory() as session:
+        history = [m.content for m in session.query(ChatMessage).order_by(ChatMessage.created_at)]
+    history = history[:-2]
+    piece = service.turns_of(SUMMARIZER)[-1].messages[0]["text"]
+    rest = final[1]
+    verbatim = final[2:-1]
+    assert rest.startswith(f"<{COWRITER_SUMMARY_TAG}>")
+    assert sum(len(text) for text in verbatim) // CHARS_PER_TOKEN <= BUDGET + THE_TAIL_BUDGET
+    folded = [content for content in history if content in piece]
+    in_the_rest = [content for content in history if content in rest]
+    carried_and_tail = [content for content in history if content in verbatim]
+    assert in_the_rest
+    assert folded + in_the_rest + carried_and_tail == history
+
+
+def test_a_turn_that_cannot_fold_for_an_unexpected_reason_ends_with_a_named_error(
+    client, service,
+):
+    c, factory = client
+    _seed_conversation(factory, _long_history())
+    service.behaves(raises(RuntimeError("kaboom")))
+
+    events = stream_events(c.post("/api/chat/turn", json={"message": "next"}))
+
+    assert any(e.get("type") == "error" and e.get("status") == 500 for e in events)
+    assert len(service.turns_of(SUMMARIZER)) == 1
+    assert service.turns_of("cowriter") == []
+    with factory() as session:
+        assert session.query(Job).filter_by(type="chat").one().status == "failed"
+    assert _stored_summary(factory) is None
+
+
+def test_the_summarizer_runs_while_no_database_connection_is_held(client, service):
+    c, factory = client
+    _seed_conversation(factory, _long_history())
+    held: list[int] = []
+
+    async def _answer(request, _person):
+        if request.agent == SUMMARIZER:
+            held.append(factory.kw["bind"].pool.checkedout())
+        yield FinalEvent(text=_a_summary())
+
+    service.behaves(_answer)
+
+    _a_turn(c)
+
+    assert held == [0]
+
+
+def test_the_last_stored_message_ends_the_cached_prefix_and_the_new_one_does_not(
+    client, service,
+):
+    c, factory = client
+    _a_turn(c, "first")
+
+    _a_turn(c, "second")
+
+    messages = service.last_turn.request.turn.messages
+    assert [(m.text, m.ends_cached_prefix) for m in messages[:2]] == [
+        ("first", False), ("ok", True),
+    ]
+    assert messages[2].ends_cached_prefix is False
+    with factory() as session:
+        stored = session.query(ChatMessage).order_by(ChatMessage.created_at).all()
+        assert stored[1].content == messages[1].text
+
+
+def test_the_first_message_of_a_conversation_marks_no_cached_prefix(client, service):
+    c, _factory = client
+
+    _a_turn(c, "first")
+
+    assert [m.ends_cached_prefix for m in service.last_turn.request.turn.messages] == [False]
+
+
+def test_a_turn_after_a_blank_reply_marks_the_last_message_that_has_text(client, service):
+    c, factory = client
+    _seed_conversation(factory, ["first", ""])
+
+    final = _a_turn(c, "second")
+
+    assert final["assistant_message"]["content"] == "ok"
+    messages = service.last_turn.request.turn.messages
+    assert [(m.text, m.ends_cached_prefix) for m in messages[:2]] == [("first", True), ("", False)]
+
+
+def test_a_folded_turn_marks_its_last_stored_message(client, service):
+    c, factory = client
+    history = _long_history()
+    _seed_conversation(factory, history)
+    service.replies(completion(_a_summary()), completion("ok"))
+
+    _a_turn(c)
+
+    messages = service.turns_of("cowriter")[-1].request.turn.messages
+    assert [m.ends_cached_prefix for m in messages] == [False] * (len(messages) - 2) + [True, False]
+    assert messages[-2].text == history[-1]
 
 
 # ── /api/conversations ────────────────────────────────────────────────
