@@ -807,16 +807,11 @@ def test_shared_audio_lookups_authorize_canonical_missing_names_before_file_chec
     assert checked_paths == []
 
 
-def _audio_url(client: TestClient, audio_path: str) -> str:
-    return audio_path
-
-
 def _cache_directives(
     sharing_app: TestClient,
     share_path: str | None,
     audio_path: str,
     seed: Callable | None,
-    resolve_audio_url: Callable[[TestClient, str], str],
 ) -> set[str]:
     if seed is not None:
         with sharing_app.app.state.ctx.db() as session:
@@ -829,7 +824,7 @@ def _cache_directives(
         audio_path = audio_path.format(slug=slug)
         client = web_client(sharing_app.app, cookies={})
 
-    response = client.get(resolve_audio_url(client, audio_path))
+    response = client.get(audio_path)
 
     assert response.status_code == 200
     return {directive.strip() for directive in response.headers["cache-control"].split(",")}
@@ -864,7 +859,7 @@ def test_generation_audio_is_cached_for_good_by_the_listeners_browser_only(
     audio_path: str,
     seed: Callable | None,
 ) -> None:
-    directives = _cache_directives(sharing_app, share_path, audio_path, seed, _audio_url)
+    directives = _cache_directives(sharing_app, share_path, audio_path, seed)
 
     assert {"private", "immutable"} <= directives
     max_age = next(d for d in directives if d.startswith("max-age="))

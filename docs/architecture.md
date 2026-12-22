@@ -565,13 +565,13 @@ nothing: no toast, no notice, no Retry.
 rule, its order, the bounded scan for playable takes (`LIBRARY_POOL_SCAN_LIMIT`, one more playable
 take than the pool holds), and the per-user limiter that fails closed. It decides a take's playability itself: a
 bucket take is playable exactly when its row has a measured length, a claim take when its file
-opens and reads one. It imports nothing from `queue_streams.py`; `.importlinter` proves the
-import rule, and `tests/songmaker_cli/test_library_pool.py` and `tests/songmaker_cli/test_library_pool_scan.py`
-prove the pool, the scan-window refusal included.
+opens and reads one. It imports nothing from `queue_streams.py`.
+`tests/songmaker_cli/test_library_pool.py` and `tests/songmaker_cli/test_library_pool_scan.py` prove
+the pool, the scan-window refusal included.
 
-Earlier builds left snapshots in the object store's bucket (`SONGMAKER_S3_BUCKET`, reached
-through `object_store.py`, the one module that owns boto3) under `queue-streams/` as
-`<id>.json` and `<id>.mp3`; no route reads or writes the prefix. The sweep (in the
+Earlier builds left snapshots in the object store's bucket (`SONGMAKER_S3_BUCKET`, without which the
+web refuses to start; reached through `object_store.py`, the one module that owns boto3) under
+`queue-streams/` as `<id>.json` and `<id>.mp3`; no route reads or writes the prefix. The sweep (in the
 maintenance loop, whose failure shows in `/health/details`) removes the objects of expired or
 unreadable records, then every object under the prefix of no live snapshot older than 24 hours,
 then evicts the oldest snapshots once their audio exceeds 1 GiB. A record is read for its
