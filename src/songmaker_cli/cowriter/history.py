@@ -120,7 +120,8 @@ async def compact_conversation(
     the oldest fold into the summary, in one piece of up to ``budget`` tokens a turn, until
     about half the budget is left. The newest piece of what is still unfolded then rides word
     for word before the tail, and anything older in a deterministic block. When the summarizer
-    fails, the stored summary stays whole and the block holds the words of everything unfolded.
+    fails, the stored summary stays whole and the block holds the newest words of everything
+    unfolded, up to ``COWRITER_MAX_SUMMARY_CHARS`` characters.
     """
     if _message_tokens(messages) <= budget:
         return _unfolded(messages, None)

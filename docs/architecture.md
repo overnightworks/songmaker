@@ -984,13 +984,14 @@ starts no job. The turn then runs as a task of its own through
    concept, locked decisions, open decisions, names and characters, open
    questions) within `COWRITER_MAX_SUMMARY_CHARS`. When the summarizer is
    unavailable, busy, over its budget or rejected, the turn continues on a
-   fallback, the stored summary whole, the words of the unfolded messages and a
-   tail of about half the budget; nothing is stored, the log shows
+   fallback, the stored summary whole, the newest `COWRITER_MAX_SUMMARY_CHARS`
+   characters of the unfolded messages' words and a tail of about half the budget;
+   nothing is stored, the log shows
    `cowriter_summary.failed` and the next turn asks again. A stored summary that
    is a plain concatenation, without the sections, rides as it is until its next
    fold takes it as the previous summary. An unexpected failure ends the turn with
-   `chat_error`. Each turn logs its `summary_source` (none, stored, folded or
-   fallback). The last stored message before the turn's own that has text carries
+   `chat_error`. Each answered turn logs its `summary_source` (none, stored,
+   folded or fallback). The last stored message before the turn's own that has text carries
    `TurnMessage.ends_cached_prefix`, so the provider's cache holds the system
    text, the tools and that history for five minutes; a fallback turn changes
    its earlier-words block each turn and caches less.
