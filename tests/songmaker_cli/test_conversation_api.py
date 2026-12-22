@@ -812,7 +812,7 @@ def test_an_answered_turn_logs_where_its_summary_came_from_and_what_it_carried(
 ):
     c, factory = client
     paste = _text_of_tokens("<<paste>>", 3_000)
-    _seed_conversation(factory, [_text_of_tokens("<<00>>", 100), paste, "noted"])
+    _seed_conversation(factory, [_text_of_tokens("<<00>>", 100), paste, "noted", "agreed"])
     service.replies(completion(_a_summary()), completion("ok"))
 
     with caplog.at_level(logging.INFO):
