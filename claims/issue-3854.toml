@@ -1,5 +1,5 @@
 claim_id = "efe10a6b7011438890d671a197ced778"
-agent = "Claude 90a20e9e-1566-46e7-a29e-68807242947c"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
 role = "builder"
 base = "56994357963ded5b15bb4d478bf11bd304696e7e"
 branch = "claude/issue-3854-a-hung-mp3-encode-ends-a-job-s-time-limi"
