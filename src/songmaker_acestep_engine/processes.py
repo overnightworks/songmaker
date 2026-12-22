@@ -16,7 +16,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
-# The environment variables no child process is handed. A direct run and the tests pass secrets as
+# The names removed from a child process's environment: by environment_without_secrets() before a
+# program starts, and by the scorer child from its own. A direct run and the tests pass secrets as
 # variables. A login is removed as a pair: the name half is no secret on its own, but handing a
 # child one half of a credential buys nothing.
 #
