@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import struct
 import subprocess
 from pathlib import Path
@@ -11,6 +10,7 @@ from typing import Callable
 import numpy as np
 import pytest
 from mutagen.id3 import ID3
+from support.ffmpeg_binary import put_ffmpeg_stand_in_on_path
 from support.log_fields import logged_events
 
 from songmaker_audio_engine.audio_io import (
@@ -191,12 +191,7 @@ def test_encode_mp3_writes_one_ended_line_and_no_started_line(
 def test_encode_mp3_ffmpeg_failure_writes_one_failed_ended_line(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    stub_dir = tmp_path / "bin"
-    stub_dir.mkdir()
-    stub = stub_dir / "ffmpeg"
-    stub.write_text("#!/bin/sh\nexit 1\n")
-    stub.chmod(0o755)
-    monkeypatch.setenv("PATH", str(stub_dir))
+    put_ffmpeg_stand_in_on_path(tmp_path, monkeypatch, "exit 1")
     signal = np.zeros(100, dtype=np.float64)
     other_signal = signal.copy()
     output_path = str(tmp_path / "test.mp3")
@@ -240,11 +235,7 @@ def test_encode_mp3_ffmpeg_failure(tmp_path: Path) -> None:
 def test_an_ffmpeg_that_never_ends_fails_the_encode_and_leaves_no_temporary_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stand_in = tmp_path / "bin" / "ffmpeg"
-    stand_in.parent.mkdir()
-    stand_in.write_text("#!/bin/sh\nexec sleep 5\n")
-    stand_in.chmod(0o700)
-    monkeypatch.setenv("PATH", f"{stand_in.parent}{os.pathsep}{os.environ['PATH']}")
+    put_ffmpeg_stand_in_on_path(tmp_path, monkeypatch, "exec sleep 5")
     monkeypatch.setattr("songmaker_audio_engine.audio_io.MP3_ENCODE_TIMEOUT_SECONDS", 0.2)
     out_dir = tmp_path / "out"
     out_dir.mkdir()

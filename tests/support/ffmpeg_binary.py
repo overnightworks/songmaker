@@ -1,4 +1,4 @@
-"""The lockfile's ffmpeg, reachable as `ffmpeg` on PATH for the tests that request it."""
+"""What tests put on PATH as `ffmpeg`: the lockfile's build, or a stand-in shell script."""
 
 from __future__ import annotations
 
@@ -18,6 +18,17 @@ def _locked_ffmpeg_executable() -> Path:
         "unset IMAGEIO_FFMPEG_EXE and remove any conda ffmpeg so the locked build is used"
     )
     return executable
+
+
+def put_ffmpeg_stand_in_on_path(
+    directory: Path, monkeypatch: pytest.MonkeyPatch, script: str,
+) -> None:
+    """Put a shell script as `ffmpeg` in a directory under ``directory``, ahead of PATH."""
+    stand_in = directory / "stand-in-ffmpeg" / "ffmpeg"
+    stand_in.parent.mkdir()
+    stand_in.write_text(f"#!/bin/sh\n{script}\n")
+    stand_in.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{stand_in.parent}{os.pathsep}{os.environ['PATH']}")
 
 
 @pytest.fixture

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 import pytest
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
+from support.ffmpeg_binary import put_ffmpeg_stand_in_on_path
 from support.generation_job_world import (
     files_under_audio,
     job_outcome,
@@ -20,7 +20,7 @@ from support.generation_job_world import (
 )
 
 from songmaker_audio_engine import write_stereo_wav
-from songmaker_audio_engine.errors import MasteringError
+from songmaker_cli.db.models import Generation
 from songmaker_cli.jobs.generation import post_process_generation
 
 pytestmark = pytest.mark.integration
@@ -28,18 +28,32 @@ pytestmark = pytest.mark.integration
 SAMPLE_RATE = 48000
 
 
-def _fetching_takes(tmp_path: Path):
-    """A dispatch whose every call hands over one second of a tone as the fetched take."""
+def _fetching_takes(tmp_path: Path, *, frames: int = SAMPLE_RATE):
+    """A dispatch whose every call hands over ``frames`` of a tone as the fetched take."""
     fetched: list[Path] = []
 
     async def dispatch(**_kwargs):
         path = tmp_path / f"music-take-{len(fetched)}.wav"
-        tone = 0.2 * np.sin(2 * np.pi * 220 * np.arange(SAMPLE_RATE) / SAMPLE_RATE)
+        tone = 0.2 * np.sin(2 * np.pi * 220 * np.arange(frames) / SAMPLE_RATE)
         write_stereo_wav(str(path), tone, tone.copy(), SAMPLE_RATE)
         fetched.append(path)
         return make_generation_dto(audio_path=str(path))
 
     return dispatch
+
+
+_ENCODES_ONLY_ONCE = """\
+for output; do :; done
+[ -e "$0.ran" ] && exit 1
+: > "$0.ran"
+echo mp3 > "$output"
+"""
+
+
+def _files_of(tmp_path: Path, take: Generation) -> set[Path]:
+    """The take's raw WAV, master WAV and MP3."""
+    mp3 = tmp_path / "audio" / take.mp3_path
+    return {mp3, tmp_path / "audio" / take.wav_path, mp3.with_suffix(".raw.wav")}
 
 
 def _unreachable_database() -> OperationalError:
@@ -77,17 +91,22 @@ def _save_through(db_factory):
 
 
 @pytest.mark.parametrize(
-    "failing_step", ["master_audio", "encode_mp3"], ids=["mastering fails", "the encode fails"],
+    ("frames", "ffmpeg_script"),
+    [(0, None), (SAMPLE_RATE, "exit 1")],
+    ids=["mastering fails", "the encode fails"],
 )
 def test_a_take_that_fails_after_its_first_file_leaves_no_file_and_no_row(
-    failing_step: str, seeded_db, tmp_path: Path,
+    frames: int, ffmpeg_script: str | None, seeded_db, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    if ffmpeg_script is not None:
+        put_ffmpeg_stand_in_on_path(tmp_path, monkeypatch, ffmpeg_script)
     files_before = files_under_audio(tmp_path)
 
-    with patch(f"songmaker_cli.generate.{failing_step}", side_effect=MasteringError("gave up")):
-        run_generation_with_doubles(
-            seeded_db, tmp_path, _fetching_takes(tmp_path), post_process=post_process_generation,
-        )
+    run_generation_with_doubles(
+        seeded_db, tmp_path, _fetching_takes(tmp_path, frames=frames),
+        post_process=post_process_generation,
+    )
 
     assert files_under_audio(tmp_path) == files_before
     assert saved_takes(seeded_db) == []
@@ -127,25 +146,15 @@ def test_a_take_whose_check_the_database_cannot_answer_keeps_its_files_and_says_
 
 
 def test_a_saved_take_keeps_its_files_when_the_jobs_next_take_fails(
-    seeded_db, tmp_path: Path,
+    seeded_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    encoded: list[str] = []
+    put_ffmpeg_stand_in_on_path(tmp_path, monkeypatch, _ENCODES_ONLY_ONCE)
 
-    def encode_only_the_first(_left, _right, mp3_path: str, **_options) -> None:
-        if encoded:
-            raise MasteringError("gave up")
-        Path(mp3_path).write_bytes(b"encoded")
-        encoded.append(mp3_path)
-
-    with patch("songmaker_cli.generate.encode_mp3", side_effect=encode_only_the_first):
-        run_generation_with_doubles(
-            seeded_db, tmp_path, _fetching_takes(tmp_path), count=2,
-            post_process=post_process_generation,
-        )
+    run_generation_with_doubles(
+        seeded_db, tmp_path, _fetching_takes(tmp_path), count=2,
+        post_process=post_process_generation,
+    )
 
     [take] = saved_takes(seeded_db)
-    audio_dir = tmp_path / "audio"
-    mp3 = audio_dir / take.mp3_path
-    saved_files = {mp3, audio_dir / take.wav_path, mp3.with_suffix(".raw.wav")}
-    assert saved_files <= files_under_audio(tmp_path)
+    assert _files_of(tmp_path, take) <= files_under_audio(tmp_path)
     assert job_outcome(seeded_db)[0] == "partial"
