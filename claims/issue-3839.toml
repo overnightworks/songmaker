@@ -1,5 +1,5 @@
 claim_id = "bb615f3fb9b34d48b24c828b5f0d2c6b"
-agent = "Claude 90a20e9e-1566-46e7-a29e-68807242947c"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
 role = "builder"
 base = "04ad6b90026912149962802c154f1f4129ffa9c2"
 branch = "claude/issue-3839-rolling-summary"
