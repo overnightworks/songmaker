@@ -229,7 +229,7 @@ def _add_take(
 def _add_cowriter_message(
     session, *, song_id: str, author: str, created_at: datetime, role: str = "user",
 ) -> None:
-    conversation = Conversation(user_id=author)
+    conversation = Conversation(user_id=author, archived_at=created_at)
     session.add(conversation)
     session.flush()
     session.add(ChatMessage(

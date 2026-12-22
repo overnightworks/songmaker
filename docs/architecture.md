@@ -1204,7 +1204,7 @@ User (id = Keycloak subject, username, role: admin|user)
 
 Also: UserSession, Playlist (slug — globally unique, share_slug?, is_shared), PlaylistEntry,
       GenerationPreset, AvailableModel, RateLimitSetting,
-      Conversation / ConversationSummary / ChatMessage (global co-writer thread),
+      Conversation / ConversationSummary / ChatMessage (global co-writer thread; one unarchived Conversation per user, held by the partial unique index `uq_conversations_one_active_per_user` and the per-person advisory lock `OwnerLock.CONVERSATIONS` that both writers of a new one take),
       CowriterSongMemory, CowriterAlbumMemory,
       EvidenceAnchor (day PK, root SHA-256, ordered leaf SHA-256s) / EvidenceAnchorProof (an OpenTimestamps proof of the root, appended per upgrade)
 ```

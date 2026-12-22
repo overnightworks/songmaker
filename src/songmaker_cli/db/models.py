@@ -25,6 +25,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 from webauth.ports import MAX_ACCOUNT_LANGUAGE_CHARS, AccountKind
@@ -575,11 +576,17 @@ class RateLimitSetting(Base):
 
 class Conversation(Base):
     """A user-scoped chat session. Each user has at most one active (non-archived)
-    conversation at a time; "new conversation" archives the current one and starts
-    a fresh row. Messages attach via ``ChatMessage.conversation_id``.
+    conversation at a time, held by a partial unique index; "new conversation" archives
+    the current one and starts a fresh row. Messages attach via ``ChatMessage.conversation_id``.
     """
 
     __tablename__ = "conversations"
+    __table_args__ = (
+        Index(
+            "uq_conversations_one_active_per_user", "user_id",
+            unique=True, postgresql_where=text("archived_at IS NULL"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(

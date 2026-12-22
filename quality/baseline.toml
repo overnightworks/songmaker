@@ -296,10 +296,7 @@ tests = 1
 "tests/songmaker_cli/test_cleanup_generation_retention_lock_postgres.py" = { helpers = 3 }
 "tests/songmaker_cli/test_cleanup_purge_lock_postgres.py" = { helpers = 1 }
 "tests/songmaker_cli/test_config.py" = { twins = 2 }
-"tests/songmaker_cli/test_conversation_api.py" = { helpers = 1 }
 "tests/songmaker_cli/test_conversation_api_gateway_turn.py" = { helpers = 1 }
-"tests/songmaker_cli/test_conversation_api_memory.py" = { helpers = 1 }
-"tests/songmaker_cli/test_conversation_api_takes.py" = { helpers = 1 }
 "tests/songmaker_cli/test_cover_runner_through_gateway.py" = { helpers = 1 }
 "tests/songmaker_cli/test_db.py" = { twins = 2, helpers = 2 }
 "tests/songmaker_cli/test_health_api_readiness_across_processes.py" = { helpers = 1 }
