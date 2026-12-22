@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
-from songmaker_acestep_worker.constants import SECRET_ENV_KEYS
+from songmaker_acestep_engine.processes import SECRET_ENV_KEYS
 from songmaker_acestep_worker.model_cache import LoadedModel
 from songmaker_acestep_worker.subprocess_runner import (
     SubprocessHandle,

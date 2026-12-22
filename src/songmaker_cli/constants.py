@@ -395,29 +395,3 @@ class LimiterFailurePolicy(StrEnum):
 
     FAIL_OPEN = "fail_open"
     FAIL_CLOSED = "fail_closed"
-
-
-# Env var names stripped from the environment of every child process this
-# package spawns (the scoring subprocess, in scoring/subprocess_runner.py). The
-# songmaker_acestep_worker package keeps an identical tuple of the same name in
-# songmaker_acestep_worker/constants.py (it cannot import this module, see the
-# independent-packages contract in .importlinter); the parity test pins them equal.
-#
-# A login is scrubbed as a pair. The name half is no secret on its own, but
-# handing a child process one half of a credential is pointless generosity —
-# hence POSTGRES_USER beside its password. Every key here
-# is a declared Settings field, so a process started from an exported .env
-# really does carry it in os.environ.
-SECRET_ENV_KEYS: Final[tuple[str, ...]] = (
-    "ANTHROPIC_API_KEY",
-    "XAI_API_KEY",
-    "OPENAI_API_KEY",
-    "SESSION_SECRET",
-    "SONGMAKER_INTERNAL_TOKEN",
-    "SONGMAKER_MONITORING_TOKEN",
-    "DATABASE_URL",
-    "REDIS_URL",
-    "POSTGRES_USER",
-    "POSTGRES_PASSWORD",
-    "HF_TOKEN",
-)
