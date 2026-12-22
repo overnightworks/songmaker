@@ -1,6 +1,6 @@
 """Structured results of the co-writer's hand tools.
 
-Each tool in ``tools.py`` returns one of these models, so the co-writer
+Each tool in ``tool_bodies.py`` returns one of these models, so the co-writer
 receives typed, serialisable data instead of free-form dicts.
 """
 from __future__ import annotations

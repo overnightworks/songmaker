@@ -307,8 +307,8 @@ def _transcribe(factory) -> None:
 
 
 def test_a_verdict_saved_over_a_stale_take_keeps_the_scoring_runs_new_keys(scored_generation):
+    from songmaker_cli.cowriter import acting_user as auth
     from songmaker_cli.cowriter.tools import execute_cowriter_tool
-    from songmaker_cli.mcp_server import auth
 
     _transcribe(scored_generation)
     with scored_generation() as stale, scored_generation() as scoring:
@@ -332,8 +332,8 @@ def test_a_verdict_saved_over_a_stale_take_keeps_the_scoring_runs_new_keys(score
 def test_a_refreshed_scoring_run_over_a_stale_take_keeps_the_committed_verdict(
     scored_generation,
 ):
+    from songmaker_cli.cowriter import acting_user as auth
     from songmaker_cli.cowriter.tools import execute_cowriter_tool
-    from songmaker_cli.mcp_server import auth
 
     _transcribe(scored_generation)
     with scored_generation() as stale, scored_generation() as verdict:

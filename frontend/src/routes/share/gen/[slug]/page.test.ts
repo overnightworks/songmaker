@@ -1,4 +1,5 @@
 import { mount, tick, unmount } from 'svelte';
+import { openSharePage } from '#lib/test-utils/share-page.ts';
 import { words } from '#lib/words/en.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WhisperCue } from '#lib/api/types.ts';
@@ -184,21 +185,14 @@ describe('shared generation (take) page', () => {
 });
 
 describe('shared generation (take) AI mark', () => {
-	async function openWith(response: unknown): Promise<HTMLElement> {
-		mockFetch.mockReturnValueOnce(response);
-		const target = document.createElement('div');
-		document.body.appendChild(target);
-		component = mount(Page, { target });
-		await tick();
-		return target;
-	}
-
 	it.each([
 		['with a playable take', sharedTakePayload()],
 		['without a playable take', sharedTakePayload({ audio_url: null, generation_id: null })],
 		['without a cover', sharedTakePayload({ album_cover: null })]
 	])('shows the mark %s', async (_state, payload) => {
-		const target = await openWith(
+		const target = await openSharePage(
+			Page,
+			mockFetch,
 			Promise.resolve({ ok: true, status: 200, json: async () => payload })
 		);
 
@@ -210,9 +204,8 @@ describe('shared generation (take) AI mark', () => {
 		['while loading', new Promise(() => {})],
 		['after an error', Promise.resolve({ ok: false, status: 500 })]
 	])('shows nothing of the item %s', async (_state, response) => {
-		const target = await openWith(response);
+		const target = await openSharePage(Page, mockFetch, response);
 
-		await vi.waitFor(() => expect(target.querySelector('h1')).not.toBeNull());
 		expect(target.textContent).not.toContain('Solo Track');
 		expect(target.textContent).not.toContain(words['aiNotice.generated']);
 	});

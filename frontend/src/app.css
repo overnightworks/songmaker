@@ -248,6 +248,21 @@ button {
 	border-bottom: 1px solid var(--border);
 }
 
+/* The boxed value field of a recipe row: its inputs, selects and picker trigger. */
+.kv input,
+.kv select,
+.field-box {
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: var(--hitbox-frequent);
+	padding: var(--input-padding);
+	border: 1px solid var(--border);
+	border-radius: var(--input-radius);
+	background: var(--bg);
+	color: var(--text);
+	font-size: var(--input-font-size);
+}
+
 .kv > .k {
 	flex: 1;
 	min-width: 0;

@@ -77,12 +77,6 @@ def stranger_client(tmp_path: Path, extra_pg_factory):
     return web, attach_cowriter_gateway(web, factory, tmp_path, "u-spy")
 
 
-@pytest.fixture
-def service(client, tmp_path: Path) -> CowriterStack:
-    c, factory = client
-    return attach_cowriter_gateway(c, factory, tmp_path, "u-test")
-
-
 def _turn(client, payload: dict):
     return client.post("/api/chat/turn", json=payload)
 

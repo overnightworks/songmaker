@@ -33,34 +33,9 @@ import { toasts } from './toast';
 import type { JobStatus } from '#lib/api/client.ts';
 import { ApiError } from '#lib/api/fetch.ts';
 import { deferred } from '#lib/test-utils/deferred.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 
 const SAFE_RECONNECT_ADVANCE_MS = SSE_RECONNECT_MAX_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO);
-
-// Only what the store reads of an EventSource; `jobs.test.ts` keeps its own
-// fake, which that file does not export.
-class FakeJobStream {
-	static instances: FakeJobStream[] = [];
-	onopen: (() => void) | null = null;
-	onmessage: ((event: MessageEvent) => void) | null = null;
-	onerror: (() => void) | null = null;
-	closed = false;
-
-	constructor(readonly url: string) {
-		FakeJobStream.instances.push(this);
-	}
-
-	close(): void {
-		this.closed = true;
-	}
-
-	say(job: JobStatus): void {
-		this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(job) }));
-	}
-
-	fail(): void {
-		this.onerror?.();
-	}
-}
 
 function reported(cause: string): JobStatus['error_message'] {
 	return { key: 'jobFailure.workerReported', values: { cause } };
@@ -82,8 +57,8 @@ function generateJob(overrides: Partial<JobStatus> = {}): JobStatus {
 	};
 }
 
-function streamOf(jobId: string): FakeJobStream {
-	const stream = FakeJobStream.instances.findLast((candidate) => candidate.url.includes(jobId));
+function streamOf(jobId: string): FakeJobEventSource {
+	const stream = FakeJobEventSource.sources.findLast((candidate) => candidate.url.includes(jobId));
 	if (stream === undefined) throw new Error(`no stream opened for ${jobId}`);
 	return stream;
 }
@@ -110,8 +85,8 @@ beforeEach(() => {
 	mockFetchLastFailedGeneration.mockReset();
 	mockFetchActiveGeneration.mockReset();
 	mockFetchJob.mockReset();
-	FakeJobStream.instances = [];
-	vi.stubGlobal('EventSource', FakeJobStream);
+	FakeJobEventSource.sources.length = 0;
+	vi.stubGlobal('EventSource', FakeJobEventSource);
 	vi.useFakeTimers();
 });
 
@@ -128,7 +103,7 @@ describe('two songs generating at once', () => {
 	});
 
 	it("changes only a job's own progress when it speaks", () => {
-		streamOf('j-a').say(generateJob({ id: 'j-a', progress: 0.5 }));
+		streamOf('j-a').emit(generateJob({ id: 'j-a', progress: 0.5 }));
 
 		expect(progressByJob()).toEqual({ 'j-a': 0.5, 'j-b': 0.2 });
 	});
@@ -146,7 +121,7 @@ describe('two songs generating at once', () => {
 	it("holds only the ended job's card for its take", async () => {
 		mockRequestSongRefresh.mockReturnValue(new Promise<void>(() => {}));
 
-		streamOf('j-a').say(generateJob({ id: 'j-a', status: 'completed', progress: 1 }));
+		streamOf('j-a').emit(generateJob({ id: 'j-a', status: 'completed', progress: 1 }));
 		await vi.advanceTimersByTimeAsync(0);
 
 		expect(get(activeJobs).map((active) => [active.job.id, active.awaitingTakes])).toEqual([
@@ -167,13 +142,13 @@ describe('two songs generating at once', () => {
 		streamOf('j-a').fail();
 		streamOf('j-b').fail();
 		removeJob('j-a');
-		const opened = FakeJobStream.instances.length;
+		const opened = FakeJobEventSource.sources.length;
 
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
 
-		expect(FakeJobStream.instances).toHaveLength(opened + 1);
+		expect(FakeJobEventSource.sources).toHaveLength(opened + 1);
 		expect(streamOf('j-b').closed).toBe(false);
-		streamOf('j-b').say(generateJob({ id: 'j-b', progress: 0.9 }));
+		streamOf('j-b').emit(generateJob({ id: 'j-b', progress: 0.9 }));
 		expect(progressByJob()).toEqual({ 'j-b': 0.9 });
 	});
 
@@ -181,11 +156,11 @@ describe('two songs generating at once', () => {
 		streamOf('j-a').fail();
 		streamOf('j-b').fail();
 		removeJob('j-a');
-		const opened = FakeJobStream.instances.length;
+		const opened = FakeJobEventSource.sources.length;
 
 		window.dispatchEvent(new Event('online'));
 
-		expect(FakeJobStream.instances).toHaveLength(opened + 1);
+		expect(FakeJobEventSource.sources).toHaveLength(opened + 1);
 		expect(streamOf('j-b').closed).toBe(false);
 	});
 });
@@ -209,7 +184,7 @@ describe('a job removed while its re-read is in flight', () => {
 		mockFetchJob.mockReturnValue(reread.promise);
 		trackJob(generateJob(), { songId: 'song-1' });
 		await spendTheBudgetOnline('j1');
-		const opened = FakeJobStream.instances.length;
+		const opened = FakeJobEventSource.sources.length;
 
 		removeJob('j1');
 		settle(reread);
@@ -218,7 +193,7 @@ describe('a job removed while its re-read is in flight', () => {
 
 		await vi.advanceTimersByTimeAsync(SAFE_RECONNECT_ADVANCE_MS);
 		expect(get(activeJobs)).toEqual([]);
-		expect(FakeJobStream.instances).toHaveLength(opened);
+		expect(FakeJobEventSource.sources).toHaveLength(opened);
 	});
 });
 
@@ -239,7 +214,7 @@ describe('a take-arrival wait superseded while offline', () => {
 		mockRequestSongRefresh.mockResolvedValue(undefined);
 		trackJob(generateJob(), { songId: 'song-1' });
 		reportResourceStreamReachable(false);
-		streamOf('j1').say(generateJob({ status: 'completed', progress: 1 }));
+		streamOf('j1').emit(generateJob({ status: 'completed', progress: 1 }));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(get(activeJobs).map((active) => active.awaitingTakes)).toEqual([true]);
 		const refreshes = mockRequestSongRefresh.mock.calls.length;
@@ -261,7 +236,7 @@ describe('a failure hydration in flight while a live failure arrives', () => {
 
 		trackJob(generateJob(), {});
 		trackJob(generateJob(), { songId: 'song-1' });
-		streamOf('j1').say(generateJob({ status: 'failed', error_message: reported('live cause') }));
+		streamOf('j1').emit(generateJob({ status: 'failed', error_message: reported('live cause') }));
 		await vi.advanceTimersByTimeAsync(0);
 		hydration.resolve({
 			job: generateJob({ id: 'j-old', status: 'failed', error_message: reported('old cause') })

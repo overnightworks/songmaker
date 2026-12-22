@@ -7,10 +7,10 @@ import pytest
 from support.cover_album_world import album_owner, seed_cover_albums
 from support.session_ids import a_session_id
 
+from songmaker_cli.cowriter import tool_bodies as tools
 from songmaker_cli.db.models import Job
 from songmaker_cli.db.queries.auth import create_session
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.mcp_server import tools
 
 pytestmark = pytest.mark.integration
 
@@ -80,7 +80,7 @@ def test_suggest_album_cover_surfaces_the_admission_owner_errors(
         db_session.commit()
     session_id = _signed_in(db_session, owner.id)
 
-    with pytest.raises(tools.MCPToolError, match=message):
+    with pytest.raises(tools.CowriterToolError, match=message):
         tools.tool_suggest_album_cover(
             db_session, owner, album_id=album_id, session_id=session_id,
         )
@@ -90,7 +90,7 @@ def test_suggest_album_cover_refuses_a_caller_without_a_browser_session(db_sessi
     """A tool call outside a bound web turn fails closed: a tool error and no job."""
     owner = album_owner(db_session)
 
-    with pytest.raises(tools.MCPToolError, match="need a browser login"):
+    with pytest.raises(tools.CowriterToolError, match="need a browser login"):
         tools.tool_suggest_album_cover(
             db_session, owner, album_id="alice-album", session_id=None,
         )

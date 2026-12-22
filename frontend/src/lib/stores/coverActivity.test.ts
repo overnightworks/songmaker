@@ -1,11 +1,8 @@
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-	coverJob,
-	coverSuggestions,
-	FakeJobEventSource
-} from '#lib/test-utils/album-cover-editor.ts';
+import { coverJob, coverSuggestions } from '#lib/test-utils/album-cover-editor.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { deferred } from '#lib/test-utils/deferred.ts';
 import {
 	beginCoverSave,

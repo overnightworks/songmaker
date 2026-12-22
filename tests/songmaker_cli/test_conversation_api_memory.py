@@ -9,7 +9,6 @@ from agents.backend.fake_gateway import completion
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from support.conversation_world import seed_rock_album, stream_events
-from support.cowriter_gateway import CowriterStack, attach_cowriter_gateway
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli.constants import (
@@ -51,12 +50,6 @@ def stranger_client(tmp_path: Path, pg_factory) -> tuple[TestClient, sessionmake
         user=make_authenticated_user("u-spy", username="u-u-spy"),
     )
     return web_client(app), pg_factory
-
-
-@pytest.fixture
-def service(client, tmp_path: Path) -> CowriterStack:
-    c, factory = client
-    return attach_cowriter_gateway(c, factory, tmp_path, "u-test")
 
 
 def test_compose_turn_context_keeps_named_scopes_once():

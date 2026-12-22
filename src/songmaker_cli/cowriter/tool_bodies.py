@@ -28,6 +28,15 @@ from songmaker_cli.cover_suggestions import (
     CoverSuggestionRequestError,
     request_cover_suggestions,
 )
+from songmaker_cli.cowriter.tool_results import (
+    AlbumSummary,
+    CoverSuggestionRequestResult,
+    GenerationDetail,
+    SongDetail,
+    SongSummary,
+    VersionSummary,
+    WriteResult,
+)
 from songmaker_cli.db.models import Song
 from songmaker_cli.db.queries.albums import get_album, list_albums
 from songmaker_cli.db.queries.auth import record_audit
@@ -53,30 +62,21 @@ from songmaker_cli.db.queries.songs import (
 )
 from songmaker_cli.db.queries.versions import get_version
 from songmaker_cli.invariants import expect_present
-from songmaker_cli.mcp_server.schemas import (
-    AlbumSummary,
-    CoverSuggestionRequestResult,
-    GenerationDetail,
-    SongDetail,
-    SongSummary,
-    VersionSummary,
-    WriteResult,
-)
 from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 MAX_SEARCH_RESULTS = 50
 
 
-class MCPToolError(RuntimeError):
-    """Tool-level error, surfaced to Claude as the tool-call result."""
+class CowriterToolError(RuntimeError):
+    """Tool-level error, returned to the co-writer as the tool-call result."""
 
 
-def _not_found(what: str) -> MCPToolError:
-    return MCPToolError(f"{what} not found")
+def _not_found(what: str) -> CowriterToolError:
+    return CowriterToolError(f"{what} not found")
 
 
-def _to_tool_error(exc: HTTPException) -> MCPToolError:
-    return MCPToolError(str(exc.detail))
+def _to_tool_error(exc: HTTPException) -> CowriterToolError:
+    return CowriterToolError(str(exc.detail))
 
 
 # ── Read tools ─────────────────────────────────────────────────────────
@@ -111,9 +111,9 @@ def tool_search_songs(
     session: Session, user: AuthenticatedUser, query: str, limit: int = 20,
 ) -> list[SongSummary]:
     if not query.strip():
-        raise MCPToolError("search query cannot be empty")
+        raise CowriterToolError("search query cannot be empty")
     if limit < 1 or limit > MAX_SEARCH_RESULTS:
-        raise MCPToolError(
+        raise CowriterToolError(
             f"limit must be between 1 and {MAX_SEARCH_RESULTS}",
         )
     songs = list_songs(session, user_id=owner_filter(user, require_owner=True), light=True)
@@ -169,22 +169,22 @@ def tool_save_coherence_verdict(
     session: Session, user: AuthenticatedUser, generation_id: str, score: int, summary: str,
 ) -> GenerationDetail:
     if not 1 <= score <= 10:
-        raise MCPToolError("score must be between 1 and 10")
+        raise CowriterToolError("score must be between 1 and 10")
     summary = summary.strip()
     if not summary:
-        raise MCPToolError("summary cannot be empty")
+        raise CowriterToolError("summary cannot be empty")
     if len(summary.splitlines()) > 1:
-        raise MCPToolError("summary must be one line")
+        raise CowriterToolError("summary must be one line")
     if len(summary) > COHERENCE_SUMMARY_MAX_CHARS:
-        raise MCPToolError(f"summary must be at most {COHERENCE_SUMMARY_MAX_CHARS} characters")
+        raise CowriterToolError(f"summary must be at most {COHERENCE_SUMMARY_MAX_CHARS} characters")
     try:
         gen = check_generation_access(session, generation_id, user, require_owner=True)
     except HTTPException as exc:
         raise _to_tool_error(exc) from exc
     if gen.whisper_text is None:
-        raise MCPToolError("this take has no transcription yet")
+        raise CowriterToolError("this take has no transcription yet")
     if gen.whisper_text == "":
-        raise MCPToolError("this take has no sung words to judge")
+        raise CowriterToolError("this take has no sung words to judge")
     save_coherence_verdict(session, gen.id, score, summary)
     record_audit(session, user.id, AuditAction.SCORE, ResourceType.GENERATION, gen.id)
     session.expire(gen, ["scores"])
@@ -195,9 +195,9 @@ def _stored_title_or_tool_error(title: str) -> str:
     try:
         return stored_song_title(title)
     except EmptySongTitleError as exc:
-        raise MCPToolError("title cannot be empty") from exc
+        raise CowriterToolError("title cannot be empty") from exc
     except OverlongSongTitleError as exc:
-        raise MCPToolError("title is longer than a song title can be") from exc
+        raise CowriterToolError("title is longer than a song title can be") from exc
 
 
 def tool_create_song(
@@ -275,7 +275,7 @@ def tool_update_song_style(
     audio_duration: int | None = None,
 ) -> WriteResult:
     if bpm is None and key_scale is None and audio_duration is None:
-        raise MCPToolError(
+        raise CowriterToolError(
             "provide at least one of: bpm, key_scale, audio_duration",
         )
     try:
@@ -334,13 +334,13 @@ def tool_suggest_album_cover(
     person. A caller without one is refused, because the picture needs a browser login.
     """
     if session_id is None:
-        raise MCPToolError(text(SOURCE_LANGUAGE, "coverSuggestionRefusal.browserLogin"))
+        raise CowriterToolError(text(SOURCE_LANGUAGE, "coverSuggestionRefusal.browserLogin"))
     try:
         job = request_cover_suggestions(
             session, album_id, user, session_id=session_id, require_owner=True,
         )
     except CoverSuggestionRequestError as exc:
-        raise MCPToolError(str(exc)) from exc
+        raise CowriterToolError(str(exc)) from exc
     record_audit(session, user.id, AuditAction.GENERATE, ResourceType.ALBUM, job.album_id)
     return CoverSuggestionRequestResult(
         job_id=job.id,

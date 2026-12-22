@@ -81,12 +81,9 @@
 		<span class="reference-meta">
 			<label class="reference-length" for={playId}>
 				{metaLabel()}
-			</label>{#if reference.deletes_at !== null}{WORD_GAP}<label
-					class="reference-expiry"
-					for={playId}
-				>
-					<ReferenceExpiry deletesAt={reference.deletes_at} {now} />
-				</label>{/if}{#if reference.in_use}{META_SEPARATOR}<button
+			</label>{#if reference.deletes_at !== null}<label class="reference-expiry" for={playId}>
+					{WORD_GAP}<ReferenceExpiry deletesAt={reference.deletes_at} {now} />
+				</label>{/if}{#if reference.in_use}<button
 					type="button"
 					class="reference-used"
 					aria-expanded={usesOpen}
@@ -244,10 +241,35 @@
 		text-overflow: ellipsis;
 	}
 
+	/* The used fact carries its own leading dot in the margin before it, which the meta box clips when the fact wraps to a line of its own. */
 	.reference-meta {
+		display: flex;
+		flex-wrap: wrap;
+		overflow-x: clip;
+		/* The padding keeps the focus ring of a button at the left edge inside the clip. */
+		padding-inline-start: 4px;
+		margin-inline-start: -4px;
 		font-size: 12px;
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.reference-length {
+		margin-inline-end: 0.3em;
+	}
+
+	.reference-meta > :has(+ .reference-used) {
+		margin-inline-end: 0.9em;
+	}
+
+	.reference-used::before {
+		content: '·' / '';
+		position: absolute;
+		inset-inline-end: 100%;
+		width: 0.9em;
+		text-align: center;
+		color: var(--text-muted);
+		text-decoration: none;
 	}
 
 	.reference-used {

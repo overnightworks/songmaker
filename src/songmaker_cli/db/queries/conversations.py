@@ -5,6 +5,7 @@ from __future__ import annotations
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from songmaker_cli.db.advisory_locks import OwnerLock, lock_owner_until_transaction_ends
 from songmaker_cli.db.models import (
     ChatMessage,
     Conversation,
@@ -50,25 +51,29 @@ def create_conversation(
 def get_or_create_active_conversation(
     session: Session, user_id: str,
 ) -> Conversation:
-    """Return the user's active conversation, creating one if none exists."""
+    """Return the user's active conversation, creating one if none exists.
+
+    The person's conversation lock is held until the caller commits, so a start beside this
+    call cannot leave two active rows.
+    """
+    lock_owner_until_transaction_ends(session, OwnerLock.CONVERSATIONS, user_id)
     active = get_active_conversation(session, user_id)
     if active is not None:
         return active
     return create_conversation(session, user_id)
 
 
-def archive_conversation(
-    session: Session, conversation_id: str,
-) -> Conversation:
-    conversation = (
-        session.query(Conversation).filter_by(id=conversation_id).first()
-    )
-    if conversation is None:
-        raise ValueError(f"Conversation not found: {conversation_id}")
-    if conversation.archived_at is None:
-        conversation.archived_at = utcnow()
-        session.flush()
-    return conversation
+def start_new_conversation(session: Session, user_id: str) -> Conversation:
+    """Archive the user's active conversations and start a fresh one.
+
+    The person's conversation lock is held until the caller commits.
+    """
+    lock_owner_until_transaction_ends(session, OwnerLock.CONVERSATIONS, user_id)
+    session.query(Conversation).filter(
+        Conversation.user_id == user_id,
+        Conversation.archived_at.is_(None),
+    ).update({"archived_at": utcnow()}, synchronize_session=False)
+    return create_conversation(session, user_id)
 
 
 def delete_conversation(session: Session, conversation_id: str) -> None:

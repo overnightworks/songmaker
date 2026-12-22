@@ -175,7 +175,7 @@ def test_dict_any_in_signature_caught(
 def test_cowriter_tool_dispatch_module_is_exempt_from_dict_any_in_signature(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
-    """execute_cowriter_tool dispatches raw MCP tool-call JSON across ten
+    """execute_cowriter_tool dispatches raw tool-call JSON across ten
     handlers whose only shared shape is each tool's own JSON Schema —
     collapsing that into named argument models is a tracked follow-up,
     not owed by this rule."""

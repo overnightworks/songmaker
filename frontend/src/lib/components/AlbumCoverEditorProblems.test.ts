@@ -3,6 +3,7 @@
 // click, for the run this page followed, and for a stored run on the next load.
 
 import { makeAlbum as album, makeSong as song } from '#lib/test-utils/factories.ts';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '#lib/api/fetch.ts';
@@ -13,7 +14,6 @@ import { activeJobs } from '#lib/stores/jobs.ts';
 import { words } from '#lib/words/en.ts';
 import { accessibleName } from '#lib/test-utils/accessible-name.ts';
 import {
-	FakeJobEventSource,
 	coverJob,
 	coverSuggestions,
 	editingClosed,

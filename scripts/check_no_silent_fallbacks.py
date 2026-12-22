@@ -9,7 +9,7 @@ files whose role it governs. There is no per-violation allowlist: a hit
 is a defect to fix. A legitimate exception is expressed in the code
 itself — as the file's role (a settings module owns env reads,
 ``env_override.py`` owns the one save-and-restore idiom, ``cowriter/
-tools.py`` owns the one untyped MCP tool-dispatch boundary) — or as a
+tools.py`` owns the one untyped tool-dispatch boundary) — or as a
 named type (``ComputedTimestamp`` owns a timestamp whose None is real;
 ``getattr(..., None)`` is the honest absent answer, while a literal
 string or number default invents a value the code cannot know). A role
@@ -28,7 +28,7 @@ The rules encode the lessons of the no-silent-fallbacks-v2 cleanup:
 * W2 — generic ``dict[str, Any]`` in function parameters masks domain
   shapes. Use a Pydantic model. Return annotations and nested forms are
   not this rule. Exempt: ``cowriter/tools.py`` — ``execute_cowriter_tool``
-  dispatches raw MCP tool-call JSON across the heterogeneous handlers
+  dispatches raw tool-call JSON across the heterogeneous handlers
   whose only shared shape is the per-tool JSON Schema already carried in
   ``CowriterTool.parameters``; turning that into named per-tool argument
   models is a multi-file rework, tracked as a follow-up rather than

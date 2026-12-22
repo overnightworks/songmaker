@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { get } from 'svelte/store';
 
 vi.mock('#lib/stores/resourceSync.ts', () => ({
@@ -22,20 +23,6 @@ import { resetConnectivityForTests } from './connectivity';
 import { words } from '#lib/words/en.ts';
 import { fetchLastFailedGeneration, type JobStatus } from '#lib/api/client.ts';
 
-class FakeEventSource {
-	static latest: FakeEventSource;
-	onmessage: ((event: MessageEvent) => void) | null = null;
-	onopen: (() => void) | null = null;
-	onerror: (() => void) | null = null;
-	constructor() {
-		FakeEventSource.latest = this;
-	}
-	close(): void {}
-	say(job: JobStatus): void {
-		this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(job) }));
-	}
-}
-
 function jobStatus(overrides: Partial<JobStatus>): JobStatus {
 	return {
 		id: 'j1',
@@ -55,14 +42,14 @@ function jobStatus(overrides: Partial<JobStatus>): JobStatus {
 async function endJob(overrides: Partial<JobStatus>): Promise<string[]> {
 	toasts.set([]);
 	trackJob(jobStatus({ type: overrides.type }), { albumId: 'album-1' });
-	FakeEventSource.latest.say(jobStatus(overrides));
+	FakeJobEventSource.latest().emit(jobStatus(overrides));
 	await vi.advanceTimersByTimeAsync(0);
 	return get(toasts).map((toast) => toast.message);
 }
 
 beforeEach(() => {
 	activeJobs.set([]);
-	vi.stubGlobal('EventSource', FakeEventSource);
+	vi.stubGlobal('EventSource', FakeJobEventSource);
 	vi.useFakeTimers();
 });
 
