@@ -16,8 +16,11 @@ from typing import IO, Final, cast
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
 from songmaker_acestep_engine.http_transport import HttpRequest, open_http
-from songmaker_acestep_engine.processes import run_process, start_process_with_merged_output
-from songmaker_acestep_worker.constants import SECRET_ENV_KEYS
+from songmaker_acestep_engine.processes import (
+    environment_without_secrets,
+    run_process,
+    start_process_with_merged_output,
+)
 from songmaker_acestep_worker.model_cache import LoadedModel, Loader, Unloader
 from songmaker_acestep_worker.settings import get_worker_settings
 
@@ -88,7 +91,7 @@ def build_env(
     if not config_path:
         raise SubprocessStartError(f"Unknown mode: {mode}")
     settings = get_worker_settings()
-    env = os.environ.copy()
+    env = environment_without_secrets()
     env["ACESTEP_API_PORT"] = str(port)
     env["ACESTEP_API_HOST"] = SUBPROCESS_BIND_HOST
     env["ACESTEP_CONFIG_PATH"] = config_path
@@ -103,8 +106,6 @@ def build_env(
     env["PYTHONUNBUFFERED"] = "1"
     if gpu_id is not None:
         env["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
-    for secret in SECRET_ENV_KEYS:
-        env.pop(secret, None)
     # Inherited VIRTUAL_ENV doesn't apply to the child's project; it only makes uv warn.
     env.pop("VIRTUAL_ENV", None)
     return env

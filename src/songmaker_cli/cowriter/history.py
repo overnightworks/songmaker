@@ -1,14 +1,54 @@
-"""Token-budgeted conversation history for every co-writer provider."""
+"""Token-budgeted conversation history: what a turn sends and when the oldest part folds."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
+from typing import Final
 
-from songmaker_cli.constants import COWRITER_MAX_SUMMARY_CHARS, COWRITER_SUMMARY_TAG
-from songmaker_cli.db.models import ChatMessage, ConversationSummary
+from songmaker_cli.constants import (
+    COWRITER_CONVERSATION_TAG,
+    COWRITER_MAX_SUMMARY_CHARS,
+    COWRITER_PREVIOUS_SUMMARY_TAG,
+    COWRITER_SUMMARY_TAG,
+)
+from songmaker_cli.cowriter.rolling_summary import summary_instruction
+from songmaker_cli.cowriter.tagged_block import TaggedBlock
 
-Summarizer = Callable[[str | None, Sequence[ChatMessage]], str]
+# What stays after a fold is about half the budget, so the summary changes only
+# every half budget of conversation and the messages between two folds stay byte-identical.
+_TAIL_SHARE: Final = 2
+
+
+@dataclass(frozen=True)
+class HistoryMessage:
+    id: str
+    role: str
+    content: str
+
+
+@dataclass(frozen=True)
+class StoredSummary:
+    """The model's summary and the last message it covers; none covers it when the id is lost."""
+
+    text: str
+    boundary_id: str | None
+
+
+class SummaryFailed(Exception):
+    """The summarizer gave no usable summary; the turn continues on its fallback."""
+
+
+# Takes the summarizer's request text and returns its checked summary text.
+Summarizer = Callable[[str], Awaitable[str]]
+
+
+class SummarySource(StrEnum):
+    NONE = "none"
+    STORED = "stored"
+    FOLDED = "folded"
+    FALLBACK = "fallback"
 
 
 def count_tokens(text: str) -> int:
@@ -17,125 +57,134 @@ def count_tokens(text: str) -> int:
 
 @dataclass(frozen=True)
 class CompactedHistory:
-    summary_text: str | None
-    tail: tuple[ChatMessage, ...]
-    last_summarized_message_id: str | None
-    windowed: bool
+    """What a turn sends of the stored conversation, in the order it is sent.
+
+    ``summary`` is the model's summary, ``earlier`` the deterministic words of messages no
+    summary covers, ``carried`` the newest piece of those messages word for word and ``tail``
+    the newest messages. ``folded`` is the summary this turn made and the caller stores.
+    """
+
+    source: SummarySource
+    summary: str | None
+    earlier: str | None
+    carried: tuple[HistoryMessage, ...]
+    tail: tuple[HistoryMessage, ...]
+    folded: StoredSummary | None
 
     def to_api_messages(self) -> list[dict[str, str]]:
-        messages: list[dict[str, str]] = []
-        if self.summary_text:
-            messages.append({
-                "role": "user",
-                "content": (
-                    f"<{COWRITER_SUMMARY_TAG}>\n"
-                    f"{self.summary_text}\n"
-                    f"</{COWRITER_SUMMARY_TAG}>"
-                ),
-            })
+        blocks = [
+            TaggedBlock(COWRITER_SUMMARY_TAG, text).render()
+            for text in (self.summary, self.earlier)
+            if text
+        ]
+        messages = [{"role": "user", "content": block} for block in blocks]
         messages.extend(
-            {"role": msg.role, "content": msg.content} for msg in self.tail
+            {"role": message.role, "content": message.content}
+            for message in (*self.carried, *self.tail)
         )
         return messages
 
 
-def _message_tokens(messages: Sequence[ChatMessage]) -> int:
-    return sum(count_tokens(msg.content) for msg in messages)
+def _message_tokens(messages: Sequence[HistoryMessage]) -> int:
+    return sum(count_tokens(message.content) for message in messages)
 
 
-def _newest_fitting_tail(
-    messages: Sequence[ChatMessage], budget: int,
-) -> list[ChatMessage]:
-    selected: list[ChatMessage] = []
+def _leading_within(messages: Sequence[HistoryMessage], budget: int) -> list[HistoryMessage]:
+    """The first messages whose tokens fit ``budget``; the first alone when it is larger."""
+    selected: list[HistoryMessage] = []
     tokens = 0
-    for msg in reversed(messages):
-        cost = count_tokens(msg.content)
+    for message in messages:
+        cost = count_tokens(message.content)
         if selected and tokens + cost > budget:
             break
-        selected.append(msg)
+        selected.append(message)
         tokens += cost
-    selected.reverse()
     return selected
 
 
-def compact_conversation(
-    messages: Sequence[ChatMessage],
+def _newest_within(messages: Sequence[HistoryMessage], budget: int) -> list[HistoryMessage]:
+    return _leading_within(messages[::-1], budget)[::-1]
+
+
+async def compact_conversation(
+    messages: Sequence[HistoryMessage],
     *,
     budget: int,
-    existing: ConversationSummary | None = None,
+    stored: StoredSummary | None,
     summarize: Summarizer,
 ) -> CompactedHistory:
-    """Cover every historical message once: optional summary plus a token tail.
+    """Cover every historical message once: a summary, then messages word for word.
 
-    Under budget the conversation stays verbatim. Over budget, older
-    messages are folded into a rolling summary. A summarizer failure
-    keeps a limited tail and never falls back to full history.
+    A history within ``budget`` is sent word for word without any summary. Past that, the
+    messages after the stored boundary stay as they are while they fit ``budget``. Beyond it,
+    the oldest fold into the summary, in one piece of up to ``budget`` tokens a turn, until
+    about half the budget is left. The newest piece of what is still unfolded then rides word
+    for word before the tail, and anything older in a deterministic block. When the summarizer
+    fails, the stored summary stays whole and the block holds the newest words of everything
+    unfolded, up to ``COWRITER_MAX_SUMMARY_CHARS`` characters.
     """
-    ordered = list(messages)
-    if _message_tokens(ordered) <= budget:
-        return CompactedHistory(
-            summary_text=None,
-            tail=tuple(ordered),
-            last_summarized_message_id=(
-                existing.last_summarized_message_id if existing else None
-            ),
-            windowed=False,
-        )
-
-    already_summarized_id, remainder = _unsummarized_messages(ordered, existing)
-
-    tail = _newest_fitting_tail(remainder, budget)
-    to_fold = remainder[: len(remainder) - len(tail)] if tail else remainder
-    if not to_fold and existing and existing.summary_text:
-        return CompactedHistory(
-            summary_text=existing.summary_text,
-            tail=tuple(tail),
-            last_summarized_message_id=already_summarized_id,
-            windowed=True,
-        )
-
-    previous = existing.summary_text if existing else None
+    if _message_tokens(messages) <= budget:
+        return _unfolded(messages, None)
+    remainder = _after_boundary(messages, stored)
+    previous = stored.text if stored else None
+    if _message_tokens(remainder) <= budget:
+        return _unfolded(remainder, previous)
+    tail = _newest_within(remainder, budget // _TAIL_SHARE)
+    to_fold = remainder[: len(remainder) - len(tail)]
+    if not to_fold:
+        return _unfolded(tail, previous)
+    piece = _leading_within(to_fold, budget)
     try:
-        summary = summarize(previous, to_fold)
-    except Exception:
+        summary = await summarize(_summary_request(previous, piece))
+    except SummaryFailed:
         return CompactedHistory(
-            summary_text=previous,
-            tail=tuple(tail),
-            last_summarized_message_id=already_summarized_id,
-            windowed=True,
+            SummarySource.FALLBACK, previous, fold_summary(to_fold), (), tuple(tail), None,
         )
-    last_id = to_fold[-1].id if to_fold else already_summarized_id
+    unfolded = to_fold[len(piece):]
+    carried = _newest_within(unfolded, budget)
+    rest = unfolded[: len(unfolded) - len(carried)]
     return CompactedHistory(
-        summary_text=summary,
-        tail=tuple(tail),
-        last_summarized_message_id=last_id,
-        windowed=True,
+        SummarySource.FOLDED,
+        summary,
+        fold_summary(rest) if rest else None,
+        tuple(carried),
+        tuple(tail),
+        StoredSummary(summary, piece[-1].id),
     )
 
 
-def _unsummarized_messages(
-    messages: list[ChatMessage],
-    existing: ConversationSummary | None,
-) -> tuple[str | None, list[ChatMessage]]:
-    boundary_id = existing.last_summarized_message_id if existing else None
-    if boundary_id is None:
-        return None, messages
+def _unfolded(tail: Sequence[HistoryMessage], previous: str | None) -> CompactedHistory:
+    source = SummarySource.NONE if previous is None else SummarySource.STORED
+    return CompactedHistory(source, previous, None, (), tuple(tail), None)
+
+
+def _after_boundary(
+    messages: Sequence[HistoryMessage], stored: StoredSummary | None,
+) -> Sequence[HistoryMessage]:
+    if stored is None or stored.boundary_id is None:
+        return messages
     for index, message in enumerate(messages):
-        if message.id == boundary_id:
-            return boundary_id, messages[index + 1:]
-    return None, messages
+        if message.id == stored.boundary_id:
+            return messages[index + 1:]
+    return messages
 
 
-def fold_summary(
-    previous: str | None, new_messages: Sequence[ChatMessage],
-) -> str:
-    """Deterministic rolling summary of the older messages."""
-    parts: list[str] = []
+def _transcript(messages: Sequence[HistoryMessage]) -> list[str]:
+    return [f"{message.role}: {message.content.strip()}" for message in messages]
+
+
+def _summary_request(previous: str | None, piece: Sequence[HistoryMessage]) -> str:
+    blocks = []
     if previous:
-        parts.append(previous.strip())
-    for msg in new_messages:
-        parts.append(f"{msg.role}: {msg.content.strip()}")
-    folded = "\n".join(part for part in parts if part)
+        blocks.append(TaggedBlock(COWRITER_PREVIOUS_SUMMARY_TAG, previous.strip()).render())
+    blocks.append(TaggedBlock(COWRITER_CONVERSATION_TAG, "\n".join(_transcript(piece))).render())
+    blocks.append(summary_instruction())
+    return "\n\n".join(blocks)
+
+
+def fold_summary(messages: Sequence[HistoryMessage]) -> str:
+    """Deterministic words of the older messages, the newest characters within the cap."""
+    folded = "\n".join(_transcript(messages))
     if len(folded) <= COWRITER_MAX_SUMMARY_CHARS:
         return folded
     return folded[-COWRITER_MAX_SUMMARY_CHARS:]

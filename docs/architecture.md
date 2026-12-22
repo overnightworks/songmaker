@@ -940,32 +940,59 @@ app uses.
 ### The co-writer turn
 
 `POST /api/chat/turn` (`conversation_api.py`) prepares the turn: the context
-envelope (`cowriter/turn_context.py`), the memory, the rolling summary plus a
-token-bounded tail, the chat job and the stored user message. The envelope
+envelope (`cowriter/turn_context.py`), the memory, the stored history and its
+rolling summary, the chat job and the stored user message. The envelope
 loads the current song, the mentioned songs, album and take only when the
 caller owns them, an admin included; another person's content answers 404 and
 starts no job. The turn then runs as a task of its own through
 `agent/backend.py`:
 
-1. It takes the backend that `run_server` composed from `Settings.agent` (a
+1. It folds the history (`cowriter/history.py`) while the chat job runs, so the
+   heartbeat beats and a cancel reaches the fold; no transaction or lock is open
+   during the model call. A history that fits the token budget is sent verbatim
+   without a summary block. Past that, the messages after the stored boundary stay
+   verbatim while they fit the budget. Beyond it, the oldest fold into the stored
+   summary, one piece of up to `budget` tokens a turn, until about half the budget
+   is left; between two folds the summary block and the first tail message stay
+   byte-identical. The newest unfolded piece then rides word for word before the
+   tail, and any older rest as `fold_summary` words in a block before it.
+   The fold is one run of `agents/summarizer.md` (no tools)
+   through `summarize_conversation`, on the same backend, key and person as the
+   turn. It receives the previous summary and the piece, and its answer is stored
+   only when it holds the five sections of `cowriter/rolling_summary.py` (album
+   concept, locked decisions, open decisions, names and characters, open
+   questions) within `COWRITER_MAX_SUMMARY_CHARS`. When the summarizer is
+   unavailable, busy, over its budget or rejected, the turn continues on a
+   fallback, the stored summary whole, the newest `COWRITER_MAX_SUMMARY_CHARS`
+   characters of the unfolded messages' words and a tail of about half the budget;
+   nothing is stored, the log shows
+   `cowriter_summary.failed` and the next turn asks again. A stored summary that
+   is a plain concatenation, without the sections, rides as it is until its next
+   fold takes it as the previous summary. An unexpected failure ends the turn with
+   `chat_error`. Each answered turn logs its `summary_source` (none, stored,
+   folded or fallback). The last stored message before the turn's own that has text carries
+   `TurnMessage.ends_cached_prefix`, so the provider's cache holds the system
+   text, the tools and that history for five minutes; a fallback turn changes
+   its earlier-words block each turn and caches less.
+2. It takes the backend that `run_server` composed from `Settings.agent` (a
    `GatewayBackend`, held as the library's `HeldAgentBackend` on
    `app.state.agent_backend`); an unset `agent` ends the turn
    unavailable before any request leaves, and so does an agent file the client
    refuses. The lifespan closes the held backend once at shutdown, after the
    running turns and the background loops have ended.
-2. It builds the turn's person: the principal is the normalised issuer and the
+3. It builds the turn's person: the principal is the normalised issuer and the
    user's id, the role is the account's role, and the groups come from a fresh
    refresh grant (`current_groups` through `DatabaseSessionTransaction`). The
    client checks the role against the agent file's `appRoles` and the groups
    against `REALM_AI_GROUP` before it reads the key file.
-3. It runs `agents/cowriter.md` (the thirteen tools of
+4. It runs `agents/cowriter.md` (the thirteen tools of
    `cowriter_tool_declarations()`, the agent file's body as the system prompt,
    its `model`, `maxDurationSeconds` and `maxToolCalls`) through
    `GatewayBackend.run`. The gateway's request names the person only by the
    client's fingerprint of issuer and id.
-4. Each tool call reaches a hand tool of `agent/tools.py`, which takes the user
+5. Each tool call reaches a hand tool of `agent/tools.py`, which takes the user
    only from the turn's principal and runs `execute_cowriter_tool` in a thread.
-5. It yields `assistant_text`, `tool_call` and `tool_result` frames in
+6. It yields `assistant_text`, `tool_call` and `tool_result` frames in
    songmaker's own models, the answer of the final event that
    `_complete_chat_turn` stores, or one typed problem that ends the turn with an
    error frame: `unavailable`, `busy`, `budget_spent`, `not_enabled` or `sign_in_again`. A
@@ -977,8 +1004,8 @@ Trust, tokens and the network: [Security](security.md#co-writer-turn-through-the
 ### The Models page
 
 No agent has a route to choose any more: each agent file names its model
-(`agents/cowriter.md` for the turn, `agents/cover.md` for the cover picture),
-and both run through the gateway. Settings › Admin › **Models** shows the
+(`agents/cowriter.md` for the turn, `agents/summarizer.md` for its summary,
+`agents/cover.md` for the cover picture), and all run through the gateway. Settings › Admin › **Models** shows the
 Co-Writer and the Cover: one table, one row per task, with Task, Provider,
 Route, Model and Status. Both rows are read-only `ModelsServiceRow`s: "Set by
 the agent file" in the Provider and Model cells, Gateway as the route, and no
@@ -1215,7 +1242,7 @@ The view `backup_required_files(path)`, created by its migration, lists every fi
 
 A take's `created_by` names the user who made it (the job's user), set by `create_generation()` in `db/queries/generations.py`, which every creation path goes through. It is a fact of the row, so a take already saved keeps its maker even when the rest of its batch is cancelled or fails; it is never derived from job time windows. Takes saved before the column existed keep `created_by = NULL`, since their maker is not honestly recoverable, and deleting a user clears the field rather than the take.
 
-A take's evidence record (`TakeEvidence`, `db/take_evidence_model.py`) is one append-only row per take, inserted in the take's own commit by `persist_generation_row()` in `jobs/take_persistence.py` and read back only through `db/queries/take_evidence.py`, which has no update. `post_process_generation` hashes the raw WAV, the master WAV and the MP3 after `write_output` and outside the locked save (`take_evidence.record_take_evidence`); a file that cannot be hashed fails the take and removes its files. The recipe is the context the generator was given (seed, model mode, the lyrics and prompt of the sent config, the stored generation params, the source take and the reference), kept as a canonical sorted-key UTF-8 JSON document beside its digest. `GET /api/generations/{id}/evidence` (owner only, an agent tool) compares the record with the files read through `stored_files` (bucket first, then the claim): `intact`, `changed` naming the raw, master, mp3, recipe or record part (the recipe changes when its stored document no longer matches its digest, the record when its digests no longer reach its day's root), or `unrecorded` for a take made before records existed. An unreachable store answers 503. The answer's `anchor` carries the take's place in the day's public timestamp (below): `unanchored`, `pending` or `complete`, and for an anchored record its day, its anchored document and its own detached OpenTimestamps proof; a record changed after its anchor answers `changed` and still carries its anchor, without a document or proof once the record no longer reaches its day's root. A take's deletion removes its rows through the foreign key.
+A take's evidence record (`TakeEvidence`, `db/take_evidence_model.py`) is one append-only row per take, inserted in the take's own commit by `persist_generation_row()` in `jobs/take_persistence.py` and read back only through `db/queries/take_evidence.py`, which has no update. `post_process_generation` hashes the raw WAV, the master WAV and the MP3 after `write_output` and outside the locked save (`take_evidence.record_take_evidence`); a file that cannot be hashed fails the take. A take that fails between its first file and its saved row leaves no file (`_discard_unsaved_take()`): in the save's own thread, under the job row's lock, it looks for a take that names the files and removes them only when none does. A take whose commit landed but whose answer was lost keeps them, and so does a database that cannot answer, which leaves them to the daily orphan audit. The recipe is the context the generator was given (seed, model mode, the lyrics and prompt of the sent config, the stored generation params, the source take and the reference), kept as a canonical sorted-key UTF-8 JSON document beside its digest. `GET /api/generations/{id}/evidence` (owner only, an agent tool) compares the record with the files read through `stored_files` (bucket first, then the claim): `intact`, `changed` naming the raw, master, mp3, recipe or record part (the recipe changes when its stored document no longer matches its digest, the record when its digests no longer reach its day's root), or `unrecorded` for a take made before records existed. An unreachable store answers 503. The answer's `anchor` carries the take's place in the day's public timestamp (below): `unanchored`, `pending` or `complete`, and for an anchored record its day, its anchored document and its own detached OpenTimestamps proof; a record changed after its anchor answers `changed` and still carries its anchor, without a document or proof once the record no longer reaches its day's root. A take's deletion removes its rows through the foreign key.
 
 A day's records are anchored once a day by `python -m songmaker_cli.anchor_evidence` (see [Persistence and jobs](ARCHITECTURE.md#persistence-and-jobs)): `EvidenceAnchor` holds the UTC day, the ordered leaf digests and their Merkle root, `EvidenceAnchorProof` the OpenTimestamps proofs of that root (the newest row of a day is current), and `TakeEvidenceAnchor` the link from a record to the day that holds it. A leaf is the SHA-256 of the record's anchored document (`take_evidence.anchored_record_document`: the record's id, take id, the three file digests and the recipe digest; the random id is the nonce). The three tables are insert-only: `db/queries/take_evidence.py` offers add and read, and the only removal is a link going with its record; the migration's `downgrade()` refuses while a day is stamped.
 

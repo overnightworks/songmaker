@@ -23,7 +23,8 @@
 # cowriter-bodies-below-turn: the tool bodies, their results, the acting-user
 #   lookup and the shared tagged-text renderer (cowriter.tool_bodies,
 #   tool_results, acting_user, tagged_block) reach neither the tool catalog nor
-#   the history and turn context, directly or through another module;
+#   the history and turn context, directly or through another module, and none
+#   of them reaches the rolling summary's contract (cowriter.rolling_summary);
 #   exhaustive: a co-writer module without a row breaks the contract. A colon
 #   joins siblings that may import each other, as in application-layers.
 # scoring-is-self-contained: the scorers reach neither persistence nor the HTTP
@@ -136,6 +137,7 @@ containers =
 exhaustive = true
 layers =
     tools : history : turn_context
+    rolling_summary
     tool_bodies : tool_results : acting_user : tagged_block
 
 [importlinter:contract:scoring-is-self-contained]
@@ -177,6 +179,8 @@ source_modules =
     songmaker_cli.audio_paths
     songmaker_cli.constants
     songmaker_cli.covers
+    songmaker_cli.cowriter.history
+    songmaker_cli.cowriter.rolling_summary
     songmaker_cli.cowriter.tagged_block
     songmaker_cli.env_override
     songmaker_cli.errors
@@ -238,6 +242,8 @@ source_modules =
     songmaker_cli.audio_paths
     songmaker_cli.constants
     songmaker_cli.covers
+    songmaker_cli.cowriter.history
+    songmaker_cli.cowriter.rolling_summary
     songmaker_cli.cowriter.tagged_block
     songmaker_cli.env_override
     songmaker_cli.errors
