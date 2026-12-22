@@ -75,14 +75,9 @@ refuse_while_any_process_holds_the_gpu() {
 refuse_while_any_process_holds_the_gpu
 
 WORK_DIR="$(mktemp -d)"
-secrets_dir="$WORK_DIR/secrets"
-mkdir "$secrets_dir"
-echo gpu-probe-postgres-password > "$secrets_dir/postgres-password"
-echo gpu-probe-session-secret-do-not-reuse-anywhere-else > "$secrets_dir/session-secret"
-echo gpu-probe-internal-token > "$secrets_dir/internal-token"
-echo gpu-probe-monitoring-token > "$secrets_dir/monitoring-token"
-echo gpu-probe-client-secret > "$WORK_DIR/client-secret"
-echo gpu-probe-gateway-key > "$WORK_DIR/gateway-key"
+secrets_env="$("$SCRIPT_DIR/write_throwaway_secrets.sh" "$WORK_DIR/secrets")"
+mapfile -t secret_variables <<<"$secrets_env"
+export "${secret_variables[@]}"
 # Compose reads the checkout's `.env` unless it is handed another file.
 : > "$WORK_DIR/empty.env"
 unset COMPOSE_ENV_FILES
@@ -98,9 +93,6 @@ EOF
 export COMPOSE_PROJECT_NAME="$PROJECT"
 export WEB_PORT="$PROBE_PORT"
 export GPU_PROBE_CHECKPOINTS="$checkpoints"
-export SONGMAKER_SECRETS_DIR="$secrets_dir"
-export KEYCLOAK_CLIENT_SECRET_FILE="$WORK_DIR/client-secret"
-export GATEWAY_KEY_FILE="$WORK_DIR/gateway-key"
 export OIDC_ISSUER=https://keycloak.invalid/realms/gpu-probe
 export PUBLIC_BASE_URL="http://localhost:$PROBE_PORT"
 export LORA_TRAINING_EPOCHS="$LORA_EPOCHS"

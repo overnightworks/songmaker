@@ -308,16 +308,12 @@ throw it away:
 ```bash
 cd <repo root>
 export COMPOSE_PROJECT_NAME="songmaker-e2e-$$" WEB_PORT="$(scripts/free_loopback_port.sh)"
-export SONGMAKER_SECRETS_DIR="$(mktemp -d)"   # throwaway files; the stack has no default
-echo e2e-ci-postgres-password > "$SONGMAKER_SECRETS_DIR/postgres-password"
-echo e2e-ci-session-secret-do-not-reuse-anywhere-else > "$SONGMAKER_SECRETS_DIR/session-secret"
-echo e2e-ci-internal-token > "$SONGMAKER_SECRETS_DIR/internal-token"
-echo e2e-ci-monitoring-token > "$SONGMAKER_SECRETS_DIR/monitoring-token"
+# Throwaway secret files; the stack has no default.
+secrets_env="$(scripts/write_throwaway_secrets.sh "$(mktemp -d)")"
+mapfile -t secret_variables <<<"$secrets_env" && export "${secret_variables[@]}"
 export E2E_ADMIN_USERNAME=e2e-ci-admin
 # The web app boots without reaching Keycloak; these name an issuer that never answers.
 export OIDC_ISSUER=https://keycloak.invalid/realms/e2e
-export KEYCLOAK_CLIENT_SECRET_FILE="$(mktemp)" && echo e2e-ci-client-secret > "$KEYCLOAK_CLIENT_SECRET_FILE"
-export GATEWAY_KEY_FILE="$(mktemp)" && echo e2e-ci-gateway-key > "$GATEWAY_KEY_FILE"
 export PUBLIC_BASE_URL="http://localhost:$WEB_PORT"   # share links (#339) need this or the web app refuses to start
 # Two steps: this stack has no restart policy, so the apps start once the stores are healthy.
 docker compose --project-directory . -f docker/docker-compose.test.yml up -d --wait postgres redis
@@ -329,6 +325,7 @@ E2E_BASE_URL="http://localhost:$WEB_PORT" probe-run pnpm test:e2e            # b
 E2E_BASE_URL="http://localhost:$WEB_PORT" probe-run pnpm test:e2e --project=mobile
 
 cd .. && docker compose --project-directory . -f docker/docker-compose.test.yml down -v --remove-orphans --rmi local
+rm -rf "$SONGMAKER_SECRETS_DIR"
 ```
 
 Re-running against the same stack repeatedly will trip the app's IP rate limit
