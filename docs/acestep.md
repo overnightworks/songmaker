@@ -167,7 +167,8 @@ The other services are single-stage images (`songmaker-music-worker`: server ext
 **FFmpeg is a system dependency of the ACE-Step worker image.** The `gpu-torch-base` stage installs the distro `ffmpeg` package, so the inner ACE-Step venv can load TorchCodec's shared FFmpeg libraries while decoding training audio and operators have `ffprobe` available for diagnosis.
 
 The Python settings and the test stack (`docker/docker-compose.test.yml`) both default `WORKER_JOB_TIMEOUT` to
-1000 seconds. `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate setting, 540
+1000 seconds per take: a generate job gets it once for each take it makes, every
+other job once. `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate setting, 540
 seconds in the Python default and in the platform's `apps/songmaker/acestep-worker.yaml`: a load now
 includes the eager DiT and LM init, which takes 5-8 minutes for a cold xl-turbo
 with vLLM, and 540 s plus one eviction (15 s grace, 5 s kill) stays under the
