@@ -6,6 +6,9 @@ from typing import Final
 
 FALLBACK_SAMPLE_RATE: Final[int] = 48000
 INT16_MAX: Final[float] = 32768.0
+# Ten minutes of stereo at 320k, the longest take, encode in about 9 s on a heavily loaded
+# machine; a run past this is a hung ffmpeg.
+MP3_ENCODE_TIMEOUT_SECONDS: Final[int] = 120
 
 # ── AI mark (Art. 50(2) AI Act) ──────────────────────────────────────
 # The IPTC Digital Source Type term for fully AI-generated media. Every file

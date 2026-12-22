@@ -22,6 +22,7 @@ from songmaker_audio_engine.constants import (
     FALLBACK_SAMPLE_RATE,
     INT16_MAX,
     IPTC_TRAINED_ALGORITHMIC_MEDIA,
+    MP3_ENCODE_TIMEOUT_SECONDS,
 )
 from songmaker_audio_engine.errors import MasteringError
 from songmaker_audio_engine.mastering import master_stereo
@@ -77,9 +78,9 @@ def encode_mp3(
     cmd = build_ffmpeg_cmd("-", tmp_path, bitrate, metadata)
     try:
         with StepTimer("mp3_encoding.ended", log):
-            run_process(cmd, input_bytes=wav_bytes)
+            run_process(cmd, input_bytes=wav_bytes, timeout_seconds=MP3_ENCODE_TIMEOUT_SECONDS)
             os.replace(tmp_path, mp3_path)
-    except subprocess.CalledProcessError as exc:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         try:
             os.unlink(tmp_path)
         except OSError:
