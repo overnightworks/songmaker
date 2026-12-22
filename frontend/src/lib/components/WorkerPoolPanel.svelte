@@ -131,20 +131,20 @@
 		if (Number.isNaN(then)) return null;
 		const seconds = Math.max(0, Math.floor((Date.now() - then) / 1000));
 		if (seconds < 60) {
-			return pageText('workerPool.elapsedSeconds', { count: seconds });
+			return pageText('workerPool.elapsedSeconds', { seconds: formatDecimal(seconds, 0) });
 		}
 		const minutes = Math.floor(seconds / 60);
 		const remSeconds = seconds % 60;
 		if (minutes < 60) {
 			return pageText('workerPool.elapsedMinutes', {
-				count: minutes,
+				minutes: formatDecimal(minutes, 0),
 				seconds: formatDecimal(remSeconds, 0)
 			});
 		}
 		const hours = Math.floor(minutes / 60);
 		const remMinutes = minutes % 60;
 		return pageText('workerPool.elapsedHours', {
-			count: hours,
+			hours: formatDecimal(hours, 0),
 			minutes: formatDecimal(remMinutes, 0)
 		});
 	}
