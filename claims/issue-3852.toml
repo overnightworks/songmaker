@@ -1,8 +1,0 @@
-claim_id = "19dce60be8f344758a84589ff4950a64"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "56994357963ded5b15bb4d478bf11bd304696e7e"
-branch = "claude/issue-3852-every-child-process-starts-without-the-s"
-scope = ["docs/security.md", "src/songmaker_acestep_engine/processes.py", "src/songmaker_acestep_worker/constants.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_cli/constants.py", "src/songmaker_cli/scoring/subprocess_runner.py", "tests/songmaker_acestep_engine/test_processes.py", "tests/songmaker_acestep_worker/test_subprocess_runner.py", "tests/songmaker_cli/scoring/test_subprocess_runner_environment.py", "tests/songmaker_cli/scoring/test_subprocess_runner_scoring.py", "tests/songmaker_cli/test_constants_secret_scrub_parity.py"]
-opened_commit = "aa06467658ddb477784913486c2ea139e695e8ee"
-whole_reason = "Moving the list, its three readers, the test that held the two copies equal and the document together is what leaves one list."
