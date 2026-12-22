@@ -115,12 +115,15 @@ async def compact_conversation(
 ) -> CompactedHistory:
     """Cover every historical message once: a summary, then messages word for word.
 
-    The messages after the stored boundary stay as they are while they fit ``budget``. Past it,
+    A history within ``budget`` is sent word for word without any summary. Past that, the
+    messages after the stored boundary stay as they are while they fit ``budget``. Beyond it,
     the oldest fold into the summary, in one piece of up to ``budget`` tokens a turn, until
     about half the budget is left. The newest piece of what is still unfolded then rides word
     for word before the tail, and anything older in a deterministic block. When the summarizer
     fails, the stored summary stays whole and the block holds the words of everything unfolded.
     """
+    if _message_tokens(messages) <= budget:
+        return _unfolded(messages, None)
     remainder = _after_boundary(messages, stored)
     previous = stored.text if stored else None
     if _message_tokens(remainder) <= budget:

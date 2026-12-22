@@ -970,8 +970,9 @@ starts no job. The turn then runs as a task of its own through
 
 1. It folds the history (`cowriter/history.py`) while the chat job runs, so the
    heartbeat beats and a cancel reaches the fold; no transaction or lock is open
-   during the model call. The messages after the stored boundary stay verbatim
-   while they fit the token budget. Past it, the oldest fold into the stored
+   during the model call. A history that fits the token budget is sent verbatim
+   without a summary block. Past that, the messages after the stored boundary stay
+   verbatim while they fit the budget. Beyond it, the oldest fold into the stored
    summary, one piece of up to `budget` tokens a turn, until about half the budget
    is left; between two folds the summary block and the first tail message stay
    byte-identical. The newest unfolded piece then rides word for word before the

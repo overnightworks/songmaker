@@ -60,15 +60,21 @@ def _tokens(messages) -> int:
     return sum(count_tokens(message.content) for message in messages)
 
 
-def test_history_within_the_budget_is_rendered_message_for_message():
+@pytest.mark.parametrize(
+    "stored",
+    [None, StoredSummary("earlier talk", "m1")],
+    ids=["without a stored summary", "with a stored summary"],
+)
+def test_history_within_the_budget_is_rendered_message_for_message(stored):
     """Spec: REQ-COWRITER-05 -- history within the token budget is rendered message for
     message."""
     summarizer = _Summarizer()
     messages = [HistoryMessage("m1", "user", "hello"), HistoryMessage("m2", "assistant", "world")]
 
-    compacted = _compact(messages, summarizer=summarizer)
+    compacted = _compact(messages, stored=stored, summarizer=summarizer)
 
     assert compacted.source is SummarySource.NONE
+    assert compacted.folded is None
     assert compacted.to_api_messages() == [
         {"role": "user", "content": "hello"},
         {"role": "assistant", "content": "world"},
