@@ -102,3 +102,11 @@ what = "import contract \"The application's layers point downward and routes sta
 item = "#3796"
 date = 2026-12-15
 reason = "the operator ruled the mcp_server row dissolved and the co-writer's bodies contract an exhaustive layers contract"
+
+[[advisories.allow]]
+id = "GHSA-rr9w-vmjp-9cg9"
+lock = "uv.lock"
+until = 2027-01-31
+date = 2026-12-22
+item = "overnightworks/quality#1433"
+reason = "no fixed Pillow release exists, and nothing in this lock calls ImageMath, the only code the advisory affects"
