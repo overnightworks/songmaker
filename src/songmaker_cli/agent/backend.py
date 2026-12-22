@@ -194,12 +194,12 @@ async def _final_event_of(
     backend, request = prepared
     async with aclosing(backend.run(request, _person_of(caller))) as events:
         try:
-            async for event in events:
-                if isinstance(event, turn_events.FinalEvent):
-                    return event
+            # A run the library does not stop ends with its final event.
+            return await anext(
+                event async for event in events if isinstance(event, turn_events.FinalEvent)
+            )
         except (TurnStopped, _GroupsRefusedError) as failure:
             return _problem_of_failure(failure)
-    return TurnProblem(AgentProblem.UNAVAILABLE, "no final event")
 
 
 async def run_cowriter_turn(

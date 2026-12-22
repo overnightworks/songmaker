@@ -1,4 +1,4 @@
-"""Token-budgeted conversation history for every co-writer provider."""
+"""Token-budgeted conversation history: what a turn sends and when the oldest part folds."""
 
 from __future__ import annotations
 
