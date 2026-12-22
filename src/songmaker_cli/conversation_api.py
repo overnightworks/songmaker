@@ -70,14 +70,12 @@ from songmaker_cli.cowriter.turn_context import TurnContextEnvelope, load_turn_c
 from songmaker_cli.db.models import ChatMessage
 from songmaker_cli.db.queries.conversations import (
     append_message,
-    archive_conversation,
-    create_conversation,
     delete_conversation,
-    get_active_conversation,
     get_conversation,
     get_or_create_active_conversation,
     list_messages,
     recent_conversations,
+    start_new_conversation,
     upsert_summary,
 )
 from songmaker_cli.db.queries.jobs import (
@@ -719,10 +717,7 @@ def api_new_conversation(
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
 ) -> ConversationResponse:
-    active = get_active_conversation(session, user.id)
-    if active is not None:
-        archive_conversation(session, active.id)
-    new_conv = create_conversation(session, user.id)
+    new_conv = start_new_conversation(session, user.id)
     session.commit()
     return ConversationResponse.from_orm(new_conv)
 
