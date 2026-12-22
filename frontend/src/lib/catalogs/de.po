@@ -4097,16 +4097,16 @@ msgid "{count}d ago"
 msgstr "vor {count} T."
 
 msgctxt "workerPool.elapsedSeconds"
-msgid "{seconds}s"
-msgstr "{seconds} s"
+msgid "{count}s"
+msgstr "{count} s"
 
 msgctxt "workerPool.elapsedMinutes"
-msgid "{minutes}m {seconds}s"
-msgstr "{minutes} min {seconds} s"
+msgid "{count}m {seconds}s"
+msgstr "{count} min {seconds} s"
 
 msgctxt "workerPool.elapsedHours"
-msgid "{hours}h {minutes}m"
-msgstr "{hours} h {minutes} min"
+msgid "{count}h {minutes}m"
+msgstr "{count} h {minutes} min"
 
 msgctxt "workerPool.loadModel"
 msgid "Load model…"

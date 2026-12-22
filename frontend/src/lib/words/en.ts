@@ -963,9 +963,9 @@ export type Words = {
     readonly "workerPool.minutesAgo": (gaps: { readonly count: number }) => string;
     readonly "workerPool.hoursAgo": (gaps: { readonly count: number }) => string;
     readonly "workerPool.daysAgo": (gaps: { readonly count: number }) => string;
-    readonly "workerPool.elapsedSeconds": (gaps: { readonly seconds: string }) => string;
-    readonly "workerPool.elapsedMinutes": (gaps: { readonly minutes: string; readonly seconds: string }) => string;
-    readonly "workerPool.elapsedHours": (gaps: { readonly hours: string; readonly minutes: string }) => string;
+    readonly "workerPool.elapsedSeconds": (gaps: { readonly count: number }) => string;
+    readonly "workerPool.elapsedMinutes": (gaps: { readonly count: number; readonly seconds: string }) => string;
+    readonly "workerPool.elapsedHours": (gaps: { readonly count: number; readonly minutes: string }) => string;
     readonly "workerPool.loadModel": string;
     readonly "workerPool.load": string;
     readonly "workerPool.loadingAction": string;
@@ -2595,9 +2595,9 @@ export const words: Words = {
     "workerPool.minutesAgo": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + "m ago",
     "workerPool.hoursAgo": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + "h ago",
     "workerPool.daysAgo": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + "d ago",
-    "workerPool.elapsedSeconds": (gaps: { readonly seconds: string }) => gaps.seconds + "s",
-    "workerPool.elapsedMinutes": (gaps: { readonly minutes: string; readonly seconds: string }) => gaps.minutes + "m " + gaps.seconds + "s",
-    "workerPool.elapsedHours": (gaps: { readonly hours: string; readonly minutes: string }) => gaps.hours + "h " + gaps.minutes + "m",
+    "workerPool.elapsedSeconds": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + "s",
+    "workerPool.elapsedMinutes": (gaps: { readonly count: number; readonly seconds: string }) => numberFormat.format(gaps.count) + "m " + gaps.seconds + "s",
+    "workerPool.elapsedHours": (gaps: { readonly count: number; readonly minutes: string }) => numberFormat.format(gaps.count) + "h " + gaps.minutes + "m",
     "workerPool.loadModel": "Load model…",
     "workerPool.load": "Load",
     "workerPool.loadingAction": "Loading…",

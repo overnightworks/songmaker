@@ -3962,15 +3962,15 @@ msgid "{count}d ago"
 msgstr ""
 
 msgctxt "workerPool.elapsedSeconds"
-msgid "{seconds}s"
+msgid "{count}s"
 msgstr ""
 
 msgctxt "workerPool.elapsedMinutes"
-msgid "{minutes}m {seconds}s"
+msgid "{count}m {seconds}s"
 msgstr ""
 
 msgctxt "workerPool.elapsedHours"
-msgid "{hours}h {minutes}m"
+msgid "{count}h {minutes}m"
 msgstr ""
 
 msgctxt "workerPool.loadModel"
