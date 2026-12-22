@@ -807,6 +807,21 @@ def test_a_paste_larger_than_the_budget_is_carried_word_for_word_and_folded_next
     assert sum(len(text) for text in after[1:-1]) // CHARS_PER_TOKEN <= THE_TAIL_BUDGET
 
 
+def test_an_answered_turn_logs_where_its_summary_came_from_and_what_it_carried(
+    client, service, caplog,
+):
+    c, factory = client
+    paste = _text_of_tokens("<<paste>>", 3_000)
+    _seed_conversation(factory, [_text_of_tokens("<<00>>", 100), paste, "noted"])
+    service.replies(completion(_a_summary()), completion("ok"))
+
+    with caplog.at_level(logging.INFO):
+        _a_turn(c)
+
+    assert logged_field_values(caplog, "summary_source", event="chat_turn.answered") == ["folded"]
+    assert logged_field_values(caplog, "carried_messages", event="chat_turn.answered") == [1]
+
+
 def test_a_streak_of_failures_keeps_every_request_bounded_and_a_success_catches_up(
     client, service,
 ):
