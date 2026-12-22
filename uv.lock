@@ -1464,8 +1464,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.108.0"
-source = { git = "https://github.com/overnightworks/agents?tag=v0.108.0#e51fcb3936da7669d5d4dcddbb4d9fa230de353d" }
+version = "0.112.0"
+source = { git = "https://github.com/overnightworks/agents?tag=v0.112.0#f88ac13b0b15984f94aefad4516363a0507493b8" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -1484,8 +1484,8 @@ mcp-server = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.50.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.50.0#2fe0a128e99957ca17881e67888a11b3fa982d4b" }
+version = "0.53.0"
+source = { git = "https://github.com/overnightworks/design?tag=v0.53.0#5929dda3cf8234d8ae3723cc505d198c9d47e7c9" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -1494,8 +1494,8 @@ catalogs = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.21.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
+version = "1.23.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.23.0#9be360ba9e0074508f59e3f62e38fec39675f620" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -1503,8 +1503,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-tandem"
-version = "0.20.0"
-source = { git = "https://github.com/overnightworks/tandem?tag=v0.20.0#92102188c244e76321d921539b419e2ac1c81c24" }
+version = "0.22.0"
+source = { git = "https://github.com/overnightworks/tandem?tag=v0.22.0#4760936b767e383274887eb157fbfb3f2ba6c456" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "redis" },
@@ -2426,13 +2426,13 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26,<3" },
     { name = "nvidia-ml-py3", marker = "extra == 'acestep-worker'", specifier = ">=7.352,<8" },
     { name = "opentimestamps", marker = "extra == 'server'", specifier = ">=0.5,<0.6" },
-    { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
-    { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.50.0" },
-    { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
-    { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
-    { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
-    { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
+    { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.112.0" },
+    { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.112.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.53.0" },
+    { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.23.0" },
+    { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.23.0" },
+    { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
+    { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
     { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
     { name = "packaging", marker = "extra == 'dev'", specifier = ">=24.1" },
     { name = "pillow", marker = "extra == 'image'", specifier = ">=13,<14" },
