@@ -20,7 +20,8 @@ from typing import Protocol
 
 from logline import configure
 
-from songmaker_cli.constants import SCORING_SERVICE_NAME, SECRET_ENV_KEYS
+from songmaker_acestep_engine.processes import SECRET_ENV_KEYS
+from songmaker_cli.constants import SCORING_SERVICE_NAME
 from songmaker_cli.invariants import expect_present
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.models import SongScores
@@ -103,13 +104,9 @@ def cleanup_gpu_and_exit(_signum: int, _frame: object) -> None:
 def _scrub_secret_env_vars() -> None:
     """Drop SECRET_ENV_KEYS from this process's own environment.
 
-    multiprocessing's spawn start method has no ``env=`` parameter — unlike
-    subprocess.Popen, the child inherits the parent's full os.environ at
-    spawn time (see claude/provider.py's ``_scrub_env`` and
-    songmaker_acestep_worker/subprocess_runner.py's ``build_env`` for the equivalent
-    scrub on subprocesses that do accept ``env=``). This is the child-side
-    equivalent: called first thing in ``child_main``, before any import
-    that might read the environment on its own.
+    multiprocessing's spawn start method takes no environment, so the child
+    inherits the parent's whole ``os.environ``. ``child_main`` calls this
+    first, before any import that might read the environment on its own.
     """
     for key in SECRET_ENV_KEYS:
         if key in os.environ:
