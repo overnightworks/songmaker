@@ -13,15 +13,12 @@ from sqlalchemy.exc import IntegrityError
 from support.generation_job_world import (
     job_outcome,
     make_generation_dto,
-    patch_generation_dispatch,
     persist_via_post_process,
     post_process_with_stubbed_audio,
-    run_async,
+    run_generation_with_doubles,
     saved_takes,
 )
-from support.job_owner import an_owner
 from support.reference_rows import a_reference
-from support.score_jobs import ScoringRedis
 
 from songmaker_cli.api_models import (
     CoverTaskParams,
@@ -39,7 +36,6 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, get_job, update_job_status
 from songmaker_cli.db.queries.songs import update_song
-from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.jobs._runtime import ReferenceDeletedDuringTake
 from songmaker_cli.messages import message
 from songmaker_cli.scheduler import WorkerGpuOutOfMemory, WorkerTaskFailed
@@ -67,26 +63,10 @@ def _run_job(
     **task,
 ) -> None:
     """Run the job; ``on_dispatch`` replaces the worker dispatch with a callable."""
-    dispatch, post_process, defaults = patch_generation_dispatch(
-        on_dispatch or make_generation_dto(seed=42), post_process,
+    run_generation_with_doubles(
+        seeded_db, tmp_path, on_dispatch or make_generation_dto(seed=42),
+        count=count, post_process=post_process, **task,
     )
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                count,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False),
-                target_model="sft",
-                **task,
-                owner=an_owner("o1"),
-            )
-        )
 
 
 def _recorded_references(seeded_db) -> list[str | None]:

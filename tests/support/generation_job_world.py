@@ -191,9 +191,12 @@ def patch_generation_dispatch(dto_or_side_effect, post_process=persist_via_post_
 
 def run_generation_with_doubles(
     seeded_db, tmp_path: Path, dispatch, *, count: int = 1, post_process=persist_via_post_process,
-    redis: ScoringRedis | None = None,
+    redis: ScoringRedis | None = None, **task,
 ) -> None:
-    """Run the seeded generate job with the GPU dispatch and the post-processing doubled."""
+    """Run the seeded generate job with the GPU dispatch and the post-processing doubled.
+
+    ``task`` reaches the job as further keyword arguments.
+    """
     from songmaker_cli.jobs import run_generation_job
 
     dispatch_patch, post_process_patch, defaults = patch_generation_dispatch(dispatch, post_process)
@@ -204,6 +207,7 @@ def run_generation_with_doubles(
             redis=ScoringRedis(worker_running=False) if redis is None else redis,
             target_model="sft",
             owner=an_owner("o1"),
+            **task,
         ))
 
 
