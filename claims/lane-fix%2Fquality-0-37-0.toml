@@ -1,0 +1,8 @@
+claim_id = "59e06ea861014a8f82a6f2c45ac9dc3c"
+agent = "Claude 90a20e9e-1566-46e7-a29e-68807242947c"
+role = "builder"
+base = "56994357963ded5b15bb4d478bf11bd304696e7e"
+branch = "fix/quality-0-37-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/config.toml"]
+opened_commit = "261f1619ede71e692ac096ffb3a180317963c40e"
+whole_reason = "One quality release is pinned in three workflow files, and its config carries the advisory entry the gate needs."
