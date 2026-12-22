@@ -87,7 +87,6 @@
 "metrics_endpoint" = 69
 
 [function_lines."src/songmaker_cli/jobs/generation.py"]
-"post_process_generation" = 63
 "run_generation_job" = 80
 
 [function_lines."src/songmaker_cli/jobs/lora_training.py"]
