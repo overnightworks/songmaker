@@ -1,9 +1,11 @@
-"""The agent runs songmaker makes through the gateway backend: a co-writer turn and a cover picture.
+"""The agent runs songmaker makes through the gateway backend: a co-writer turn, a summary of
+the conversation and a cover picture.
 
 ``compose_agent_backend`` builds the ``GatewayBackend`` once at startup and holds it on the
 app's state as a ``HeldAgentBackend``; ``run_cowriter_turn`` runs a turn on it,
-``run_cover_picture`` draws one cover and ``close_agent_backend`` closes it at shutdown.
-Both yield songmaker-owned outcomes and never call a model themselves: every refusal or failure
+``summarize_conversation`` folds a conversation into a summary, ``run_cover_picture`` draws one
+cover and ``close_agent_backend`` closes it at shutdown.
+Each yields songmaker-owned outcomes and never calls a model itself: every refusal or failure
 is one typed problem from the one classifier here. The person's groups come from a fresh refresh
 grant at the issuer, so the API group the gateway demands is checked against the realm's current
 answer, never a cached one.
@@ -56,6 +58,7 @@ log = logging.getLogger(__name__)
 
 _AGENT_FILE: Final = "cowriter.md"
 _COVER_AGENT_FILE: Final = "cover.md"
+_SUMMARIZER_AGENT_FILE: Final = "summarizer.md"
 _NO_AGENT_CONFIGURED: Final = "no agent configured"
 
 
@@ -129,6 +132,11 @@ def _cover_agent() -> AgentDefinition:
     return load_agent(files("songmaker_cli") / "agents" / _COVER_AGENT_FILE, [])
 
 
+@functools.cache
+def _summarizer_agent() -> AgentDefinition:
+    return load_agent(files("songmaker_cli") / "agents" / _SUMMARIZER_AGENT_FILE, [])
+
+
 async def cover_admission(caller: TurnCaller) -> TurnProblem | None:
     """Whether ``caller`` may ask for a cover now: none, or the problem that refuses the click.
 
@@ -150,20 +158,48 @@ async def cover_admission(caller: TurnCaller) -> TurnProblem | None:
 
 async def run_cover_picture(caller: TurnCaller, album_data: str) -> bytes | TurnProblem:
     """Draw one cover from ``album_data`` for ``caller``: its bytes, or why there are none."""
-    prepared = _prepared_turn(
-        caller.app, _cover_agent, "cover", [TurnMessage(role=TurnRole.USER, text=album_data)],
+    final = await _final_event_of(
+        caller, _cover_agent, "cover", [TurnMessage(role=TurnRole.USER, text=album_data)],
     )
+    if isinstance(final, TurnProblem):
+        return final
+    if not final.files:
+        return TurnProblem(AgentProblem.UNAVAILABLE, "no picture")
+    return final.files[0].content
+
+
+async def summarize_conversation(caller: TurnCaller, request_text: str) -> str | TurnProblem:
+    """Run the summarizer on ``request_text`` as ``caller``: its answer, or why there is none.
+
+    The answer is the model's text unchecked; it holds no tools and reads only the request.
+    """
+    final = await _final_event_of(
+        caller,
+        _summarizer_agent,
+        "summarizer",
+        [TurnMessage(role=TurnRole.USER, text=request_text)],
+    )
+    return final if isinstance(final, TurnProblem) else final.text
+
+
+async def _final_event_of(
+    caller: TurnCaller,
+    agent: Callable[[], AgentDefinition],
+    agent_name: str,
+    messages: list[TurnMessage],
+) -> turn_events.FinalEvent | TurnProblem:
+    prepared = _prepared_turn(caller.app, agent, agent_name, messages)
     if isinstance(prepared, TurnProblem):
         return prepared
     backend, request = prepared
     async with aclosing(backend.run(request, _person_of(caller))) as events:
         try:
-            async for event in events:
-                if isinstance(event, turn_events.FinalEvent) and event.files:
-                    return event.files[0].content
+            # A run the library does not stop ends with its final event.
+            return await anext(
+                event async for event in events if isinstance(event, turn_events.FinalEvent)
+            )
         except (TurnStopped, _GroupsRefusedError) as failure:
             return _problem_of_failure(failure)
-    return TurnProblem(AgentProblem.UNAVAILABLE, "no picture")
 
 
 async def run_cowriter_turn(

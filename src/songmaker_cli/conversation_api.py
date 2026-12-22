@@ -29,7 +29,13 @@ from webauth.config import installed_web_auth_config
 from webauth.dependencies import session_id_from_request
 from webauth.ports import AuthenticatedUser
 
-from songmaker_cli.agent.backend import TurnAnswer, TurnCaller, TurnProblem, run_cowriter_turn
+from songmaker_cli.agent.backend import (
+    TurnAnswer,
+    TurnCaller,
+    TurnProblem,
+    run_cowriter_turn,
+    summarize_conversation,
+)
 from songmaker_cli.agent.mcp import Exclusion, ToolEffect, agent_tool, exclude_route
 from songmaker_cli.agent.tools import CallingTurn, bound_to_turn
 from songmaker_cli.api_helpers import (
@@ -50,7 +56,16 @@ from songmaker_cli.api_models import (
 from songmaker_cli.app_context import get_db_session
 from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.cover_runner import run_until_cancelled
-from songmaker_cli.cowriter.history import compact_conversation, count_tokens, fold_summary
+from songmaker_cli.cowriter.history import (
+    CompactedHistory,
+    HistoryMessage,
+    StoredSummary,
+    Summarizer,
+    SummaryFailed,
+    compact_conversation,
+    count_tokens,
+)
+from songmaker_cli.cowriter.rolling_summary import SummaryRejected, checked_summary
 from songmaker_cli.cowriter.turn_context import TurnContextEnvelope, load_turn_context
 from songmaker_cli.db.models import ChatMessage
 from songmaker_cli.db.queries.conversations import (
@@ -90,8 +105,11 @@ SSE_MEDIA_TYPE = "text/event-stream"
 
 @dataclass(frozen=True)
 class PreparedChatTurn:
-    messages: list[TurnMessage]
-    windowed: bool
+    """What the request stored and read for a turn; the turn task folds the history from it."""
+
+    history: tuple[HistoryMessage, ...]
+    stored_summary: StoredSummary | None
+    new_message: str
     tail_budget: int
     job_id: str
     conversation_id: str
@@ -363,25 +381,28 @@ def _prepare_chat_messages(
         retried = _unanswered_message_sent_again(history, req.message)
         if retried is not None:
             history = history[:-1]
-        tail_budget = get_cowriter_tail_token_budget(session)
-        compacted = compact_conversation(
-            history,
-            budget=tail_budget,
-            existing=conversation.summary,
-            summarize=fold_summary,
-        )
-        _save_compacted_summary(session, conversation, history, compacted)
-        messages = [
-            TurnMessage(role=message["role"], text=message["content"])
-            for message in compacted.to_api_messages()
-        ]
-        messages.append(TurnMessage(role="user", text=envelope.wrap_user_message(req.message)))
+        stored = conversation.summary
         user_message = retried or append_message(
             session,
             conversation.id,
             "user",
             req.message,
             song_id=req.current_song_id,
+        )
+        prepared = PreparedChatTurn(
+            history=tuple(
+                HistoryMessage(message.id, message.role, message.content) for message in history
+            ),
+            stored_summary=(
+                StoredSummary(stored.summary_text, stored.last_summarized_message_id)
+                if stored
+                else None
+            ),
+            new_message=envelope.wrap_user_message(req.message),
+            tail_budget=get_cowriter_tail_token_budget(session),
+            job_id=job_id,
+            conversation_id=conversation.id,
+            user_message=ChatMessageResponse.from_orm(user_message),
         )
         session.commit()
     except asyncio.CancelledError:
@@ -391,14 +412,7 @@ def _prepare_chat_messages(
         log.exception("chat_setup.failed")
         fail_chat_job(session, job_id, message("chatFailure.setupFailed"), "setup_error")
         raise
-    return PreparedChatTurn(
-        messages,
-        compacted.windowed,
-        tail_budget,
-        job_id,
-        conversation.id,
-        ChatMessageResponse.from_orm(user_message),
-    )
+    return prepared
 
 
 def _unanswered_message_sent_again(
@@ -418,21 +432,75 @@ def _unanswered_message_sent_again(
     return None
 
 
-def _save_compacted_summary(session: Session, conversation, history, compacted) -> None:
-    if not compacted.windowed or compacted.summary_text is None:
-        return
-    upsert_summary(
-        session,
-        conversation.id,
-        compacted.summary_text,
-        compacted.last_summarized_message_id,
-        message_count=len(history),
-        token_count=(
-            count_tokens(compacted.summary_text)
-            + sum(count_tokens(msg.content) for msg in compacted.tail)
-        ),
+def _gateway_summarizer(caller: TurnCaller, job_id: str) -> Summarizer:
+    """The summarizer run as the person, which fails only as ``SummaryFailed``."""
+
+    async def summarize(request_text: str) -> str:
+        outcome = await summarize_conversation(caller, request_text)
+        try:
+            return _accepted_summary(outcome)
+        except SummaryFailed as failed:
+            extra = {"reason": str(failed), "job_id": job_id}
+            if isinstance(outcome, TurnProblem):
+                extra["problem"] = outcome.problem.value
+            log.warning("cowriter_summary.failed", extra=extra)
+            raise
+
+    return summarize
+
+
+def _accepted_summary(outcome: str | TurnProblem) -> str:
+    if isinstance(outcome, TurnProblem):
+        raise SummaryFailed(outcome.detail)
+    try:
+        return checked_summary(outcome)
+    except SummaryRejected as rejected:
+        raise SummaryFailed(str(rejected)) from rejected
+
+
+async def _folded_history(
+    caller: TurnCaller, session: Session, prepared: PreparedChatTurn,
+) -> CompactedHistory:
+    """Fold the history as the turn needs it and store the summary a fold made.
+
+    The summarizer runs with no transaction open on ``session``.
+    """
+    compacted = await compact_conversation(
+        prepared.history,
+        budget=prepared.tail_budget,
+        stored=prepared.stored_summary,
+        summarize=_gateway_summarizer(caller, prepared.job_id),
     )
-    session.commit()
+    if compacted.folded is not None:
+        upsert_summary(
+            session,
+            prepared.conversation_id,
+            compacted.folded.text,
+            compacted.folded.boundary_id,
+            message_count=len(prepared.history),
+            token_count=count_tokens(compacted.folded.text),
+        )
+        session.commit()
+    return compacted
+
+
+def _turn_messages(compacted: CompactedHistory, new_message: str) -> list[TurnMessage]:
+    """The stored history, marked where the cached prefix ends, then the turn's own message."""
+    history = compacted.to_api_messages()
+    # A stored reply can be blank, and the agents library refuses a cache mark on blank text.
+    prefix_end = max(
+        (index for index, entry in enumerate(history) if entry["content"].strip()), default=None,
+    )
+    messages = [
+        TurnMessage(
+            role=entry["role"],
+            text=entry["content"],
+            ends_cached_prefix=index == prefix_end,
+        )
+        for index, entry in enumerate(history)
+    ]
+    messages.append(TurnMessage(role="user", text=new_message))
+    return messages
 
 
 async def _chat_event_generator(
@@ -446,7 +514,13 @@ async def _chat_event_generator(
     started = time.monotonic()
     terminal = False
     try:
-        stream = run_cowriter_turn(caller, prepared.messages)
+        try:
+            compacted = await _folded_history(caller, session, prepared)
+        except Exception as exc:
+            terminal = True
+            yield _chat_failure_event(session, prepared.job_id, exc)
+            return
+        stream = run_cowriter_turn(caller, _turn_messages(compacted, prepared.new_message))
         try:
             assistant_text = ""
             problem: TurnProblem | None = None
@@ -468,7 +542,7 @@ async def _chat_event_generator(
                 terminal = True
                 yield _turn_problem_event(session, prepared.job_id, problem)
                 return
-            _log_chat_turn(prepared, started)
+            _log_chat_turn(prepared, compacted, started)
             try:
                 final_event = _complete_chat_turn(req, session, prepared, assistant_text)
             except Exception:
@@ -489,11 +563,12 @@ async def _chat_event_generator(
         await lifecycle.finish(cancelled=not terminal)
 
 
-def _log_chat_turn(prepared: PreparedChatTurn, started: float) -> None:
+def _log_chat_turn(prepared: PreparedChatTurn, compacted: CompactedHistory, started: float) -> None:
     log.info(
         "chat_turn.answered",
         extra={
-            "windowed": prepared.windowed,
+            "summary_source": compacted.source.value,
+            "carried_messages": len(compacted.carried),
             "duration_ms": int((time.monotonic() - started) * 1000),
             "tail_budget_tokens": prepared.tail_budget,
         },
