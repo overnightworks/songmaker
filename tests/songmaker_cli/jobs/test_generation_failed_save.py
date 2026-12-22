@@ -22,7 +22,7 @@ from support.generation_job_world import (
 )
 from support.postgres_lock_harness import holding_a_generation_write, race
 
-from songmaker_audio_engine import write_stereo_wav
+from songmaker_audio_engine import master_audio, write_stereo_wav
 from songmaker_cli.db.models import Generation
 from songmaker_cli.errors import GenerationError
 from songmaker_cli.jobs.generation import post_process_generation
@@ -32,13 +32,17 @@ pytestmark = pytest.mark.integration
 SAMPLE_RATE = 48000
 
 
+def _tone(frames: int) -> np.ndarray:
+    return 0.2 * np.sin(2 * np.pi * 220 * np.arange(frames) / SAMPLE_RATE)
+
+
 def _fetching_takes(tmp_path: Path, *, frames: int = SAMPLE_RATE):
     """A dispatch whose every call hands over ``frames`` of a tone as the fetched take."""
     fetched: list[Path] = []
 
     async def dispatch(**_kwargs):
         path = tmp_path / f"music-take-{len(fetched)}.wav"
-        tone = 0.2 * np.sin(2 * np.pi * 220 * np.arange(frames) / SAMPLE_RATE)
+        tone = _tone(frames)
         write_stereo_wav(str(path), tone, tone.copy(), SAMPLE_RATE)
         fetched.append(path)
         return make_generation_dto(audio_path=str(path))
@@ -180,6 +184,9 @@ def test_a_clean_up_waits_for_the_save_still_committing_and_keeps_its_files(
         fetched_again = run_async(fetch()).audio_path
         with pytest.raises(GenerationError):
             post_process_generation(**first_save | {"worker_audio_path": fetched_again})
+
+    # A process compiles its mastering code on the first call, which can outlast the race's wait.
+    master_audio(_tone(SAMPLE_RATE), _tone(SAMPLE_RATE), SAMPLE_RATE)
 
     race(
         seeded_db,
