@@ -246,7 +246,8 @@ async def read_download_in_progress(pool: Redis, mode: str) -> str | None:
 
     A lock names no holder, so the holder writes its job id under ``download_key`` as the first
     statement of its hold and deletes it after the hold ends. A label whose lock is free or unknown
-    is a crashed holder's and means nothing; the next holder overwrites it.
+    is a crashed holder's or one whose delete failed, and means nothing; the next holder overwrites
+    it.
     """
     return (await _read_download_state(pool, mode))[1]
 
