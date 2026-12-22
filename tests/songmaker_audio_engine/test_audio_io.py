@@ -240,9 +240,11 @@ def test_an_ffmpeg_that_never_ends_fails_the_encode_and_leaves_no_temporary_file
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     signal = np.zeros(100, dtype=np.float64)
+    other_signal = signal.copy()
+    output_path = str(out_dir / "song.mp3")
 
     with pytest.raises(MasteringError, match="MP3 encoding failed"):
-        encode_mp3(signal, signal.copy(), str(out_dir / "song.mp3"))
+        encode_mp3(signal, other_signal, output_path)
 
     assert list(out_dir.iterdir()) == []
 
