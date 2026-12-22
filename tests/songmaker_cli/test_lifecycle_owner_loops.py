@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -36,6 +37,7 @@ from songmaker_cli.health_types import (
     BackgroundLoopRegistry,
     BackgroundLoopStatus,
 )
+from songmaker_cli.job_timing import OWNER_LEASE_REFRESH_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lifecycle import (
     fail_jobs_of_dead_owners,
@@ -47,7 +49,6 @@ from songmaker_cli.worker_liveness import (
     WORKER_KINDS,
     JobOwner,
     every_worker_kind_leases,
-    keep_kind_lease,
     owner_leases,
     worker_kind_leases,
 )
@@ -189,7 +190,8 @@ def test_the_lapse_loop_leaves_no_trace_of_a_worker_whose_lease_ended(
 
     async def end_a_workers_lease_and_wait_for_the_loop() -> tuple[list[str], list[str]]:
         await settle_owner_leases(server)
-        async with keep_kind_lease(worker_kind_leases(server, kind), ANOTHER):
+        every = timedelta(seconds=OWNER_LEASE_REFRESH_SECONDS)
+        async with worker_kind_leases(server, kind).kept(ANOTHER, every=every):
             pass
         left_by_its_end = await family_keys()
         loop_task = asyncio.ensure_future(owner_lapse_loop(app))

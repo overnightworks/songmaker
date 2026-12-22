@@ -16,6 +16,7 @@ import threading
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import AsyncExitStack
+from datetime import timedelta
 from pathlib import Path
 from typing import ClassVar, Final
 
@@ -37,6 +38,7 @@ from songmaker_cli.job_queue import (
     app_wake_channel,
     serve_queue,
 )
+from songmaker_cli.job_timing import OWNER_LEASE_REFRESH_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType, WorkerLivenessSignal
 from songmaker_cli.jobs._runtime import update_job
 from songmaker_cli.messages import Message, message
@@ -44,7 +46,6 @@ from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.settings import Settings, get_settings
 from songmaker_cli.worker_liveness import (
     JobOwner,
-    keep_kind_lease,
     keep_owner_lease,
     owner_leases,
     pid_one_start_ticks,
@@ -313,8 +314,8 @@ class WorkerBase:
             )
             if self.lease_kind is not None:
                 await self._lease_stack.enter_async_context(
-                    keep_kind_lease(
-                        worker_kind_leases(self._owner_redis, self.lease_kind), self.owner_id,
+                    worker_kind_leases(self._owner_redis, self.lease_kind).kept(
+                        self.owner_id, every=timedelta(seconds=OWNER_LEASE_REFRESH_SECONDS),
                     ),
                 )
         except BaseException:

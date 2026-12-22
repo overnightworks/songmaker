@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import nullcontext
 
 import fakeredis
 import fakeredis.aioredis
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 from support.refused_download import attempt_download_that_must_not_run
 from support.wrapper_deps import settled_fake_redis
 from tandem.testing import aged_epoch
@@ -430,6 +432,31 @@ def test_a_mode_downloads_again_once_its_download_ended(
             pass
 
     event_loop.run_until_complete(scenario())
+
+
+@pytest.mark.parametrize(
+    "block_error", [None, ValueError("the worker refused the model")],
+    ids=["a finished download ends normally", "the block's own error comes through"],
+)
+def test_a_label_that_cannot_be_deleted_is_logged_once_and_changes_no_outcome(
+    settled_redis, event_loop, monkeypatch, caplog, block_error: ValueError | None,
+) -> None:
+    async def fail_the_delete(*_arguments) -> None:
+        raise RedisConnectionError("Redis is away")
+
+    async def scenario() -> None:
+        async with single_flight_download(settled_redis, "sft", "job-1"):
+            monkeypatch.setattr(settled_redis, "eval", fail_the_delete)
+            if block_error is not None:
+                raise block_error
+
+    with (
+        nullcontext() if block_error is None else pytest.raises(ValueError, match=str(block_error))
+    ):
+        event_loop.run_until_complete(scenario())
+
+    logged = [record for record in caplog.records if record.name.startswith("songmaker_cli")]
+    assert [record.exc_info[0] for record in logged] == [RedisConnectionError]
 
 
 def test_a_download_waits_out_a_redis_restart_instead_of_failing(

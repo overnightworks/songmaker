@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -21,6 +22,7 @@ from typing import Any, Final, cast
 
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from tandem import Liveness, LockLost, Locks, Script, milliseconds
 
 from songmaker_cli.constants import REDIS_KEY_PREFIX
@@ -37,6 +39,8 @@ DOWNLOAD_LOCK_FAMILY = "download"
 DOWNLOAD_LOCK_LASTS = timedelta(seconds=15)
 DOWNLOAD_LOCK_EXTEND_EVERY = timedelta(seconds=5)
 DOWNLOAD_LOCK_POLL_SECONDS = 1.0
+
+log = logging.getLogger(__name__)
 
 # KEYS: the admitted job ids, then the GPU holds' epoch, expiry and generation keys; ARGV: the lock
 # span in ms, the worker id and the job id. It answers 0 when it admitted the job, 1 when a live
@@ -288,6 +292,8 @@ async def single_flight_download(pool: Redis, mode: str, job_id: str) -> AsyncIt
     The label is written without expiry as the first statement of the hold, so a lock that was
     lost at the entry leaves none, and deleted after the hold has ended, never inside it: after a
     loss tandem cancels the block repeatedly until it ends, which could cut a delete inside.
+    A delete that Redis fails is logged and changes no outcome: a label is read only while the
+    mode's lock is held, and the next download overwrites it first.
     """
     locks = download_locks(pool)
     generation = await _acquire_download_lock(pool, locks, mode)
@@ -298,4 +304,7 @@ async def single_flight_download(pool: Redis, mode: str, job_id: str) -> AsyncIt
     except LockLost:
         raise DownloadLockLost(mode) from None
     finally:
-        await pool.eval(DELETE_DOWNLOAD_LABEL_SCRIPT, 1, download_key(mode), job_id)
+        try:
+            await pool.eval(DELETE_DOWNLOAD_LABEL_SCRIPT, 1, download_key(mode), job_id)
+        except RedisError:
+            log.warning("download_label_delete.failed", extra={"mode": mode}, exc_info=True)
