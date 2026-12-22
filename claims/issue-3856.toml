@@ -1,0 +1,8 @@
+claim_id = "e40b8de0ac5441d18face947fa8abbac"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "f30e90e4ba4d3e08bddb380dab9b9ca15645417f"
+branch = "claude/issue-3856-take-tandem-0-22-0"
+scope = ["pyproject.toml", "src/songmaker_cli/acestep_state.py", "src/songmaker_cli/worker_base.py", "src/songmaker_cli/worker_liveness.py", "tests", "uv.lock"]
+opened_commit = "bc1a00fb86feaceb63af0f19d1d5bbd92dd73a12"
+whole_reason = "The pin and the catches it makes dead change together."
