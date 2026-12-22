@@ -1,5 +1,5 @@
 claim_id = "90ecca0a062b4828947eb3e254ef8013"
-agent = "Claude 90a20e9e-1566-46e7-a29e-68807242947c"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
 role = "builder"
 base = "6df3f30d116be1a2f438d73f87018e7d684416e7"
 branch = "claude/issue-3836-share-stream-routes-and-builder-go"
