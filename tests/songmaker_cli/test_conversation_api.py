@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -19,6 +20,7 @@ from support.cowriter_gateway import (
     raises,
     signed_in_request,
 )
+from support.log_fields import logged_field_values
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -719,24 +721,27 @@ def _without(section: SummarySection) -> str:
 
 
 SUMMARIZER_FAILURES = {
-    "gateway 500": Reply(status=500),
-    "gateway busy": Reply(status=429, headers={"Retry-After": "7"}),
-    "budget spent": Reply(
-        status=422, body=b'{"error": {"type": "budget_exceeded", "code": "422"}}',
+    "gateway 500": (Reply(status=500), ["unavailable"]),
+    "gateway busy": (Reply(status=429, headers={"Retry-After": "7"}), ["busy"]),
+    "budget spent": (
+        Reply(status=422, body=b'{"error": {"type": "budget_exceeded", "code": "422"}}'),
+        ["budget_spent"],
     ),
     **{
-        f"without {section.value.replace('_', ' ')}": completion(_without(section))
+        f"without {section.value.replace('_', ' ')}": (completion(_without(section)), [])
         for section in SummarySection
     },
-    "over the cap": completion(_a_summary("x" * COWRITER_MAX_SUMMARY_CHARS)),
+    "over the cap": (completion(_a_summary("x" * COWRITER_MAX_SUMMARY_CHARS)), []),
 }
 
 
 @pytest.mark.parametrize(
-    "failing_reply", SUMMARIZER_FAILURES.values(), ids=list(SUMMARIZER_FAILURES),
+    ("failing_reply", "logged_problems"),
+    SUMMARIZER_FAILURES.values(),
+    ids=list(SUMMARIZER_FAILURES),
 )
 def test_a_summary_that_fails_leaves_a_limited_tail_with_the_stored_summary_and_the_folded_words(
-    client, service, failing_reply,
+    client, service, caplog, failing_reply, logged_problems,
 ):
     """Spec: REQ-COWRITER-07, REQ-COWRITER-08 -- the turn answers on a limited tail, a summary
     that lacks a section is not kept, and the next turn asks the summarizer again."""
@@ -745,9 +750,13 @@ def test_a_summary_that_fails_leaves_a_limited_tail_with_the_stored_summary_and_
     _seed_conversation(factory, history, stored_through=1)
     service.replies(failing_reply, completion("ok"))
 
-    final = _a_turn(c)
+    with caplog.at_level(logging.WARNING):
+        final = _a_turn(c)
 
     assert final["assistant_message"]["content"] == "ok"
+    assert logged_field_values(
+        caplog, "problem", event="cowriter_summary.failed",
+    ) == logged_problems
     sent = service.turns_of("cowriter")[-1].messages
     leading = "".join(message["text"] for message in sent if message["text"] not in history)
     assert THE_STORED_SUMMARY in leading
