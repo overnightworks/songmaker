@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -15,12 +16,15 @@ from support.generation_job_world import (
     job_outcome,
     make_generation_dto,
     post_process_with_stubbed_audio,
+    run_async,
     run_generation_with_doubles,
     saved_takes,
 )
+from support.postgres_lock_harness import holding_a_generation_write, race
 
 from songmaker_audio_engine import write_stereo_wav
 from songmaker_cli.db.models import Generation
+from songmaker_cli.errors import GenerationError
 from songmaker_cli.jobs.generation import post_process_generation
 
 pytestmark = pytest.mark.integration
@@ -158,3 +162,34 @@ def test_a_saved_take_keeps_its_files_when_the_jobs_next_take_fails(
     [take] = saved_takes(seeded_db)
     assert _files_of(tmp_path, take) <= files_under_audio(tmp_path)
     assert job_outcome(seeded_db)[0] == "partial"
+
+
+def test_a_clean_up_waits_for_the_save_still_committing_and_keeps_its_files(
+    seeded_db, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    put_ffmpeg_stand_in_on_path(tmp_path, monkeypatch, _ENCODES_ONLY_ONCE)
+    fetch = _fetching_takes(tmp_path)
+    saves: list[dict] = []
+
+    def save_and_remember(**kwargs):
+        saves.append(kwargs)
+        return post_process_generation(**kwargs)
+
+    def fail_the_same_take_again() -> None:
+        [first_save] = saves
+        fetched_again = run_async(fetch()).audio_path
+        with pytest.raises(GenerationError):
+            post_process_generation(**first_save | {"worker_audio_path": fetched_again})
+
+    race(
+        seeded_db,
+        partial(
+            run_generation_with_doubles, seeded_db, tmp_path, fetch,
+            post_process=save_and_remember,
+        ),
+        fail_the_same_take_again,
+        holding_a_generation_write(),
+    )
+
+    [take] = saved_takes(seeded_db)
+    assert _files_of(tmp_path, take) <= files_under_audio(tmp_path)
