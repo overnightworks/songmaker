@@ -14,7 +14,6 @@ from songmaker_cli.cowriter.history import (
     SummarySource,
     compact_conversation,
     count_tokens,
-    fold_summary,
 )
 
 BUDGET = 100
@@ -249,9 +248,13 @@ def test_a_failure_the_summarizer_does_not_name_is_not_swallowed():
 
 
 def test_the_words_of_an_unfolded_fallback_keep_their_cap_and_the_newest_characters():
-    text = "y" * (COWRITER_MAX_SUMMARY_CHARS + 500) + "newest"
+    """Spec: REQ-COWRITER-07 -- a failing summarizer does not send the full history."""
+    summarizer = _Summarizer(failure=SummaryFailed("unavailable"))
+    messages = [_msg(0, tokens=COWRITER_MAX_SUMMARY_CHARS // 4), *_messages(10)[1:]]
 
-    summary = fold_summary([HistoryMessage("m1", "user", text)])
+    compacted = _compact(messages, summarizer=summarizer)
 
-    assert len(summary) == COWRITER_MAX_SUMMARY_CHARS
-    assert summary.endswith("newest")
+    assert compacted.earlier is not None
+    assert len(compacted.earlier) == COWRITER_MAX_SUMMARY_CHARS
+    assert messages[0].content not in compacted.earlier
+    assert compacted.earlier.endswith(messages[7].content)
