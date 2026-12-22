@@ -847,6 +847,8 @@ def test_a_turn_that_cannot_fold_for_an_unexpected_reason_ends_with_a_named_erro
     events = stream_events(c.post("/api/chat/turn", json={"message": "next"}))
 
     assert any(e.get("type") == "error" and e.get("status") == 500 for e in events)
+    assert len(service.turns_of(SUMMARIZER)) == 1
+    assert service.turns_of("cowriter") == []
     with factory() as session:
         assert session.query(Job).filter_by(type="chat").one().status == "failed"
     assert _stored_summary(factory) is None
