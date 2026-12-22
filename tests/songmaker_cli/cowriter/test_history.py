@@ -95,8 +95,9 @@ def test_history_over_the_budget_folds_the_oldest_until_the_tail_is_about_half_t
     (request,) = summarizer.requests
     for message in messages[:5]:
         assert request.count(message.content) == 1
-    covered = [*messages[:5], *compacted.carried, *compacted.tail]
-    assert _ids(covered) == _ids(messages)
+    assert [entry["content"] for entry in compacted.to_api_messages()[1:]] == [
+        message.content for message in messages[5:]
+    ]
 
 
 def test_a_remainder_within_the_budget_keeps_the_stored_summary_and_folds_nothing():
