@@ -244,8 +244,10 @@ def test_a_failed_summary_keeps_a_limited_tail_and_stores_nothing(stored):
 def test_a_failure_the_summarizer_does_not_name_is_not_swallowed():
     summarizer = _Summarizer(failure=RuntimeError("kaboom"))
 
+    messages = _messages(10)
+
     with pytest.raises(RuntimeError, match="kaboom"):
-        _compact(_messages(10), summarizer=summarizer)
+        _compact(messages, summarizer=summarizer)
 
 
 def test_the_words_of_an_unfolded_fallback_keep_their_cap_and_the_newest_characters():

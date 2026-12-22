@@ -43,8 +43,10 @@ def test_a_section_with_nothing_in_it_is_valid():
 def test_a_summary_without_a_section_is_rejected(section):
     """Spec: REQ-COWRITER-08 -- the summary keeps the album concept, the locked and the open
     decisions, the names and the open questions."""
+    incomplete = _summary(leaving_out=section)
+
     with pytest.raises(SummaryRejected):
-        checked_summary(_summary(leaving_out=section))
+        checked_summary(incomplete)
 
 
 def test_a_section_that_is_never_closed_is_rejected():
@@ -55,8 +57,10 @@ def test_a_section_that_is_never_closed_is_rejected():
 
 
 def test_a_summary_over_the_cap_is_rejected():
+    oversized = _summary(body="x" * COWRITER_MAX_SUMMARY_CHARS)
+
     with pytest.raises(SummaryRejected):
-        checked_summary(_summary(body="x" * COWRITER_MAX_SUMMARY_CHARS))
+        checked_summary(oversized)
 
 
 def test_the_instruction_names_every_section_and_the_cap():
