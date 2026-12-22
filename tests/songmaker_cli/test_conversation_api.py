@@ -757,6 +757,8 @@ def test_a_summary_that_fails_leaves_a_limited_tail_with_the_stored_summary_and_
     assert logged_field_values(
         caplog, "problem", event="cowriter_summary.failed",
     ) == logged_problems
+    [reason] = logged_field_values(caplog, "reason", event="cowriter_summary.failed")
+    assert reason
     sent = service.turns_of("cowriter")[-1].messages
     leading = "".join(message["text"] for message in sent if message["text"] not in history)
     assert THE_STORED_SUMMARY in leading
