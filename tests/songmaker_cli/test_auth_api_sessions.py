@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from support.issuer_slot import Person
 from support.oidc_world import World
-from support.stored_sessions import change_session
+from support.stored_sessions import change_session, sessions_in
 from support.web_app import TEST_ORIGIN
 
 from songmaker_cli.request_policies import SIGN_IN_PATHS
@@ -32,9 +32,9 @@ def _sign_in_each_a_minute_after_the_last(oidc_world: World, count: int) -> list
     first_start = datetime.now(timezone.utc) - timedelta(hours=1)
     browsers = []
     for index in range(count):
-        known = {stored.key for stored in oidc_world.sessions()}
+        known = {stored.key for stored in sessions_in(oidc_world.factory)}
         browsers.append(_sign_in_in_a_new_browser(oidc_world))
-        opened = [stored.key for stored in oidc_world.sessions() if stored.key not in known]
+        opened = {stored.key for stored in sessions_in(oidc_world.factory)} - known
         with oidc_world.factory() as session:
             for key in opened:
                 change_session(session, key, created_at=first_start + timedelta(minutes=index))

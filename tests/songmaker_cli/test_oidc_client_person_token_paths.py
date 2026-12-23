@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp
 from support.realm import ADMIN_GROUP, LOGIN_GROUP
+from support.stored_sessions import sessions_in
 from support.token_world import TokenWorld, make_token_world
 from support.web_app import TEST_ORIGIN, make_test_app, refusal_body, seed_user, sign_in_as
 
@@ -62,7 +63,7 @@ def test_t1_a_members_token_lists_only_their_songs_and_makes_the_account_without
     assert [song["title"] for song in second.json()["items"]] == ["Song alices"]
     assert token_world.users().count((TokenWorld.ALICE, "alice", "user")) == 1
     assert token_world.audits().count((None, "create", "user", TokenWorld.ALICE)) == 1
-    assert token_world.sessions() == []
+    assert sessions_in(token_world.factory) == []
 
 
 def test_t2_a_token_reaches_its_own_take_file_and_not_anothers(token_world: TokenWorld) -> None:
@@ -186,7 +187,7 @@ def _a_session_of_bob(token_world: TokenWorld) -> tuple:
         seed_user(session, "bob", user_id=TokenWorld.BOB)
         session.commit()
     sign_in_as(token_world.client, "bob")
-    return token_world.sessions()
+    return sessions_in(token_world.factory)
 
 
 def test_t10_a_token_beside_a_valid_cookie_decides_and_leaves_the_session_alone(
@@ -197,7 +198,7 @@ def test_t10_a_token_beside_a_valid_cookie_decides_and_leaves_the_session_alone(
     response = token_world.client.get("/api/auth/me", headers=token_world.bearer(TokenWorld.ALICE))
 
     assert response.json()["id"] == TokenWorld.ALICE
-    assert token_world.sessions() == session_before
+    assert sessions_in(token_world.factory) == session_before
 
 
 def test_t19_a_token_write_beside_another_persons_cookie_belongs_to_the_token(
@@ -212,7 +213,7 @@ def test_t19_a_token_write_beside_another_persons_cookie_belongs_to_the_token(
     assert response.status_code == 200
     assert token_world.albums() == [("Alices", TokenWorld.ALICE)]
     assert (TokenWorld.ALICE, "create", "album", response.json()["id"]) in token_world.audits()
-    assert token_world.sessions() == session_before
+    assert sessions_in(token_world.factory) == session_before
 
 
 @pytest.mark.parametrize(
@@ -393,7 +394,7 @@ def test_t17_a_failing_admission_is_a_500_with_no_account_and_no_session(
     response = token_world.client.get("/api/songs", headers=token_world.bearer())
 
     assert response.status_code == 500
-    assert (token_world.users(), token_world.audits(), token_world.sessions()) == (
+    assert (token_world.users(), token_world.audits(), sessions_in(token_world.factory)) == (
         [], [], [],
     )
 

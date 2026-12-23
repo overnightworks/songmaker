@@ -10,7 +10,7 @@ from httpx import Response
 from sqlalchemy.orm import Session
 from support.issuer_slot import Person, a_fake_issuer
 from support.oidc_world import World
-from support.stored_sessions import count_sessions
+from support.stored_sessions import count_sessions, sessions_in
 from support.web_app import make_test_app, web_client
 from webauth.testing import ABSENT
 
@@ -79,7 +79,7 @@ def test_a_valid_logout_token_ends_every_session_of_its_subject(
     response = _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT), host=host)
 
     assert response.status_code == 200
-    remaining = {stored.user_id for stored in oidc_world.sessions()}
+    remaining = {stored.user_id for stored in sessions_in(oidc_world.factory)}
     with oidc_world.factory() as session:
         audited = session.query(AuditLog).filter_by(resource_id=SUBJECT, action="delete").count()
     assert remaining == {OTHER_SUBJECT}

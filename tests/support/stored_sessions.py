@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from pydantic import SecretStr
-    from sqlalchemy.orm import Query, Session
+    from sqlalchemy.orm import Query, Session, sessionmaker
     from webauth.ports import AccountTheme
 
 
@@ -70,16 +70,22 @@ def store_session(
 
 def read_session(session: Session, key: str) -> StoredSession | None:
     row = session.get(UserSession, key)
-    return None if row is None else _record(row)
+    return None if row is None else _as_stored_session(row)
 
 
 def stored_sessions(session: Session, user_id: str | None = None) -> list[StoredSession]:
     """Every session, or those of ``user_id``."""
-    return [_record(row) for row in _rows(session, user_id)]
+    return [_as_stored_session(row) for row in _session_rows(session, user_id)]
+
+
+def sessions_in(factory: sessionmaker[Session]) -> list[StoredSession]:
+    """Every session, read in a database session of its own."""
+    with factory() as session:
+        return stored_sessions(session)
 
 
 def count_sessions(session: Session, user_id: str | None = None) -> int:
-    return _rows(session, user_id).count()
+    return _session_rows(session, user_id).count()
 
 
 def change_session(session: Session, key: str, **changes: Unpack[SessionChanges]) -> None:
@@ -93,12 +99,12 @@ def end_session(session: Session, key: str) -> None:
     session.query(UserSession).filter_by(id=key).delete()
 
 
-def _rows(session: Session, user_id: str | None) -> Query[UserSession]:
+def _session_rows(session: Session, user_id: str | None) -> Query[UserSession]:
     rows = session.query(UserSession)
     return rows if user_id is None else rows.filter_by(user_id=user_id)
 
 
-def _record(row: UserSession) -> StoredSession:
+def _as_stored_session(row: UserSession) -> StoredSession:
     return StoredSession(
         key=row.id,
         user_id=row.user_id,

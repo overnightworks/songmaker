@@ -20,7 +20,7 @@ from support.mcp_world import MCP_ENVIRONMENT
 from support.oidc_client import TEST_CLIENT_SECRET
 from support.oidc_world import World
 from support.realm import REALM_ENVIRONMENT
-from support.stored_sessions import change_session
+from support.stored_sessions import change_session, sessions_in
 from support.web_app import TEST_ORIGIN, make_test_app, sign_in_as, web_client
 
 from songmaker_cli.db.models import USERNAME_MAX_LENGTH, AuditLog
@@ -227,7 +227,7 @@ def test_a_refusal_without_the_page_shell_answers_the_json_failure(oidc_world: W
 
 
 def _session_keys(oidc_world: World) -> set[str]:
-    return {stored.key for stored in oidc_world.sessions()}
+    return {stored.key for stored in sessions_in(oidc_world.factory)}
 
 
 def test_signing_in_past_the_session_limit_keeps_only_the_limit_and_the_newest_works(
@@ -316,7 +316,7 @@ def _same_origin() -> dict[str, str]:
 
 
 def _stored_id_token(oidc_world: World) -> str:
-    [stored] = oidc_world.sessions()
+    [stored] = sessions_in(oidc_world.factory)
     return stored.id_token.get_secret_value()
 
 
@@ -384,7 +384,7 @@ def test_logging_out_without_a_session_still_clears_the_cookie_and_posts_no_hint
 def test_logging_out_a_row_from_before_the_upgrade_posts_no_hint(oidc_world: World) -> None:
     """E1, cell 22."""
     oidc_world.sign_in(_member())
-    [stored] = oidc_world.sessions()
+    [stored] = sessions_in(oidc_world.factory)
     with oidc_world.factory() as session:
         change_session(session, stored.key, id_token=None)
         session.commit()
@@ -685,7 +685,7 @@ def test_the_refresh_token_is_stored_with_the_session_and_reaches_no_log_or_resp
 def test_a_sign_in_keeps_the_issued_refresh_token_in_the_session_row(oidc_world: World) -> None:
     oidc_world.sign_in(_member())
 
-    [session_row] = oidc_world.sessions()
+    [session_row] = sessions_in(oidc_world.factory)
     stored = session_row.refresh_token
     (issued,) = oidc_world.issuer.refresh_tokens
     assert stored is not None
@@ -699,7 +699,7 @@ def test_a_sign_in_keeps_the_id_token_in_the_session_row_and_sets_only_the_sessi
     """acceptance 1, cell 16."""
     response = oidc_world.sign_in(_member())
 
-    [session_row] = oidc_world.sessions()
+    [session_row] = sessions_in(oidc_world.factory)
     stored = session_row.id_token
     assert stored is not None
     assert stored.get_secret_value().count(".") == 2
@@ -725,7 +725,7 @@ def test_a_sign_in_keeps_the_theme_of_the_id_token_in_the_session_row(
     response = oidc_world.callback(person, oidc_world.start(), claims=person.claims | claimed)
 
     assert response.status_code == 303
-    [session_row] = oidc_world.sessions()
+    [session_row] = sessions_in(oidc_world.factory)
     assert session_row.account_theme == stored
 
 

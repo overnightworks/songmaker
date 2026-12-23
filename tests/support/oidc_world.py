@@ -8,7 +8,7 @@ from urllib.parse import parse_qs
 
 import pytest
 from support.issuer_slot import Person, RealmIssuer, a_fake_issuer
-from support.stored_sessions import StoredSession, count_sessions, stored_sessions
+from support.stored_sessions import count_sessions
 from support.web_app import make_test_app, seed_user, web_client
 
 from songmaker_cli.db.models import User
@@ -36,10 +36,6 @@ class World:
     def session_count(self) -> int:
         with self.factory() as session:
             return count_sessions(session)
-
-    def sessions(self) -> list[StoredSession]:
-        with self.factory() as session:
-            return stored_sessions(session)
 
     def seed(self, user_id: str, username: str, role: str = "user") -> None:
         with self.factory() as session:
