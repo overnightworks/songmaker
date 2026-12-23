@@ -1,8 +1,0 @@
-claim_id = "7ce5b6f043534606bf86d7e205b14e80"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "0195983b9e33cf8c3130248925ed526d49478c63"
-branch = "claude/issue-3905-the-test-stack-s-redis-refuses-anonymous"
-scope = [".aco/ahead-of-caller.toml", ".github/workflows/e2e.yml", "docker", "docs/acestep.md", "docs/security.md", "docs/testing.md", "frontend/e2e/README.md", "quality/baseline.toml", "scripts/gpu_job_kinds_probe.sh", "scripts/voices_e2e_probe.sh", "scripts/write_throwaway_secrets.sh", "tests/docker", "tests/scripts", "tests/support", "tests/workflows"]
-opened_commit = "56590353ffe5a9a4628baa55731386a1b7feec2b"
-whole_reason = "Redis refuses anonymous clients from one commit on, so every client of the stack gets its user in that commit."
