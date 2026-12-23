@@ -78,8 +78,7 @@
 			? [pageText('voiceDetail.sampleTextsMissing')]
 			: [])
 	]);
-	// A running training is for the model it was asked for, whatever was picked here before.
-	const selectedModel = $derived((active ? null : pickedModel) ?? lora.training_model ?? '');
+	const selectedModel = $derived(pickedModel ?? lora.training_model ?? '');
 	const selectedModelOff = $derived(
 		$voiceModels.some((model) => model.id === selectedModel && !model.is_active)
 	);
@@ -106,6 +105,11 @@
 		if (!job?.train_epochs || job.current_epoch === null || job.current_epoch === undefined)
 			return 0;
 		return Math.min(100, Math.max(0, (job.current_epoch / job.train_epochs) * 100));
+	});
+
+	// A running training is for the model it was asked for, so it ends any pick made here before.
+	$effect(() => {
+		if (active) pickedModel = null;
 	});
 
 	$effect(() => {
@@ -248,7 +252,6 @@
 		trainingError = null;
 		try {
 			const updated = await trainLora(lora.id, selectedModel);
-			pickedModel = null;
 			cancelledTrainingJob = null;
 			if (updated.training_job_id) {
 				fetchedTrainingJobId = updated.training_job_id;
