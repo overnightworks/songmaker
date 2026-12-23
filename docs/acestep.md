@@ -87,9 +87,10 @@ The worker fails a training that prepares no further recording and trains no
 further step or epoch for 30 minutes, without waiting for the job's time limit.
 
 A queued training waits as long as another one holds the card. It yields to
-generations, and fails once they have kept the card from it for 1100 seconds;
-that bound, like the reaper's full-queue bound, counts from the later of its own
-queueing and the last training's end.
+generations, and fails once they have kept the card from it for 1100 seconds.
+That bound and the reaper's queue bounds do not run while another training holds
+the card, and count from the later of its own queueing and the end of the last
+training that held it; one cancelled or failed while it waited restarts nothing.
 
 When a training ends, whether it succeeded, failed or was cancelled, the worker
 stops that mode's ACE-Step child before it releases the GPU hold, because the

@@ -996,6 +996,10 @@ def _another_training(
             ),
             JobStatus.FAILED,
         ),
+        (False, partial(_another_training, JobStatus.RUNNING, held_the_card=True),
+         JobStatus.QUEUED),
+        (False, partial(_another_training, JobStatus.RUNNING, held_the_card=False),
+         JobStatus.FAILED),
     ],
     ids=[
         "a waiting generation",
@@ -1003,6 +1007,8 @@ def _another_training(
         "a training ended long ago",
         "a training just ended",
         "a training cancelled while it waited",
+        "another training holds the card",
+        "another training only asks for the card",
     ],
 )
 def test_a_wait_for_generations_is_bounded_from_the_last_training_end(

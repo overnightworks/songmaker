@@ -8,7 +8,7 @@ from dataclasses import KW_ONLY, dataclass, fields
 from datetime import datetime, timedelta
 from typing import Final
 
-from sqlalchemy import ColumnElement, and_, func, not_, or_, update
+from sqlalchemy import and_, func, not_, or_, update
 from sqlalchemy.orm import Session
 from tandem import Liveness
 
@@ -434,37 +434,24 @@ JOB_ERROR_SERVER_RESTARTED: Final = JobVerdict(
 )
 
 
-def lora_training_waits_since(session: Session, job: Job) -> datetime:
-    """Since when a queued voice training has waited for something other than a training.
+def queue_wait_start(session: Session, job: Job) -> datetime | None:
+    """Where the queued job's wait bounds start, or None while none applies.
 
-    A training waits as long as another one runs, so its wait is bounded from the end of the
-    last one that held the card. A row names its epochs once its training holds the card, so a
-    training that ended while it still waited restarts no other wait.
+    A voice training waits as long as another one holds the card, so its bounds run only
+    while none does, and from the end of the last one that did. A row names its epochs once
+    its training holds the card: one that only asks for the card holds nobody up, and one
+    that ended while it still waited restarts no other wait. The asking job is left out
+    because its worker has already claimed it as running.
     """
-    last_ended = (
-        session.query(func.max(Job.completed_at))
-        .filter(*_other_trainings_that_held_the_card(job))
-        .scalar()
-    )
-    return job.started_at if last_ended is None else max(job.started_at, last_ended)
-
-
-def _other_trainings_that_held_the_card(job: Job) -> tuple[ColumnElement[bool], ...]:
-    return (
-        Job.type == JobType.LORA_TRAINING, Job.id != job.id, Job.train_epochs.is_not(None),
-    )
-
-
-def _queue_wait_start(session: Session, job: Job) -> datetime | None:
-    """Where the queued job's wait bounds start, or None while none applies."""
     if job.type != JobType.LORA_TRAINING:
         return job.started_at
-    running = session.query(Job).filter(
-        *_other_trainings_that_held_the_card(job), Job.status == JobStatus.RUNNING,
+    others = session.query(Job).filter(
+        Job.type == JobType.LORA_TRAINING, Job.id != job.id, Job.train_epochs.is_not(None),
     )
-    if session.query(running.exists()).scalar():
+    if session.query(others.filter(Job.status == JobStatus.RUNNING).exists()).scalar():
         return None
-    return lora_training_waits_since(session, job)
+    last_ended = others.with_entities(func.max(Job.completed_at)).scalar()
+    return job.started_at if last_ended is None else max(job.started_at, last_ended)
 
 
 def _queued_verdict(
@@ -706,7 +693,7 @@ def _stale_job_verdict(
 ) -> JobVerdict | None:
     if job.status == JobStatus.QUEUED:
         liveness = liveness_for_job_type(JobType(job.type), worker_liveness)
-        waiting_since = _queue_wait_start(session, job)
+        waiting_since = queue_wait_start(session, job)
         return _queued_verdict(waiting_since, thresholds, liveness, now, max_queue_depth)
     cutoff = now - timedelta(seconds=thresholds.heartbeat_seconds)
     if not _is_heartbeat_stale(job, cutoff):

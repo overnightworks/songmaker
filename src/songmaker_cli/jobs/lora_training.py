@@ -42,7 +42,7 @@ from songmaker_cli.db.queries.jobs import (
     count_generation_jobs_awaiting_the_gpu,
     get_job,
     lock_active_job,
-    lora_training_waits_since,
+    queue_wait_start,
     update_job_status,
 )
 from songmaker_cli.db.queries.loras import (
@@ -1183,9 +1183,8 @@ def _defer_lora_training_for_generation(
     user_id: str,
 ) -> None:
     waited_seconds = _lora_queue_wait_seconds(db_factory, job_id)
-    if waited_seconds is None:
-        return
-    if waited_seconds >= STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds:
+    drain_bound = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
+    if waited_seconds is not None and waited_seconds >= drain_bound:
         error_message = message("voiceFailure.drainTimeout")
         cleanup_failed_lora_with_factory(
             lora_id=lora_id,
@@ -1204,11 +1203,11 @@ def _lora_queue_wait_seconds(
     db_factory: sessionmaker[Session],
     job_id: str,
 ) -> float | None:
+    """How long the job's drain bound has run, or None while it does not apply."""
     with db_factory() as session:
         job = get_job(session, job_id)
-        if job is None:
-            return None
-        return (utcnow() - lora_training_waits_since(session, job)).total_seconds()
+        waiting_since = None if job is None else queue_wait_start(session, job)
+    return None if waiting_since is None else (utcnow() - waiting_since).total_seconds()
 
 
 async def _submit_lora_training_job(
