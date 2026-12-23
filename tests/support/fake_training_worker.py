@@ -15,6 +15,7 @@ from pathlib import Path
 import uvicorn
 from redis.asyncio import Redis
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
 from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
@@ -159,13 +160,17 @@ async def _fake_train_lora_runner(
     if shared is not None:
         output_dir = shared.output_dir
         output_dir.mkdir(parents=True)
-        (output_dir / "adapter_model.safetensors").write_bytes(FAKE_ADAPTER_BYTES)
+        (output_dir / LOKR_WEIGHTS_FILENAME).write_bytes(FAKE_ADAPTER_BYTES)
 
     await task_store.mark_running(task_id)
     await task_store.mark_training_started(task_id)
     captions = _sample_captions(request)
     if any(FAKE_FAILED_TRAINING_CAPTION in caption for caption in captions):
-        await task_store.fail(task_id, "E2E fake training failure requested by its sample")
+        await task_store.fail(
+            task_id,
+            "E2E fake training failure requested by its sample",
+            error_kind="gpu_out_of_memory",
+        )
         return
     for current_epoch in (0, request.train_epochs // 2, request.train_epochs):
         await task_store.update_progress(

@@ -11,7 +11,14 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from songmaker_acestep_worker.models import SharedDirectories, TrainingSample, TrainLoraRequest
+from songmaker_acestep_engine.client import names_gpu_memory_failure
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_worker.models import (
+    SharedDirectories,
+    TaskErrorKind,
+    TrainingSample,
+    TrainLoraRequest,
+)
 from songmaker_acestep_worker.subprocess_runner import SUBPROCESS_BIND_HOST
 from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
 from songmaker_acestep_worker.task_results import copy_result_file
@@ -24,6 +31,13 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 SAMPLE_NAME_TEMPLATE: Final = "sample-{index:04d}"
+_CAPTION_SUFFIX: Final = ".caption.txt"
+# How the Fork's trainer begins the status of a training it gave up; it reports no error then.
+_FORK_FAILURE_MARK: Final = "\u274c"
+
+
+class _SamplesNotPreparedError(RuntimeError):
+    """The Fork dropped a recording; it does not say why."""
 
 
 @dataclass(frozen=True)
@@ -88,9 +102,19 @@ async def default_train_lora_runner(
     except Exception as exc:
         log.exception("training_task.failed", extra={"task_id": task_id})
         await _stop_training_after_failure(client)
-        await task_store.fail(task_id, f"{type(exc).__name__}: {exc}")
+        cause = f"{type(exc).__name__}: {exc}"
+        await task_store.fail(task_id, cause, error_kind=_training_error_kind(exc, cause))
     finally:
         await _remove_lora_workspace(paths.workspace)
+
+
+def _training_error_kind(exc: Exception, cause: str) -> TaskErrorKind | None:
+    """Name the failure for the person, whether model start, preprocessing or training raised it."""
+    if isinstance(exc, _SamplesNotPreparedError):
+        return "samples_not_prepared"
+    if names_gpu_memory_failure(cause):
+        return "gpu_out_of_memory"
+    return None
 
 
 async def _run_lora_training(
@@ -102,9 +126,11 @@ async def _run_lora_training(
     uploads: TrainingUploads,
 ) -> None:
     scan_result = await _stage_lora_dataset(task_store, task_id, request, client, paths, uploads)
-    await _await_preprocessing(task_store, task_id, request, client, paths.output_dir)
+    await _await_preprocessing(task_store, task_id, request, client, paths)
     await _start_lora_training(task_store, task_id, request, client, paths.output_dir)
-    final_loss = await _await_lora_training(task_store, task_id, request, client)
+    final_loss = await _await_lora_training(
+        task_store, task_id, request, client, paths.output_dir,
+    )
     result_file = await _export_lora_adapter(task_store, task_id, client, paths, uploads)
     await _complete_lora_training(
         task_store, task_id, request, scan_result, final_loss, paths, result_file,
@@ -138,7 +164,7 @@ async def _stage_lora_dataset(
     scan_result = await asyncio.to_thread(client.scan_dataset, str(paths.dataset_dir))
     await task_store.update_progress(task_id, 0.02)
     if scan_result.num_samples == 0:
-        raise RuntimeError(f"Dataset scan found 0 samples in {paths.dataset_dir}")
+        raise _SamplesNotPreparedError(f"Dataset scan found 0 samples in {paths.dataset_dir}")
     return scan_result
 
 
@@ -147,11 +173,11 @@ async def _await_preprocessing(
     task_id: str,
     request: TrainLoraRequest,
     client: AceStepTrainingClient,
-    output_dir: Path,
+    paths: _LoraTrainingPaths,
 ) -> None:
     preprocess_handle = await asyncio.to_thread(
         client.start_preprocess,
-        str(output_dir / "tensors"),
+        str(paths.output_dir / "tensors"),
     )
     await task_store.update_progress(task_id, 0.05)
     while True:
@@ -161,9 +187,19 @@ async def _await_preprocessing(
             fraction = 0.05 + 0.15 * min(status.current / status.total, 1.0)
             await task_store.update_progress(task_id, fraction)
         if status.status == "completed":
+            await asyncio.to_thread(
+                _require_every_recording, paths.dataset_dir, status.num_tensors or 0,
+            )
             return
         if status.status == "failed":
             raise RuntimeError(f"Preprocess failed: {status.error or status.progress}")
+
+
+def _require_every_recording(dataset_dir: Path, prepared: int) -> None:
+    """Both handoffs lay one caption per recording; the Fork skips a recording it cannot prepare."""
+    recordings = len(list(dataset_dir.glob(f"*{_CAPTION_SUFFIX}")))
+    if prepared < recordings:
+        raise _SamplesNotPreparedError(f"Preprocess prepared {prepared} of {recordings} recordings")
 
 
 async def _start_lora_training(
@@ -207,6 +243,7 @@ async def _await_lora_training(
     task_id: str,
     request: TrainLoraRequest,
     client: AceStepTrainingClient,
+    output_dir: Path,
 ) -> float | None:
     total_epochs = max(request.train_epochs, 1)
     final_loss: float | None = None
@@ -223,7 +260,14 @@ async def _await_lora_training(
         if status.error:
             raise RuntimeError(f"Training failed: {status.error}")
         if not status.is_training:
+            _require_trained_adapter(output_dir, status.status)
             return final_loss
+
+
+def _require_trained_adapter(output_dir: Path, last_status: str) -> None:
+    weights = output_dir / "final" / LOKR_WEIGHTS_FILENAME
+    if last_status.startswith(_FORK_FAILURE_MARK) or not weights.is_file():
+        raise RuntimeError(f"Training failed: {last_status}")
 
 
 async def _export_lora_adapter(
@@ -252,6 +296,7 @@ async def _export_lora_adapter(
             _publish_adapter, paths.export_dir, uploads.result_dir, task_id,
         )
     else:
+        await asyncio.to_thread(_only_exported_adapter, paths.export_dir)
         await asyncio.to_thread(
             paths.shared.output_dir.parent.mkdir, parents=True, exist_ok=True,
         )
@@ -329,7 +374,7 @@ def write_dataset(pool: InputPool, samples: Sequence[TrainingSample], dataset_di
     for index, sample in enumerate(samples):
         base = SAMPLE_NAME_TEMPLATE.format(index=index)
         shutil.copyfile(pool.path_of(sample.audio), dataset_dir / f"{base}{sample.audio.suffix}")
-        (dataset_dir / f"{base}.caption.txt").write_text(
+        (dataset_dir / f"{base}{_CAPTION_SUFFIX}").write_text(
             sample.caption.strip() + "\n", encoding="utf-8",
         )
         (dataset_dir / f"{base}.lyrics.txt").write_text(
@@ -338,10 +383,16 @@ def write_dataset(pool: InputPool, samples: Sequence[TrainingSample], dataset_di
 
 
 def _publish_adapter(export_dir: Path, result_dir: Path, task_id: str) -> Path:
-    """Copy the export's one safetensors file to the task's result file; anything else fails."""
+    """Copy the export's one safetensors file to the task's result file."""
+    only = _only_exported_adapter(export_dir)
+    return copy_result_file(result_dir, task_id, only, suffix=InputSuffix.SAFETENSORS)
+
+
+def _only_exported_adapter(export_dir: Path) -> Path:
+    """The export's one safetensors file; anything else fails."""
     exported = sorted(export_dir.iterdir())
     only = exported[0] if len(exported) == 1 else None
     if only is None or only.is_symlink() or only.suffix != InputSuffix.SAFETENSORS:
         names = ", ".join(entry.name for entry in exported) or "nothing"
         raise RuntimeError(f"ACE-Step export must be one safetensors file, found: {names}")
-    return copy_result_file(result_dir, task_id, only, suffix=InputSuffix.SAFETENSORS)
+    return only

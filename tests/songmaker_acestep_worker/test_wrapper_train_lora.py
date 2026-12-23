@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, train_final_adapter
 from support.wrapper_deps import gpu_hold_generation, reserved_gpu_hold, training_runner_environment
 
 from songmaker_acestep_worker.lora_training import default_train_lora_runner
@@ -816,7 +817,6 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
         PreprocessStatus,
         PreprocessTaskHandle,
         ScanDatasetResult,
-        TrainingStartedHandle,
         TrainingStatus,
     )
 
@@ -829,6 +829,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
     sample = tmp_path / "sample.wav"
     sample.write_bytes(b"audio")
     (dataset_dir / "sample.wav").symlink_to(sample)
+    (dataset_dir / "sample.caption.txt").write_text("warm pads\n")
 
     request = TrainLoraRequest(
         mode="sft",
@@ -853,6 +854,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
                 progress="done",
                 current=2,
                 total=2,
+                num_tensors=1,
             ),
         ]
     )
@@ -877,11 +879,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
 
     def export_training(source: str, destination: str) -> ExportResult:
         calls.append(("export_training", (source, destination)))
-        source_dir = Path(source) / "final"
-        source_dir.mkdir(parents=True)
-        (source_dir / "lokr_weights.safetensors").write_bytes(b"weights")
-        shutil.copytree(source_dir, destination)
-        return ExportResult(export_path=destination, source=str(source_dir))
+        return export_final_adapter(source, destination)
 
     with (
         patch(
@@ -902,10 +900,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
         ),
         patch(
             "songmaker_acestep_engine.training_client.AceStepTrainingClient.start_lokr",
-            return_value=TrainingStartedHandle(
-                tensor_dir="unused",
-                output_dir="unused",
-            ),
+            side_effect=train_final_adapter,
         ),
         patch(
             "songmaker_acestep_engine.training_client.AceStepTrainingClient.poll_training",
@@ -933,7 +928,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
     assert snap.training_started_at is not None
     assert snap.result is not None
     assert snap.result.adapter_dir == str(output_dir)
-    assert (output_dir / "lokr_weights.safetensors").read_bytes() == b"weights"
+    assert (output_dir / "lokr_weights.safetensors").read_bytes() == FORK_ADAPTER_BYTES
     assert calls[0] == ("initialize_model", "sft")
     assert calls[1] == (
         "scan_dataset",
