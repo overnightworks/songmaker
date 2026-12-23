@@ -10,7 +10,7 @@ from typing import Any
 
 import fakeredis
 import fakeredis.aioredis
-from tandem.testing import aged_epoch
+from support.redis_server import aged_epochs
 
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks, reserve_gpu_hold
@@ -20,7 +20,6 @@ from songmaker_acestep_worker.models import GenerationTaskResult
 from songmaker_acestep_worker.task_inputs import InputPool, InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload
-from songmaker_cli.constants import REDIS_KEY_PREFIX
 
 INTERNAL_TOKEN_HEADER = "X-Internal-Token"
 INTERNAL_TOKEN = "test-internal-token"
@@ -50,7 +49,7 @@ def settled_fake_redis() -> fakeredis.aioredis.FakeRedis:
     """A worker's Redis that has run longer than a GPU hold lasts, as it finds it in operation."""
     server = fakeredis.FakeServer()
     sync_client = fakeredis.FakeRedis(server=server)
-    sync_client.set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX))
+    sync_client.mset(aged_epochs())
     return fakeredis.aioredis.FakeRedis(server=server, decode_responses=False)
 
 

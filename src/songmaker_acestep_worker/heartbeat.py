@@ -21,7 +21,7 @@ DEFAULT_TTL_SECONDS = 15
 WORKER_KEY_PREFIX = "songmaker:acestep:worker"
 ADMITTED_KEY_PREFIX = "songmaker:acestep:admitted"
 
-LOCK_KEY_PREFIX = "songmaker"
+GPU_HOLD_KEY_PREFIX = "songmaker-gpu"
 GPU_HOLD_FAMILY = "gpu"
 GPU_HOLD_LASTS = timedelta(seconds=DEFAULT_TTL_SECONDS)
 
@@ -39,7 +39,9 @@ def gpu_hold_locks(redis: Redis) -> Locks:
 
     The web and music side builds the same family in ``songmaker_cli.acestep_state``.
     """
-    return Locks(redis, key_prefix=LOCK_KEY_PREFIX, family=GPU_HOLD_FAMILY, lasts=GPU_HOLD_LASTS)
+    return Locks(
+        redis, key_prefix=GPU_HOLD_KEY_PREFIX, family=GPU_HOLD_FAMILY, lasts=GPU_HOLD_LASTS,
+    )
 
 
 async def read_queue_depth(redis: Redis, worker_id: str) -> int:
