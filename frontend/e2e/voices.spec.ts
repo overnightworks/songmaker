@@ -265,19 +265,16 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 			name: words['voiceDetail.trainVoice'],
 			exact: true
 		});
+		const offered = await readVoiceModels(request);
 		await expect(model.locator('option')).toHaveText([
 			words['voiceDetail.modelChoose'],
-			'TURBO',
-			'SFT',
-			'XL-TURBO',
-			'XL-SFT',
-			'XL-BASE'
+			...offered.map(({ id }) => id.toUpperCase())
 		]);
 		await expect(model).toHaveValue('');
 		await expect(voice.getByText(words['voiceDetail.modelConsequence'])).toBeVisible();
 		await expect(trainButton).toBeDisabled();
 		await keepScreenshot('voice-nothing-chosen', trainButton);
-		const switchedOff = (await readVoiceModels(request)).find((offered) => !offered.is_active);
+		const switchedOff = offered.find((candidate) => !candidate.is_active);
 		if (!switchedOff) throw new Error('The stack has no model that is switched off');
 		const offLine = words['voiceDetail.modelOff']({ model: switchedOff.id.toUpperCase() });
 		await model.selectOption(switchedOff.id);

@@ -1067,7 +1067,7 @@ def test_the_voice_list_offers_every_model_in_order_and_says_which_are_on(
 
     models = client.get("/api/loras").json()["models"]
 
-    assert [model["id"] for model in models] == ["turbo", "sft", "xl-turbo", "xl-sft", "xl-base"]
+    assert [model["id"] for model in models] == list(MODEL_AVAILABLE_MODES)
     switched_on = {model["id"]: model["is_active"] for model in models}
     assert switched_on["turbo"] is True
     assert switched_on["xl-sft"] is False
