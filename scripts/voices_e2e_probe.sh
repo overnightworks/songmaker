@@ -23,22 +23,15 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 PROBE_PORT="$("$SCRIPT_DIR/free_loopback_port.sh")"
 
 secrets_dir="$(mktemp -d)"
-echo e2e-ci-postgres-password > "$secrets_dir/postgres-password"
-echo e2e-ci-session-secret-do-not-reuse-anywhere-else > "$secrets_dir/session-secret"
-echo e2e-ci-internal-token > "$secrets_dir/internal-token"
-echo e2e-ci-monitoring-token > "$secrets_dir/monitoring-token"
-secret_file="$(mktemp)"
-echo e2e-ci-client-secret > "$secret_file"
-gateway_key_file="$(mktemp)"
-echo e2e-ci-gateway-key > "$gateway_key_file"
+trap 'rm -rf "$secrets_dir"' EXIT
+secrets_env="$("$SCRIPT_DIR/write_throwaway_secrets.sh" "$secrets_dir")"
+mapfile -t secret_variables <<<"$secrets_env"
+export "${secret_variables[@]}"
 
 export COMPOSE_PROJECT_NAME="songmaker-voices-probe-$$"
 export WEB_PORT="$PROBE_PORT"
-export SONGMAKER_SECRETS_DIR="$secrets_dir"
 export E2E_ADMIN_USERNAME=e2e-ci-admin
 export OIDC_ISSUER=https://keycloak.invalid/realms/e2e
-export KEYCLOAK_CLIENT_SECRET_FILE="$secret_file"
-export GATEWAY_KEY_FILE="$gateway_key_file"
 export PUBLIC_BASE_URL="http://localhost:$PROBE_PORT"
 export E2E_BASE_URL="http://localhost:$PROBE_PORT"
 export E2E_VOICES_STACK=1
@@ -53,7 +46,6 @@ teardown() {
     # down leaves them running. --rmi local removes the images the run built.
     "${compose[@]}" --profile gpu down -v --remove-orphans --rmi local
     rm -rf "$secrets_dir"
-    rm -f "$secret_file" "$gateway_key_file"
 }
 drive_pid=""
 # The drive is stopped and awaited before the EXIT trap tears the stack down.
@@ -73,6 +65,6 @@ trap stop_drive TERM
 "${compose[@]}" up -d --build --wait songmaker-web songmaker-music-worker
 "${compose[@]}" up -d --build --wait songmaker-voices-e2e-worker
 
-probe-run -k 30 1700 pnpm --dir frontend exec playwright test e2e/voices.spec.ts &
+probe-run -k 30 1700 env -C frontend pnpm exec playwright test e2e/voices.spec.ts &
 drive_pid=$!
 wait "$drive_pid"
