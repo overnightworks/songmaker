@@ -13,10 +13,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
+from starlette.responses import Response
+from starlette.types import Receive, Scope, Send
 from support.job_owner import an_owner, stored_status
 from support.web_app import make_app_context, make_authenticated_user, make_router_app, web_client
 from support.worker_http_peer import (
     GenerationWorkerPeer,
+    LoopbackServer,
     WorkerReply,
     WorkerScenario,
     load_peer_model,
@@ -238,3 +241,35 @@ def test_a_person_cancel_counts_when_the_worker_cannot_be_reached(
     assert "unreachable-worker" in [
         getattr(record, "worker_id", None) for record in caplog.records
     ]
+
+
+def test_a_person_cancel_holds_no_database_connection_while_the_worker_is_asked(
+    seeded, pg_factory, tmp_path,
+) -> None:
+    job_id = _queued_training(seeded, pg_factory)
+    ctx, client = _web(seeded, pg_factory, tmp_path)
+    engine = ctx.db.kw["bind"]
+    held_while_asked: list[int] = []
+
+    async def worker(scope: Scope, receive: Receive, send: Send) -> None:
+        held_while_asked.append(engine.pool.checkedout())
+        await Response(status_code=204)(scope, receive, send)
+
+    async def proof() -> None:
+        server = LoopbackServer(worker)
+        await server.start()
+        try:
+            with pg_factory() as session:
+                register_worker(
+                    session, worker_id="observing-worker", host="127.0.0.1",
+                    port=server.socket.getsockname()[1], gpu_id=None, vram_total_gb=1.0,
+                )
+                session.commit()
+            response = await asyncio.to_thread(client.post, f"/api/jobs/{job_id}/cancel")
+            assert response.status_code == 200
+        finally:
+            await server.stop()
+
+    asyncio.run(proof())
+
+    assert held_while_asked == [0]
