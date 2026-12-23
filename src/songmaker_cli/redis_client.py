@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from anyio import from_thread
 from fastapi import HTTPException, Request
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr
 from tandem import Slots
 from webauth.rate_limit import RedisRateLimitBackend
 
@@ -37,31 +37,19 @@ _ASYNC_REDIS_RETRY_ATTEMPTS = 3
 GLOBAL_SLOT_POOL = "global"
 
 
-class RedisConnectionSettings(BaseSettings):
-    """The one setting every Redis connection needs.
-
-    Processes that must not require the app's other settings or secrets (the
-    worker healthcheck) read the URL through this type; ``REDIS_URL`` has no
-    default.
-    """
-
-    model_config = SettingsConfigDict(extra="ignore", case_sensitive=False)
-
-    redis_url: str
-
-
-def create_redis(url: str) -> Redis:
+def create_redis(url: str, password: SecretStr | None = None) -> Redis:
     from redis import Redis as RedisClient
 
     return RedisClient.from_url(
         url,
+        password=_plain(password),
         decode_responses=True,
         socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
         socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
     )
 
 
-def create_async_redis(url: str) -> AsyncRedis:
+def create_async_redis(url: str, password: SecretStr | None = None) -> AsyncRedis:
     """The asyncio client tandem needs.
 
     Its retry rides out a Redis restart and replays a command whose reply a lost
@@ -74,10 +62,15 @@ def create_async_redis(url: str) -> AsyncRedis:
 
     return AsyncRedisClient.from_url(
         url,
+        password=_plain(password),
         retry=Retry(ExponentialBackoff(), _ASYNC_REDIS_RETRY_ATTEMPTS),
         socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
         socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
     )
+
+
+def _plain(password: SecretStr | None) -> str | None:
+    return None if password is None else password.get_secret_value()
 
 
 def redis_health(r: Redis) -> bool:

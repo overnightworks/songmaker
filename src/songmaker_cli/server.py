@@ -423,7 +423,7 @@ def create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
 
     settings = get_settings()
     object_store = object_store_of(settings)
-    redis_instance = create_redis(settings.redis_url)
+    redis_instance = create_redis(settings.redis_url, settings.redis_password)
     try:
         wait_for_redis(redis_instance, settings.redis_url.split("@")[-1])
     except BaseException:
@@ -435,7 +435,7 @@ def create_default_context(audio_dir: Path, data_dir: Path) -> AppContext:
         data_dir=data_dir,
         signing_key=settings.session_secret.get_secret_value().encode(),
         redis=redis_instance,
-        async_redis=create_async_redis(settings.redis_url),
+        async_redis=create_async_redis(settings.redis_url, settings.redis_password),
         object_store=object_store,
     )
 
