@@ -75,6 +75,7 @@ refuse_while_any_process_holds_the_gpu() {
 refuse_while_any_process_holds_the_gpu
 
 WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
 secrets_env="$("$SCRIPT_DIR/write_throwaway_secrets.sh" "$WORK_DIR/secrets")"
 mapfile -t secret_variables <<<"$secrets_env"
 export "${secret_variables[@]}"

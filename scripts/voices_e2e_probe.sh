@@ -23,6 +23,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 PROBE_PORT="$("$SCRIPT_DIR/free_loopback_port.sh")"
 
 secrets_dir="$(mktemp -d)"
+trap 'rm -rf "$secrets_dir"' EXIT
 secrets_env="$("$SCRIPT_DIR/write_throwaway_secrets.sh" "$secrets_dir")"
 mapfile -t secret_variables <<<"$secrets_env"
 export "${secret_variables[@]}"
