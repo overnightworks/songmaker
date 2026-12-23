@@ -22,6 +22,7 @@ from support.object_store import (
     a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
     call_within_the_stalled_bound,
+    write_object,
 )
 
 from songmaker_cli import object_store as object_store_module
@@ -65,12 +66,8 @@ def prefix() -> str:
     return f"adapter-test/{uuid.uuid4().hex}/"
 
 
-def test_a_file_put_to_the_store_reads_back_whole_and_by_range(
-    object_store: ObjectStore, prefix: str, tmp_path: Path,
-) -> None:
-    source = tmp_path / "audio.mp3"
-    source.write_bytes(PAYLOAD)
-    object_store.put_file(f"{prefix}audio.mp3", source, content_type="audio/mpeg")
+def test_an_object_reads_back_whole_and_by_range(object_store: ObjectStore, prefix: str) -> None:
+    write_object(f"{prefix}audio.mp3", PAYLOAD, content_type="audio/mpeg")
 
     whole = object_store.open(f"{prefix}audio.mp3")
     ranged = object_store.open(f"{prefix}audio.mp3", "bytes=10-19")
@@ -81,37 +78,29 @@ def test_a_file_put_to_the_store_reads_back_whole_and_by_range(
     ) == (PAYLOAD, None, PAYLOAD[10:20], 10, f"bytes 10-19/{len(PAYLOAD)}")
 
 
-def test_bytes_put_to_the_store_read_back(object_store: ObjectStore, prefix: str) -> None:
-    object_store.put_bytes(f"{prefix}record.json", b'{"a": 1}', content_type="application/json")
-
-    assert object_store.get_bytes(f"{prefix}record.json") == b'{"a": 1}'
-
-
 def test_every_store_call_inside_a_trace_is_accepted_and_carries_the_trace(
-    object_store: ObjectStore, prefix: str, tmp_path: Path,
+    object_store: ObjectStore, prefix: str,
 ) -> None:
     key = f"{prefix}record.json"
-    source = tmp_path / "audio.mp3"
-    source.write_bytes(PAYLOAD)
+    write_object(key, PAYLOAD, content_type="application/octet-stream")
 
     with configured("songmaker-web"), unit_trace(None), _recorded_header_names() as names:
-        object_store.put_bytes(key, PAYLOAD, content_type="application/octet-stream")
-        object_store.put_file(f"{prefix}audio.mp3", source, content_type="audio/mpeg")
         whole = object_store.get_bytes(key)
         ranged = b"".join(object_store.open(key, "bytes=10-19").chunks())
+        exists = object_store.exists(key)
         listed = [entry.key for entry in object_store.list(prefix)]
-        object_store.delete([key, f"{prefix}audio.mp3"])
+        object_store.delete([key])
 
-    assert (whole, ranged, sorted(listed)) == (PAYLOAD, PAYLOAD[10:20], [f"{prefix}audio.mp3", key])
+    assert (whole, ranged, exists, listed) == (PAYLOAD, PAYLOAD[10:20], True, [key])
     assert names.count("traceparent") == names.count("authorization") > 0
 
 
 def test_listing_a_prefix_names_its_objects_with_size_and_age_and_no_others(
     object_store: ObjectStore, prefix: str,
 ) -> None:
-    object_store.put_bytes(f"{prefix}one", b"abc", content_type="text/plain")
-    object_store.put_bytes(f"{prefix}nested/two", b"de", content_type="text/plain")
-    object_store.put_bytes(f"{prefix}x/other", b"f", content_type="text/plain")
+    write_object(f"{prefix}one", b"abc", content_type="text/plain")
+    write_object(f"{prefix}nested/two", b"de", content_type="text/plain")
+    write_object(f"{prefix}x/other", b"f", content_type="text/plain")
 
     listed = {entry.key: entry for entry in object_store.list(f"{prefix}nested/")}
     both = {entry.key: entry.size for entry in object_store.list(prefix) if "x/" not in entry.key}
@@ -126,8 +115,8 @@ def test_listing_a_prefix_names_its_objects_with_size_and_age_and_no_others(
 def test_deleted_objects_are_gone_and_a_missing_object_is_named_as_missing(
     object_store: ObjectStore, prefix: str,
 ) -> None:
-    object_store.put_bytes(f"{prefix}a", b"1", content_type="text/plain")
-    object_store.put_bytes(f"{prefix}b", b"2", content_type="text/plain")
+    write_object(f"{prefix}a", b"1", content_type="text/plain")
+    write_object(f"{prefix}b", b"2", content_type="text/plain")
 
     object_store.delete([f"{prefix}a", f"{prefix}b", f"{prefix}never-there"])
 
@@ -136,18 +125,18 @@ def test_deleted_objects_are_gone_and_a_missing_object_is_named_as_missing(
         object_store.get_bytes(f"{prefix}a")
 
 
-def test_an_object_exists_after_it_is_put_and_not_after_it_is_deleted(
+def test_an_object_exists_after_it_is_written_and_not_after_it_is_deleted(
     object_store: ObjectStore, prefix: str,
 ) -> None:
     assert not object_store.exists(f"{prefix}a")
-    object_store.put_bytes(f"{prefix}a", b"", content_type="text/plain")
+    write_object(f"{prefix}a", b"", content_type="text/plain")
     assert object_store.exists(f"{prefix}a")
     object_store.delete([f"{prefix}a"])
     assert not object_store.exists(f"{prefix}a")
 
 
 def test_a_range_beyond_the_object_is_refused(object_store: ObjectStore, prefix: str) -> None:
-    object_store.put_bytes(f"{prefix}short", b"abc", content_type="text/plain")
+    write_object(f"{prefix}short", b"abc", content_type="text/plain")
 
     with pytest.raises(ObjectRangeError):
         object_store.open(f"{prefix}short", "bytes=100-200")
@@ -239,7 +228,6 @@ def test_a_store_error_that_is_not_a_missing_key_or_range_reaches_the_caller_unc
     "call",
     [
         pytest.param(lambda store: store.get_bytes("k"), id="read"),
-        pytest.param(lambda store: store.put_bytes("k", b"x", content_type="text/plain"), id="put"),
         pytest.param(lambda store: store.exists("k"), id="exists"),
         pytest.param(lambda store: store.delete(["k"]), id="delete"),
         pytest.param(lambda store: list(store.list("")), id="list"),
@@ -298,7 +286,7 @@ def test_deleting_more_keys_than_one_call_takes_removes_them_all(
     monkeypatch.setattr(object_store_module, "DELETE_OBJECTS_PER_CALL", 2)
     keys = [f"{prefix}{number}" for number in range(5)]
     for key in keys:
-        object_store.put_bytes(key, b"x", content_type="text/plain")
+        write_object(key, b"x", content_type="text/plain")
 
     object_store.delete(keys)
 

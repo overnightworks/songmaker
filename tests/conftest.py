@@ -234,25 +234,10 @@ def make_stereo_wav_bytes():
 
 
 @pytest.fixture
-def fake_queue_stream_build(monkeypatch: pytest.MonkeyPatch) -> None:
-    from support.object_store import isolate_queue_stream_keys
-
-    import songmaker_cli.queue_streams as queue_streams
-
-    isolate_queue_stream_keys(monkeypatch)
-
-    def _write_stream(_concat_path: Path, output_path: Path) -> None:
-        output_path.write_bytes(b"\xff\xfb\x90\x00" * 100)
-
-    monkeypatch.setattr(queue_streams, "probe_audio_duration", lambda _path: 10.0)
-    monkeypatch.setattr(queue_streams, "run_ffmpeg_concat", _write_stream)
-
-
-@pytest.fixture
 def stub_library_pool_probe(monkeypatch: pytest.MonkeyPatch) -> None:
-    import songmaker_cli.library_pool as library_pool
+    from songmaker_cli import audio_files
 
-    monkeypatch.setattr(library_pool, "probe_audio_duration", lambda _path: 10.0)
+    monkeypatch.setattr(audio_files, "read_audio_duration", lambda _path: 10.0)
 
 
 @pytest.fixture
