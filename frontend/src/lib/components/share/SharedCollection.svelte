@@ -150,7 +150,9 @@
 		{/if}
 	</span>
 	<span class="track-text">
-		<span class="track-title" style={titleGlowStyle}>{playback.currentTrack?.title ?? ''}</span>
+		<span class="track-title track-song" style={titleGlowStyle}>
+			{playback.currentTrack?.title ?? ''}
+		</span>
 		{#if currentSubtitle}
 			<span class="track-detail">{currentSubtitle}</span>
 		{/if}

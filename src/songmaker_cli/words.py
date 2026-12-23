@@ -4561,7 +4561,7 @@ def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) 
         raise TypeError(f'{key!r} is a plural family: pass count')
     else:
         category = plural_category(language, count)
-        sentence, counted = words.get(category, words['other']), True
+        sentence, counted = words[category], True
     named = {name for _, name, _, _ in Formatter().parse(sentence) if name is not None}
     # A family's sentence may leave out the count.
     unknown = values.keys() - named - ({'count'} if counted else set())

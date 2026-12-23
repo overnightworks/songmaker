@@ -1484,13 +1484,23 @@ mcp-server = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.50.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.50.0#2fe0a128e99957ca17881e67888a11b3fa982d4b" }
+version = "0.54.0"
+source = { url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" }
+wheels = [
+    { url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl", hash = "sha256:2b3ef129a3690c53d3498e69a10b6ef799acc055957650ff402d05713ba9452e" },
+]
 
 [package.optional-dependencies]
 catalogs = [
     { name = "babel" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "babel", marker = "extra == 'po'", specifier = ">=2.18,<3" },
+    { name = "overnightworks-design", extras = ["po"], marker = "extra == 'catalogs'" },
+]
+provides-extras = ["catalogs", "po"]
 
 [[package]]
 name = "overnightworks-logline"
@@ -2428,7 +2438,7 @@ requires-dist = [
     { name = "opentimestamps", marker = "extra == 'server'", specifier = ">=0.5,<0.6" },
     { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.111.0" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.111.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.50.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" },
     { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },

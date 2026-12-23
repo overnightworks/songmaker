@@ -8,6 +8,7 @@ import { expect, test, type Page } from './coverage-test';
 import { COMPACT_LAYOUT_MAX_PX } from '../src/lib/constants/media';
 import { words, type Key } from '../src/lib/words/en';
 import { languages, loadWords, sourceLanguage, type Language } from '../src/lib/words/index';
+import { templates } from '../src/lib/words/templates';
 import { escapeForRegExp, ONLY_IN_SHELL, workspace, type Shell } from './helpers';
 import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
 import { readSeededLibrary, seedPlaylist, type SeededLibrary } from './seed';
@@ -22,7 +23,7 @@ async function stillLoading(language: Language): Promise<RegExp> {
 	return new RegExp(`^(${loadingTexts.join('|')})$`);
 }
 
-/** Regions allowed to overflow, each the child that sticks out of its container and the reason it may. */
+/** Boxes allowed to reach past their surroundings, the words inside them still measured, and why each may. */
 const allowedOverflows = [
 	{
 		selector: 'button.editable-title-display',
@@ -32,11 +33,47 @@ const allowedOverflows = [
 	{
 		selector: 'button.rail-collapse',
 		reason: "the collapse tab hangs over the rail's right edge, on the page beside the rail"
-	},
+	}
+];
+
+/** Boxes allowed to overflow with everything inside them, and why each may. */
+const allowedOverflowsWithContent = [
 	{
 		selector: 'input.rail-resize',
 		reason: 'the range input is an 8 px grab strip whose slider thumb is wider than the strip'
 	}
+];
+
+/**
+ * Regions whose text is not compared, and why each: a person's own words, which no catalog owns.
+ * The cover and queue titles also carry a catalog notice when a start is blocked; no surface here
+ * drives that state.
+ */
+const userContentRegions = [
+	{
+		selector: '.editable-title-value',
+		reason: 'the title a person gave an album, song or playlist'
+	},
+	{ selector: 'h2.header-title:not(:has(button))', reason: "a collection's title" },
+	{ selector: '.tile-title', reason: "an album's, song's or playlist's title on a tile or row" },
+	{ selector: '.song-row-title:not(:has(button))', reason: "a song's title in an album" },
+	{ selector: '.row-title', reason: 'a title in the rail' },
+	{
+		selector: '.cover-title',
+		reason: 'the title in Now Playing; the player.startBlocked notice shown there is not compared'
+	},
+	{
+		selector: '.queue-title',
+		reason: 'a song title in the queue; the player.startBlocked notice shown there is not compared'
+	},
+	{ selector: '.track-song', reason: "the playing song's title in the player bar" },
+	{ selector: '.track-album', reason: "the playing song's album in the player bar" },
+	{ selector: '.lyrics-line', reason: 'a line of the lyrics' },
+	{ selector: '.lyrics-text', reason: 'the lyrics' },
+	{ selector: '.mirror', reason: "the text a person typed into the editor's growing field" },
+	{ selector: '.preset-name', reason: "a preset's name" },
+	{ selector: '.lora-name', reason: "a voice's name" },
+	{ selector: '.reference-name', reason: "an uploaded reference's file name" }
 ];
 
 interface Surface {
@@ -167,7 +204,12 @@ for (const language of languages.filter((offered) => offered !== sourceLanguage)
 									assertRenderPass(page, {
 										language,
 										keys: Object.keys(words),
-										allowOverflow: allowedOverflows.map(({ selector }) => selector)
+										words: templates,
+										allowOverflow: allowedOverflows.map(({ selector }) => selector),
+										allowOverflowWithContent: allowedOverflowsWithContent.map(
+											({ selector }) => selector
+										),
+										userContent: userContentRegions.map(({ selector }) => selector)
 									})
 								).toPass();
 							}
