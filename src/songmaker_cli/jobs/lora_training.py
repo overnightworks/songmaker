@@ -46,7 +46,6 @@ from songmaker_cli.db.queries.jobs import (
     get_job,
     lock_active_job,
     queue_wait_start,
-    terminal_job_ids,
     update_job_status,
 )
 from songmaker_cli.db.queries.loras import (
@@ -852,9 +851,7 @@ async def _train_on_the_worker(
 
     async def cancel_if_the_job_has_ended() -> None:
         # A job ended before the worker had its task found nothing there to cancel.
-        with db_factory() as session:
-            ended = terminal_job_ids(session, [job_id])
-        if ended:
+        if job_is_terminal(db_factory, job_id):
             await cancel()
 
     try:

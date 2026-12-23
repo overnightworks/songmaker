@@ -75,6 +75,7 @@ class _HandedOverTraining:
     job_id: str
     ctx: AppContext
     client: TestClient
+    caplog: pytest.LogCaptureFixture
     runs: asyncio.Event = field(default_factory=asyncio.Event)
     time_limit: asyncio.Timeout | None = None
     job: asyncio.Task | None = None
@@ -149,6 +150,10 @@ async def _the_person_cancels(training: _HandedOverTraining, _db: sessionmaker) 
     await training.followed()
     assert await training.cancel_as_the_person() == 200
     await training.ended()
+    assert [
+        record for record in training.caplog.records
+        if record.levelno >= logging.ERROR and getattr(record, "job_id", None) == training.job_id
+    ] == []
 
 
 async def _the_reaper_ends_the_job(
@@ -182,7 +187,7 @@ async def _the_job_fails(training: _HandedOverTraining, db_factory: sessionmaker
     ],
 )
 def test_a_training_songmaker_gives_up_stops_and_a_generation_is_admitted(
-    seeded, pg_factory, tmp_path, generation_worker_peer,
+    seeded, pg_factory, tmp_path, generation_worker_peer, caplog: pytest.LogCaptureFixture,
     give_up: Callable[[_HandedOverTraining, sessionmaker], Awaitable[None]],
     scenario: WorkerScenario,
 ) -> None:
@@ -191,7 +196,7 @@ def test_a_training_songmaker_gives_up_stops_and_a_generation_is_admitted(
 
     async def proof() -> None:
         async with generation_worker_peer(scenario, db_factory=pg_factory) as peer:
-            training = _HandedOverTraining(peer, job_id, ctx, client)
+            training = _HandedOverTraining(peer, job_id, ctx, client, caplog)
             training.start(seeded, pg_factory)
             await give_up(training, pg_factory)
             await training.assert_the_card_is_free()
@@ -200,7 +205,7 @@ def test_a_training_songmaker_gives_up_stops_and_a_generation_is_admitted(
 
 
 def test_a_job_cancelled_while_its_model_loads_leaves_no_training_running(
-    seeded, pg_factory, tmp_path, generation_worker_peer,
+    seeded, pg_factory, tmp_path, generation_worker_peer, caplog: pytest.LogCaptureFixture,
 ) -> None:
     job_id = queued_training_job(seeded, pg_factory)
     ctx, client = _web(seeded, pg_factory, tmp_path)
@@ -216,7 +221,7 @@ def test_a_job_cancelled_while_its_model_loads_leaves_no_training_running(
 
         scenario = WorkerScenario(model_loader=load_after_the_cancel)
         async with generation_worker_peer(scenario, db_factory=pg_factory) as peer:
-            training = _HandedOverTraining(peer, job_id, ctx, client)
+            training = _HandedOverTraining(peer, job_id, ctx, client, caplog)
             training.start(seeded, pg_factory)
             await loading.wait()
             assert await training.cancel_as_the_person() == 200
