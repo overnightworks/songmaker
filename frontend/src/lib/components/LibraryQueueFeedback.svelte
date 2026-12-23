@@ -20,9 +20,9 @@
 	const summaryLabel = $derived(
 		formatList(
 			[
-				skipped.length > 0 ? pageText('nowPlaying.streamSkipped', skipped.length) : '',
-				!skippedComplete ? pageText('nowPlaying.streamCheckIncomplete') : '',
-				windowEnded ? pageText('nowPlaying.streamEnded') : ''
+				skipped.length > 0 ? pageText('nowPlaying.libraryQueueSkipped', skipped.length) : '',
+				!skippedComplete ? pageText('nowPlaying.libraryQueueCheckIncomplete') : '',
+				windowEnded ? pageText('nowPlaying.libraryQueueEnded') : ''
 			].filter(Boolean)
 		)
 	);
@@ -43,17 +43,17 @@
 		<div class="feedback-details">
 			{#if skipped.length > 0}
 				{#if grouped.missing_path > 0}<span>
-						{pageText('nowPlaying.streamMissingPath', { count: grouped.missing_path })}
+						{pageText('nowPlaying.libraryQueueMissingPath', { count: grouped.missing_path })}
 					</span>{/if}
 				{#if grouped.missing_file > 0}<span>
-						{pageText('nowPlaying.streamMissingFile', { count: grouped.missing_file })}
+						{pageText('nowPlaying.libraryQueueMissingFile', { count: grouped.missing_file })}
 					</span>{/if}
 				{#if grouped.unreadable_file > 0}<span>
-						{pageText('nowPlaying.streamUnreadable', { count: grouped.unreadable_file })}
+						{pageText('nowPlaying.libraryQueueUnreadable', { count: grouped.unreadable_file })}
 					</span>{/if}
 			{/if}
-			{#if !skippedComplete}<span>{pageText('nowPlaying.streamMoreNotChecked')}</span>{/if}
-			{#if windowEnded}<span>{pageText('nowPlaying.streamMoreNotLoaded')}</span>{/if}
+			{#if !skippedComplete}<span>{pageText('nowPlaying.libraryQueueMoreNotChecked')}</span>{/if}
+			{#if windowEnded}<span>{pageText('nowPlaying.libraryQueueMoreNotLoaded')}</span>{/if}
 		</div>
 	</details>
 {/if}

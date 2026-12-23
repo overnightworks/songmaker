@@ -85,7 +85,7 @@
 		aria-label={pageText(editLabelKey)}
 		title={pageText('editableTitle.hint')}
 	>
-		{value}
+		<span class="editable-title-value">{value}</span>
 	</button>
 {/if}
 

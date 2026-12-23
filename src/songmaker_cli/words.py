@@ -1384,14 +1384,14 @@ type Key = Literal[
     'nowPlaying.poolPicks',
     'nowPlaying.poolKeeps',
     'nowPlaying.poolAll',
-    'nowPlaying.streamSkipped',
-    'nowPlaying.streamCheckIncomplete',
-    'nowPlaying.streamEnded',
-    'nowPlaying.streamMissingPath',
-    'nowPlaying.streamMissingFile',
-    'nowPlaying.streamUnreadable',
-    'nowPlaying.streamMoreNotChecked',
-    'nowPlaying.streamMoreNotLoaded',
+    'nowPlaying.libraryQueueSkipped',
+    'nowPlaying.libraryQueueCheckIncomplete',
+    'nowPlaying.libraryQueueEnded',
+    'nowPlaying.libraryQueueMissingPath',
+    'nowPlaying.libraryQueueMissingFile',
+    'nowPlaying.libraryQueueUnreadable',
+    'nowPlaying.libraryQueueMoreNotChecked',
+    'nowPlaying.libraryQueueMoreNotLoaded',
     'app.name',
     'breadcrumb.label',
     'deleteDialog.warning',
@@ -2934,17 +2934,17 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'nowPlaying.poolPicks': 'Picks',
         'nowPlaying.poolKeeps': '+ Keeps',
         'nowPlaying.poolAll': 'All takes',
-        'nowPlaying.streamSkipped': {
+        'nowPlaying.libraryQueueSkipped': {
             'one': '{count} take skipped',
             'other': '{count} takes skipped',
         },
-        'nowPlaying.streamCheckIncomplete': 'Check incomplete',
-        'nowPlaying.streamEnded': 'End of stream',
-        'nowPlaying.streamMissingPath': '{count} no audio file',
-        'nowPlaying.streamMissingFile': '{count} file not found',
-        'nowPlaying.streamUnreadable': '{count} file unreadable',
-        'nowPlaying.streamMoreNotChecked': 'More takes not checked',
-        'nowPlaying.streamMoreNotLoaded': 'More takes not loaded',
+        'nowPlaying.libraryQueueCheckIncomplete': 'Check incomplete',
+        'nowPlaying.libraryQueueEnded': 'End of queue',
+        'nowPlaying.libraryQueueMissingPath': '{count} no audio file',
+        'nowPlaying.libraryQueueMissingFile': '{count} file not found',
+        'nowPlaying.libraryQueueUnreadable': '{count} file unreadable',
+        'nowPlaying.libraryQueueMoreNotChecked': 'More takes not checked',
+        'nowPlaying.libraryQueueMoreNotLoaded': 'More takes not loaded',
         'app.name': 'Hallucinai',
         'breadcrumb.label': 'Breadcrumb',
         'deleteDialog.warning': 'This cannot be undone.',
@@ -4471,17 +4471,17 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'nowPlaying.poolPicks': 'Album-Takes',
         'nowPlaying.poolKeeps': '+ Behaltene',
         'nowPlaying.poolAll': 'Alle Takes',
-        'nowPlaying.streamSkipped': {
+        'nowPlaying.libraryQueueSkipped': {
             'one': '{count} Take übersprungen',
             'other': '{count} Takes übersprungen',
         },
-        'nowPlaying.streamCheckIncomplete': 'Prüfung unvollständig',
-        'nowPlaying.streamEnded': 'Ende des Streams',
-        'nowPlaying.streamMissingPath': '{count} ohne Audiodatei',
-        'nowPlaying.streamMissingFile': '{count} Datei nicht gefunden',
-        'nowPlaying.streamUnreadable': '{count} Datei nicht lesbar',
-        'nowPlaying.streamMoreNotChecked': 'Weitere Takes nicht geprüft',
-        'nowPlaying.streamMoreNotLoaded': 'Weitere Takes nicht geladen',
+        'nowPlaying.libraryQueueCheckIncomplete': 'Prüfung unvollständig',
+        'nowPlaying.libraryQueueEnded': 'Ende der Warteschlange',
+        'nowPlaying.libraryQueueMissingPath': '{count} ohne Audiodatei',
+        'nowPlaying.libraryQueueMissingFile': '{count} Datei nicht gefunden',
+        'nowPlaying.libraryQueueUnreadable': '{count} Datei nicht lesbar',
+        'nowPlaying.libraryQueueMoreNotChecked': 'Weitere Takes nicht geprüft',
+        'nowPlaying.libraryQueueMoreNotLoaded': 'Weitere Takes nicht geladen',
         'app.name': 'Hallucinai',
         'breadcrumb.label': 'Brotkrumen',
         'deleteDialog.warning': 'Das lässt sich nicht rückgängig machen.',
@@ -4552,7 +4552,7 @@ def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) 
         raise TypeError(f'{key!r} is a plural family: pass count')
     else:
         category = plural_category(language, count)
-        sentence, counted = words.get(category, words['other']), True
+        sentence, counted = words[category], True
     named = {name for _, name, _, _ in Formatter().parse(sentence) if name is not None}
     # A family's sentence may leave out the count.
     unknown = values.keys() - named - ({'count'} if counted else set())
