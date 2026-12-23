@@ -1,8 +1,9 @@
 """The stored sessions a test arranges and reads, over an open database session.
 
 A raw session id is what the browser's cookie holds. ``reference_of`` turns it into the key of
-its stored session, which is what a job holds; every other function takes that key, and none
-answers a raw id.
+its stored session, which is what a job holds. ``store_session`` takes the raw id;
+``read_session``, ``change_session`` and ``end_session`` take the key. No function reads a raw id
+back from the store; ``a_session_id`` only mints one.
 """
 
 from __future__ import annotations

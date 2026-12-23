@@ -223,6 +223,7 @@ def test_a_suggestion_from_a_browser_session_records_that_session_and_never_show
 
     assert response.status_code == 200
     assert seeded_session_id not in response.text
+    assert reference_of(seeded_session_id) not in response.text
     with factory() as session:
         asked_from = session.get(Job, response.json()["id"]).session_id
     assert asked_from == reference_of(seeded_session_id)

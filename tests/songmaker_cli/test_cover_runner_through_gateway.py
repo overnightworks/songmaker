@@ -706,7 +706,10 @@ def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, ext
             world.client.get(f"/api/jobs/{job_id}").text,
             world.client.get(SUGGEST).text,
         ]
-        held = [key, world.stack.session_id, *_issued_access_tokens(world)]
+        held = [
+            key, world.stack.session_id, reference_of(world.stack.session_id),
+            *_issued_access_tokens(world),
+        ]
         outcomes.append((held, fingerprint, seen))
     (tmp_path / "refused").mkdir()
     refused = build_world(
@@ -714,7 +717,8 @@ def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, ext
     )
     refusal = refused.suggest().text
     refused_key = refused.stack.config.gateway.key_file.read_text().strip()
-    outcomes.append(([refused_key, refused.stack.session_id], None, [refusal]))
+    refused_sessions = [refused.stack.session_id, reference_of(refused.stack.session_id)]
+    outcomes.append(([refused_key, *refused_sessions], None, [refusal]))
 
     for held, fingerprint, seen in outcomes:
         canaries = [*held, A_REFRESH_TOKEN]
@@ -752,7 +756,8 @@ def test_the_co_writers_cover_runs_as_the_turns_session_and_completes(world):
     [request] = world.picture_requests()
     fingerprint = json.loads(request.content)["user"]
     key = world.stack.config.gateway.key_file.read_text().strip()
-    for canary in (key, world.stack.session_id, fingerprint):
+    session_id = world.stack.session_id
+    for canary in (key, session_id, reference_of(session_id), fingerprint):
         assert canary not in frames
 
 

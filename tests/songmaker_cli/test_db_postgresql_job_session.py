@@ -95,6 +95,7 @@ def test_an_ended_session_is_refused_on_postgresql_without_a_job_or_log_trace(
     with pg_factory() as session:
         assert session.query(Job).count() == 0
     assert ended_session_id not in caplog.text
+    assert reference_of(ended_session_id) not in caplog.text
 
 
 def _seed_asker_with_a_live_session(pg_factory) -> str:

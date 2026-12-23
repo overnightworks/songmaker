@@ -45,6 +45,7 @@ def test_cover_suggestion_request_owner_refuses_an_ended_session_without_job_or_
     with factory() as session:
         assert session.query(Job).count() == 0
     assert _ENDED_SESSION_ID not in caplog.text
+    assert reference_of(_ENDED_SESSION_ID) not in caplog.text
 
 
 def test_suggest_answers_401_when_the_session_ends_during_the_request(
@@ -66,7 +67,8 @@ def test_suggest_answers_401_when_the_session_ends_during_the_request(
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Log in again to suggest covers."
-    assert live_session_id not in response.text + caplog.text
+    for secret in (live_session_id, reference_of(live_session_id)):
+        assert secret not in response.text + caplog.text
     with factory() as session:
         assert session.query(Job).count() == 0
 
@@ -88,5 +90,6 @@ def test_the_co_writer_tool_reports_an_ended_session_as_a_tool_error(
     assert outcome.is_error is True
     assert outcome.content == "Log in again to suggest covers."
     assert _ENDED_SESSION_ID not in caplog.text
+    assert reference_of(_ENDED_SESSION_ID) not in caplog.text
     with factory() as session:
         assert session.query(Job).count() == 0
