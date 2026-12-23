@@ -675,11 +675,14 @@ Every third-party GitHub Action is pinned to the full commit SHA of its reviewed
 release tag (with the release series recorded beside it), so a moved tag cannot
 change a workflow.
 The container images in the Dockerfiles and `docker/docker-compose.test.yml` (Python, Node,
-`uv`, PostgreSQL, Redis, Garage) and the CI references (CI's PostgreSQL
+`uv`, PostgreSQL, Redis, Garage, Playwright) and the CI references (CI's PostgreSQL
 service) are pinned by exact version and digest, as `<name>:<version>@sha256:<digest>`,
 so a rebuild cannot pull a different binary than CI tested. Dependabot moves the Dockerfile and compose pins, patch releases
 only (PostgreSQL within its major); a major or minor move of an image is its own change,
-for PostgreSQL a data migration that follows the platform. The CI pins are moved by hand; `scripts/check_pinned_images_match.py` fails while
+for PostgreSQL a data migration that follows the platform. Playwright's image is the exception:
+its version follows `@playwright/test`, its tag and digest move by hand with that package,
+`scripts/check_pinned_images_match.py` fails when the two versions differ, and Dependabot only
+refreshes its digest. The CI pins are moved by hand; `scripts/check_pinned_images_match.py` fails while
 CI's PostgreSQL or Redis service differs from the test stack's, so a Dependabot PostgreSQL or Redis bump
 needs the same edit in `.github/workflows/ci.yml`. In CI the same script with `--platform` fails while the test stack's PostgreSQL, Redis or Garage version tag differs from the one overnightworks/platform's main runs live. Project tooling in CI and application dependencies in worker
 images are installed through `uv` with the committed `uv.lock`.
