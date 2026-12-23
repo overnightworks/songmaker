@@ -1,0 +1,8 @@
+claim_id = "c31db6a5e17142418a3138b45e25abff"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "116cf5784e70e883ad413e8da6dc843215ea7ac6"
+branch = "claude/issue-3906-back-out-of-a-song-with-an-unsaved-draft"
+scope = ["docs/navigation.md", "frontend/e2e", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/history", "frontend/src/lib/stores/navigation.test.ts", "frontend/src/lib/stores/navigation.ts", "frontend/src/routes", "quality/baseline.toml"]
+opened_commit = "7f3da18fdcf83343b48ba1c2707a5a01bdc73380"
+whole_reason = "The guard's fix and the update that needs it prove each other; apart, one of the two would be red or unproven."
