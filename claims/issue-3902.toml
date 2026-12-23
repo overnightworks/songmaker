@@ -1,8 +1,0 @@
-claim_id = "5a0ea44b3b244a0da1e24ac866e4d7df"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "f4304fca668a9d3f6287188829917755d425ff69"
-branch = "claude/issue-3902-the-page-renders-messages-through-design"
-scope = ["docs/architecture.md", "frontend/e2e", "frontend/src/lib/api", "frontend/src/lib/components", "frontend/src/lib/stores", "frontend/src/lib/utils/page-words.test.ts", "frontend/src/lib/utils/page-words.ts", "frontend/src/lib/words", "frontend/src/routes/settings/voices", "pyproject.toml", "quality/baseline.toml", "quality/config.toml", "scripts/generate_types.py", "src/songmaker_cli/words.py", "tests/scripts"]
-opened_commit = "873b104e4f41dddcc25b9150f55557b83da91fee"
-whole_reason = "The generated type replaces the hand-written one everywhere the page builds or reads a message; two types side by side would be a copy."
