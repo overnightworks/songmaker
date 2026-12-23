@@ -60,7 +60,7 @@ def _auth_config(session_factory, async_redis: AsyncRedis) -> WebAuthConfig:
         audio_dir=UNUSED_DIRECTORY,
         data_dir=UNUSED_DIRECTORY,
         signing_key=settings.session_secret.get_secret_value().encode(),
-        redis=create_redis(settings.redis_url),
+        redis=create_redis(settings.redis_url, settings.redis_password),
         async_redis=async_redis,
         object_store=object_store_of(settings),
     )
@@ -100,8 +100,8 @@ def _seed(stores: SignInStores, config: WebAuthConfig, entry: dict[str, str]) ->
 def main() -> int:
     request = json.loads(os.environ[REQUEST_ENVIRONMENT_VARIABLE])
     session_factory = connect_db(resolve_database_url())
-    redis_url = get_settings().redis_url
-    async_redis = create_async_redis(redis_url)
+    settings = get_settings()
+    async_redis = create_async_redis(settings.redis_url, settings.redis_password)
     try:
         config = _auth_config(session_factory, async_redis)
         with DatabaseSignInTransaction(session_factory)() as stores:

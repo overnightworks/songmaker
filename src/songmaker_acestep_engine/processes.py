@@ -38,6 +38,7 @@ SECRET_ENV_KEYS: Final[frozenset[str]] = frozenset({
     "SONGMAKER_MONITORING_TOKEN",
     "DATABASE_URL",
     "REDIS_URL",
+    "REDIS_PASSWORD",
     "POSTGRES_USER",
     "POSTGRES_PASSWORD",
     "HF_TOKEN",
