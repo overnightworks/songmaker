@@ -1,8 +1,0 @@
-claim_id = "f48a35545fa64c0ba8ffdcc9dcf866d5"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "87d3f736aa6aacbdf1206267de553c4face0cb1c"
-branch = "claude/issue-3897-every-redis-client-can-sign-in-with-a-pa"
-scope = ["docs/acestep.md", "docs/security.md", "frontend/e2e/support/seed_sessions.py", "quality/baseline.toml", "scripts/worker_readiness.py", "src/songmaker_acestep_engine/processes.py", "src/songmaker_acestep_worker", "src/songmaker_cli", "tests"]
-opened_commit = "85130534ee0bfe6158ac1cd4ba002b69d7dc67a3"
-whole_reason = "One credential has to reach every client at once: a client left out cannot start once the platform names its user."
