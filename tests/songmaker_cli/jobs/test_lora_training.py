@@ -133,13 +133,11 @@ def test_lora_progress_throttles_until_interval_or_epoch_or_start_changes(
             assert get_user_lora(session, seeded["lora_id"]).status == status
 
 
-@pytest.mark.parametrize("model_mode", sorted(MODEL_AVAILABLE_MODES))
-def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
-    seeded, db_factory, tmp_path, internal_token, model_mode,
+async def _train_on_a_fake_worker(
+    seeded, db_factory, tmp_path: Path, internal_token: str, *,
+    card_held: bool = False, **job_options,
 ) -> None:
-    with db_factory() as session:
-        update_user_lora(session, seeded["lora_id"], model_mode=model_mode)
-        session.commit()
+    """Run the seeded training job against the fake ACE-Step worker on a real socket."""
     settings = FakeTrainingWorkerSettings(
         redis_url="redis://unused",
         internal_token=internal_token,
@@ -148,25 +146,35 @@ def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
         control_plane_url="",
         progress_pause_seconds=0,
     )
+    worker_redis = settled_fake_redis()
+    if card_held:
+        await reserved_gpu_hold(worker_redis, settings.worker_id)
+    server = LoopbackServer(create_fake_training_worker_app(settings, redis=worker_redis))
+    worker = SimpleNamespace(id=settings.worker_id, base_url=await server.start())
+    try:
+        with patch(
+            "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=worker),
+        ):
+            await run_lora_training_job(
+                "job-1", seeded["lora_id"], seeded["user_id"],
+                db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
+                owner=an_owner("o1"), **job_options,
+            )
+    finally:
+        await server.stop()
 
-    async def train() -> None:
-        server = LoopbackServer(
-            create_fake_training_worker_app(settings, redis=settled_fake_redis()),
-        )
-        worker = SimpleNamespace(id="w0", base_url=await server.start())
-        try:
-            with patch(
-                "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=worker),
-            ):
-                await run_lora_training_job(
-                    "job-1", seeded["lora_id"], seeded["user_id"],
-                    db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
-                    target_mode=model_mode, owner=an_owner("o1"),
-                )
-        finally:
-            await server.stop()
 
-    _run(train())
+@pytest.mark.parametrize("model_mode", sorted(MODEL_AVAILABLE_MODES))
+def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
+    seeded, db_factory, tmp_path, internal_token, model_mode,
+) -> None:
+    with db_factory() as session:
+        update_user_lora(session, seeded["lora_id"], model_mode=model_mode)
+        session.commit()
+
+    _run(_train_on_a_fake_worker(
+        seeded, db_factory, tmp_path, internal_token, target_mode=model_mode,
+    ))
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -1012,7 +1020,7 @@ def _another_training(
     ],
 )
 def test_a_wait_for_generations_is_bounded_from_the_last_training_end(
-    seeded, db_factory, worker_busy, another_training, expected_status,
+    seeded, db_factory, tmp_path, internal_token, worker_busy, another_training, expected_status,
 ) -> None:
     _queued_since(db_factory, _DRAIN_SECONDS * 20)
     with db_factory() as session:
@@ -1023,19 +1031,9 @@ def test_a_wait_for_generations_is_bounded_from_the_last_training_end(
                 id="other-training", type=JobType.LORA_TRAINING, **another_training(),
             ))
         session.commit()
-    worker_answer = MagicMock(status_code=409 if worker_busy else 200)
-    worker_answer.json.return_value = {"token": "hold-token"}
-    client = MagicMock(post=AsyncMock(return_value=worker_answer))
-    client.__aenter__ = AsyncMock(return_value=client)
-    client.__aexit__ = AsyncMock(return_value=None)
-
-    with (
-        patch(
-            "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=FakeWorker()),
-        ),
-        patch("httpx.AsyncClient", return_value=client),
-    ):
-        _run_seeded_training(seeded, db_factory)
+    _run(_train_on_a_fake_worker(
+        seeded, db_factory, tmp_path, internal_token, card_held=worker_busy,
+    ))
 
     with db_factory() as session:
         job = get_job(session, "job-1")
