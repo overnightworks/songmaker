@@ -31,6 +31,9 @@ WORKER_KEY_PREFIX = "songmaker:acestep:worker"
 ADMITTED_KEY_PREFIX = "songmaker:acestep:admitted"
 DOWNLOAD_KEY_PREFIX = "songmaker:acestep:download"
 LM_FAILURE_KEY_PREFIX = "songmaker:acestep:lm-failure"
+# A prefix of its own gives the holds their own tandem epoch, so the GPU worker's Redis user
+# needs no key that the app's leases and locks share.
+GPU_HOLD_KEY_PREFIX = "songmaker-gpu"
 GPU_HOLD_FAMILY = "gpu"
 GPU_HOLD_LASTS = timedelta(seconds=15)
 DOWNLOAD_LOCK_FAMILY = "download"
@@ -72,7 +75,7 @@ def gpu_hold_locks(pool: Redis) -> Locks:
     ``songmaker_acestep_worker.heartbeat`` builds the same family.
     """
     return Locks(
-        pool, key_prefix=REDIS_KEY_PREFIX, family=GPU_HOLD_FAMILY, lasts=GPU_HOLD_LASTS,
+        pool, key_prefix=GPU_HOLD_KEY_PREFIX, family=GPU_HOLD_FAMILY, lasts=GPU_HOLD_LASTS,
     )
 
 
