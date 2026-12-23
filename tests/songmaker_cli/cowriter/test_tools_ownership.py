@@ -62,7 +62,7 @@ def ownership_factory(pg_factory):
         now = datetime.now(timezone.utc)
         DatabaseSessionRecordStore(session).create(
             "actor", session_id=a_session_id(), now=now, expires_at=now + timedelta(hours=1),
-            refresh_token=None, id_token=None, account_language=None,
+            refresh_token=None, id_token=None, account_language=None, account_theme=None,
         )
         session.commit()
     return factory
