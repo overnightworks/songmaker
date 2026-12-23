@@ -679,6 +679,19 @@ async def reserve_lora_worker(
     return WorkerHandle(base_url=picked.base_url, id=picked.id), response.json()["token"]
 
 
+def _record_card_held(
+    db_factory: sessionmaker[Session],
+    job_id: str,
+    owner: JobOwner,
+    training_config: LoraTrainingJobConfig,
+) -> bool:
+    """Name the training's epochs on its row: from here queued trainings wait for it."""
+    return update_job(
+        db_factory, job_id, JobStatus.RUNNING, owner=owner,
+        train_epochs=training_config.train_epochs,
+    )
+
+
 async def _prepare_and_submit_lora(
     *,
     audio_dir: Path,
@@ -699,10 +712,7 @@ async def _prepare_and_submit_lora(
     on_heartbeat = partial(touch_heartbeat, db_factory, job_id)
     try:
         renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
-        if not update_job(
-            db_factory, job_id, JobStatus.RUNNING, owner=owner,
-            train_epochs=training_config.train_epochs,
-        ):
+        if not _record_card_held(db_factory, job_id, owner, training_config):
             return None
         dataset_dir = await race_with_renewal(
             asyncio.to_thread(
