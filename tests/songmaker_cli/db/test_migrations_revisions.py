@@ -108,7 +108,7 @@ def test_upgrade_on_an_empty_database_creates_all_tables(empty_postgresql_url) -
 
     expected = {
         "albums", "album_cover_suggestions", "songs", "versions", "generations", "scores",
-        "ratings", "jobs", "users", "user_sessions", "audit_log", "generation_presets",
+        "ratings", "jobs", "users", "sessions", "audit_log", "generation_presets",
         "rate_limit_settings", "available_models", "playlists", "playlist_entries",
         "chat_messages", "conversations", "conversation_summaries", "cowriter_user_memories",
         "cowriter_song_memories", "cowriter_album_memories", "acestep_workers", "user_loras",

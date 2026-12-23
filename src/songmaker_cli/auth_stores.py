@@ -1,57 +1,47 @@
 """songmaker's implementations of the `webauth` store ports.
 
-Each store wraps the matching query functions in `db/queries/auth.py` and
-carries its caller's session. None of them commits: authentication owns a
-short transaction, while endpoint and stream callers own their transactions.
+The account store and the audit sink wrap the query functions of `db/queries/auth.py` and carry
+their caller's session; neither commits. The sessions are webauth's own Postgres store, and the
+transactions here are the ones it runs in: each opens a database session, hands its connection to
+the store and commits on a clean exit.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
-from dataclasses import dataclass, field
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from webauth.ports import (
     AccountEventKind,
-    AccountTheme,
     AuditSink,
-    SessionRecordStore,
-    SessionSummary,
     SignInStores,
     SubjectUserStore,
 )
-from webauth.postgres import database_errors_as_store_errors
+from webauth.postgres import (
+    PostgresSessionStore,
+    PostgresStoredKeySessions,
+    database_errors_as_store_errors,
+    sign_in_entry,
+)
 
-from songmaker_cli.api_helpers import end_read_transaction_before_lock
 from songmaker_cli.constants import AuditAction, ResourceType
-from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction_ends
-from songmaker_cli.db.models import USERNAME_MAX_LENGTH
+from songmaker_cli.db.advisory_locks import AdvisoryLock
+from songmaker_cli.db.models import USERNAME_MAX_LENGTH, sessions_table
 from songmaker_cli.db.queries.auth import (
-    create_session,
     create_user,
-    delete_session,
-    delete_user_sessions,
-    get_session_with_user,
     get_user,
-    prune_overflow_sessions,
     record_audit,
-    renew_session,
-    replace_session_account_theme,
-    replace_session_refresh_token,
-    session_summary_rows,
     set_user_kind,
     set_user_role,
 )
 
 if TYPE_CHECKING:
-    from datetime import datetime
-
-    from pydantic import SecretStr
-    from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
+    from sqlalchemy.orm import Session, sessionmaker
     from webauth.ports import AccountEvent, AccountKind
 
-    from songmaker_cli.db.models import User, UserSession
+    from songmaker_cli.db.models import User
 
 
 @dataclass(frozen=True)
@@ -76,116 +66,42 @@ class DatabaseSubjectUserStore(SubjectUserStore):
         return set_user_kind(self.session, user_id, kind)
 
 
-@dataclass
-class DatabaseWriteLock:
-    """End the open transaction, which must hold no write, then keep the lock until it ends.
-
-    The lock is tracked per transaction: a further hold in the same transaction,
-    nested or sequential, neither commits nor takes the lock again, so a combined
-    update cannot persist one part before another fails. After a commit or a
-    rollback the next hold locks again.
-    """
-
-    session: Session
-    _locked_transaction: SessionTransaction | None = field(default=None, init=False)
-
-    @contextmanager
-    def hold(self) -> Iterator[None]:
-        if not self._holds_current_transaction():
-            self._lock_new_transaction()
-        yield
-
-    def _holds_current_transaction(self) -> bool:
-        current = self.session.get_transaction()
-        return current is not None and current is self._locked_transaction
-
-    def _lock_new_transaction(self) -> None:
-        end_read_transaction_before_lock(self.session, "DatabaseWriteLock")
-        lock_until_transaction_ends(self.session, AdvisoryLock.USER_MANAGEMENT)
-        self._locked_transaction = self.session.get_transaction()
-
-
-@dataclass(frozen=True)
-class DatabaseSessionRecordStore(SessionRecordStore):
-    session: Session
-
-    def create(
-        self,
-        user_id: str,
-        *,
-        session_id: str,
-        now: datetime,
-        expires_at: datetime,
-        refresh_token: SecretStr | None,
-        id_token: SecretStr | None,
-        account_language: str | None,
-        account_theme: AccountTheme | None,
-    ) -> UserSession:
-        record = create_session(
-            self.session, user_id, expires_at, refresh_token, id_token, account_language,
-            account_theme, session_id=session_id,
-        )
-        record.created_at = now
-        self.session.flush()
-        return record
-
-    def load(self, session_id: str) -> UserSession | None:
-        return get_session_with_user(self.session, session_id)
-
-    def touch(self, session_id: str, *, expires_at: datetime) -> bool:
-        return renew_session(self.session, session_id, expires_at=expires_at)
-
-    def replace_refresh_token(self, session_id: str, *, refresh_token: SecretStr) -> bool:
-        return replace_session_refresh_token(self.session, session_id, refresh_token)
-
-    def replace_account_theme(self, session_id: str, *, account_theme: AccountTheme | None) -> bool:
-        return replace_session_account_theme(self.session, session_id, account_theme)
-
-    def delete(self, session_id: str) -> None:
-        delete_session(self.session, session_id)
-
-    def delete_for_user(self, user_id: str) -> int:
-        return delete_user_sessions(self.session, user_id)
-
-    def prune_overflow(self, user_id: str, keep_newest: int) -> None:
-        prune_overflow_sessions(self.session, user_id, keep_newest)
-
-    def summaries_for_user(self, user_id: str) -> tuple[SessionSummary, ...]:
-        return tuple(
-            SessionSummary(
-                started_at=row.created_at,
-                expires_at=row.expires_at,
-                account_language=row.account_language,
-                account_theme=AccountTheme.read(row.account_theme),
-                holds_refresh_token=row.holds_refresh_token,
-                holds_id_token=row.holds_id_token,
-            )
-            for row in session_summary_rows(self.session, user_id)
-        )
+@contextmanager
+def _rows_in_a_transaction[Rows: (PostgresSessionStore, PostgresStoredKeySessions)](
+    factory: sessionmaker[Session], rows: type[Rows],
+) -> Iterator[Rows]:
+    with database_errors_as_store_errors(), factory.begin() as session:
+        yield rows(session.connection(), DatabaseSubjectUserStore(session), sessions_table)
 
 
 @dataclass(frozen=True)
 class DatabaseSessionTransaction:
     """The short transaction webauth wraps around its session-store calls.
 
-    Each entry opens its own database session and commits on a clean exit; closing the session
-    rolls back anything else. A rotated refresh token is therefore durable before the library
-    hands out a token. A database that cannot be reached raises webauth's `StoreUnavailableError`
-    from the entry, the store calls and the commit; every other database error raises its
-    `SessionStoreError`. A record the entry loaded stays readable after the exit (no expiry at
-    the commit), because webauth's `request_language` reads the account's language from it there.
+    Each entry opens its own database session and commits on a clean exit; an exception rolls it
+    back. A rotated refresh token is therefore durable before the library hands out a token. A
+    database that cannot be reached raises webauth's `StoreUnavailableError` from the entry, the
+    store calls and the commit; every other database error raises its `SessionStoreError`.
     """
 
     factory: sessionmaker[Session]
 
-    @contextmanager
-    def __call__(self) -> Iterator[DatabaseSessionRecordStore]:
-        with (
-            database_errors_as_store_errors(),
-            self.factory(expire_on_commit=False) as session,
-        ):
-            yield DatabaseSessionRecordStore(session)
-            session.commit()
+    def __call__(self) -> AbstractContextManager[PostgresSessionStore]:
+        return _rows_in_a_transaction(self.factory, PostgresSessionStore)
+
+
+@dataclass(frozen=True)
+class DatabaseStoredKeyTransaction:
+    """`DatabaseSessionTransaction` for work that holds a session's stored key and no id.
+
+    It reads the groups of the session that asked: for a co-writer turn, a click check and a
+    cover job.
+    """
+
+    factory: sessionmaker[Session]
+
+    def __call__(self) -> AbstractContextManager[PostgresStoredKeySessions]:
+        return _rows_in_a_transaction(self.factory, PostgresStoredKeySessions)
 
 
 @dataclass(frozen=True)
@@ -220,21 +136,22 @@ class DatabaseSignInTransaction:
     """The serialized context around one sign-in entry.
 
     Each entry opens its own database session and takes the user-management lock; a clean exit
-    commits; an exception leaves the block and the session closes with its transaction rolled
-    back, so a failed entry (a deletion followed by a failing audit write) persists nothing. A
-    database that cannot be reached raises webauth's `StoreUnavailableError` from the entry, the
-    store calls and the commit; every other database error raises its `SessionStoreError`.
+    commits; an exception rolls back, so a failed entry (a deletion followed by a failing audit
+    write) persists nothing. Accounts, session and audit write over the one connection, and the
+    audit lines are written as the last step before the commit. A database that cannot be reached
+    raises webauth's `StoreUnavailableError` from the entry, the store calls and the commit; every
+    other database error raises its `SessionStoreError`.
     """
 
     factory: sessionmaker[Session]
 
     @contextmanager
     def __call__(self) -> Iterator[SignInStores]:
-        with database_errors_as_store_errors(), self.factory() as session:
-            with DatabaseWriteLock(session).hold():
-                yield SignInStores(
-                    accounts=DatabaseSubjectUserStore(session),
-                    sessions=DatabaseSessionRecordStore(session),
-                    audit=DatabaseAuditSink(session),
-                )
-            session.commit()
+        with database_errors_as_store_errors(), self.factory.begin() as session, sign_in_entry(
+            session.connection(),
+            advisory_lock_key=int(AdvisoryLock.USER_MANAGEMENT),
+            accounts=DatabaseSubjectUserStore(session),
+            audit=DatabaseAuditSink(session),
+            sessions_table=sessions_table,
+        ) as stores:
+            yield stores

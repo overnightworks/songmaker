@@ -30,8 +30,10 @@ from agents.backend.fake_gateway import (
 )
 from agents.backend.gateway import GatewayBackend
 from agents.turn import FailureCode, Principal, RejectionCode, person_fingerprint
+from alembic import command
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy.orm import sessionmaker
 from support.cover_album_world import declared_suggest_refusal
 from support.cowriter_gateway import (
     A_REFRESH_TOKEN,
@@ -45,10 +47,12 @@ from support.cowriter_gateway import (
 from support.image_files import image_bytes
 from support.issuer_slot import Person
 from support.log_fields import logged_field_values
+from support.reference_link_migration import execute
 from support.stored_sessions import change_session, end_session, reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 from support.xmp_packet import read_digital_source_type
 from tandem import StoreError
+from webauth.sessions import new_session_id
 
 from songmaker_audio_engine.constants import IPTC_TRAINED_ALGORITHMIC_MEDIA
 from songmaker_cli import cover_runner
@@ -138,6 +142,11 @@ class CoverWorld:
 def build_world(tmp_path: Path, factory, **attach) -> CoverWorld:
     with factory() as session:
         _seed_open_windows_album(session)
+    return _world_on(tmp_path, factory, **attach)
+
+
+def _world_on(tmp_path: Path, factory, **attach) -> CoverWorld:
+    """The app, its gateway and realm over a database that already holds the album."""
     ctx = make_router_ctx(tmp_path, db=factory)
     app = make_router_app(ctx, user=make_authenticated_user(USER_ID))
     client = web_client(app)
@@ -290,6 +299,88 @@ def test_a_job_refused_at_its_start_ends_before_any_request(world, change, probl
     assert job.session_key is None
     assert world.picture_requests() == []
     assert world.suggestions() == []
+
+
+# The revision that moves the sessions into webauth's store, under a cover that waits across it.
+_BEFORE_THE_MOVE = "e9b4c1a7d352"
+_THE_MOVE = "f1c7a9e4b2d8"
+_ASKING_REFRESH_TOKEN = "refresh-token-of-the-asking-session"
+
+
+def _queue_as_the_previous_version(engine, session_id: str) -> None:
+    """The album, the asking session and its waiting cover, as the previous version stored them."""
+    seed_album = sessionmaker(engine)
+    with seed_album() as session:
+        _seed_open_windows_album(session)
+    execute(
+        engine,
+        "INSERT INTO user_sessions (id, user_id, created_at, expires_at, refresh_token) "
+        "VALUES (:id, :user_id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '7 days', :token)",
+        id=session_id, user_id=USER_ID, token=_ASKING_REFRESH_TOKEN,
+    )
+    execute(
+        engine,
+        "INSERT INTO jobs (id, type, status, progress, user_id, album_id, session_id, run_after, "
+        "heartbeat_at, started_at) VALUES ('waiting-cover', 'cover', 'queued', 0, :user_id, "
+        ":album_id, :session_id, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        user_id=USER_ID, album_id=ALBUM_ID, session_id=session_id,
+    )
+
+
+def _stay_signed_in(_config, _engine) -> None:
+    """Nothing happens to the session before the move."""
+
+
+def _sign_out_before_the_move(_config, engine) -> None:
+    execute(engine, "DELETE FROM user_sessions")
+
+
+def _expire_before_the_move(_config, engine) -> None:
+    execute(
+        engine,
+        "UPDATE user_sessions SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 minute'",
+    )
+
+
+def _move_and_take_it_back(config, _engine) -> None:
+    command.upgrade(config, _THE_MOVE)
+    command.downgrade(config, _BEFORE_THE_MOVE)
+
+
+@pytest.mark.parametrize(
+    ("before_the_move", "ended_as"),
+    [
+        pytest.param(_stay_signed_in, (JobStatus.COMPLETED, None), id="a live session"),
+        pytest.param(
+            _sign_out_before_the_move, (JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value),
+            id="a session signed out before the move",
+        ),
+        pytest.param(
+            _expire_before_the_move, (JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value),
+            id="a session past its lifetime at the move",
+        ),
+        pytest.param(
+            _move_and_take_it_back, (JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value),
+            id="a session the downgrade dropped",
+        ),
+    ],
+)
+def test_a_cover_queued_before_the_sessions_moved_runs_as_the_session_that_asked(
+    reference_link_database, tmp_path, before_the_move, ended_as,
+):
+    """The same person holds a second, live session: only the asking one may draw."""
+    config, engine = reference_link_database
+    command.upgrade(config, _BEFORE_THE_MOVE)
+    _queue_as_the_previous_version(engine, new_session_id())
+    before_the_move(config, engine)
+    command.upgrade(config, _THE_MOVE)
+    world = _world_on(tmp_path, sessionmaker(engine))
+    world.stack.issuer.refresh_tokens[_ASKING_REFRESH_TOKEN] = USER_ID
+
+    assert world.run_next() is True
+
+    job = world.job("waiting-cover")
+    assert (job.status, job.error_type) == ended_as
 
 
 # 13-17 and 23: what the gateway answers ends the job as one of the agent's problems.

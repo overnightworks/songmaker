@@ -19,6 +19,7 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 from starlette.types import ASGIApp
+from support.postgres_lock_harness import wrote_to_tables
 from support.realm import ADMIN_GROUP, LOGIN_GROUP
 from support.stored_sessions import sessions_in
 from support.token_world import TokenWorld, make_token_world
@@ -372,12 +373,10 @@ def _fail_the_audit(_world: TokenWorld, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def _fail_the_commit(world: TokenWorld, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let the lock's preliminary commit pass; refuse the one that persists the admission."""
-    commits_seen: list[Session] = []
+    """Refuse the commit that persists the admission."""
 
     def refuse_the_admission_commit(session: Session) -> None:
-        commits_seen.append(session)
-        if len(commits_seen) == 2:
+        if wrote_to_tables(session, "users"):
             raise RuntimeError("the transaction cannot commit")
 
     event.listen(world.factory, "before_commit", refuse_the_admission_commit)

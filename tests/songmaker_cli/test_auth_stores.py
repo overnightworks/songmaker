@@ -1,4 +1,4 @@
-"""The database stores behind the `webauth` ports."""
+"""The account store, the audit sink and the transactions webauth runs songmaker's stores in."""
 
 from __future__ import annotations
 
@@ -11,30 +11,29 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
-from support.stored_sessions import a_session_id
+from sqlalchemy.orm import sessionmaker
+from support.stored_sessions import a_session_id, reference_of, stored_sessions
 from webauth.ports import (
     AccountEvent,
     AccountEventKind,
     AccountKind,
-    AccountTheme,
     AuditSink,
-    SessionRecordStore,
     StoreUnavailableError,
     SubjectUserStore,
 )
 from webauth.postgres import SessionStoreError
+from webauth.sessions import new_session_id
 
 from songmaker_cli.auth_stores import (
     DatabaseAuditSink,
-    DatabaseSessionRecordStore,
     DatabaseSessionTransaction,
     DatabaseSignInTransaction,
+    DatabaseStoredKeyTransaction,
     DatabaseSubjectUserStore,
 )
 from songmaker_cli.constants import AuditAction, ResourceType
 from songmaker_cli.db.engine import connect_db
-from songmaker_cli.db.models import AuditLog, ResourceEventCursor, User, UserSession
+from songmaker_cli.db.models import AuditLog, ResourceEventCursor, User
 
 pytestmark = pytest.mark.integration
 
@@ -74,11 +73,6 @@ def production_factory(production_factory_on, postgresql_url):
 @pytest.fixture
 def accounts(session) -> SubjectUserStore:
     return DatabaseSubjectUserStore(session)
-
-
-@pytest.fixture
-def sessions(session) -> SessionRecordStore:
-    return DatabaseSessionRecordStore(session)
 
 
 @pytest.fixture
@@ -158,252 +152,51 @@ def test_changing_the_kind_of_an_unknown_account_raises(accounts) -> None:
         accounts.set_kind("nobody", AccountKind.AGENT)
 
 
-def test_a_session_is_stored_with_the_instants_it_is_given(accounts, sessions) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    created = datetime(2026, 10, 1, 8, 0, tzinfo=timezone.utc)
-    expires = created + timedelta(days=7)
-
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=created, expires_at=expires,
-        refresh_token=None, id_token=None, account_language=None, account_theme=None,
-    )
-    loaded = sessions.load(record.id)
-
-    assert loaded.user.username == "nina"
-    assert loaded.created_at.replace(tzinfo=timezone.utc) == created
-    assert loaded.expires_at.replace(tzinfo=timezone.utc) == expires
-
-
-def test_a_session_without_a_refresh_token_answers_none(accounts, sessions) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None, account_theme=None,
-    )
-
-    assert sessions.load(record.id).refresh_token is None
-
-
-def test_a_stored_refresh_token_is_returned_secret_and_kept_out_of_the_repr(
-    accounts, sessions, session,
-) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=SecretStr("rt-one"), id_token=None, account_language=None, account_theme=None,
-    )
-    session.commit()
-    session.expire_all()
-
-    loaded = sessions.load(record.id)
-
-    assert loaded.refresh_token.get_secret_value() == "rt-one"
-    assert "rt-one" not in repr(loaded.refresh_token)
-
-
-def test_a_failed_session_insert_raises_without_the_refresh_token_in_the_traceback(
-    production_factory,
-) -> None:
-    with production_factory() as database_session:
-        sessions = DatabaseSessionRecordStore(database_session)
-        opened_at, expires_at = _later(0), _later()
-        refresh_token = SecretStr("rt-in-a-failed-insert")
-
-        with pytest.raises(IntegrityError) as failure:
-            sessions.create(
-                "no-such-account", session_id=a_session_id(), now=opened_at, expires_at=expires_at,
-                refresh_token=refresh_token, id_token=None, account_language=None,
-                account_theme=None,
-            )
-
-    formatted = "".join(traceback.format_exception(failure.value))
-    assert "rt-in-a-failed-insert" not in formatted
-
-
-def test_replacing_a_refresh_token_updates_only_an_existing_session(accounts, sessions) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=SecretStr("rt-one"), id_token=None, account_language=None, account_theme=None,
-    )
-
-    assert sessions.replace_refresh_token(record.id, refresh_token=SecretStr("rt-two")) is True
-    assert sessions.load(record.id).refresh_token.get_secret_value() == "rt-two"
-
-    sessions.delete(record.id)
-
-    assert sessions.replace_refresh_token(record.id, refresh_token=SecretStr("rt-three")) is False
-    assert sessions.load(record.id) is None
-
-
-def test_a_session_without_an_id_token_answers_none(accounts, sessions) -> None:
-    """K1 (#1890): a row written without an ID token answers None."""
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None, account_theme=None,
-    )
-
-    assert sessions.load(record.id).id_token is None
-
-
-@pytest.mark.parametrize("length", [20, 8192])
-def test_a_stored_id_token_is_returned_whole_secret_and_kept_out_of_the_repr(
-    accounts, sessions, session, length: int,
-) -> None:
-    """K1 (#1890): the ID token lives in the row as a SecretStr, whole at 8192 characters."""
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    fake_token = "fake-id-token-" + "x" * (length - 14)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(), refresh_token=None,
-        id_token=SecretStr(fake_token), account_language=None, account_theme=None,
-    )
-    session.commit()
-    session.expire_all()
-
-    loaded = sessions.load(record.id)
-
-    assert loaded.id_token.get_secret_value() == fake_token
-    assert "fake-id-token" not in repr(loaded.id_token)
-
-
-@pytest.mark.parametrize("account_language", ["de-AT", None])
-def test_a_session_returns_the_account_language_it_was_created_with(
-    accounts, sessions, session, account_language: str | None,
-) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(), refresh_token=None,
-        id_token=None, account_language=account_language, account_theme=None,
-    )
-    session.commit()
-    session.expire_all()
-
-    assert sessions.load(record.id).account_language == account_language
-
-
-def test_a_stored_theme_this_version_does_not_know_reads_as_no_choice(
-    accounts, sessions, session,
-) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None, account_theme=AccountTheme.DARK,
-    )
-    session.execute(text("UPDATE user_sessions SET account_theme = 'sepia'"))
-    session.expire_all()
-
-    (summary,) = sessions.summaries_for_user(_SUBJECT)
-
-    assert (sessions.load(record.id).account_theme, summary.account_theme) == (None, None)
-
-
-def test_renewal_and_refresh_rotation_leave_the_id_token_unchanged(accounts, sessions) -> None:
-    """K1 (#1890): the ID token ends with its row, so renewal and rotation never touch it."""
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(1),
-        refresh_token=SecretStr("rt-one"), id_token=SecretStr("fake-id-token"),
+def _create_a_session(stores, session_id: str) -> None:
+    stores.sessions.create(
+        _SUBJECT, session_id=session_id, now=_later(0), expires_at=_later(),
+        refresh_token=SecretStr("rt-in-a-refused-sign-in"),
+        id_token=SecretStr("fake-id-token-in-a-refused-sign-in"),
         account_language=None, account_theme=None,
     )
 
-    sessions.touch(record.id, expires_at=_later(5))
-    sessions.replace_refresh_token(record.id, refresh_token=SecretStr("rt-two"))
 
-    assert sessions.load(record.id).id_token.get_secret_value() == "fake-id-token"
-
-
-def test_a_failed_session_insert_raises_without_the_id_token_in_the_traceback(
-    production_factory,
-) -> None:
-    """A failed insert leaks the ID token into no traceback."""
-    with production_factory() as database_session:
-        sessions = DatabaseSessionRecordStore(database_session)
-        id_token = SecretStr("fake-id-token-in-a-failed-insert")
-        creation_time = _later(0)
-        expires_at = _later()
-
-        with pytest.raises(IntegrityError) as failure:
-            sessions.create(
-                "no-such-account", session_id=a_session_id(), now=creation_time,
-                expires_at=expires_at, refresh_token=None, id_token=id_token,
-                account_language=None, account_theme=None,
-            )
-
-    assert "fake-id-token-in-a-failed-insert" not in "".join(
-        traceback.format_exception(failure.value),
-    )
+def _store_the_same_id_twice(stores, session_id: str) -> None:
+    _create_a_session(stores, session_id)
+    _create_a_session(stores, session_id)
 
 
-def test_an_unknown_session_is_absent(sessions) -> None:
-    assert sessions.load("missing") is None
+def _fail_the_audit_write(stores, session_id: str) -> None:
+    """The line names an actor no account has, which the database refuses."""
+    _create_a_session(stores, session_id)
+    stores.audit.account_event(AccountEvent(
+        kind=AccountEventKind.USER_CREATED, actor_id="no-such-account", subject_id=_SUBJECT,
+        role="user",
+    ))
 
 
-def test_touching_a_session_writes_the_given_expiry(accounts, sessions) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    record = sessions.create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(1),
-        refresh_token=None, id_token=None, account_language=None, account_theme=None,
-    )
-    renewed = _later(5)
+@pytest.mark.parametrize(
+    "fail",
+    [
+        pytest.param(_store_the_same_id_twice, id="a session insert"),
+        pytest.param(_fail_the_audit_write, id="the audit write"),
+    ],
+)
+def test_a_sign_in_that_fails_keeps_nothing_and_names_no_id_key_or_token(pg_factory, fail) -> None:
+    session_id = new_session_id()
 
-    assert sessions.touch(record.id, expires_at=renewed) is True
+    with pytest.raises(SessionStoreError) as failure:
+        with DatabaseSignInTransaction(pg_factory)() as stores:
+            stores.accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
+            fail(stores, session_id)
 
-    assert sessions.load(record.id).expires_at.replace(tzinfo=timezone.utc) == renewed
-
-
-@pytest.mark.parametrize("removal", ["missing", "deleted", "revoked"])
-def test_touch_does_not_recreate_an_absent_session(accounts, sessions, removal: str) -> None:
-    """defect:#1590: stale records cannot resurrect missing or revoked rows."""
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    session_id = "missing"
-    if removal != "missing":
-        session_id = sessions.create(
-            _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-            refresh_token=None, id_token=None, account_language=None, account_theme=None,
-        ).id
-        if removal == "deleted":
-            sessions.delete(session_id)
-        else:
-            sessions.delete_for_user(_SUBJECT)
-
-    assert sessions.touch(session_id, expires_at=_later()) is False
-    assert sessions.load(session_id) is None
-
-
-def test_deleting_an_unknown_session_is_not_an_error(sessions) -> None:
-    sessions.delete("never-existed")
-
-
-def test_deleting_a_users_sessions_removes_all_of_them(accounts, sessions, session) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    for _ in range(2):
-        sessions.create(
-            _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-            refresh_token=None, id_token=None, account_language=None, account_theme=None,
-        )
-
-    assert sessions.delete_for_user(_SUBJECT) == 2
-    assert session.query(UserSession).count() == 0
-
-
-@pytest.mark.parametrize("keep_newest", [0, 1, 2])
-def test_pruning_keeps_only_the_newest_sessions(accounts, sessions, keep_newest: int) -> None:
-    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-    base = datetime.now(timezone.utc)
-    created = [
-        sessions.create(
-            _SUBJECT, session_id=a_session_id(), now=base + timedelta(seconds=index),
-            expires_at=_later(),
-            refresh_token=None, id_token=None, account_language=None, account_theme=None,
-        ).id
-        for index in range(3)
-    ]
-
-    sessions.prune_overflow(_SUBJECT, keep_newest)
-
-    survivors = [session_id for session_id in created if sessions.load(session_id) is not None]
-    assert survivors == created[3 - keep_newest:]
+    formatted = "".join(traceback.format_exception(failure.value))
+    secrets = (session_id, reference_of(session_id), "rt-in-a-refused-sign-in",
+               "fake-id-token-in-a-refused-sign-in")
+    assert [secret for secret in secrets if secret in formatted] == []
+    with pg_factory() as session:
+        assert (session.query(User).count(), stored_sessions(session)) == (0, [])
+        assert session.query(AuditLog).count() == 0
 
 
 @pytest.mark.parametrize(
@@ -447,14 +240,12 @@ class _StoredRows:
     """Everything the auth stores can write, as the database holds it."""
 
     users: frozenset[str]
-    sessions: frozenset[str]
     audit_entries: frozenset[str]
 
     @classmethod
     def of(cls, session) -> _StoredRows:
         return cls(
             users=frozenset(row.id for row in session.query(User).all()),
-            sessions=frozenset(row.id for row in session.query(UserSession).all()),
             audit_entries=frozenset(row.id for row in session.query(AuditLog).all()),
         )
 
@@ -485,21 +276,6 @@ def test_a_kind_change_becomes_an_update_line_naming_both_kinds(audit, session) 
             id="creating an account",
         ),
         pytest.param(
-            lambda s: DatabaseSessionRecordStore(s).create(
-                _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-                refresh_token=None, id_token=None, account_language=None, account_theme=None,
-            ),
-            id="creating a session",
-        ),
-        pytest.param(
-            lambda s: DatabaseSessionRecordStore(s).delete_for_user(_SUBJECT),
-            id="deleting a user's sessions",
-        ),
-        pytest.param(
-            lambda s: DatabaseSessionRecordStore(s).prune_overflow(_SUBJECT, 0),
-            id="pruning sessions",
-        ),
-        pytest.param(
             lambda s: DatabaseAuditSink(s).account_event(AccountEvent(
                 kind=AccountEventKind.USER_CREATED, actor_id=None, subject_id=_SUBJECT, role="user",
             )),
@@ -512,10 +288,6 @@ def test_no_store_write_survives_the_endpoints_rollback(session, write) -> None:
     machinery wrote must leave the database exactly as it found it."""
     DatabaseSubjectUserStore(session).create_for_subject(
         _SUBJECT, "nina", "user", AccountKind.PERSON,
-    )
-    DatabaseSessionRecordStore(session).create(
-        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None, account_theme=None,
     )
     session.commit()
     before = _StoredRows.of(session)
@@ -532,8 +304,8 @@ def unreachable_factory(production_factory_on, postgresql_url, refused_port):
     return production_factory_on(postgresql_url.set(host="127.0.0.1", port=refused_port))
 
 
-def _load_in_the_session_transaction(factory) -> None:
-    with DatabaseSessionTransaction(factory)() as sessions:
+def _load_in(transaction) -> None:
+    with transaction() as sessions:
         sessions.load(a_session_id())
 
 
@@ -546,7 +318,12 @@ def _enter_the_sign_in_transaction(factory) -> None:
     "use",
     [
         pytest.param(
-            _load_in_the_session_transaction, id="a store call of the session transaction",
+            lambda factory: _load_in(DatabaseSessionTransaction(factory)),
+            id="a store call of the session transaction",
+        ),
+        pytest.param(
+            lambda factory: _load_in(DatabaseStoredKeyTransaction(factory)),
+            id="a store call of the stored-key transaction",
         ),
         pytest.param(_enter_the_sign_in_transaction, id="entering the sign-in transaction"),
     ],
@@ -567,9 +344,12 @@ def _nothing_after_the_loss(sessions) -> None:
 def _lose_the_connection_in(pg_factory, transaction_on, sessions_of, after_the_loss) -> None:
     with transaction_on(pg_factory)() as opened:
         sessions = sessions_of(opened)
-        backend = sessions.session.execute(text("SELECT pg_backend_pid()")).scalar_one()
+        sessions.load(a_session_id())
         with pg_factory() as other:
-            other.execute(text("SELECT pg_terminate_backend(:backend)"), {"backend": backend})
+            other.execute(text(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid()",
+            ))
         after_the_loss(sessions)
 
 
@@ -599,27 +379,25 @@ def test_a_connection_lost_inside_a_transaction_raises_store_unavailable(
 
 
 def _touch_after_a_concurrent_touch(pg_factory, session_id) -> None:
-    with DatabaseSessionTransaction(pg_factory)() as sessions:
-        sessions.session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+    repeatable_read = sessionmaker(
+        pg_factory.kw["bind"].execution_options(isolation_level="REPEATABLE READ"),
+    )
+    with DatabaseSessionTransaction(repeatable_read)() as sessions:
         sessions.load(session_id)
-        with pg_factory() as concurrent:
-            DatabaseSessionRecordStore(concurrent).touch(session_id, expires_at=_later(2))
-            concurrent.commit()
+        with DatabaseSessionTransaction(pg_factory)() as concurrent:
+            concurrent.touch(session_id, expires_at=_later(2))
         sessions.touch(session_id, expires_at=_later(3))
 
 
 def _store_two_sessions(pg_factory) -> tuple[str, str]:
     first, second = a_session_id(), a_session_id()
-    with pg_factory() as setup:
-        DatabaseSubjectUserStore(setup).create_for_subject(
-            _SUBJECT, "nina", "user", AccountKind.PERSON,
-        )
+    with DatabaseSignInTransaction(pg_factory)() as stores:
+        stores.accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
         for session_id in (first, second):
-            DatabaseSessionRecordStore(setup).create(
+            stores.sessions.create(
                 _SUBJECT, session_id=session_id, now=_later(0), expires_at=_later(),
                 refresh_token=None, id_token=None, account_language=None, account_theme=None,
             )
-        setup.commit()
     return first, second
 
 
@@ -633,7 +411,6 @@ def _fail_with_a_deadlock(pg_factory, first, second) -> None:
 
     def touch_in_order(own_id: str, other_id: str) -> None:
         with DatabaseSessionTransaction(pg_factory)() as sessions:
-            sessions.session.execute(text("SET LOCAL deadlock_timeout = '100ms'"))
             sessions.touch(own_id, expires_at=_later(2))
             both_hold_a_row.wait()
             sessions.touch(other_id, expires_at=_later(3))

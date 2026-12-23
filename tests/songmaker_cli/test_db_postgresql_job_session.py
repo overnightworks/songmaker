@@ -6,8 +6,9 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import sessionmaker
 from support.stored_sessions import (
     a_session_id,
     end_session,
@@ -18,13 +19,13 @@ from support.stored_sessions import (
 from support.web_app import make_authenticated_user
 
 from songmaker_cli import cover_suggestions
+from songmaker_cli.auth_stores import DatabaseSessionTransaction
 from songmaker_cli.cover_suggestions import (
     CoverSuggestionSessionEndedError,
     request_cover_suggestions,
 )
 from songmaker_cli.db.models import Album, Job, User
 from songmaker_cli.db.queries import jobs as job_queries
-from songmaker_cli.db.queries.auth import renew_session
 from songmaker_cli.db.queries.jobs import (
     JobStatusUpdate,
     create_job,
@@ -140,22 +141,23 @@ def test_a_logout_cannot_delete_the_session_before_the_job_that_references_it_is
         assert session.get(Job, job_id).session_key is None
 
 
-def test_a_session_renews_while_a_cover_admission_is_still_uncommitted(pg_factory) -> None:
+def test_a_session_renews_while_a_cover_admission_is_still_uncommitted(
+    pg_factory, postgresql_url,
+) -> None:
     asking_id = _seed_asker_with_a_live_session(pg_factory)
     renewed_until = datetime.now(timezone.utc) + timedelta(days=30)
+    bounded = create_engine(postgresql_url, connect_args={"options": "-c lock_timeout=300ms"})
+    extra_factory = sessionmaker(bounded)
 
     with pg_factory() as admitting:
         request_cover_suggestions(
             admitting, "pg-album", make_authenticated_user("asker"),
             session_key=reference_of(asking_id),
         )
-        with pg_factory() as renewing:
-            renewing.execute(text("SET LOCAL lock_timeout = '300ms'"))
-            assert renew_session(
-                renewing, reference_of(asking_id), expires_at=renewed_until,
-            ) is True
-            renewing.commit()
+        with DatabaseSessionTransaction(extra_factory)() as sessions:
+            assert sessions.touch(asking_id, expires_at=renewed_until) is True
         admitting.rollback()
+    bounded.dispose()
 
     with pg_factory() as session:
         assert read_session(session, reference_of(asking_id)).expires_at == renewed_until

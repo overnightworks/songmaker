@@ -18,6 +18,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.exceptions import RedisError
 from sqlalchemy import text
+from webauth.config import installed_web_auth_config
 
 from songmaker_cli import acestep_state, redis_client, settings
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
@@ -330,7 +331,9 @@ async def metrics_endpoint(request: Request) -> PlainTextResponse:
         jobs_by_type = job_counts_by_type_and_status(session)
         duration = job_duration_stats(session)
         last_job_failure = last_job_failure_time(session)
-        active_sessions = count_active_sessions(session)
+        active_sessions = count_active_sessions(
+            session, installed_web_auth_config(request.app).session_lifetime,
+        )
         acestep_workers = list_worker_identities(session)
         music_queue_depth = count_queued_jobs(session, *JobQueue.MUSIC.job_types)
         scoring_queue_depth = count_queued_jobs(session, *JobQueue.SCORE.job_types)
