@@ -1,0 +1,8 @@
+claim_id = "83a19748b2bb48edb54084911d8611d6"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "99d8bc978c8508a168f7420bf22e111f01db5f2e"
+branch = "claude/issue-3872-a-voice-training-songmaker-gives-up-free"
+scope = ["docs/acestep.md", "docs/architecture.md", "docs/security.md", "quality/baseline.toml", "src/songmaker_acestep_worker", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/jobs_api.py", "src/songmaker_cli/lifecycle.py", "src/songmaker_cli/music_worker.py", "src/songmaker_cli/scheduler.py", "tests/songmaker_acestep_worker", "tests/songmaker_cli", "tests/support"]
+opened_commit = "02e305400d86b421cd8d7d954e82f18906da88de"
+whole_reason = "The route and its three callers go together: a route nobody calls frees nothing."
