@@ -1,0 +1,8 @@
+claim_id = "7624c0cb088f44ef893e077310f24b64"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "0893d871f0d7f89d1edf302d3eb4915827543a97"
+branch = "claude/issue-3655-the-frontend-drops-its-vite-plugin-svelt"
+scope = ["docker", "frontend/package.json", "frontend/patches", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml"]
+opened_commit = "4a0a7193b13f4dbb6234b024d6fbfa961e8a1768"
+whole_reason = "One dependency workaround removed where it lives: the manifest, lock, workspace file, the patch directory and the image that copies it."
