@@ -1,8 +1,0 @@
-claim_id = "2d9f390d006945b795436211a7f23466"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "55d908ceb39c4ebda4dc74720090e2f737d9aa92"
-branch = "claude/issue-3853-the-voices-stack-runs-the-real-music-wor"
-scope = [".github/workflows/e2e.yml", "docker/docker-compose.e2e-voices.yml", "docs/testing.md", "scripts/gpu_job_kinds_probe.sh", "scripts/voices_e2e_probe.sh", "scripts/write_throwaway_secrets.sh", "tests/support/compose_config.py"]
-opened_commit = "95f4b60a962e4b160540270e1b7bcec189594ca4"
-whole_reason = "The override and the three copies of the secrets block describe one test stack; its callers move to the one script together, or a copy stays behind."
