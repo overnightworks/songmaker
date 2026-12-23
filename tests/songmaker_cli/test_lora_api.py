@@ -1040,7 +1040,7 @@ def test_train_refuses_a_missing_or_unknown_model_and_queues_nothing(
 def test_every_model_songmaker_offers_can_be_picked_for_a_training(
     client_and_ctx: tuple[TestClient, AppContext], model: str,
 ) -> None:
-    """Spec: REQ-MODEL-02 -- switched off or not, the picked model is the one queued."""
+    """Switched off or not, the picked model is the one queued."""
     client, ctx = client_and_ctx
     lora_id = _seed_trainable_lora(ctx)
     with ctx.db() as session:
@@ -1059,6 +1059,7 @@ def test_every_model_songmaker_offers_can_be_picked_for_a_training(
 def test_the_voice_list_offers_every_model_in_order_and_says_which_are_on(
     client_and_ctx: tuple[TestClient, AppContext],
 ) -> None:
+    """Spec: REQ-MODEL-02 -- a switched-off model is offered like every other."""
     client, ctx = client_and_ctx
     with ctx.db() as session:
         toggle_model(session, "xl-sft", False)
