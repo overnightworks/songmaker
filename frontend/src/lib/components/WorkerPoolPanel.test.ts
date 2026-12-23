@@ -897,23 +897,20 @@ describe('WorkerPoolPanel last error', () => {
 		} else expect(box?.querySelector('time')).toBeNull();
 	});
 
-	it.each([true, false])(
-		'hides offline VRAM with a heartbeat, measured=%s',
-		async (measured) => {
-			vi.useFakeTimers();
-			const pool = workerPool(measured);
-			pool.workers[0].status = 'offline';
-			const target = await renderWorkerPool(pool);
-			const row = target.querySelector('[aria-label="VRAM"]');
-			expect(row).toHaveTextContent(words['workerPool.vramUnknown']);
-			expect(row).toHaveTextContent(words['workerPool.vramOffline']);
-			expect(row).not.toHaveTextContent('GB');
-			expect(row).not.toHaveTextContent(words['workerPool.vramNoHeartbeat'].split(' —')[0]);
-			expect(row?.querySelector('.bar span')).toBeNull();
-			poolResponse.workers[0].status = 'online';
-			await vi.advanceTimersByTimeAsync(3000);
-			expect(row).toHaveTextContent('12.4 / 24.0 GB');
-			expect(row).not.toHaveTextContent(words['workerPool.vramUnknown']);
-		}
-	);
+	it.each([true, false])('hides offline VRAM with a heartbeat, measured=%s', async (measured) => {
+		vi.useFakeTimers();
+		const pool = workerPool(measured);
+		pool.workers[0].status = 'offline';
+		const target = await renderWorkerPool(pool);
+		const row = target.querySelector('[aria-label="VRAM"]');
+		expect(row).toHaveTextContent(words['workerPool.vramUnknown']);
+		expect(row).toHaveTextContent(words['workerPool.vramOffline']);
+		expect(row).not.toHaveTextContent('GB');
+		expect(row).not.toHaveTextContent(words['workerPool.vramNoHeartbeat'].split(' —')[0]);
+		expect(row?.querySelector('.bar span')).toBeNull();
+		poolResponse.workers[0].status = 'online';
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(row).toHaveTextContent('12.4 / 24.0 GB');
+		expect(row).not.toHaveTextContent(words['workerPool.vramUnknown']);
+	});
 });
