@@ -1,4 +1,6 @@
 import { mount, tick, unmount } from 'svelte';
+import type { Message } from '#lib/words/index.ts';
+import { messageFromWire } from '#lib/test-utils/wire-message.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/fetch.ts';
 import type { UserLoraItem, UserLoraSampleItem } from '#lib/api/types.ts';
@@ -7,11 +9,7 @@ import { formatList } from '#lib/utils/format.ts';
 import { words } from '#lib/words/en.ts';
 import { clearComponentStyles, injectComponentStyles } from '#lib/test-utils/component-styles.ts';
 
-function refused(
-	status: number,
-	path: string,
-	refusal: { key: string; values: Record<string, string> }
-) {
+function refused(status: number, path: string, refusal: Message) {
 	return new ApiError(status, 'Sentence of the server', path, null, '', null, null, refusal);
 }
 
@@ -312,7 +310,7 @@ describe('LoraDetail', () => {
 	it('words a queue wait the page has no key for as the default wait and reports the key', async () => {
 		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const queuedJob = job({
-			queue_reason_message: { key: 'jobWait.retired', values: {} },
+			queue_reason_message: messageFromWire('jobWait.retired'),
 			queue_position: null
 		});
 		fetchJob.mockResolvedValueOnce(queuedJob);
@@ -451,7 +449,7 @@ describe('LoraDetail', () => {
 	it('shows only the heading of a failed voice whose message key the page lacks and reports the key', async () => {
 		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const target = await render(
-			lora({ status: 'failed', error_message: { key: 'voiceFailure.retired', values: {} } })
+			lora({ status: 'failed', error_message: messageFromWire('voiceFailure.retired') })
 		);
 
 		const banner = target.querySelector('.banner.error');

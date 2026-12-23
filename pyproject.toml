@@ -123,6 +123,7 @@ build-backend = "setuptools.build_meta"
 source = "en"
 templates = true
 python = "src/songmaker_cli/words.py"
+messages = true
 
 [tool.setuptools.packages.find]
 where = ["src"]

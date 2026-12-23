@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from support.admin_client import build_admin_client
 from support.cowriter_gateway import agent_config, attach_cowriter_gateway, closed_port_origin
 from support.realm import LOGIN_GROUP
+from support.stored_sessions import reference_of
 from support.web_app import make_authenticated_user, make_router_ctx
 
 from songmaker_cli.agent.backend import TurnCaller, compose_agent_backend, cover_admission
@@ -135,7 +136,9 @@ def test_the_group_a_caller_is_checked_against_is_the_realm_ai_group(
     turn = _problem_frame(client.post("/api/chat/turn", json={"message": "hello"}))
     admission = asyncio.run(
         cover_admission(
-            TurnCaller(client.app, stack.session_id, make_authenticated_user("u-test")),
+            TurnCaller(
+                client.app, reference_of(stack.session_id), make_authenticated_user("u-test"),
+            ),
         ),
     )
 

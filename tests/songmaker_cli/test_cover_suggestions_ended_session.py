@@ -8,13 +8,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from support.cover_album_world import album_owner, seed_cover_albums
+from support.cowriter_gateway import held_session_id
+from support.stored_sessions import end_session, reference_of
 from support.web_app import make_test_app
 
 from songmaker_cli.cover_suggestions import (
     CoverSuggestionSessionEndedError,
     request_cover_suggestions,
 )
-from songmaker_cli.db.models import Job, UserSession
+from songmaker_cli.db.models import Job
 
 pytestmark = pytest.mark.integration
 
@@ -32,7 +34,7 @@ def test_cover_suggestion_request_owner_refuses_an_ended_session_without_job_or_
         owner = album_owner(session)
         with pytest.raises(CoverSuggestionSessionEndedError) as refusal:
             request_cover_suggestions(
-                session, "alice-album", owner, session_id=_ENDED_SESSION_ID,
+                session, "alice-album", owner, session_id=reference_of(_ENDED_SESSION_ID),
             )
         session.rollback()
 
@@ -43,6 +45,7 @@ def test_cover_suggestion_request_owner_refuses_an_ended_session_without_job_or_
     with factory() as session:
         assert session.query(Job).count() == 0
     assert _ENDED_SESSION_ID not in caplog.text
+    assert reference_of(_ENDED_SESSION_ID) not in caplog.text
 
 
 def test_suggest_answers_401_when_the_session_ends_during_the_request(
@@ -51,12 +54,11 @@ def test_suggest_answers_401_when_the_session_ends_during_the_request(
 ) -> None:
     client, factory = cover_album_app
     caplog.set_level(logging.DEBUG)
-    with factory() as session:
-        [live_session_id] = [row.id for row in session.query(UserSession)]
+    live_session_id = held_session_id(client)
 
     async def logout_after_the_click_check(*_args, **_kwargs) -> None:
         with factory() as other:
-            other.query(UserSession).filter_by(id=live_session_id).delete()
+            end_session(other, reference_of(live_session_id))
             other.commit()
 
     monkeypatch.setattr("songmaker_cli.album_api.cover_admission", logout_after_the_click_check)
@@ -65,7 +67,8 @@ def test_suggest_answers_401_when_the_session_ends_during_the_request(
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Log in again to suggest covers."
-    assert live_session_id not in response.text + caplog.text
+    for secret in (live_session_id, reference_of(live_session_id)):
+        assert secret not in response.text + caplog.text
     with factory() as session:
         assert session.query(Job).count() == 0
 
@@ -81,11 +84,12 @@ def test_the_co_writer_tool_reports_an_ended_session_as_a_tool_error(
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, album_owner(session), "suggest_album_cover",
-            {"album_id": "alice-album"}, session_id=_ENDED_SESSION_ID,
+            {"album_id": "alice-album"}, session_id=reference_of(_ENDED_SESSION_ID),
         )
 
     assert outcome.is_error is True
     assert outcome.content == "Log in again to suggest covers."
     assert _ENDED_SESSION_ID not in caplog.text
+    assert reference_of(_ENDED_SESSION_ID) not in caplog.text
     with factory() as session:
         assert session.query(Job).count() == 0

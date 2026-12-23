@@ -30,6 +30,8 @@ from pydantic import SecretStr
 from support.issuer_slot import Person, RealmIssuer, a_fake_issuer
 from support.realm import AI_GROUP
 from support.web_app import hold_session_cookies, sign_in_session
+from webauth.config import installed_web_auth_config
+from webauth.dependencies import session_id_from_request
 from webauth.testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
@@ -287,6 +289,15 @@ def request_in_session(app, session: SignedInSession):
 def signed_in_request(client: TestClient):
     """A request that carries the client's cookies, for tests that call an endpoint directly."""
     return _request_with_cookies(client.app, dict(client.cookies.items()))
+
+
+def held_session_id(client: TestClient) -> str:
+    """The raw id in the session cookie ``client`` holds, read as the app reads it."""
+    session_id = session_id_from_request(
+        signed_in_request(client), installed_web_auth_config(client.app),
+    )
+    assert session_id is not None
+    return session_id
 
 
 def _request_with_cookies(app, cookies: dict[str, str]):

@@ -6,10 +6,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import FastAPI
+from support.stored_sessions import read_session, reference_of, store_session, stored_sessions
 from support.web_app import make_app_context
 
 from songmaker_cli.constants import BACKGROUND_LOOP_FAILURE_THRESHOLD
-from songmaker_cli.db.models import User, UserSession
+from songmaker_cli.db.models import User
 from songmaker_cli.health_types import (
     BackgroundLoopName,
     BackgroundLoopStatus,
@@ -35,15 +36,11 @@ def seed_cleanup_sessions(cleanup_context):
     def seed(*, expired_ids=("expired",), live_expiry=None):
         with cleanup_context.db() as db:
             db.add(User(id="user", username="user"))
-            db.add_all(
-                UserSession(
-                    id=session_id, user_id="user",
-                    expires_at=datetime.now(timezone.utc) - timedelta(days=1),
-                )
-                for session_id in expired_ids
-            )
+            for session_id in expired_ids:
+                expired_at = datetime.now(timezone.utc) - timedelta(days=1)
+                store_session(db, "user", session_id, expires_at=expired_at)
             if live_expiry is not None:
-                db.add(UserSession(id="live", user_id="user", expires_at=live_expiry))
+                store_session(db, "user", "live", expires_at=live_expiry)
             db.commit()
 
     return seed
@@ -64,8 +61,8 @@ def test_cleanup_commits_expiry_without_redis_or_changing_live_sessions(
     assert cleanup_sessions(cleanup_context) == 0
 
     with cleanup_context.db() as db:
-        remaining = db.query(UserSession).all()
-        assert [session.id for session in remaining] == ["live"]
+        remaining = stored_sessions(db)
+        assert [stored.key for stored in remaining] == [reference_of("live")]
         assert remaining[0].expires_at.replace(tzinfo=timezone.utc) == live_expiry
 
 
@@ -81,7 +78,7 @@ def test_failed_cleanup_commit_preserves_expired_sessions(
         cleanup_sessions(cleanup_context)
 
     with factory() as db:
-        assert db.get(UserSession, "expired") is not None
+        assert read_session(db, reference_of("expired")) is not None
 
 
 def test_cleanup_loop_runs_without_redis_and_recovers_after_database_failure(
@@ -118,7 +115,7 @@ def test_cleanup_loop_runs_without_redis_and_recovers_after_database_failure(
         asyncio.run(cleanup_loop)
 
     with factory() as db:
-        assert db.get(UserSession, "expired") is None
+        assert read_session(db, reference_of("expired")) is None
 
 
 def test_cleanup_loop_keeps_a_live_session_and_resets_a_failing_loop_when_nothing_expired(
@@ -147,7 +144,7 @@ def test_cleanup_loop_keeps_a_live_session_and_resets_a_failing_loop_when_nothin
     health = registry.loop_health()[BackgroundLoopName.SESSION_CLEANUP]
     assert health.status is BackgroundLoopStatus.OK
     with cleanup_context.db() as db:
-        assert db.get(UserSession, "live") is not None
+        assert read_session(db, reference_of("live")) is not None
 
 
 def test_cleanup_loop_reads_failing_after_the_threshold_of_failed_ticks(cleanup_context, caplog):

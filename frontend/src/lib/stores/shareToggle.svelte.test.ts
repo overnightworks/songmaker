@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { Message } from '#lib/words/index.ts';
 import type { ShareKind } from '#lib/routes/addresses.ts';
 import { get } from 'svelte/store';
 import { ApiError } from '#lib/api/fetch.ts';
@@ -6,7 +7,7 @@ import { toasts } from '#lib/stores/toast.ts';
 import { words } from '#lib/words/en.ts';
 import { createShareToggle } from './shareToggle.svelte';
 
-const archivedRefusal = { key: 'takeRefusal.archived', values: {} };
+const archivedRefusal: Message = { key: 'takeRefusal.archived', values: {} };
 
 beforeEach(() => {
 	toasts.set([]);
