@@ -48,14 +48,14 @@ def create_job(
     song_id: str | None = None,
     album_id: str | None = None,
     version_id: str | None = None,
-    session_id: str | None = None,
+    session_key: str | None = None,
     owner: JobOwner | None = None,
     payload: JobPayload | None = None,
 ) -> Job:
     """Add the job's row; the payload is stored with it, in the transaction that creates it."""
     job = Job(
         type=job_type, user_id=user_id, song_id=song_id, album_id=album_id,
-        version_id=version_id, session_id=session_id, payload=payload, run_after=utcnow(),
+        version_id=version_id, session_key=session_key, payload=payload, run_after=utcnow(),
         **owner_columns(owner),
     )
     session.add(job)
@@ -298,7 +298,7 @@ def _terminal_values(now: datetime) -> dict[str, object]:
         "completed_at": now,
         "queue_reason_message": None,
         "generation_started_at": None,
-        "session_id": None,
+        "session_key": None,
     }
 
 

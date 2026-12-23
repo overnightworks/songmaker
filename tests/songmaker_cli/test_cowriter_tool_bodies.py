@@ -238,7 +238,7 @@ def test_cowriter_get_generation_keeps_integer_score_in_json(db_session: Session
     owner = _seed_take(db_session, _batch_scores())
     outcome = execute_cowriter_tool(
         db_session, owner, "get_generation", {"generation_id": "gen1"},
-        session_id=None,
+        session_key=None,
     )
     assert not outcome.is_error
     shown = json.loads(outcome.content)["scores"]["lyrical_coherence"]
@@ -422,7 +422,7 @@ def _co_writer_title_write(db_session: Session, tool_name: str, target: str, tit
     owner_id, _, album_id, song_id, _ = _seed_owned_song(db_session)
     arguments = {target: {"album_id": album_id, "song_id": song_id}[target], "title": title}
     return execute_cowriter_tool(
-        db_session, _owner(db_session, owner_id), tool_name, arguments, session_id=None,
+        db_session, _owner(db_session, owner_id), tool_name, arguments, session_key=None,
     )
 
 
@@ -559,7 +559,7 @@ def test_co_writer_writes_leave_their_audit_row(
     db_session.commit()
 
     outcome = execute_cowriter_tool(
-        db_session, owner, tool_name, arguments, session_id=reference_of(asking_id),
+        db_session, owner, tool_name, arguments, session_key=reference_of(asking_id),
     )
 
     assert not outcome.is_error

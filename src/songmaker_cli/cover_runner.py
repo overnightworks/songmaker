@@ -9,7 +9,7 @@ import shutil
 import uuid
 from collections.abc import Callable, Coroutine
 from contextlib import AsyncExitStack, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 from typing import Final
@@ -80,7 +80,7 @@ class CoverStart:
     album_id: str
     album_data: str
     user: AuthenticatedUser | None
-    session_id: str | None
+    session_key: str | None = field(repr=False)
 
 
 async def publish_cover_cancel(wake_channel: WakeChannel, job_id: str) -> None:
@@ -289,9 +289,9 @@ async def _draw(app, job_id: str, start: CoverStart) -> bytes | TurnProblem | No
     """
     if start.user is None:
         return TurnProblem(AgentProblem.NOT_ENABLED, "user gone")
-    if start.session_id is None:
+    if start.session_key is None:
         return TurnProblem(AgentProblem.SIGN_IN_AGAIN, "no asking session")
-    caller = TurnCaller(app, start.session_id, start.user)
+    caller = TurnCaller(app, start.session_key, start.user)
     ctx = app.state.ctx
     picture = await run_until_cancelled(
         ctx, job_id,
@@ -397,7 +397,7 @@ def load_cover_start(db_factory, job_id: str) -> CoverStart:
             album_id=album.id,
             album_data=build_cover_prompt(album, list_songs(session, album_id=album.id)),
             user=_user_or_none(session, job.user_id),
-            session_id=job.session_id,
+            session_key=job.session_key,
         )
 
 
