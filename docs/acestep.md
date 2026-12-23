@@ -73,6 +73,13 @@ exports from the final training output into a separate export directory. Each
 training poll updates the existing TaskStore progress stream, which Songmaker
 consumes through SSE while the Fork reports progress; the timeout and heartbeat
 ordering is enforced by `validate_job_timeout_orders` in `src/songmaker_cli/settings.py`.
+In the shared-volume form only the exported adapter is copied back through the
+shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
+the LoRA ready. The worker removes its workspace after success, failure, or
+cancellation when `rmtree` succeeds. A `SIGKILL` can leave
+`/opt/acestep/training/<id>` in the container layer; the product job removes the
+shared `training_tmp` handoff directory.
+
 Both model loads take minutes and keep the job alive: during `/load_model` the
 job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which
 has its own limit and is not retried, the worker keeps sending progress events.
@@ -83,12 +90,6 @@ A queued training waits as long as another one holds the card. It yields to
 generations, and fails once they have kept the card from it for 1100 seconds;
 that bound, like the reaper's full-queue bound, counts from the later of its own
 queueing and the last training's end.
-In the shared-volume form only the exported adapter is copied back through the
-shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
-the LoRA ready. The worker removes its workspace after success, failure, or
-cancellation when `rmtree` succeeds. A `SIGKILL` can leave
-`/opt/acestep/training/<id>` in the container layer; the product job removes the
-shared `training_tmp` handoff directory.
 
 When a training ends, whether it succeeded, failed or was cancelled, the worker
 stops that mode's ACE-Step child before it releases the GPU hold, because the
