@@ -44,7 +44,11 @@ const allowedOverflowsWithContent = [
 	}
 ];
 
-/** Regions that hold only a person's own words, which no catalog owns, and why each does. */
+/**
+ * Regions whose text is not compared, and why each: a person's own words, which no catalog owns.
+ * The cover and queue titles also carry a catalog notice when a start is blocked; no surface here
+ * drives that state.
+ */
 const userContentRegions = [
 	{
 		selector: '.editable-title-value',
@@ -54,8 +58,14 @@ const userContentRegions = [
 	{ selector: '.tile-title', reason: "an album's, song's or playlist's title on a tile or row" },
 	{ selector: '.song-row-title:not(:has(button))', reason: "a song's title in an album" },
 	{ selector: '.row-title', reason: 'a title in the rail' },
-	{ selector: '.cover-title', reason: 'the title in Now Playing' },
-	{ selector: '.queue-title', reason: 'a song title in the queue' },
+	{
+		selector: '.cover-title',
+		reason: 'the title in Now Playing; the player.startBlocked notice shown there is not compared'
+	},
+	{
+		selector: '.queue-title',
+		reason: 'a song title in the queue; the player.startBlocked notice shown there is not compared'
+	},
 	{ selector: '.track-song', reason: "the playing song's title in the player bar" },
 	{ selector: '.track-album', reason: "the playing song's album in the player bar" },
 	{ selector: '.lyrics-line', reason: 'a line of the lyrics' },
