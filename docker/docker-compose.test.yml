@@ -50,8 +50,13 @@ services:
 
   redis:
     image: redis:7.4.12-alpine@sha256:338fbfc036dc5517ac0b04d6de21521085935336e565f223406180e9d84166e2
+    # The users of docker/redis/users.acl; an anonymous client is refused everything.
+    command: ["redis-server", "--aclfile", "/run/secrets/redis_users"]
+    secrets:
+      - redis_users
     volumes:
       - redisdata:/data
+    # redis-cli exits 0 on a refusal, so this proves the server answers, not a sign-in.
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -150,7 +155,7 @@ services:
       retries: 3
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-songmaker}@postgres:5432/${POSTGRES_DB:-songmaker}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://app@redis:6379/0
       # The platform's contract for the web: botocore reads the first three itself.
       AWS_ENDPOINT_URL_S3: http://garage:3900
       AWS_DEFAULT_REGION: garage
@@ -214,6 +219,8 @@ services:
       - postgres_password
       - songmaker_internal_token
       - songmaker_monitoring_token
+      - source: redis_app_password
+        target: redis_password
     # Loopback only: Docker-published ports bypass ufw, so an all-interface
     # binding would expose a test stack to the LAN (#328, #1355). In-cluster
     # callers use songmaker-web:8080 on the compose network.
@@ -255,7 +262,7 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-songmaker}@postgres:5432/${POSTGRES_DB:-songmaker}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://app@redis:6379/0
       WORKER_READINESS_FILE: /tmp/worker-readiness
       FINAL_DELETION_DAYS:
       MUSIC_MAX_JOBS: "${MUSIC_MAX_JOBS:-2}"
@@ -270,6 +277,8 @@ services:
       - session_secret
       - postgres_password
       - songmaker_internal_token
+      - source: redis_app_password
+        target: redis_password
     volumes:
       - audiofiles:/app/data/audio
 
@@ -305,11 +314,13 @@ services:
       ACESTEP_SKIP_VRAM_PREFLIGHT: "${ACESTEP_SKIP_VRAM_PREFLIGHT:-0}"
       ACESTEP_CHECKPOINT_DIR: "/opt/acestep"
       AUDIO_OUTPUT_DIR: "/app/data/worker_output"
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://gpu-worker@redis:6379/0
       CONTROL_PLANE_URL: http://songmaker-web:8080
       HF_HUB_DISABLE_XET: "1"
     secrets:
       - songmaker_internal_token
+      - source: redis_gpu_worker_password
+        target: redis_password
     volumes:
       - ./vendor/acestep/checkpoints:/opt/acestep/checkpoints
       - audiofiles:/app/data/audio
@@ -344,7 +355,7 @@ services:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-songmaker}@postgres:5432/${POSTGRES_DB:-songmaker}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://app@redis:6379/0
       WORKER_READINESS_FILE: /tmp/worker-readiness
       SCORING_DEVICE: "${SCORING_DEVICE:-cpu}"
       SCORING_MAX_JOBS: "${SCORING_MAX_JOBS:-1}"
@@ -354,6 +365,8 @@ services:
       - session_secret
       - postgres_password
       - songmaker_internal_token
+      - source: redis_app_password
+        target: redis_password
     volumes:
       - audiofiles:/app/data/audio
 
@@ -401,6 +414,12 @@ secrets:
     file: ${SONGMAKER_SECRETS_DIR:?SONGMAKER_SECRETS_DIR must be set}/internal-token
   songmaker_monitoring_token:
     file: ${SONGMAKER_SECRETS_DIR:?SONGMAKER_SECRETS_DIR must be set}/monitoring-token
+  redis_users:
+    file: ${SONGMAKER_SECRETS_DIR:?SONGMAKER_SECRETS_DIR must be set}/redis-users.acl
+  redis_app_password:
+    file: ${SONGMAKER_SECRETS_DIR:?SONGMAKER_SECRETS_DIR must be set}/redis-app-password
+  redis_gpu_worker_password:
+    file: ${SONGMAKER_SECRETS_DIR:?SONGMAKER_SECRETS_DIR must be set}/redis-gpu-worker-password
 
 volumes:
   pgdata:

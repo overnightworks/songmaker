@@ -28,6 +28,7 @@ from support.app_processes import (
     poll_until,
 )
 from support.redis_server import CaseUser, refusal_of
+from support.repository_root import REPOSITORY_ROOT
 
 from songmaker_acestep_worker.__main__ import create_redis as create_gpu_worker_redis
 from songmaker_acestep_worker.settings import WorkerSettings
@@ -163,6 +164,27 @@ def _launch_gpu_worker(
     return worker, partial(_answers, f"http://{LOOPBACK}:{port}/health", None)
 
 
+def _launch_fake_training_worker(
+    cluster: WebProcesses, environment: dict[str, str], redis_admin: Redis, root: Path,
+) -> tuple[ChildProcess, Callable[[], bool]]:
+    """The GPU worker the Voices stack runs in place of the real one."""
+    port = free_port()
+    internal_token = root / "internal-token"
+    internal_token.write_text(secrets.token_hex(16))
+    worker = cluster.launch_worker(
+        "fake-training-worker",
+        [str(REPOSITORY_ROOT / "tests" / "support" / "fake_training_worker.py")],
+        environment={
+            **environment,
+            "SONGMAKER_INTERNAL_TOKEN_FILE": str(internal_token),
+            "AUDIO_OUTPUT_DIR": str(root / "fake-worker-output"),
+            "CONTROL_PLANE_URL": "",
+            "WORKER_PORT": str(port),
+        },
+    )
+    return worker, partial(_answers, f"http://{LOOPBACK}:{port}/health", None)
+
+
 def _answers(url: str, status: int | None) -> bool:
     try:
         answer = httpx.get(url, timeout=2.0)
@@ -179,8 +201,9 @@ def _answers(url: str, status: int | None) -> bool:
         ("app", partial(_launch_queue_worker, MUSIC_WORKER_COMMAND)),
         ("app", partial(_launch_queue_worker, SCORING_WORKER_COMMAND)),
         ("gpu-worker", _launch_gpu_worker),
+        ("gpu-worker", _launch_fake_training_worker),
     ],
-    ids=["web", "music-worker", "scoring-worker", "gpu-worker"],
+    ids=["web", "music-worker", "scoring-worker", "gpu-worker", "fake-training-worker"],
 )
 def test_a_start_comes_up_only_with_the_password_of_the_user_its_address_names(
     role: str,

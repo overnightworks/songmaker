@@ -17,6 +17,17 @@ echo e2e-ci-internal-token > "$directory/internal-token"
 echo e2e-ci-monitoring-token > "$directory/monitoring-token"
 echo e2e-ci-client-secret > "$directory/keycloak-client-secret"
 echo e2e-ci-gateway-key > "$directory/gateway-key"
+echo e2e-ci-redis-app-password > "$directory/redis-app-password"
+echo e2e-ci-redis-gpu-worker-password > "$directory/redis-gpu-worker-password"
+
+# The users file Redis loads: each user of users.acl with its password, and no anonymous user.
+# A password is read into a variable first, so a user without one ends the script.
+while read -r rule; do
+    read -r _ user _ <<<"$rule"
+    password="$(<"$directory/redis-$user-password")"
+    echo "$rule >$password"
+done < "$(dirname "${BASH_SOURCE[0]}")/../docker/redis/users.acl" > "$directory/redis-users.acl"
+echo "user default off" >> "$directory/redis-users.acl"
 
 echo "SONGMAKER_SECRETS_DIR=$directory"
 echo "KEYCLOAK_CLIENT_SECRET_FILE=$directory/keycloak-client-secret"

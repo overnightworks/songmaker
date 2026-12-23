@@ -18,6 +18,8 @@ from support.repository_root import REPOSITORY_ROOT
 
 COMPOSE_CONFIG_TIMEOUT_SECONDS: Final = 60
 E2E_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "e2e.yml"
+SECRETS_WRITER = REPOSITORY_ROOT / "scripts" / "write_throwaway_secrets.sh"
+SECRETS_WRITER_TIMEOUT_SECONDS: Final = 30
 
 
 @functools.cache
@@ -115,8 +117,26 @@ E2E_WORKFLOW_SECRET_PATHS = {
 }
 
 
-@functools.cache
+def write_throwaway_secrets(directory: Path) -> subprocess.CompletedProcess[str]:
+    """Run the stack's one writer of secret files; it prints the variables that name them."""
+    return subprocess.run(
+        [str(SECRETS_WRITER), str(directory)],
+        capture_output=True,
+        text=True,
+        timeout=SECRETS_WRITER_TIMEOUT_SECONDS,
+        check=True,
+    )
+
+
 def rendered_test_stack_services(
+    compose_files: tuple[str, ...], operator_environment: tuple[tuple[str, str], ...] = (),
+) -> dict[str, dict]:
+    """The services of ``rendered_test_stack``."""
+    return rendered_test_stack(compose_files, operator_environment)["services"]
+
+
+@functools.cache
+def rendered_test_stack(
     compose_files: tuple[str, ...], operator_environment: tuple[tuple[str, str], ...] = (),
 ) -> dict[str, dict]:
     """The test stack as Compose itself merges it, every profile active, under e2e.yml's env.
@@ -134,4 +154,4 @@ def rendered_test_stack_services(
         },
     )
     assert rendered.returncode == 0, rendered.stderr
-    return json.loads(rendered.stdout)["services"]
+    return json.loads(rendered.stdout)

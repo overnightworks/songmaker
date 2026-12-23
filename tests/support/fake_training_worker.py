@@ -14,6 +14,7 @@ from functools import partial
 from pathlib import Path
 
 import uvicorn
+from pydantic import SecretStr
 from redis.asyncio import Redis
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
@@ -33,6 +34,7 @@ from songmaker_acestep_worker.task_results import write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload, create_app
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES
+from songmaker_cli.settings import RedisConnectionSettings
 
 DEFAULT_CONTROL_PLANE_URL = "http://songmaker-web:8080"
 DEFAULT_PORT = 8001
@@ -57,6 +59,7 @@ class FakeTrainingWorkerSettings:
     internal_token: str
     audio_dir: Path
     output_dir: Path
+    redis_password: SecretStr | None = None
     control_plane_url: str = DEFAULT_CONTROL_PLANE_URL
     worker_id: str = FAKE_WORKER_ID
     worker_host: str = FAKE_WORKER_HOST
@@ -71,8 +74,10 @@ class FakeTrainingWorkerSettings:
 
     @classmethod
     def from_environment(cls) -> FakeTrainingWorkerSettings:
+        connection = RedisConnectionSettings()
         return cls(
-            redis_url=os.environ["REDIS_URL"],
+            redis_url=connection.redis_url,
+            redis_password=connection.redis_password,
             internal_token=Path(os.environ["SONGMAKER_INTERNAL_TOKEN_FILE"]).read_text().strip(),
             audio_dir=Path(os.environ["AUDIO_DIR"]),
             output_dir=Path(os.environ["AUDIO_OUTPUT_DIR"]),
@@ -212,7 +217,7 @@ def build_fake_worker_deps(
     *,
     redis: Redis | None = None,
 ) -> WorkerDeps:
-    redis_client = redis or create_redis(settings.redis_url)
+    redis_client = redis or create_redis(settings.redis_url, settings.redis_password)
     registry_client = (
         RegistryClient(
             control_plane_url=settings.control_plane_url,
