@@ -10,6 +10,7 @@ import re
 import secrets
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
@@ -91,9 +92,9 @@ def lose_everything(redis_url: str) -> None:
         server.flushdb()
 
 
-def rules_by_user() -> dict[str, list[str]]:
-    """The rules of each line of ``docker/redis/users.acl``."""
-    lines = (line.split() for line in RULES_FILE.read_text().splitlines())
+def rules_by_user(users_file: Path = RULES_FILE) -> dict[str, list[str]]:
+    """The rules of each line of a users file, by default ``docker/redis/users.acl``."""
+    lines = (line.split() for line in users_file.read_text().splitlines())
     return {name: rules for _keyword, name, *rules in lines}
 
 
