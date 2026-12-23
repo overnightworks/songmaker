@@ -269,10 +269,13 @@ def api_cancel_job(
     if not update_job_status(session, job_id, JobStatusUpdate(JobStatus.CANCELLED)):
         raise Refusal(409, "jobRefusal.notCancellable")
     record_audit(session, user.id, AuditAction.CANCEL, ResourceType.JOB, job_id)
+    # Read before the commit expires the row: a reload would hold a pooled connection
+    # through the blocking worker calls below.
+    job_type = job.type
     session.commit()
-    if job.type in _SIGNALLED_JOB_TYPES:
+    if job_type in _SIGNALLED_JOB_TYPES:
         from_thread.run(publish_cover_cancel, ctx.wake_channel, job_id)
-    if job.type == JobType.LORA_TRAINING:
+    if job_type == JobType.LORA_TRAINING:
         cancel_worker_training(ctx.db, job_id)
     job = get_job(session, job_id)
     return JobResponse.from_orm(job)

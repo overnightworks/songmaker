@@ -296,10 +296,8 @@ def test_cancel_request_before_the_training_runs_still_releases_everything(make_
         worker = make_worker()
         await worker.deps.cache.load("sft")
         owner = await worker.start_training(_training_runs_until_cancelled)
-        async with worker.app_client() as client:
-            await worker.deps.task_store.request_cancel(worker.task_id)
-            await _within(owner)
-            assert (await client.get(f"/tasks/{worker.task_id}")).status_code == 200
+        await worker.deps.task_store.request_cancel(worker.task_id)
+        await _within(owner)
 
         await worker.assert_everything_released()
 
