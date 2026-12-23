@@ -221,8 +221,7 @@ def api_get_lora(
     session: Session = Depends(get_db_session),
 ) -> UserLoraResponse:
     lora = get_user_lora(session, lora_id, include_deleted_rows=True)
-    check_lora_access(lora, user)
-    return _lora_responses(session, [lora])[0]
+    return _lora_responses(session, [check_lora_access(lora, user)])[0]
 
 
 @router.delete(
@@ -507,5 +506,5 @@ async def api_train_lora(
 
     await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
 
-    refreshed = get_user_lora(session, lora_id)
+    refreshed = check_lora_access(get_user_lora(session, lora_id), user)
     return _lora_responses(session, [refreshed])[0]

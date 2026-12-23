@@ -118,8 +118,6 @@ src/songmaker_cli/jobs/lora_training.py :: arg-type :: Argument 1 to "iterate_ta
 src/songmaker_cli/jobs_api.py :: arg-type :: Argument 2 to "can_access_album" has incompatible type "AuthenticatedUser"; expected "Actor"
 src/songmaker_cli/jobs_api.py :: assignment :: Incompatible types in assignment (expression has type "Job | None", variable has type "Job")
 src/songmaker_cli/library_api.py :: arg-type :: Argument 2 to "can_access_album" has incompatible type "AuthenticatedUser"; expected "Actor"
-src/songmaker_cli/lora_api.py :: arg-type :: Argument 1 to "from_orm" of "UserLoraResponse" has incompatible type "UserLora | None"; expected "UserLora"
-src/songmaker_cli/lora_api.py :: arg-type :: Argument 1 to "from_orm" of "UserLoraResponse" has incompatible type "UserLora | None"; expected "UserLora"
 src/songmaker_cli/lora_api.py :: operator :: Unsupported operand types for in ("str | Any" and "frozenset[LoraStatus]")
 src/songmaker_cli/lora_api.py :: operator :: Unsupported operand types for in ("str | Any" and "frozenset[LoraStatus]")
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLora | None" has no attribute "id"

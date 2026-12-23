@@ -978,7 +978,7 @@
 	.model-consequence,
 	.model-off {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--label-font-size);
 	}
 
 	.model-consequence {
