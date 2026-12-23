@@ -10,10 +10,8 @@ from __future__ import annotations
 import random
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Final
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
 from webauth.rate_limit import RedisRateLimitBackend
@@ -41,7 +39,6 @@ from songmaker_cli.stored_files import stored_take
 
 LIBRARY_POOL_MAX_TRACKS = 200
 LIBRARY_POOL_SCAN_LIMIT = 1_000
-UNREADABLE_DURATION_DETAIL: Final = "Could not read audio duration"
 
 # Library pool reads fail closed so an unavailable limiter cannot permit
 # unbounded database and audio-file scans.
@@ -72,47 +69,6 @@ def check_library_pool_rate_limit(request: Request, user: AuthenticatedUser) -> 
         raise Refusal(503, "libraryQueueRefusal.limiterUnavailable") from unavailable
 
 
-def probe_audio_duration(audio_path: Path) -> float:
-    """Request-boundary wrapper: an unreadable file is a 422, not a None."""
-    duration = audio_files.read_audio_duration(audio_path)
-    if duration is None:
-        raise HTTPException(422, UNREADABLE_DURATION_DETAIL)  # unread: share
-    return duration
-
-
-def measured_duration(generation: Generation) -> float:
-    """The duration of a take in the bucket; raises `HTTPException` when its row has none."""
-    if generation.audio_duration_sec is None:
-        raise HTTPException(422, UNREADABLE_DURATION_DETAIL)  # unread: share
-    return generation.audio_duration_sec
-
-
-def take_skip(
-    ctx: AppContext,
-    generation: Generation,
-    probe: Callable[[Path], float],
-) -> LibraryPoolSkipResponse | None:
-    """Why a library pool leaves the take out, or None when it is playable."""
-    if not generation.mp3_path:
-        return _skip(generation, "missing_path")
-    try:
-        if stored_take(ctx, generation.mp3_path) is not None:
-            measured_duration(generation)
-            return None
-        claim_path = resolve_audio_path(ctx.audio_dir, generation.mp3_path)
-    except AudioPathRejectedError, OSError:
-        return _skip(generation, "missing_file")
-    except HTTPException:
-        return _skip(generation, "unreadable_file")
-    try:
-        with claim_path.open("rb") as audio_file:
-            audio_file.read(1)
-        probe(claim_path)
-    except HTTPException, OSError:
-        return _skip(generation, "unreadable_file")
-    return None
-
-
 def _skip(generation: Generation, reason: str) -> LibraryPoolSkipResponse:
     return LibraryPoolSkipResponse(
         song_id=generation.song_id,
@@ -122,7 +78,29 @@ def _skip(generation: Generation, reason: str) -> LibraryPoolSkipResponse:
 
 
 def library_skip(ctx: AppContext, generation: Generation) -> LibraryPoolSkipResponse | None:
-    return take_skip(ctx, generation, probe_audio_duration)
+    """Why a library pool leaves the take out, or None when it is playable.
+
+    A take in the bucket is playable exactly when its row has a measured duration; a take on the
+    claim is playable when its file opens and reads a length.
+    """
+    if not generation.mp3_path:
+        return _skip(generation, "missing_path")
+    try:
+        if stored_take(ctx, generation.mp3_path) is not None:
+            if generation.audio_duration_sec is None:
+                return _skip(generation, "unreadable_file")
+            return None
+        claim_path = resolve_audio_path(ctx.audio_dir, generation.mp3_path)
+    except AudioPathRejectedError, OSError:
+        return _skip(generation, "missing_file")
+    try:
+        with claim_path.open("rb") as audio_file:
+            audio_file.read(1)
+    except OSError:
+        return _skip(generation, "unreadable_file")
+    if audio_files.read_audio_duration(claim_path) is None:
+        return _skip(generation, "unreadable_file")
+    return None
 
 
 def generation_matches_pool(generation: Generation, pool: LibraryTakePool) -> bool:

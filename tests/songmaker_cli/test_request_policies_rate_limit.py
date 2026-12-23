@@ -509,7 +509,7 @@ def rate_limit_policy():
     ("/shared/song/realslug/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
     ("/shared/gen/realslug/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
     ("/shared/playlist/realslug/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
-    ("/shared/queue-streams/some-id/audio", MEDIA_BUDGET_NAME),
+    ("/shared/queue-streams/some-id/audio", API_BUDGET_NAME),
     ("/api/resource-events/stream", STREAM_BUDGET_NAME),
     ("/api/jobs/some-job-id/stream", STREAM_BUDGET_NAME),
     ("/this-path-does-not-exist", API_BUDGET_NAME),
@@ -528,7 +528,7 @@ def rate_limit_policy():
     ("/shared/gen/realslug", API_BUDGET_NAME),
     ("/shared/playlist/realslug", API_BUDGET_NAME),
     ("/shared/playlist/realslug/stream", API_BUDGET_NAME),
-    # Regression (review finding 1): a slug that literally reads "audio"
+    # A slug that literally reads "audio"
     # must not slide a real metadata route into Media by shape alone.
     ("/shared/audio", API_BUDGET_NAME),
     ("/shared/audio/cover", API_BUDGET_NAME),
@@ -536,10 +536,10 @@ def rate_limit_policy():
     ("/shared/song/audio", API_BUDGET_NAME),
     ("/shared/gen/audio", API_BUDGET_NAME),
     ("/shared/playlist/audio", API_BUDGET_NAME),
-    # Blocker fix: the router resolves this to the playlist manifest POST
-    # (`/shared/playlist/{slug}/stream`, slug="audio"), a metadata handler
-    # -- not the bare-slug audio route ([^/]+="playlist", filename="stream").
-    ("/shared/playlist/audio/stream", API_BUDGET_NAME),
+    # The `playlist/` prefix stays out of the bare-slug audio pattern
+    # ([^/]+="playlist", filename="cover"); share slugs are UUIDs, so no
+    # such slug exists.
+    ("/shared/playlist/audio/cover", API_BUDGET_NAME),
     # ...but the genuine media route for a slug literally named "audio"
     # still classifies as Media -- it has a filename segment after "audio/".
     ("/shared/audio/audio/owner/file.mp3", MEDIA_BUDGET_NAME),
@@ -548,7 +548,7 @@ def test_classify_path(rate_limit_policy, path: str, expected_budget: str) -> No
     assert rate_limit_policy.budget_for(path).name == expected_budget
 
 
-# ── Rate limit classes (issue #257) ─────────────────────────────────
+# ── Rate limit classes ─────────────────────────────────
 
 
 @pytest.fixture
@@ -631,7 +631,7 @@ def test_unknown_path_falls_back_to_api_class(class_limited_client: TestClient) 
     assert resp.status_code == 429
 
 
-# ── Shared audio is Media, shared metadata stays API (issue #257) ──
+# ── Shared audio is Media, shared metadata stays API ──
 
 
 def _seed_shared_album_data(session) -> None:

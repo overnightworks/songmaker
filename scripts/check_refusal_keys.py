@@ -93,7 +93,7 @@ REFUSAL_HEADERS_KEYWORD: Final = "headers"
 HTTP_EXCEPTION_NAME: Final = "HTTPException"
 UNREAD_MARKER: Final = re.compile(r"#\s*unread:\s*(?P<tag>\S*)")
 UNREAD_TAGS: Final = (
-    "share",  # public share routes, the public queue-stream build, the shared-access 429
+    "share",  # public share routes, the shared-access 429
     "media",  # media and static-file fetches
     "sse",  # EventSource streams
     "machine",  # health and internal answers

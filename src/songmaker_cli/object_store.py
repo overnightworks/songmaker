@@ -106,18 +106,6 @@ class ObjectStore:
             ),
         )
 
-    def put_file(self, key: str, path: Path, *, content_type: str) -> None:
-        with _unavailable_as_error():
-            self._client.upload_file(
-                str(path), self._bucket, key, ExtraArgs={"ContentType": content_type},
-            )
-
-    def put_bytes(self, key: str, body: bytes, *, content_type: str) -> None:
-        with _unavailable_as_error():
-            self._client.put_object(
-                Bucket=self._bucket, Key=key, Body=body, ContentType=content_type,
-            )
-
     def get_bytes(self, key: str) -> bytes:
         return self.open(key).read()
 

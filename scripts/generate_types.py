@@ -56,8 +56,6 @@ TS_MODEL_NAMES: dict[str, str] = {
     "BaseGenerationParams": "VersionGenerationParams",
     "GenerationCreatedResourceEvent": "GenerationCreatedResourceEvent",
     "GenerationRetentionReportResponse": "GenerationRetentionReport",
-    "QueueStreamManifestResponse": "QueueStreamManifest",
-    "QueueStreamTrackResponse": "QueueStreamTrackItem",
     "ResourceHelloEvent": "ResourceHelloEvent",
     "ResourceResyncEvent": "ResourceResyncEvent",
     "AlbumResponse": "AlbumItem",

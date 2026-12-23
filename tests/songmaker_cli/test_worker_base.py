@@ -157,6 +157,21 @@ def test_a_worker_holds_a_lease_from_its_start_until_its_shutdown(
     assert _run(start_and_stop()) == ({worker.owner_id}, set())
 
 
+def test_a_worker_shuts_down_while_redis_is_away(
+    restored_logging: None, redis_url: str, readiness_file: Path,
+) -> None:
+    with redis_proxy(redis_url) as proxy:
+        worker = MusicWorker(settings=_settings_on(proxy.url), readiness_file=readiness_file)
+        worker.get_db_factory = MagicMock()
+
+        async def cut_redis_then_stop() -> None:
+            await worker.start()
+            proxy.cut()
+            await asyncio.wait_for(worker.stop(), timeout=WORKER_STOP_BOUND_SECONDS)
+
+        _run(cut_redis_then_stop())
+
+
 def test_a_worker_names_itself_on_its_jobs_with_the_generation_of_its_lease(
     restored_logging: None, redis_url: str, readiness_file: Path,
 ) -> None:

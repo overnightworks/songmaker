@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from support.library_rows import a_song, a_take, a_version, an_album
-from support.object_store import an_object_store, isolate_stored_file_keys
+from support.object_store import isolate_stored_file_keys, write_object
 from support.web_app import make_test_app, sign_in_as
 
 from songmaker_cli.audio_paths import stored_file_key
@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
 OWNER_ID = "user-a"
 MEASURED_SECONDS = 12.5
-PROBED_SECONDS = 10.0
 STORE = "store"
 CLAIM = "claim"
 STORE_BYTES = b"bucket-audio"
@@ -84,7 +83,7 @@ def held_library(
 
 def _hold(tmp_path: Path, held: TakeHeld) -> None:
     if held.holder == STORE:
-        an_object_store().put_bytes(
+        write_object(
             stored_file_key(held.stored_path), STORE_BYTES, content_type="audio/mpeg",
         )
     elif held.holder == CLAIM:
