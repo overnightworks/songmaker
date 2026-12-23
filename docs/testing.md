@@ -302,8 +302,9 @@ budget rule.
 
 The Voices browser flow adds `docker/docker-compose.e2e-voices.yml` to the normal CI
 stack. It starts the test-only worker at
-`tests/support/fake_training_worker.py`; the Library E2E continues to use
-only `docker/docker-compose.test.yml`.
+`tests/support/fake_training_worker.py`, which runs in the web image; the music
+worker is the CI stack's, built from `docker/music-worker.Dockerfile`. The
+Library E2E continues to use only `docker/docker-compose.test.yml`.
 
 Run the script directly, not through `probe-run`. It builds the images, starts the
 isolated stack under its own Compose project name and on a free loopback port and
@@ -438,7 +439,7 @@ middleware and lifecycle tests continue to use `make_test_app`.
 - **The one real ffmpeg** is the `dev` extra's locked `imageio-ffmpeg` (a static GPL build, used by tests only; no image installs the extra). A test that runs it requests `locked_ffmpeg` (`tests/support/ffmpeg_binary.py`), which puts it on `PATH` as `ffmpeg` for that test; a missing package fails the test, and the machine's own ffmpeg is never used
 - **Patch at the import location**, not the source: `patch("songmaker_cli.jobs.dispatch_generation_on_worker")`
 - **Factory fixtures** in conftest.py for WAV bytes and stereo audio
-- **`Settings` constructed with explicit kwargs** in tests; no monkeypatching of `os.environ` for the fields. Use `monkeypatch.setenv` only for the import-time env vars set in `tests/support/environment_defaults.py` (`DATABASE_URL`, which names no usable database so an engine built from settings fails at once, `REDIS_URL`, `SESSION_SECRET`, `SONGMAKER_INTERNAL_TOKEN`, `WORKER_ID`, `PUBLIC_BASE_URL`). A compose stack gets the four songmaker secrets as files: the CI e2e workflow and `scripts/voices_e2e_probe.sh` write throwaway ones into a temporary directory and set `SONGMAKER_SECRETS_DIR`; a Compose call without that variable refuses, so no stack reads a default location.
+- **`Settings` constructed with explicit kwargs** in tests; no monkeypatching of `os.environ` for the fields. Use `monkeypatch.setenv` only for the import-time env vars set in `tests/support/environment_defaults.py` (`DATABASE_URL`, which names no usable database so an engine built from settings fails at once, `REDIS_URL`, `SESSION_SECRET`, `SONGMAKER_INTERNAL_TOKEN`, `WORKER_ID`, `PUBLIC_BASE_URL`). A compose stack gets the four songmaker secrets as files: `scripts/write_throwaway_secrets.sh` writes throwaway ones into the directory its caller names (the CI e2e workflow and the probe scripts), and the caller sets `SONGMAKER_SECRETS_DIR`; a Compose call without that variable refuses, so no stack reads a default location.
 
 ### Frontend
 

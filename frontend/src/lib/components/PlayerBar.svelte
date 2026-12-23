@@ -188,7 +188,7 @@
 		{#if shownTake}
 			{#key shownTake.songTitle}
 				<span
-					class="track-title"
+					class="track-title track-song"
 					class:glowing={isPlaying}
 					style={titleGlowStyle}
 					{@attach mobileTransport && scrollTitleOnceWhenCut}
