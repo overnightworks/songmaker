@@ -10,6 +10,8 @@ For anyone building or reviewing how a take is generated and scored: the ruled p
 
 - REQ-MODEL-01: Starting generation requires a currently available model; Songmaker does not silently substitute a different model.
 
+- REQ-MODEL-02: A person picks the model a voice is trained for from every model songmaker offers; the graphics card never decides what is offered.
+
 - REQ-PARAM-01: A generation uses the generation settings that apply to the chosen model; Songmaker does not silently drop them.
 
 - REQ-SEED-01: A musician can pin a previous take's seed and generate again with changed settings.

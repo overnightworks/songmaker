@@ -66,8 +66,8 @@ scoring worker (songmaker_cli.scoring_worker)
 
 A training names its samples in one of two forms, and a request with both or neither answers 422. The uploaded form lists `samples`, each an audio input of the pool (`{sha256, suffix}`, never `.safetensors`) with its `caption` and `lyrics`. Before the task takes the GPU hold, the wrapper pins the samples in the pool and answers 424 with the absent digests when one is missing, so the caller uploads and retries; a refusal after that unpins them for the retry. The runner lays the samples out as `checkpoint_dir/training/<task>/dataset` (`sample-0000.wav`, `.caption.txt`, `.lyrics.txt`, one set per sample), inside the Fork's safe root. The adapter returns through the task result route (`GET /tasks/{id}/result`, then `DELETE`): the export must hold exactly one regular `.safetensors` file, which becomes the task's result file, and any other content fails the task. The task's samples leave the pool when the training ends, whether it succeeded, failed or was cancelled, unless another running task names them. The result of an uploaded training has no `adapter_dir`. The shared-volume form (`dataset_dir`, `output_dir`) runs as described below.
 
-A LoRA job explicitly loads its selected mode (normally `sft`) before it
-submits the Songmaker-owned training configuration. The worker then initializes
+A LoRA job explicitly loads its selected mode before it submits the
+Songmaker-owned training configuration. The worker then initializes
 the Fork with that mode's canonical model name before scanning the dataset. It
 physically stages the dataset inside the Fork's safe root, trains there, and
 exports from the final training output into a separate export directory. Each
