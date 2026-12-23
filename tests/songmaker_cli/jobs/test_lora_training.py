@@ -627,10 +627,6 @@ def test_reconciliation_keeps_a_voice_that_sang_before_ready_and_says_the_retrai
 
 
 def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
-    async def raising_events(*args, **kwargs):
-        raise asyncio.CancelledError()
-        yield  # unreachable
-
     @contextmanager
     def patches():
         submit = AsyncMock()
@@ -655,7 +651,7 @@ def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
             ),
             patch(
                 "songmaker_cli.jobs.lora_training.iterate_task_events",
-                raising_events,
+                _events_of_a_cancelled_training,
             ),
             patch("httpx.AsyncClient", return_value=submit),
         ):

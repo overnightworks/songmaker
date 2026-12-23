@@ -49,7 +49,7 @@ def recover_claim_adapter(
     final_dir: Path, tmp_output: Path, *, training_recorded: bool,
 ) -> bool:
     """Settle an interrupted swap and report whether `final_dir` holds an adapter."""
-    previous_dir = _previous_dir(final_dir)
+    previous_dir = previous_adapter_dir(final_dir)
     if training_recorded:
         return _recover_recorded_lora_adapter(final_dir, previous_dir, tmp_output)
     return restore_previous_lora_adapter(final_dir, previous_dir)
@@ -77,11 +77,11 @@ def previous_adapter_survived(storage_path: str | None, final_dir: Path) -> bool
 
     Its row names one; an interrupted swap is settled first.
     """
-    restore_previous_lora_adapter(final_dir, _previous_dir(final_dir))
+    restore_previous_lora_adapter(final_dir, previous_adapter_dir(final_dir))
     return storage_path is not None
 
 
-def _previous_dir(final_dir: Path) -> Path:
+def previous_adapter_dir(final_dir: Path) -> Path:
     return final_dir.with_name(f"{final_dir.name}.previous")
 
 
@@ -104,7 +104,7 @@ def _require_lora_adapter_directory(path: Path, description: str) -> None:
 def replace_claim_adapter(final_dir: Path, tmp_output: Path) -> None:
     """Move the new adapter into the claim, setting the one it replaces aside."""
     final_dir.parent.mkdir(parents=True, exist_ok=True)
-    _stage_current_lora_adapter(final_dir, _previous_dir(final_dir))
+    _stage_current_lora_adapter(final_dir, previous_adapter_dir(final_dir))
     os.rename(tmp_output, final_dir)
 
 

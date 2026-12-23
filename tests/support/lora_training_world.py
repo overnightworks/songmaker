@@ -187,21 +187,16 @@ def patch_worker_calls(
     return _cm()
 
 
-class FailedMoveIntoPlace:
-    """The adapter swap of a training, whose second rename fails; ``renames_done`` counts them."""
-
-    renames_done = 0
-
-
-def fail_the_adapter_move_into_place(monkeypatch) -> FailedMoveIntoPlace:
-    move = FailedMoveIntoPlace()
+def fail_the_adapter_move_into_place(monkeypatch) -> None:
+    """Fail the second rename of a training's adapter swap."""
+    renames = 0
     original_rename = lora_training.os.rename
 
     def rename_that_fails_the_second_time(source, destination) -> None:
-        move.renames_done += 1
-        if move.renames_done == 2:
+        nonlocal renames
+        renames += 1
+        if renames == 2:
             raise OSError("the move into place failed")
         original_rename(source, destination)
 
     monkeypatch.setattr(lora_training.os, "rename", rename_that_fails_the_second_time)
-    return move

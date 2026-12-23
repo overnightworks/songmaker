@@ -19,7 +19,7 @@ from redis.asyncio import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_acestep_engine.client import names_gpu_memory_failure
-from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_engine.constants import CAPTION_SUFFIX, LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import (
     all_loras_root,
     confined_under,
@@ -55,6 +55,7 @@ from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS, STALE_JOB_T
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lora_adapters import (
     AdapterSurvival,
+    previous_adapter_dir,
     previous_adapter_survived,
     replace_claim_adapter,
     surviving_adapter,
@@ -372,7 +373,7 @@ def materialize_dataset(
             os.symlink(src, dst_audio)
         except (OSError, NotImplementedError):
             shutil.copy2(src, dst_audio)
-        (dataset_dir / f"{base}.caption.txt").write_text(
+        (dataset_dir / f"{base}{CAPTION_SUFFIX}").write_text(
             sample.caption.strip() + "\n",
             encoding="utf-8",
         )
@@ -864,9 +865,11 @@ def cleanup_failed_lora_with_factory(
     """Write a failed training to its voice and job under one lock of the job's row, then clean up.
 
     A row that has ended lands no failure: the reconciliation of ended rows decides the voice.
-    Database failures propagate to the caller.  Filesystem failures are
-    logged with their traceback and followed by an orphan-work-dir audit;
-    sample audio is never removed.
+    Database failures propagate to the caller, and so does a filesystem failure
+    while an interrupted adapter swap is settled: neither voice nor job is
+    written then.  A failed removal of work directories after that is logged
+    with its traceback and followed by an orphan-work-dir audit; sample audio
+    is never removed.
     """
     def fail_voice_and_job(session: Session) -> None:
         cleanup_failed_lora(
@@ -1337,7 +1340,7 @@ def validated_lora_adapter_handoff(
 
 
 def _remove_replaced_lora_paths(dataset_dir: Path, final_dir: Path) -> None:
-    previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
+    previous_dir = previous_adapter_dir(final_dir)
     if previous_dir.exists():
         try:
             shutil.rmtree(previous_dir)

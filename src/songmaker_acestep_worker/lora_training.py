@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from songmaker_acestep_engine.client import names_gpu_memory_failure
-from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_engine.constants import CAPTION_SUFFIX, LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_worker.models import (
     SharedDirectories,
     TaskErrorKind,
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 SAMPLE_NAME_TEMPLATE: Final = "sample-{index:04d}"
-_CAPTION_SUFFIX: Final = ".caption.txt"
 # How the Fork's trainer begins the status of a training it gave up; it reports no error then.
 _FORK_FAILURE_MARK: Final = "\u274c"
 
@@ -197,7 +196,7 @@ async def _await_preprocessing(
 
 def _require_every_recording(dataset_dir: Path, prepared: int) -> None:
     """Both handoffs lay one caption per recording; the Fork skips a recording it cannot prepare."""
-    recordings = len(list(dataset_dir.glob(f"*{_CAPTION_SUFFIX}")))
+    recordings = len(list(dataset_dir.glob(f"*{CAPTION_SUFFIX}")))
     if prepared < recordings:
         raise _SamplesNotPreparedError(f"Preprocess prepared {prepared} of {recordings} recordings")
 
@@ -374,7 +373,7 @@ def write_dataset(pool: InputPool, samples: Sequence[TrainingSample], dataset_di
     for index, sample in enumerate(samples):
         base = SAMPLE_NAME_TEMPLATE.format(index=index)
         shutil.copyfile(pool.path_of(sample.audio), dataset_dir / f"{base}{sample.audio.suffix}")
-        (dataset_dir / f"{base}{_CAPTION_SUFFIX}").write_text(
+        (dataset_dir / f"{base}{CAPTION_SUFFIX}").write_text(
             sample.caption.strip() + "\n", encoding="utf-8",
         )
         (dataset_dir / f"{base}.lyrics.txt").write_text(
