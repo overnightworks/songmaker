@@ -232,7 +232,8 @@ def test_the_task_keeps_reporting_while_the_model_loads_a_second_time(
 
     snapshot = asyncio.run(scenario())
 
-    assert snapshot is not None and snapshot.state == "done"
+    assert snapshot is not None
+    assert snapshot.state == "done"
 
 
 def test_a_training_error_from_the_fork_fails_the_task_and_removes_the_workspace(
