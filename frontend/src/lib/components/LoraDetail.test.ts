@@ -8,6 +8,7 @@ import { LORA_AUDIO_EXTENSIONS, LORA_MIN_SAMPLES_FOR_TRAINING } from '#lib/const
 import { formatList } from '#lib/utils/format.ts';
 import { words } from '#lib/words/en.ts';
 import { clearComponentStyles, injectComponentStyles } from '#lib/test-utils/component-styles.ts';
+import { reactiveProps } from '#lib/test-utils/reactive-props.svelte.ts';
 
 function refused(status: number, path: string, refusal: Message) {
 	return new ApiError(status, 'Sentence of the server', path, null, '', null, null, refusal);
@@ -139,12 +140,16 @@ function job(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-async function render(loraItem = lora()): Promise<HTMLElement> {
+async function renderProps(props: { lora: UserLoraItem }): Promise<HTMLElement> {
 	const target = document.createElement('div');
 	document.body.append(target);
-	mounted = mount(LoraDetail, { target, props: { lora: loraItem } });
+	mounted = mount(LoraDetail, { target, props });
 	await tick();
 	return target;
+}
+
+function render(loraItem = lora()): Promise<HTMLElement> {
+	return renderProps({ lora: loraItem });
 }
 
 beforeEach(() => {
@@ -484,6 +489,24 @@ describe('LoraDetail', () => {
 		train.click();
 
 		await vi.waitFor(() => expect(trainLora).toHaveBeenCalledWith('l1', 'xl-turbo'));
+	});
+
+	it('drops an unsent model pick once a training runs and keeps the model tried last', async () => {
+		const failed = lora({ status: 'failed', training_model: 'sft' });
+		const props = reactiveProps({ lora: failed });
+		const target = await renderProps(props);
+		const model = target.querySelector<HTMLSelectElement>('select');
+		if (!model) throw new Error('Expected the model select');
+		model.value = 'xl-turbo';
+		model.dispatchEvent(new Event('change', { bubbles: true }));
+		await tick();
+
+		props.lora = lora({ status: 'training', training_model: 'sft' });
+		await tick();
+		props.lora = failed;
+		await tick();
+
+		expect(model.value).toBe('sft');
 	});
 
 	it('wraps the complete queue-limit sentence without truncation in a 375 px container', async () => {
