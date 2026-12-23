@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from support.fake_monotonic_clock import FakeMonotonicClock
 from support.training_fork import training_fork
 from support.wrapper_deps import INTERNAL_HEADERS, training_runner_environment
 
@@ -82,16 +83,13 @@ def _failing(message: str) -> Callable[..., Any]:
     return fail
 
 
-class _ForkClock:
+class _ForkClock(FakeMonotonicClock):
     """A fake clock that moves on each time the fork answers a progress poll."""
 
     def __init__(self, seconds_per_poll: float) -> None:
-        self.now = 0.0
+        super().__init__()
         self.seconds_per_poll = seconds_per_poll
         self.polls = 0
-
-    def __call__(self) -> float:
-        return self.now
 
     def poll(self) -> int:
         self.now += self.seconds_per_poll
@@ -170,7 +168,9 @@ def test_a_slow_training_that_keeps_advancing_is_not_cut(
 ) -> None:
     clock = _ForkClock(TRAINING_STALL_LIMIT_SECONDS - 1)
 
-    snapshot, _workspace = _run_runner(tmp_path, train_body, clock=clock, **slow_fork(clock))
+    snapshot, _workspace = _run_runner(
+        tmp_path, train_body, clock=clock, **slow_fork(clock),
+    )
 
     assert snapshot.state == "done", snapshot.error
     assert clock.polls >= _POLLS_UNTIL_THE_FORK_FINISHES

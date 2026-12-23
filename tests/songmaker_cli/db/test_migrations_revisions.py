@@ -185,7 +185,7 @@ def _seed_voice(engine: sa.Engine, voice_id: str, model_mode: str) -> None:
     )
 
 
-def _voices(engine: sa.Engine) -> list[tuple[str, str]]:
+def _voice_models(engine: sa.Engine) -> list[tuple[str, str]]:
     with engine.connect() as connection:
         rows = connection.execute(text("SELECT id, model_mode FROM user_loras ORDER BY id"))
         return [tuple(row) for row in rows]
@@ -198,17 +198,17 @@ def test_voice_model_migration_keeps_existing_voices_up_and_down(database) -> No
     _seed_accounts(engine, "u1")
     _seed_voice(engine, "v-sft", "sft")
     _seed_voice(engine, "v-turbo", "turbo")
-    existing = _voices(engine)
+    existing = _voice_models(engine)
 
     command.upgrade(config, migration.revision)
 
-    assert _voices(engine) == existing
+    assert _voice_models(engine) == existing
     with pytest.raises(IntegrityError):
         _seed_voice(engine, "v-unoffered", "unoffered")
 
     command.downgrade(config, migration.down_revision)
 
-    assert _voices(engine) == existing
+    assert _voice_models(engine) == existing
     with pytest.raises(IntegrityError):
         _seed_voice(engine, "v-xl", "xl-sft")
 
@@ -229,7 +229,7 @@ def test_voice_model_downgrade_refuses_while_a_voice_of_an_xl_model_exists(
     with pytest.raises(IntegrityError):
         command.downgrade(config, migration.down_revision)
 
-    assert _voices(engine) == [("v-xl", xl_mode)]
+    assert _voice_models(engine) == [("v-xl", xl_mode)]
     with pytest.raises(IntegrityError):
         _seed_voice(engine, "v-unoffered", "unoffered")
     with engine.connect() as connection:

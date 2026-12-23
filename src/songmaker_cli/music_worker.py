@@ -25,7 +25,7 @@ from songmaker_cli.job_payloads import (
     LoraTrainingPayload,
 )
 from songmaker_cli.job_queue import ClaimedJob, JobQueue
-from songmaker_cli.job_types import JobFunction, JobType, WorkerLivenessSignal
+from songmaker_cli.job_types import JobFunction, WorkerLivenessSignal
 from songmaker_cli.jobs import (
     download_model_on_worker as download_model_on_worker_impl,
 )

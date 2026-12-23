@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -695,9 +696,7 @@ async def _prepare_and_submit_lora(
     renew_task: asyncio.Task[None] | None = None
     handover = _LoraHoldHandover()
 
-    def on_heartbeat() -> None:
-        touch_heartbeat(db_factory, job_id)
-
+    on_heartbeat = partial(touch_heartbeat, db_factory, job_id)
     try:
         renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
         if not update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):

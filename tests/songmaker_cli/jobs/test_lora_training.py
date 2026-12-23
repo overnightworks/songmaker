@@ -1069,8 +1069,6 @@ def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
 
 
 def test_lora_defer_passes_do_not_sleep_in_their_place(seeded, db_factory) -> None:
-    from songmaker_cli.scheduler import AllWorkersHeld
-
     async def exercise() -> None:
         redis = MagicMock()
         materialize = MagicMock()
@@ -1201,7 +1199,6 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
 
 def test_lora_worker_progress_requires_training_epochs() -> None:
     from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-    from songmaker_cli.scheduler import AllWorkersHeld, WorkerProtocolError
 
     async def exercise() -> None:
         renew_task = asyncio.create_task(asyncio.Event().wait())
