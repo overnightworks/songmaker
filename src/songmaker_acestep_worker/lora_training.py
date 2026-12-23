@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import shutil
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -134,12 +134,28 @@ async def _stage_lora_dataset(
         await _finish_before_cleanup(
             partial(shutil.copytree, shared.dataset_dir, paths.dataset_dir, symlinks=False),
         )
-    await asyncio.to_thread(client.initialize_model, request.mode)
+    await _report_until_done(
+        task_store, task_id, request.poll_interval_seconds,
+        asyncio.to_thread(client.initialize_model, request.mode),
+    )
     scan_result = await asyncio.to_thread(client.scan_dataset, str(paths.dataset_dir))
     await task_store.update_progress(task_id, 0.02)
     if scan_result.num_samples == 0:
         raise RuntimeError(f"Dataset scan found 0 samples in {paths.dataset_dir}")
     return scan_result
+
+
+async def _report_until_done(
+    task_store: TaskStore, task_id: str, interval_seconds: float, work: Awaitable[None],
+) -> None:
+    """Keep the task's events coming during ``work``, so its coordinator sees it alive."""
+    work_task = asyncio.ensure_future(work)
+    try:
+        while not (await asyncio.wait({work_task}, timeout=interval_seconds))[0]:
+            await task_store.update_progress(task_id, 0.0)
+        await work_task
+    finally:
+        work_task.cancel()
 
 
 async def _await_preprocessing(

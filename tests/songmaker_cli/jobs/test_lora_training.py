@@ -31,6 +31,7 @@ from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import LoopbackServer
 from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
+from songmaker_acestep_worker.settings import WorkerSettings
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import (
     MODEL_AVAILABLE_MODES,
@@ -372,6 +373,58 @@ def fake_clock():
     return FakeClock()
 
 
+def _heartbeats_on(fake_clock):
+    """The job's heartbeats carry the fake clock's time."""
+    def touch_heartbeat(db_factory, job_id: str) -> None:
+        with db_factory() as session:
+            get_job(session, job_id).heartbeat_at = fake_clock.now
+            session.commit()
+
+    return patch("songmaker_cli.jobs.lora_training.touch_heartbeat", touch_heartbeat)
+
+
+def test_a_model_load_of_several_minutes_does_not_get_the_training_reaped(
+    seeded, db_factory, fake_clock,
+) -> None:
+    load_seconds = WorkerSettings.model_fields["acestep_startup_timeout_seconds"].default
+    fake_clock.now = utcnow()
+    load_ends_at = fake_clock.now + timedelta(seconds=load_seconds)
+    reaped_during_the_load: list[int] = []
+    real_sleep = asyncio.sleep
+
+    async def pass_time(seconds: float) -> None:
+        fake_clock.advance(seconds)
+        await real_sleep(0)
+
+    async def load_the_model() -> None:
+        while fake_clock.now < load_ends_at:
+            await real_sleep(0)
+        reaped_during_the_load.append(reap_stale_jobs(
+            SimpleNamespace(db=db_factory),
+            now=fake_clock.now,
+            worker_liveness={JobType.LORA_TRAINING: WorkerLiveness.ALIVE},
+        ))
+
+    output_dir = (
+        seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"]
+        / seeded["lora_id"] / "training_tmp"
+    )
+    with (
+        patch_worker_calls(str(output_dir), while_loading=load_the_model),
+        _heartbeats_on(fake_clock),
+        patch("songmaker_cli.jobs.lora_training.asyncio.sleep", pass_time),
+    ):
+        _run(run_lora_training_job(
+            "job-1", seeded["lora_id"], seeded["user_id"],
+            db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
+            owner=an_owner("o1"),
+        ))
+
+    assert reaped_during_the_load == [0]
+    with db_factory() as session:
+        assert get_job(session, "job-1").status == JobStatus.COMPLETED
+
+
 def test_training_progress_keeps_a_long_running_lora_alive(
     seeded, db_factory, fake_clock,
 ) -> None:
@@ -398,15 +451,9 @@ def test_training_progress_keeps_a_long_running_lora_alive(
             {"result": {"mode": "sft", "adapter_dir": "", "num_samples": 3}},
         )
 
-    def touch_heartbeat(_db_factory, job_id: str) -> None:
-        with db_factory() as session:
-            job = get_job(session, job_id)
-            job.heartbeat_at = fake_clock.now
-            session.commit()
-
     with (
         patch_worker_calls(str(output_dir), events=progress_for_long_training),
-        patch("songmaker_cli.jobs.lora_training.touch_heartbeat", touch_heartbeat),
+        _heartbeats_on(fake_clock),
     ):
         _run(run_lora_training_job(
             "job-1", seeded["lora_id"], seeded["user_id"],
@@ -1096,7 +1143,7 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
             await real_sleep(0)
 
         worker = WorkerHandle(base_url="http://fake", id="w0")
-        renew_task = asyncio.create_task(renew_lora_hold(worker, "hold-token"))
+        renew_task = asyncio.create_task(renew_lora_hold(worker, "hold-token", lambda: None))
         with (
             patch("httpx.AsyncClient", return_value=client),
             patch("songmaker_cli.jobs.lora_training.iterate_task_events", events),

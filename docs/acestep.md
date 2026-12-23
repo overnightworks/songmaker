@@ -73,6 +73,9 @@ exports from the final training output into a separate export directory. Each
 training poll updates the existing TaskStore progress stream, which Songmaker
 consumes through SSE while the Fork reports progress; the timeout and heartbeat
 ordering is enforced by `validate_job_timeout_orders` in `src/songmaker_cli/settings.py`.
+Both model loads take minutes and keep the job alive: during `/load_model` the
+job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which
+has its own limit and is not retried, the worker keeps sending progress events.
 In the shared-volume form only the exported adapter is copied back through the
 shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
 the LoRA ready. The worker removes its workspace after success, failure, or

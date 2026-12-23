@@ -615,7 +615,10 @@ async def release_lora_hold(
         log.exception("lora_hold.release_failed", extra={"worker_id": worker.id})
 
 
-async def renew_lora_hold(worker: WorkerHandle, hold_token: str) -> None:
+async def renew_lora_hold(
+    worker: WorkerHandle, hold_token: str, on_renewed: HeartbeatCallback,
+) -> None:
+    """Keep the hold until cancelled; each renewal is also the job's sign of life."""
     import httpx
 
     while True:
@@ -627,17 +630,19 @@ async def renew_lora_hold(worker: WorkerHandle, hold_token: str) -> None:
                 headers=worker_request_headers(),
             )
             response.raise_for_status()
+        on_renewed()
 
 
 async def start_lora_hold_renewal(
     worker: WorkerHandle,
     hold_token: str,
+    on_renewed: HeartbeatCallback,
 ) -> asyncio.Task[None]:
     started = asyncio.Event()
 
     async def renew() -> None:
         started.set()
-        await renew_lora_hold(worker, hold_token)
+        await renew_lora_hold(worker, hold_token, on_renewed)
 
     task = asyncio.create_task(renew())
     await started.wait()
@@ -683,8 +688,12 @@ async def _prepare_and_submit_lora(
 ) -> tuple[TrainLoraTaskResultDTO, Path, Path] | None:
     renew_task: asyncio.Task[None] | None = None
     handover = _LoraHoldHandover()
+
+    def on_heartbeat() -> None:
+        touch_heartbeat(db_factory, job_id)
+
     try:
-        renew_task = await start_lora_hold_renewal(worker, hold_token)
+        renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
         if not update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):
             return None
         dataset_dir = await race_with_renewal(
@@ -711,9 +720,6 @@ async def _prepare_and_submit_lora(
             shutil.rmtree(tmp_output)
 
         progress = LoraProgressThrottle(db_factory, job_id, lora_id)
-
-        def on_heartbeat() -> None:
-            touch_heartbeat(db_factory, job_id)
 
         request_payload = {
             "mode": target_mode,

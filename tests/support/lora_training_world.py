@@ -90,7 +90,9 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
     )
 
 
-def patch_worker_calls(adapter_dir: str, *, events=None, submitted_requests=None):
+def patch_worker_calls(
+    adapter_dir: str, *, events=None, submitted_requests=None, while_loading=None,
+):
     """Return context-manager patches for worker-side HTTP + SSE stubs."""
     events = events or fake_events_ok
 
@@ -104,6 +106,8 @@ def patch_worker_calls(adapter_dir: str, *, events=None, submitted_requests=None
         async def post(*args, **kwargs):
             if submitted_requests is not None:
                 submitted_requests.append((args[0], kwargs.get("json")))
+            if while_loading is not None and args[0].endswith("/load_model"):
+                await while_loading()
             if args[0].endswith("/gpu_hold/reserve"):
                 response.json = MagicMock(return_value={"token": "hold-token"})
             elif args[0].endswith("/tasks/train_lora"):

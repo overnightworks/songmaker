@@ -101,6 +101,37 @@ def test_a_preprocess_poll_without_a_total_does_not_fail_the_training(
     assert not workspace.exists()
 
 
+def test_the_task_keeps_reporting_while_the_model_loads_a_second_time(
+    tmp_path: Path, train_body,
+) -> None:
+    model_loaded = threading.Event()
+
+    async def scenario() -> TaskSnapshot | None:
+        task_store = TaskStore()
+        task_id = await task_store.create("train_lora", train_epochs=1)
+        with training_fork(initialize_model=lambda mode: model_loaded.wait(30)):
+            events = task_store.subscribe(task_id)
+            await anext(events)
+            run = asyncio.create_task(default_train_lora_runner(
+                task_store, task_id, request=_request(tmp_path, train_body),
+                **training_runner_environment(tmp_path),
+            ))
+            try:
+                async with asyncio.timeout(5):
+                    # The start of the task, then two reports that only the load can owe.
+                    for _ in range(3):
+                        await anext(events)
+            finally:
+                model_loaded.set()
+                await run
+                await events.aclose()
+        return await task_store.get(task_id)
+
+    snapshot = asyncio.run(scenario())
+
+    assert snapshot is not None and snapshot.state == "done"
+
+
 def test_a_training_error_from_the_fork_fails_the_task_and_removes_the_workspace(
     tmp_path: Path,
     train_body,
