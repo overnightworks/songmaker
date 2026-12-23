@@ -16,7 +16,7 @@ pytestmark = pytest.mark.integration
 
 
 def _sign_in_transaction_on(url: URL) -> DatabaseSignInTransaction:
-    return DatabaseSignInTransaction(sessionmaker(bind=create_engine(url)))
+    return DatabaseSignInTransaction(sessionmaker(bind=create_engine(url), expire_on_commit=False))
 
 
 @dataclass(frozen=True)

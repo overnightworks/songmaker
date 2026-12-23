@@ -25,6 +25,8 @@ from agents.config import AgentConfig, ChatGateway
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from support.cowriter_gateway import (
     CowriterStack,
     agent_config,
@@ -41,6 +43,7 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 from webauth.testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
+from songmaker_cli.auth_stores import DatabaseStoredKeyTransaction
 from songmaker_cli.db.models import (
     Album,
     ChatMessage,
@@ -359,6 +362,28 @@ def test_the_issuer_being_down_ends_the_turn_unavailable_and_no_request_leaves(w
 
     assert (problem["status"], problem["problem"]) == (503, "unavailable")
     assert world.stack.gateway_requests == []
+
+
+def test_a_database_outage_at_the_turns_group_read_fails_it_and_names_no_id_or_key(
+    world, monkeypatch, caplog, refused_port,
+):
+    from songmaker_cli.agent import backend
+
+    served = world.factory.kw["bind"].url
+    unreachable = sessionmaker(create_engine(served.set(host="127.0.0.1", port=refused_port)))
+    monkeypatch.setattr(
+        backend, "DatabaseStoredKeyTransaction",
+        lambda _factory: DatabaseStoredKeyTransaction(unreachable),
+    )
+    caplog.set_level(logging.DEBUG)
+
+    events = world.turn()
+
+    assert _types(events)[-1] == "error"
+    assert world.stack.gateway_requests == []
+    for secret in (world.stack.session_id, reference_of(world.stack.session_id)):
+        assert secret not in json.dumps(events)
+        assert secret not in caplog.text
 
 
 def test_an_unset_agent_ends_the_turn_unavailable_without_a_request(world):

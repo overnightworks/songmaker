@@ -239,6 +239,17 @@ def test_the_click_refuses_before_any_job_and_any_request(
     assert world.stack.gateway_requests == []
 
 
+def test_a_group_taken_away_between_two_clicks_refuses_the_next_click(world):
+    job_id = world.queue()
+    world.run_next()
+    _remove_from_the_api_group(world, job_id)
+
+    response = world.suggest()
+
+    assert (response.status_code, _problem_of(response)) == (403, "not_enabled")
+    assert world.jobs() == 1
+
+
 # 3, 4, 5, 6 and 7: the job checks again at its start, and a refusal sends nothing.
 def _remove_from_the_api_group(world: CoverWorld, _job_id: str) -> None:
     world.stack.issuer.admit(Person(subject=USER_ID, groups=NOT_A_MEMBER))

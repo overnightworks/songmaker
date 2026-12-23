@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
+
 import pytest
 from httpx import Response
 from sqlalchemy import event
@@ -65,3 +68,33 @@ def test_a_back_channel_logout_waits_for_a_pending_sign_in_and_ends_its_new_sess
     with pg_factory() as session:
         assert session.get(User, subject) is not None
         assert count_sessions(session, subject) == 0
+
+
+def test_two_first_sign_ins_of_one_person_at_once_leave_one_account_and_two_sessions(
+    oidc_world: World,
+) -> None:
+    person = Person("8a2b4c6d-aaaa-4bbb-8ccc-0123456789ab", "felix")
+    browsers = [oidc_world.in_a_new_browser() for _ in range(2)]
+    started = [browser.start() for browser in browsers]
+    start_together = threading.Barrier(2)
+    answers: dict[str, object] = {}
+
+    def sign_in_of(browser: World, start: Response) -> Callable[[], Response]:
+        def sign_in() -> Response:
+            start_together.wait()
+            return browser.callback(person, start)
+
+        return sign_in
+
+    threads = [
+        in_thread(answers, f"browser {number}", sign_in_of(browser, start))
+        for number, (browser, start) in enumerate(zip(browsers, started, strict=True))
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(WAIT_SECONDS)
+
+    assert [answer.status_code for answer in answers.values()] == [303, 303]
+    assert [user[0] for user in oidc_world.users()] == [person.subject]
+    assert oidc_world.session_count() == 2
