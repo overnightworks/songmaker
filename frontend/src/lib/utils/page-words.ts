@@ -1,6 +1,13 @@
-import type { Message } from '#lib/api/types.ts';
 import type { Key, Words } from '#lib/words/en.ts';
-import { loadWords, type Language } from '#lib/words/index.ts';
+import {
+	loadWords,
+	messageText as wordsMessageText,
+	type Language,
+	type Message,
+	type MessageKey
+} from '#lib/words/index.ts';
+
+export type { Message };
 
 /** What a key is read with: nothing for plain text, its gap names for a key with gaps, its count (then its gap names) for a plural family. */
 type Values<K extends Key> = Words[K] extends (...values: infer V) => string ? V : [];
@@ -19,22 +26,22 @@ export async function loadPageWords(language: Language): Promise<void> {
 	loadedWords = await loadWords(language);
 }
 
-/** The keys whose sentence has a marked part: the generated entry is the sentence as parts, a function of its gaps when it has any. */
-type MarkedKey = {
-	[K in Key]: Words[K] extends readonly unknown[] | ((...values: never[]) => readonly unknown[])
-		? K
-		: never;
-}[Key];
+/** The keys `pageText` reads: every key but the marked ones, the same set a server message can name. */
+export type TextKey = MessageKey;
 
-/** The keys `pageText` reads: every key but the marked ones. */
-export type TextKey = Exclude<Key, MarkedKey>;
+/** The keys whose sentence has a marked part: the generated entry is the sentence as parts, a function of its gaps when it has any. */
+type MarkedKey = Exclude<Key, TextKey>;
 
 type Parts<K extends MarkedKey> = Words[K] extends (...values: never[]) => infer P ? P : Words[K];
 type PartsGaps<K extends MarkedKey> = Words[K] extends (...values: infer V) => unknown ? V : [];
 
-function loadedEntry<K extends Key>(key: K): Words[K] {
+function requireWords(): Words {
 	if (loadedWords === undefined) throw new PageWordsNotLoadedError();
-	return loadedWords[key];
+	return loadedWords;
+}
+
+function loadedEntry<K extends Key>(key: K): Words[K] {
+	return requireWords()[key];
 }
 
 /** The page's one reader of its interface words: the text of a catalog key in the page's language; a marked sentence is read with `pageParts`. */
@@ -51,16 +58,6 @@ export function pageParts<K extends MarkedKey>(key: K, ...gaps: PartsGaps<K>): P
 		: (entry as Parts<K>);
 }
 
-function sentenceOf({ key, values }: Message): string | null {
-	if (loadedWords === undefined) throw new PageWordsNotLoadedError();
-	if (!Object.hasOwn(loadedWords, key)) return null;
-	const entry: unknown = (loadedWords as Record<string, unknown>)[key];
-	if (typeof entry === 'string') return entry;
-	if (typeof entry !== 'function') return null;
-	const sentence: unknown = entry(values);
-	return typeof sentence === 'string' ? sentence : null;
-}
-
 /**
  * The text of the catalog key a server message names, filled with the message's values, or null for an absent message and for a
  * key the page has no entry for or whose entry does not yield a sentence (a marked sentence returns parts); the latter is reported
@@ -68,7 +65,10 @@ function sentenceOf({ key, values }: Message): string | null {
  */
 export function messageText(message: Message | null | undefined): string | null {
 	if (!message) return null;
-	const sentence = sentenceOf(message);
-	if (sentence === null) console.error(`The page has no words for the message key ${message.key}`);
+	const sentence = wordsMessageText(requireWords(), message);
+	if (sentence === undefined) {
+		console.error(`The page has no words for the message key ${message.key}`);
+		return null;
+	}
 	return sentence;
 }

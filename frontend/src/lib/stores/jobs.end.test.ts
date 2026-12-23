@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Message } from '#lib/words/index.ts';
 import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import { get } from 'svelte/store';
 
@@ -24,7 +25,7 @@ import { words } from '#lib/words/en.ts';
 import { fetchLastFailedGeneration, type JobStatus } from '#lib/api/client.ts';
 
 function jobStatus(overrides: Partial<JobStatus>): JobStatus {
-	return {
+	const defaults: JobStatus = {
 		id: 'j1',
 		type: 'generate',
 		status: 'running',
@@ -34,9 +35,9 @@ function jobStatus(overrides: Partial<JobStatus>): JobStatus {
 		error_message: null,
 		error_type: null,
 		started_at: null,
-		completed_at: null,
-		...overrides
+		completed_at: null
 	};
+	return { ...defaults, ...overrides };
 }
 
 async function endJob(overrides: Partial<JobStatus>): Promise<string[]> {
@@ -91,7 +92,10 @@ describe('the sentence a tracked job shows when it ends', () => {
 	it.each(['partial', 'failed'] as const)(
 		'a stored failure message replaces the sentence of a %s job',
 		async (status) => {
-			const failure = { key: 'jobFailure.workerReported', values: { cause: 'worker said no' } };
+			const failure: Message = {
+				key: 'jobFailure.workerReported',
+				values: { cause: 'worker said no' }
+			};
 			expect(await endJob({ type: 'score', status, error_message: failure })).toEqual([
 				'The worker reported: worker said no'
 			]);
@@ -104,7 +108,7 @@ describe('the sentence a tracked job shows when it ends', () => {
 	] as const)(
 		'a stored failure with an empty cause shows the sentence of a %s job',
 		async (status, key) => {
-			const empty = { key: 'jobFailure.recorded', values: { cause: '' } };
+			const empty: Message = { key: 'jobFailure.recorded', values: { cause: '' } };
 			expect(await endJob({ type: 'generate', status, error_message: empty })).toEqual([
 				words[key]
 			]);
@@ -112,14 +116,14 @@ describe('the sentence a tracked job shows when it ends', () => {
 	);
 
 	it('a server restart is worded from its stored message', async () => {
-		const restarted = { key: 'jobFailure.serverRestarted', values: {} };
+		const restarted: Message = { key: 'jobFailure.serverRestarted', values: {} };
 		expect(
 			await endJob({ status: 'failed', error_message: restarted, error_type: 'server_restart' })
 		).toEqual(['Server restarted while job was in progress']);
 	});
 
 	it('a partial generate job names the takes that completed before its cause', async () => {
-		const failure = { key: 'jobFailure.generationFailed', values: {} };
+		const failure: Message = { key: 'jobFailure.generationFailed', values: {} };
 		expect(
 			await endJob({
 				type: 'generate',

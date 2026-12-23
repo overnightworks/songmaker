@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Message } from '#lib/words/index.ts';
 import { get } from 'svelte/store';
 import { JOB_STREAM_MAX_CONNECTION_ERRORS } from '#lib/constants/jobs.ts';
 import {
@@ -37,12 +38,12 @@ import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 
 const SAFE_RECONNECT_ADVANCE_MS = SSE_RECONNECT_MAX_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO);
 
-function reported(cause: string): JobStatus['error_message'] {
+function reported(cause: string): Message {
 	return { key: 'jobFailure.workerReported', values: { cause } };
 }
 
 function generateJob(overrides: Partial<JobStatus> = {}): JobStatus {
-	return {
+	const defaults: JobStatus = {
 		id: 'j1',
 		type: 'generate',
 		status: 'running',
@@ -52,9 +53,9 @@ function generateJob(overrides: Partial<JobStatus> = {}): JobStatus {
 		error_message: null,
 		error_type: null,
 		started_at: null,
-		completed_at: null,
-		...overrides
+		completed_at: null
 	};
+	return { ...defaults, ...overrides };
 }
 
 function streamOf(jobId: string): FakeJobEventSource {

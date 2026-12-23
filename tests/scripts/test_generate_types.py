@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from songmaker_cli.api_models import BulkDeleteResponse
 from songmaker_cli.generation_params import BaseGenerationParams
+from songmaker_cli.messages import Message
 from songmaker_cli.whisper_cues import WhisperCue
 
 pytestmark = pytest.mark.integration
@@ -120,6 +121,24 @@ def test_refuses_an_annotation_without_a_typescript_counterpart() -> None:
     """defect:#1499 -- an annotation with no TypeScript counterpart raises TypeScriptTypeError."""
     with pytest.raises(generate_types.TypeScriptTypeError, match="unsupported Python annotation"):
         generate_types._py_type_to_ts(bytes)
+
+
+class WordedResponse(BaseModel):
+    message: Message | None = None
+
+
+def test_a_response_with_a_message_names_the_loaders_type_instead_of_declaring_one() -> None:
+    router = APIRouter()
+
+    @router.get("/worded", response_model=WordedResponse)
+    async def worded() -> WordedResponse:
+        return WordedResponse()
+
+    content = generate_types.generate((router,)).content
+
+    assert "import type { Message } from '#lib/utils/page-words.ts';" in content
+    assert "message?: Message | null;" in content
+    assert "interface Message " not in content
 
 
 def test_generates_shared_repaint_mode_alias() -> None:

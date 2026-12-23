@@ -678,8 +678,9 @@ The API client and `types.ts` are the frontend's contract with the backend.
 `scripts/generate_types.py --check` derives the browser-facing models from the
 registered FastAPI routes' response and body annotations, follows nested
 Pydantic models, supplements them with the exported `api_models`, and verifies
-their TypeScript interfaces. The backend-only `/api/internal/` worker
-protocol is the sole excluded route role. A routed model lives in `api_models/`
+their TypeScript interfaces; a server message alone gets none, and `types.ts`
+names the `Message` design-catalogs generates from the catalog instead. The
+backend-only `/api/internal/` worker protocol is the sole excluded route role. A routed model lives in `api_models/`
 unless a named exemption in `generate_types.py` holds its package. The three
 settings default routes return a bare mode-keyed map: a typed response would
 serialize every unset field as null, and the frontend spreads saved defaults
