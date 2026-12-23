@@ -255,6 +255,16 @@ class WebProcesses:
 
         ``environment`` adds to what the process reads its settings from.
         """
+        web_process = self.launch_web(name, environment=environment)
+        _wait_until_ready(
+            web_process,
+            f"answer {HEALTH_PATH}",
+            lambda: httpx.get(f"{web_process.url}{HEALTH_PATH}", timeout=2.0).status_code == 200,
+        )
+        return web_process
+
+    def launch_web(self, name: str, *, environment: dict[str, str] | None = None) -> WebProcess:
+        """Start one web process and return it at once, ready or not."""
         worker_id = f"{name}-{uuid.uuid4().hex[:8]}"
         port = free_port()
         process, log, log_path = self._launch(
@@ -270,11 +280,6 @@ class WebProcesses:
         )
         web_process = WebProcess(name, process, log, log_path, port, worker_id)
         self._processes.append(web_process)
-        _wait_until_ready(
-            web_process,
-            f"answer {HEALTH_PATH}",
-            lambda: httpx.get(f"{web_process.url}{HEALTH_PATH}", timeout=2.0).status_code == 200,
-        )
         return web_process
 
     def start_music_worker(self, name: str) -> WorkerProcess:
@@ -285,10 +290,13 @@ class WebProcesses:
         """Start one scoring worker and return it once its lease names its owner id."""
         return self._start_worker(name, SCORING_WORKER_COMMAND)
 
-    def launch_worker(self, name: str, command: list[str]) -> WorkerProcess:
+    def launch_worker(
+        self, name: str, command: list[str], *, environment: dict[str, str] | None = None,
+    ) -> WorkerProcess:
         """Start a worker's `python <command>` and return it at once, ready or not.
 
         The worker writes its readiness to a file of its own directory, as no worker shares one.
+        ``environment`` adds to what the process reads its settings from.
         """
         readiness_file = self._process_directory(name) / "readiness"
         process, log, log_path = self._launch(
@@ -298,6 +306,7 @@ class WebProcesses:
                 environment_name(WorkerReadinessSettings, "worker_readiness_file"): str(
                     readiness_file,
                 ),
+                **(environment or {}),
             },
         )
         worker = WorkerProcess(name, process, log, log_path, owner_id="")

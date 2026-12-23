@@ -10,6 +10,7 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
 from logline import RequestLineMiddleware, configure
+from pydantic import SecretStr
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import ExponentialBackoff
@@ -75,11 +76,12 @@ def prepare_local_root(root: Path, setting: str, apart_from: Mapping[str, Path])
     return root
 
 
-def create_redis(url: str) -> Redis:
+def create_redis(url: str, password: SecretStr | None = None) -> Redis:
     """The worker's client: it rides out a Redis restart, replays a command whose reply a lost
     connection took and times out on a silent Redis, as tandem's locks require."""
     return Redis.from_url(
         url,
+        password=None if password is None else password.get_secret_value(),
         decode_responses=False,
         retry=Retry(ExponentialBackoff(), REDIS_RETRY_ATTEMPTS),
         socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
@@ -104,7 +106,7 @@ def build_deps(settings: WorkerSettings | None = None) -> WorkerDeps:
         settings.input_pool_max_bytes,
     )
 
-    redis_client = create_redis(settings.redis_url)
+    redis_client = create_redis(settings.redis_url, settings.redis_password)
 
     def log_sink(line: str) -> None:
         cache.set_loading_log_line(line)

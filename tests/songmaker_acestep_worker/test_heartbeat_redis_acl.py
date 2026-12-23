@@ -8,18 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import json
-import secrets
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import NamedTuple
-from urllib.parse import urlsplit, urlunsplit
 
 import pytest
+from pydantic import SecretStr
 from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 from redis.exceptions import NoPermissionError
-from support.redis_server import settle_the_real_servers_epoch
-from support.repository_root import REPOSITORY_ROOT
+from support.redis_server import CaseUser, rules_by_user
 from support.wrapper_deps import make_deps
 from tandem import Liveness, Script, StoreError, wake_channel
 from webauth.rate_limit import RedisRateLimitBackend
@@ -53,51 +50,7 @@ from songmaker_cli.worker_liveness import owner_leases
 
 pytestmark = pytest.mark.integration
 
-RULES_FILE = REPOSITORY_ROOT / "docker" / "redis" / "users.acl"
 WORKER = "acestep-worker-0"
-
-
-def _rules_by_user() -> dict[str, list[str]]:
-    lines = (line.split() for line in RULES_FILE.read_text().splitlines())
-    return {name: rules for _keyword, name, *rules in lines}
-
-
-class CaseUser(NamedTuple):
-    """A user of this case alone, and the URL that signs in as it."""
-
-    name: str
-    url: str
-
-
-@pytest.fixture
-def admin(redis_url: str) -> Iterator[SyncRedis]:
-    """The test server's own user on the case's database, its epochs settled."""
-    settle_the_real_servers_epoch(redis_url)
-    with SyncRedis.from_url(redis_url, decode_responses=True) as client:
-        yield client
-
-
-@pytest.fixture
-def user_of(admin: SyncRedis, redis_url: str) -> Iterator[Callable[[str], CaseUser]]:
-    """A user with the rules of one line of the file, removed after the case.
-
-    The password and ``+select`` are the test's: each test process has a database of its own.
-    """
-    names: list[str] = []
-
-    def create(role: str) -> CaseUser:
-        name, password = f"{role}-{secrets.token_hex(8)}", secrets.token_hex(16)
-        names.append(name)
-        admin.execute_command(
-            "ACL", "SETUSER", name, *_rules_by_user()[role], f">{password}", "+select",
-        )
-        server = urlsplit(redis_url)
-        signed_in = server._replace(netloc=f"{name}:{password}@{server.hostname}:{server.port}")
-        return CaseUser(name, urlunsplit(signed_in))
-
-    yield create
-    for name in names:
-        admin.acl_deluser(name)
 
 
 def _refusals(admin: SyncRedis, user: CaseUser) -> set[tuple[str, str, str]]:
@@ -112,11 +65,11 @@ def _refusals(admin: SyncRedis, user: CaseUser) -> set[tuple[str, str, str]]:
 
 def _run_as[T](
     user: CaseUser,
-    create_client: Callable[[str], Redis],
+    create_client: Callable[[str, SecretStr], Redis],
     scenario: Callable[[Redis], Awaitable[T]],
 ) -> T:
     async def run() -> T:
-        client = create_client(user.url)
+        client = create_client(user.url, user.password)
         try:
             return await scenario(client)
         finally:
@@ -181,27 +134,27 @@ async def _gpu_hold(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
 )
 def test_the_gpu_worker_is_allowed_what_the_worker_does(
     use: Callable[[Redis, SyncRedis, Path], Awaitable[None]],
-    user_of: Callable[[str], CaseUser],
-    admin: SyncRedis,
+    redis_user_of: Callable[..., CaseUser],
+    redis_admin: SyncRedis,
     tmp_path: Path,
 ) -> None:
-    user = user_of("gpu-worker")
+    user = redis_user_of("gpu-worker")
 
-    _run_as(user, create_redis, lambda redis: use(redis, admin, tmp_path))
+    _run_as(user, create_redis, lambda redis: use(redis, redis_admin, tmp_path))
 
-    assert _refusals(admin, user) == set()
+    assert _refusals(redis_admin, user) == set()
 
 
 def test_the_gpu_worker_gets_a_script_loaded_that_redis_does_not_know(
-    user_of: Callable[[str], CaseUser], admin: SyncRedis,
+    redis_user_of: Callable[..., CaseUser], redis_admin: SyncRedis,
 ) -> None:
-    user = user_of("gpu-worker")
+    user = redis_user_of("gpu-worker")
 
     async def scenario(redis: Redis) -> object:
         return await Script(redis, f"return '{user.name}'").run([], [])
 
     assert _run_as(user, create_redis, scenario) == user.name.encode()
-    assert _refusals(admin, user) == set()
+    assert _refusals(redis_admin, user) == set()
 
 
 def _rate_limit_keys(app: Redis, admin: SyncRedis) -> tuple[str, ...]:
@@ -232,12 +185,12 @@ def _rate_limit_keys(app: Redis, admin: SyncRedis) -> tuple[str, ...]:
 )
 def test_the_gpu_worker_is_refused_reading_and_writing_the_apps_keys(
     keys_of: Callable[[Redis, SyncRedis], tuple[str, ...]],
-    user_of: Callable[[str], CaseUser],
-    admin: SyncRedis,
+    redis_user_of: Callable[..., CaseUser],
+    redis_admin: SyncRedis,
     redis_url: str,
 ) -> None:
-    user = user_of("gpu-worker")
-    keys = keys_of(create_async_redis(redis_url), admin)
+    user = redis_user_of("gpu-worker")
+    keys = keys_of(create_async_redis(redis_url), redis_admin)
     assert keys
 
     async def scenario(redis: Redis) -> None:
@@ -252,15 +205,15 @@ def test_the_gpu_worker_is_refused_reading_and_writing_the_apps_keys(
 
     _run_as(user, create_redis, scenario)
 
-    assert _refusals(admin, user) == {
+    assert _refusals(redis_admin, user) == {
         ("key", context, key) for context in ("toplevel", "lua") for key in keys
     }
 
 
 def test_the_gpu_worker_is_refused_a_wake(
-    user_of: Callable[[str], CaseUser], admin: SyncRedis,
+    redis_user_of: Callable[..., CaseUser], redis_admin: SyncRedis,
 ) -> None:
-    user = user_of("gpu-worker")
+    user = redis_user_of("gpu-worker")
 
     async def scenario(redis: Redis) -> None:
         channel, address = app_wake_channel(redis), wake_channel(REDIS_KEY_PREFIX)
@@ -272,7 +225,7 @@ def test_the_gpu_worker_is_refused_a_wake(
 
     _run_as(user, create_redis, scenario)
 
-    assert _refusals(admin, user) == {
+    assert _refusals(redis_admin, user) == {
         ("command", "toplevel", "publish"), ("command", "lua", "publish"),
     }
 
@@ -293,18 +246,18 @@ def test_the_gpu_worker_is_refused_a_wake(
 def test_no_user_may_administer_redis(
     command: tuple[str, ...],
     role: str,
-    user_of: Callable[[str], CaseUser],
-    admin: SyncRedis,
+    redis_user_of: Callable[..., CaseUser],
+    redis_admin: SyncRedis,
 ) -> None:
-    answer = admin.acl_dryrun(user_of(role).name, *command)
+    answer = redis_admin.acl_dryrun(redis_user_of(role).name, *command)
 
     assert "no permissions to run" in answer
 
 
 def test_the_app_takes_a_lease_sends_a_wake_and_admits_a_job(
-    user_of: Callable[[str], CaseUser], admin: SyncRedis,
+    redis_user_of: Callable[..., CaseUser], redis_admin: SyncRedis,
 ) -> None:
-    user = user_of("app")
+    user = redis_user_of("app")
 
     async def scenario(redis: Redis) -> None:
         await owner_leases(redis).renew("web-1")
@@ -314,12 +267,12 @@ def test_the_app_takes_a_lease_sends_a_wake_and_admits_a_job(
 
     _run_as(user, create_async_redis, scenario)
 
-    assert admin.smembers(admitted_key(WORKER)) == {"job-1"}
-    assert _refusals(admin, user) == set()
+    assert redis_admin.smembers(admitted_key(WORKER)) == {"job-1"}
+    assert _refusals(redis_admin, user) == set()
 
 
 def test_the_rules_file_opens_no_way_in_without_a_password() -> None:
-    rules = _rules_by_user()
+    rules = rules_by_user()
 
     assert set(rules) == {"gpu-worker", "app"}
     assert not [
