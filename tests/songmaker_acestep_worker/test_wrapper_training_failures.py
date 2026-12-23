@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from support.fake_monotonic_clock import FakeMonotonicClock
 from support.training_fork import export_final_adapter, train_final_adapter, training_fork
 from support.wrapper_deps import INTERNAL_HEADERS, training_runner_environment
 
@@ -24,7 +26,10 @@ from songmaker_acestep_engine.training_client import (
     TrainingStartedHandle,
     TrainingStatus,
 )
-from songmaker_acestep_worker.lora_training import default_train_lora_runner
+from songmaker_acestep_worker.lora_training import (
+    TRAINING_STALL_LIMIT_SECONDS,
+    default_train_lora_runner,
+)
 from songmaker_acestep_worker.models import TrainLoraRequest
 from songmaker_acestep_worker.task_store import TaskSnapshot, TaskStore
 from songmaker_acestep_worker.wrapper import create_app
@@ -53,7 +58,11 @@ def _request(
 
 
 def _run_runner(
-    tmp_path: Path, train_body: Callable[..., dict[str, object]], **overrides: Any
+    tmp_path: Path,
+    train_body: Callable[..., dict[str, object]],
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    **overrides: Any,
 ) -> tuple[TaskSnapshot, Path]:
     async def scenario() -> tuple[TaskSnapshot, Path]:
         task_store = TaskStore()
@@ -63,6 +72,7 @@ def _run_runner(
                 task_store,
                 task_id,
                 request=_request(tmp_path, train_body),
+                clock=clock,
                 **training_runner_environment(tmp_path),
             )
         snapshot = await task_store.get(task_id)
@@ -123,6 +133,99 @@ def test_a_training_that_runs_out_of_graphics_memory_says_so(
     assert snapshot.state == "error"
     assert snapshot.error_kind == "gpu_out_of_memory"
     assert not workspace.exists()
+
+
+class _ForkClock(FakeMonotonicClock):
+    """A fake clock that moves on each time the fork answers a progress poll."""
+
+    def __init__(self, seconds_per_poll: float) -> None:
+        super().__init__()
+        self.seconds_per_poll = seconds_per_poll
+        self.polls = 0
+
+    def poll(self) -> int:
+        self.now += self.seconds_per_poll
+        self.polls += 1
+        return self.polls
+
+
+_POLLS_UNTIL_THE_FORK_FINISHES = 8
+
+
+def _preprocessing_polls(clock: _ForkClock, *, advances: bool) -> Callable[[str], PreprocessStatus]:
+    def poll_preprocess(_task_id: str) -> PreprocessStatus:
+        poll = clock.poll()
+        return PreprocessStatus(
+            task_id="pre",
+            status="completed" if poll == _POLLS_UNTIL_THE_FORK_FINISHES else "running",
+            current=poll if advances else 1,
+            total=_POLLS_UNTIL_THE_FORK_FINISHES,
+        )
+
+    return poll_preprocess
+
+
+def _training_polls(
+    clock: _ForkClock, position: Callable[[int], tuple[int, int]],
+) -> Callable[[], TrainingStatus]:
+    def poll_training() -> TrainingStatus:
+        poll = clock.poll()
+        epoch, step = position(poll)
+        return TrainingStatus(
+            is_training=poll < _POLLS_UNTIL_THE_FORK_FINISHES,
+            current_epoch=epoch,
+            current_step=step,
+        )
+
+    return poll_training
+
+
+@pytest.mark.parametrize(
+    "stalled_fork",
+    [
+        lambda clock: {"poll_preprocess": _preprocessing_polls(clock, advances=False)},
+        lambda clock: {"poll_training": _training_polls(clock, lambda _poll: (1, 5))},
+    ],
+    ids=["preprocessing", "training"],
+)
+def test_a_training_without_progress_fails_before_the_fork_ends_it(
+    tmp_path: Path, train_body, stalled_fork,
+) -> None:
+    clock = _ForkClock(TRAINING_STALL_LIMIT_SECONDS / 2)
+    stops: list[float] = []
+
+    snapshot, workspace = _run_runner(
+        tmp_path, train_body, clock=clock,
+        stop_training=lambda: stops.append(clock.now), **stalled_fork(clock),
+    )
+
+    assert snapshot.state == "error"
+    assert "no progress" in (snapshot.error or "")
+    assert clock.polls < _POLLS_UNTIL_THE_FORK_FINISHES
+    assert stops
+    assert not workspace.exists()
+
+
+@pytest.mark.parametrize(
+    "slow_fork",
+    [
+        lambda clock: {"poll_preprocess": _preprocessing_polls(clock, advances=True)},
+        lambda clock: {"poll_training": _training_polls(clock, lambda poll: (poll, 0))},
+        lambda clock: {"poll_training": _training_polls(clock, lambda poll: (1, poll))},
+    ],
+    ids=["a recording at a time", "an epoch at a time", "a step at a time"],
+)
+def test_a_slow_training_that_keeps_advancing_is_not_cut(
+    tmp_path: Path, train_body, slow_fork,
+) -> None:
+    clock = _ForkClock(TRAINING_STALL_LIMIT_SECONDS - 1)
+
+    snapshot, _workspace = _run_runner(
+        tmp_path, train_body, clock=clock, **slow_fork(clock),
+    )
+
+    assert snapshot.state == "done", snapshot.error
+    assert clock.polls >= _POLLS_UNTIL_THE_FORK_FINISHES
 
 
 @pytest.mark.parametrize(
@@ -211,6 +314,38 @@ def test_a_preprocess_poll_without_a_total_does_not_fail_the_training(
 
     assert snapshot.state == "done"
     assert not workspace.exists()
+
+
+def test_the_task_keeps_reporting_while_the_model_loads_a_second_time(
+    tmp_path: Path, train_body,
+) -> None:
+    model_loaded = threading.Event()
+
+    async def scenario() -> TaskSnapshot | None:
+        task_store = TaskStore()
+        task_id = await task_store.create("train_lora", train_epochs=1)
+        with training_fork(initialize_model=lambda mode: model_loaded.wait(30)):
+            events = task_store.subscribe(task_id)
+            await anext(events)
+            run = asyncio.create_task(default_train_lora_runner(
+                task_store, task_id, request=_request(tmp_path, train_body),
+                **training_runner_environment(tmp_path),
+            ))
+            try:
+                async with asyncio.timeout(5):
+                    # The start of the task, then two reports that only the load can owe.
+                    for _ in range(3):
+                        await anext(events)
+            finally:
+                model_loaded.set()
+                await run
+                await events.aclose()
+        return await task_store.get(task_id)
+
+    snapshot = asyncio.run(scenario())
+
+    assert snapshot is not None
+    assert snapshot.state == "done"
 
 
 def test_a_training_error_from_the_fork_fails_the_task_and_removes_the_workspace(

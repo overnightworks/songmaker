@@ -1385,14 +1385,14 @@ export type Words = {
     readonly "nowPlaying.poolPicks": string;
     readonly "nowPlaying.poolKeeps": string;
     readonly "nowPlaying.poolAll": string;
-    readonly "nowPlaying.streamSkipped": (count: number) => string;
-    readonly "nowPlaying.streamCheckIncomplete": string;
-    readonly "nowPlaying.streamEnded": string;
-    readonly "nowPlaying.streamMissingPath": (gaps: { readonly count: number }) => string;
-    readonly "nowPlaying.streamMissingFile": (gaps: { readonly count: number }) => string;
-    readonly "nowPlaying.streamUnreadable": (gaps: { readonly count: number }) => string;
-    readonly "nowPlaying.streamMoreNotChecked": string;
-    readonly "nowPlaying.streamMoreNotLoaded": string;
+    readonly "nowPlaying.libraryQueueSkipped": (count: number) => string;
+    readonly "nowPlaying.libraryQueueCheckIncomplete": string;
+    readonly "nowPlaying.libraryQueueEnded": string;
+    readonly "nowPlaying.libraryQueueMissingPath": (gaps: { readonly count: number }) => string;
+    readonly "nowPlaying.libraryQueueMissingFile": (gaps: { readonly count: number }) => string;
+    readonly "nowPlaying.libraryQueueUnreadable": (gaps: { readonly count: number }) => string;
+    readonly "nowPlaying.libraryQueueMoreNotChecked": string;
+    readonly "nowPlaying.libraryQueueMoreNotLoaded": string;
     readonly "app.name": string;
     readonly "breadcrumb.label": string;
     readonly "deleteDialog.warning": string;
@@ -3076,7 +3076,7 @@ export const words: Words = {
     "nowPlaying.poolPicks": "Picks",
     "nowPlaying.poolKeeps": "+ Keeps",
     "nowPlaying.poolAll": "All takes",
-    "nowPlaying.streamSkipped": (count: number) => ({
+    "nowPlaying.libraryQueueSkipped": (count: number) => ({
         zero: numberFormat.format(count) + " takes skipped",
         one: numberFormat.format(count) + " take skipped",
         two: numberFormat.format(count) + " takes skipped",
@@ -3084,13 +3084,13 @@ export const words: Words = {
         many: numberFormat.format(count) + " takes skipped",
         other: numberFormat.format(count) + " takes skipped",
     })[pluralRules.select(count)],
-    "nowPlaying.streamCheckIncomplete": "Check incomplete",
-    "nowPlaying.streamEnded": "End of stream",
-    "nowPlaying.streamMissingPath": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + " no audio file",
-    "nowPlaying.streamMissingFile": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + " file not found",
-    "nowPlaying.streamUnreadable": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + " file unreadable",
-    "nowPlaying.streamMoreNotChecked": "More takes not checked",
-    "nowPlaying.streamMoreNotLoaded": "More takes not loaded",
+    "nowPlaying.libraryQueueCheckIncomplete": "Check incomplete",
+    "nowPlaying.libraryQueueEnded": "End of queue",
+    "nowPlaying.libraryQueueMissingPath": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + " no audio file",
+    "nowPlaying.libraryQueueMissingFile": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + " file not found",
+    "nowPlaying.libraryQueueUnreadable": (gaps: { readonly count: number }) => numberFormat.format(gaps.count) + " file unreadable",
+    "nowPlaying.libraryQueueMoreNotChecked": "More takes not checked",
+    "nowPlaying.libraryQueueMoreNotLoaded": "More takes not loaded",
     "app.name": "Hallucinai",
     "breadcrumb.label": "Breadcrumb",
     "deleteDialog.warning": "This cannot be undone.",

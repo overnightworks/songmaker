@@ -10,6 +10,7 @@ import os
 import struct
 import wave
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import uvicorn
@@ -30,6 +31,7 @@ from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
 from songmaker_acestep_worker.task_results import write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload, create_app
+from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 
 DEFAULT_CONTROL_PLANE_URL = "http://songmaker-web:8080"
 DEFAULT_PORT = 8001
@@ -60,6 +62,7 @@ class FakeTrainingWorkerSettings:
     port: int = DEFAULT_PORT
     bind_host: str = DEFAULT_WORKER_BIND_HOST
     generation_occupancy_prompt: str = FAKE_GENERATION_OCCUPANCY_PROMPT
+    progress_pause_seconds: float = DEFAULT_PROGRESS_PAUSE_SECONDS
 
     @property
     def input_pool_dir(self) -> Path:
@@ -154,6 +157,7 @@ async def _fake_train_lora_runner(
     checkpoint_dir: Path,
     training_workspace_dirname: str,
     uploads: TrainingUploads,
+    progress_pause_seconds: float,
 ) -> None:
     del port, checkpoint_dir, training_workspace_dirname
     shared = request.shared_directories
@@ -178,7 +182,7 @@ async def _fake_train_lora_runner(
             current_epoch / request.train_epochs,
             current_epoch=current_epoch,
         )
-        await asyncio.sleep(DEFAULT_PROGRESS_PAUSE_SECONDS)
+        await asyncio.sleep(progress_pause_seconds)
     result_file = None
     if shared is None:
         result_file = write_result_file(
@@ -218,7 +222,7 @@ def build_fake_worker_deps(
     )
     cache = ModelCache(
         vram_budget_gb=FAKE_WORKER_VRAM_GB,
-        model_sizes={FAKE_MODEL_MODE: FAKE_MODEL_SIZE_GB},
+        model_sizes=dict.fromkeys(MODEL_AVAILABLE_MODES, FAKE_MODEL_SIZE_GB),
         loader=_fake_model_loader,
         unloader=_discard_model,
     )
@@ -250,7 +254,9 @@ def build_fake_worker_deps(
         ),
         internal_token=settings.internal_token,
         shared_audio_root=settings.audio_dir,
-        train_lora_runner=_fake_train_lora_runner,
+        train_lora_runner=partial(
+            _fake_train_lora_runner, progress_pause_seconds=settings.progress_pause_seconds,
+        ),
         input_pool=InputPool(settings.input_pool_dir),
     )
     return deps

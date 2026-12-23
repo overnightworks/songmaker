@@ -43,19 +43,21 @@ describe('LibraryQueueFeedback', () => {
 		const summary = details.querySelector('summary') as HTMLElement;
 		expect(summary.getAttribute('aria-label')).toBe(
 			formatList([
-				words['nowPlaying.streamSkipped'](3),
-				words['nowPlaying.streamCheckIncomplete'],
-				words['nowPlaying.streamEnded']
+				words['nowPlaying.libraryQueueSkipped'](3),
+				words['nowPlaying.libraryQueueCheckIncomplete'],
+				words['nowPlaying.libraryQueueEnded']
 			])
 		);
 		summary.focus();
 		expect(document.activeElement).toBe(summary);
 		summary.click();
 		expect(details.open).toBe(true);
-		expect(details.textContent).toContain(words['nowPlaying.streamMissingFile']({ count: 2 }));
-		expect(details.textContent).toContain(words['nowPlaying.streamUnreadable']({ count: 1 }));
-		expect(details.textContent).toContain(words['nowPlaying.streamMoreNotChecked']);
-		expect(details.textContent).toContain(words['nowPlaying.streamMoreNotLoaded']);
+		expect(details.textContent).toContain(
+			words['nowPlaying.libraryQueueMissingFile']({ count: 2 })
+		);
+		expect(details.textContent).toContain(words['nowPlaying.libraryQueueUnreadable']({ count: 1 }));
+		expect(details.textContent).toContain(words['nowPlaying.libraryQueueMoreNotChecked']);
+		expect(details.textContent).toContain(words['nowPlaying.libraryQueueMoreNotLoaded']);
 	});
 
 	it('names one skipped take in the singular', async () => {
@@ -65,7 +67,7 @@ describe('LibraryQueueFeedback', () => {
 		await tick();
 
 		expect(target.querySelector('summary')?.getAttribute('aria-label')).toBe(
-			words['nowPlaying.streamSkipped'](1)
+			words['nowPlaying.libraryQueueSkipped'](1)
 		);
 	});
 });

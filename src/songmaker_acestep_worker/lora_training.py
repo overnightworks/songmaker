@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import shutil
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -33,6 +34,10 @@ log = logging.getLogger(__name__)
 SAMPLE_NAME_TEMPLATE: Final = "sample-{index:04d}"
 # How the Fork's trainer begins the status of a training it gave up; it reports no error then.
 _FORK_FAILURE_MARK: Final = "\u274c"
+
+# The fork reports each recording it prepares and each epoch it trains, both within minutes even
+# for a full voice on an XL model: this long without either means it hangs.
+TRAINING_STALL_LIMIT_SECONDS: Final = 1800.0
 
 
 class _SamplesNotPreparedError(RuntimeError):
@@ -72,6 +77,24 @@ def _lora_training_paths(
     )
 
 
+class _StallWatch:
+    """Fails a training whose reported position stands still for the stall limit."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self._clock = clock
+        self._position: tuple[int, ...] | None = None
+        self._since = 0.0
+
+    def observe(self, *position: int) -> None:
+        now = self._clock()
+        if position != self._position:
+            self._position, self._since = position, now
+        elif now - self._since >= TRAINING_STALL_LIMIT_SECONDS:
+            raise RuntimeError(
+                f"Training made no progress for {TRAINING_STALL_LIMIT_SECONDS:.0f} seconds",
+            )
+
+
 async def default_train_lora_runner(
     task_store: TaskStore,
     task_id: str,
@@ -81,6 +104,7 @@ async def default_train_lora_runner(
     checkpoint_dir: Path,
     training_workspace_dirname: str,
     uploads: TrainingUploads,
+    clock: Callable[[], float] = time.monotonic,
 ) -> None:
     from songmaker_acestep_engine.training_client import AceStepTrainingClient
 
@@ -93,7 +117,7 @@ async def default_train_lora_runner(
         request,
     )
     try:
-        await _run_lora_training(task_store, task_id, request, client, paths, uploads)
+        await _run_lora_training(task_store, task_id, request, client, paths, uploads, clock)
     except asyncio.CancelledError:
         await _stop_training_after_cancel(client)
         await task_store.fail(task_id, "cancelled")
@@ -123,12 +147,13 @@ async def _run_lora_training(
     client: AceStepTrainingClient,
     paths: _LoraTrainingPaths,
     uploads: TrainingUploads,
+    clock: Callable[[], float],
 ) -> None:
     scan_result = await _stage_lora_dataset(task_store, task_id, request, client, paths, uploads)
-    await _await_preprocessing(task_store, task_id, request, client, paths)
+    await _await_preprocessing(task_store, task_id, request, client, paths, _StallWatch(clock))
     await _start_lora_training(task_store, task_id, request, client, paths.output_dir)
     final_loss = await _await_lora_training(
-        task_store, task_id, request, client, paths.output_dir,
+        task_store, task_id, request, client, paths.output_dir, _StallWatch(clock),
     )
     result_file = await _export_lora_adapter(task_store, task_id, client, paths, uploads)
     await _complete_lora_training(
@@ -159,12 +184,28 @@ async def _stage_lora_dataset(
         await _finish_before_cleanup(
             partial(shutil.copytree, shared.dataset_dir, paths.dataset_dir, symlinks=False),
         )
-    await asyncio.to_thread(client.initialize_model, request.mode)
+    await _report_until_done(
+        task_store, task_id, request.poll_interval_seconds,
+        asyncio.to_thread(client.initialize_model, request.mode),
+    )
     scan_result = await asyncio.to_thread(client.scan_dataset, str(paths.dataset_dir))
     await task_store.update_progress(task_id, 0.02)
     if scan_result.num_samples == 0:
         raise _SamplesNotPreparedError(f"Dataset scan found 0 samples in {paths.dataset_dir}")
     return scan_result
+
+
+async def _report_until_done(
+    task_store: TaskStore, task_id: str, interval_seconds: float, work: Awaitable[None],
+) -> None:
+    """Keep the task's events coming during ``work``, so its coordinator sees it alive."""
+    work_task = asyncio.ensure_future(work)
+    try:
+        while not (await asyncio.wait({work_task}, timeout=interval_seconds))[0]:
+            await task_store.update_progress(task_id, 0.0)
+        await work_task
+    finally:
+        work_task.cancel()
 
 
 async def _await_preprocessing(
@@ -173,6 +214,7 @@ async def _await_preprocessing(
     request: TrainLoraRequest,
     client: AceStepTrainingClient,
     paths: _LoraTrainingPaths,
+    stall_watch: _StallWatch,
 ) -> None:
     preprocess_handle = await asyncio.to_thread(
         client.start_preprocess,
@@ -192,6 +234,7 @@ async def _await_preprocessing(
             return
         if status.status == "failed":
             raise RuntimeError(f"Preprocess failed: {status.error or status.progress}")
+        stall_watch.observe(status.current)
 
 
 def _require_every_recording(dataset_dir: Path, prepared: int) -> None:
@@ -243,6 +286,7 @@ async def _await_lora_training(
     request: TrainLoraRequest,
     client: AceStepTrainingClient,
     output_dir: Path,
+    stall_watch: _StallWatch,
 ) -> float | None:
     total_epochs = max(request.train_epochs, 1)
     final_loss: float | None = None
@@ -261,6 +305,7 @@ async def _await_lora_training(
         if not status.is_training:
             _require_trained_adapter(output_dir, status.status)
             return final_loss
+        stall_watch.observe(status.current_epoch, status.current_step)
 
 
 def _require_trained_adapter(output_dir: Path, last_status: str) -> None:

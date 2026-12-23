@@ -8,7 +8,6 @@ WORKDIR /app/frontend
 RUN npm install --global pnpm@12.18.0
 
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
-COPY frontend/patches/ ./patches/
 RUN pnpm install --frozen-lockfile
 
 COPY frontend/ ./

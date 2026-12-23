@@ -14,6 +14,7 @@ import pytest
 from redis import Redis
 from tandem.testing import aged_epoch
 
+from songmaker_cli.acestep_state import GPU_HOLD_KEY_PREFIX
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
 REDIS_SERVER_VARIABLE = "TEST_REDIS_URL"
@@ -64,10 +65,18 @@ def redis_url(redis_database_url: str) -> str:
     return redis_database_url
 
 
+def aged_epochs() -> dict[str, int]:
+    """The epochs of the app and of the GPU holds, for ``MSET``: dated as on a Redis that has
+    run longer than any lock lasts."""
+    return dict(
+        aged_epoch(key_prefix=prefix) for prefix in (REDIS_KEY_PREFIX, GPU_HOLD_KEY_PREFIX)
+    )
+
+
 def settle_the_real_servers_epoch(redis_url: str) -> None:
-    """Date the epoch as on a Redis that has run longer than any lock lasts."""
+    """Date the epochs as on a Redis that has run longer than any lock lasts."""
     with Redis.from_url(redis_url) as server:
-        server.set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX))
+        server.mset(aged_epochs())
 
 
 def lose_everything(redis_url: str) -> None:

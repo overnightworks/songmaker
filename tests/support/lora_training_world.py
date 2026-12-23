@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -111,7 +111,9 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
 
 
 def _training_http_client(
-    submitted_requests: list | None, load_model_refusal: tuple[int, str] | None,
+    submitted_requests: list | None,
+    load_model_refusal: tuple[int, str] | None,
+    while_loading: Callable[[], Awaitable[None]] | None,
 ) -> AsyncMock:
     """The HTTP client of a worker that admits a training, or refuses its ``/load_model``."""
     submit = AsyncMock()
@@ -122,6 +124,8 @@ def _training_http_client(
     async def post(*args, **kwargs):
         if submitted_requests is not None:
             submitted_requests.append((args[0], kwargs.get("json")))
+        if while_loading is not None and args[0].endswith("/load_model"):
+            await while_loading()
         if load_model_refusal is not None and args[0].endswith("/load_model"):
             status, detail = load_model_refusal
             return httpx.Response(
@@ -145,6 +149,7 @@ def patch_worker_calls(
     events=None,
     submitted_requests=None,
     load_model_refusal: tuple[int, str] | None = None,
+    while_loading=None,
 ):
     """Return context-manager patches for worker-side HTTP + SSE stubs.
 
@@ -154,7 +159,9 @@ def patch_worker_calls(
 
     @contextmanager
     def _cm():
-        submit = _training_http_client(submitted_requests, load_model_refusal)
+        submit = _training_http_client(
+            submitted_requests, load_model_refusal, while_loading,
+        )
 
         async def async_events(*_a, **_kw):
             async for ev_type, data in events(*_a, **_kw):

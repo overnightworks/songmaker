@@ -31,7 +31,7 @@
 		"@playwright/test": "1.64.1",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.5.2",
-		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@testing-library/jest-dom": "^7.0.1",
 		"@vitest/coverage-v8": "^4.1.12",
 		"devalue": "^6.0.4",
@@ -51,6 +51,6 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
-		"overnightworks-design": "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks-design-0.54.0.tgz"
+		"overnightworks-design": "https://github.com/overnightworks/design/releases/download/v0.54.1/overnightworks-design-0.54.1.tgz"
 	}
 }

@@ -21,6 +21,7 @@ from songmaker_acestep_engine.training_client import (
     TrainingStartedHandle,
     TrainingStatus,
 )
+from songmaker_acestep_worker.settings import WorkerSettings
 
 pytestmark = pytest.mark.integration
 
@@ -204,3 +205,18 @@ def test_non_dict_response_raises(tmp_path: Path) -> None:
     with patch("songmaker_acestep_engine.training_client.open_http", return_value=resp):
         with pytest.raises(TrainingResponseError):
             client.scan_dataset(str(tmp_path / "x"))
+
+
+def test_the_second_model_load_gets_as_long_as_a_start_and_is_not_retried() -> None:
+    client = AceStepTrainingClient(host="localhost", port=8001)
+    with patch(
+        "songmaker_acestep_engine.training_client.open_http",
+        side_effect=TimeoutError("timed out"),
+    ) as opened:
+        with pytest.raises(TrainingRequestError):
+            client.initialize_model("xl-turbo")
+
+    # A retry would wait behind the first load's own lock, so one request is the contract.
+    opened.assert_called_once()
+    startup_seconds = WorkerSettings.model_fields["acestep_startup_timeout_seconds"].default
+    assert opened.call_args.kwargs["timeout"] >= startup_seconds

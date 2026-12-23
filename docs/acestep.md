@@ -80,6 +80,18 @@ cancellation when `rmtree` succeeds. A `SIGKILL` can leave
 `/opt/acestep/training/<id>` in the container layer; the product job removes the
 shared `training_tmp` handoff directory.
 
+Both model loads take minutes and keep the job alive: during `/load_model` the
+job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which
+has its own limit and is not retried, the worker keeps sending progress events.
+The worker fails a training that prepares no further recording and trains no
+further step or epoch for 30 minutes, without waiting for the job's time limit.
+
+A queued training waits as long as another one holds the card. It yields to
+generations, and fails once they have kept the card from it for 1100 seconds.
+That bound and the reaper's queue bounds do not run while another training holds
+the card, and count from the later of its own queueing and the end of the last
+training that held it; one cancelled or failed while it waited restarts nothing.
+
 When a training ends, whether it succeeded, failed or was cancelled, the worker
 stops that mode's ACE-Step child before it releases the GPU hold, because the
 Fork does not put the LM back after a training. The scheduler loads the
@@ -181,8 +193,9 @@ The other services are single-stage images (`songmaker-music-worker`: server ext
 
 The Python settings and the test stack (`docker/docker-compose.test.yml`) both default `WORKER_JOB_TIMEOUT` to
 1000 seconds per take: a generate job gets it once for each take it makes, every
-other job once, except voice training, which has its own limit
-(`LORA_TRAINING_JOB_TIMEOUT`). `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate
+other job once, except voice training, which gets its own limit
+(`LORA_TRAINING_JOB_TIMEOUT`, 3600 seconds by default) once for each recording of
+the voice, counted when the job is claimed. `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate
 setting, 540 seconds in the Python default and in the platform's
 `apps/songmaker/acestep-worker.yaml`: a load now
 includes the eager DiT and LM init, which takes 5-8 minutes for a cold xl-turbo
@@ -228,7 +241,7 @@ The Worker Pool panel mirrors a live hold as Training with the remaining hold le
 
 #### Locks in Redis
 
-Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Locks` under the key prefix `songmaker`; tandem owns their keys (`songmaker:tandem:v1:lock:<family>:...`), and a lock is read with `Locks.state` or, inside a script that writes beside it, with `tandem.lock_state`.
+Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Locks`: `download` and `tick` under the key prefix `songmaker`, `gpu` under `songmaker-gpu`, which gives the GPU holds a tandem epoch of their own, apart from the app's leases and locks. tandem owns their keys (`<prefix>:tandem:v1:lock:<family>:...`), and a lock is read with `Locks.state` or, inside a script that writes beside it, with `tandem.lock_state`.
 
 | Family | Name | Holder | Lasts | Purpose |
 |---|---|---|---|---|
@@ -238,7 +251,7 @@ Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Loc
 
 The generation of a lock is its token. A reserve reads the queue depth (the size of the admitted set), takes the lock, reads the depth again and gives the lock back when a generation was admitted in between; the reserve's generation is the token that `renew`, `release` and `handover` carry. The scheduler admits a generation with a script that reads the lock (`tandem.lock_state`) and adds the job id to the admitted set in one step, and `pick_worker` reads the lock with `Locks.state`. There is no forced release: a worker that starts ends the hold it finds, with the generation it reads, and a crashed holder's lock runs out after its span.
 
-After a Redis restart, and on the very first use, `acquire` returns None and a lock reads unknown until the span has passed since tandem's epoch, so two holders are never live together. No job fails in that window: a reserve answers 409 as for a busy GPU, a generation the scheduler may not admit waits in the queue as for a hold, a worker refuses `/generate` with the same 409, which the music worker answers by queueing the takes still missing again as for a hold, the wait of a generation whose hold is unsettled (no hold is live on any worker it could use) names its own reason, which claims nothing about training, because songmaker does not know whether one runs, and a download waits for the span; only a live holder fails a download as a duplicate. The worker's Redis client, like the web's, retries and replays a lost reply and times out, as tandem requires.
+After a Redis restart, and on the very first use, `acquire` returns None and a lock reads unknown until the span has passed since the tandem epoch of its prefix, so two holders are never live together. No job fails in that window: a reserve answers 409 as for a busy GPU, a generation the scheduler may not admit waits in the queue as for a hold, a worker refuses `/generate` with the same 409, which the music worker answers by queueing the takes still missing again as for a hold, the wait of a generation whose hold is unsettled (no hold is live on any worker it could use) names its own reason, which claims nothing about training, because songmaker does not know whether one runs, and a download waits for the span; only a live holder fails a download as a duplicate. The worker's Redis client, like the web's, retries and replays a lost reply and times out, as tandem requires.
 
 A download job whose lock is lost (it lapsed, or Redis restarted) stops and fails as `download_lock_lost`, leaving the lock and label to the new holder. The transfer it started on the ACE-Step worker cannot be cancelled and runs to its end; the worker answers the new holder's request for the mode with that running task, so a second transfer of the mode never runs beside it.
 

@@ -90,7 +90,7 @@
 "run_generation_job" = 80
 
 [function_lines."src/songmaker_cli/jobs/lora_training.py"]
-"_prepare_and_submit_lora" = 70
+"_prepare_and_submit_lora" = 69
 
 [function_lines."src/songmaker_cli/jobs/model_lifecycle.py"]
 "_run_download_attempt" = 80

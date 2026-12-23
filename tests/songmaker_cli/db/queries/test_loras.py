@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from songmaker_cli.constants import MODEL_DEFAULT_MODE, LoraStatus
+from songmaker_cli.constants import MODEL_AVAILABLE_MODES, MODEL_DEFAULT_MODE, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora
 from songmaker_cli.db.queries.loras import (
     add_user_lora_sample,
@@ -50,8 +51,10 @@ def test_create_lora_defaults_to_draft(session: Session) -> None:
     assert lora.storage_path is None
 
 
-@pytest.mark.parametrize("model_mode", ["sft", "turbo"])
-def test_create_lora_accepts_training_model_modes(session: Session, model_mode: str) -> None:
+@pytest.mark.parametrize("model_mode", sorted(MODEL_AVAILABLE_MODES))
+def test_create_lora_stores_a_voice_of_every_offered_model(
+    session: Session, model_mode: str,
+) -> None:
     lora = create_user_lora(
         session,
         _USER_A,
@@ -59,16 +62,22 @@ def test_create_lora_accepts_training_model_modes(session: Session, model_mode: 
         f"my-voice-{model_mode}",
         model_mode=model_mode,
     )
+    session.commit()
 
     assert lora.model_mode == model_mode
 
 
-@pytest.mark.parametrize("model_mode", ["xl-sft", "xl-turbo", "xl-base"])
-def test_create_lora_rejects_non_training_model_modes(
-    session: Session, model_mode: str,
-) -> None:
-    with pytest.raises(ValueError, match="Unsupported LoRA training model mode"):
-        create_user_lora(session, _USER_A, "My Voice", "my-voice", model_mode=model_mode)
+def test_create_lora_rejects_a_model_songmaker_does_not_offer(session: Session) -> None:
+    with pytest.raises(ValueError, match="Unsupported voice model mode"):
+        create_user_lora(session, _USER_A, "My Voice", "my-voice", model_mode="unoffered")
+
+
+def test_the_database_refuses_a_voice_of_a_model_without_a_row(session: Session) -> None:
+    lora = create_user_lora(session, _USER_A, "My Voice", "my-voice")
+    lora.model_mode = "unoffered"
+
+    with pytest.raises(IntegrityError):
+        session.commit()
 
 
 def test_get_user_lora_hides_soft_deleted_by_default(session: Session) -> None:

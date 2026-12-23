@@ -7,9 +7,9 @@ from datetime import timedelta
 import fakeredis
 import fakeredis.aioredis
 import pytest
+from support.redis_server import aged_epochs
 from support.wrapper_deps import settled_fake_redis
 from tandem import Liveness
-from tandem.testing import aged_epoch
 
 from songmaker_acestep_worker.heartbeat import (
     GPU_HOLD_LASTS,
@@ -19,7 +19,6 @@ from songmaker_acestep_worker.heartbeat import (
     reserve_gpu_hold,
     worker_state_key,
 )
-from songmaker_cli.constants import REDIS_KEY_PREFIX
 
 pytestmark = pytest.mark.integration
 
@@ -122,7 +121,7 @@ def test_clear_orphaned_queue_leaves_a_hold_taken_after_its_state_read() -> None
 
     async def go():
         server = fakeredis.FakeServer()
-        fakeredis.FakeRedis(server=server).set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX))
+        fakeredis.FakeRedis(server=server).mset(aged_epochs())
         other = fakeredis.aioredis.FakeRedis(server=server, decode_responses=False)
         previous = await gpu_hold_locks(other).acquire(worker_id)
         assert previous is not None

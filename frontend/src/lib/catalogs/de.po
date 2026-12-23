@@ -5869,39 +5869,39 @@ msgctxt "nowPlaying.poolAll"
 msgid "All takes"
 msgstr "Alle Takes"
 
-msgctxt "nowPlaying.streamSkipped.one"
+msgctxt "nowPlaying.libraryQueueSkipped.one"
 msgid "{count} take skipped"
 msgstr "{count} Take übersprungen"
 
-msgctxt "nowPlaying.streamSkipped.other"
+msgctxt "nowPlaying.libraryQueueSkipped.other"
 msgid "{count} takes skipped"
 msgstr "{count} Takes übersprungen"
 
-msgctxt "nowPlaying.streamCheckIncomplete"
+msgctxt "nowPlaying.libraryQueueCheckIncomplete"
 msgid "Check incomplete"
 msgstr "Prüfung unvollständig"
 
-msgctxt "nowPlaying.streamEnded"
-msgid "End of stream"
-msgstr "Ende des Streams"
+msgctxt "nowPlaying.libraryQueueEnded"
+msgid "End of queue"
+msgstr "Ende der Warteschlange"
 
-msgctxt "nowPlaying.streamMissingPath"
+msgctxt "nowPlaying.libraryQueueMissingPath"
 msgid "{count} no audio file"
 msgstr "{count} ohne Audiodatei"
 
-msgctxt "nowPlaying.streamMissingFile"
+msgctxt "nowPlaying.libraryQueueMissingFile"
 msgid "{count} file not found"
 msgstr "{count} Datei nicht gefunden"
 
-msgctxt "nowPlaying.streamUnreadable"
+msgctxt "nowPlaying.libraryQueueUnreadable"
 msgid "{count} file unreadable"
 msgstr "{count} Datei nicht lesbar"
 
-msgctxt "nowPlaying.streamMoreNotChecked"
+msgctxt "nowPlaying.libraryQueueMoreNotChecked"
 msgid "More takes not checked"
 msgstr "Weitere Takes nicht geprüft"
 
-msgctxt "nowPlaying.streamMoreNotLoaded"
+msgctxt "nowPlaying.libraryQueueMoreNotLoaded"
 msgid "More takes not loaded"
 msgstr "Weitere Takes nicht geladen"
 

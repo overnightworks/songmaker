@@ -562,10 +562,7 @@ export async function seedVoiceAdapterComparisonSong(
  * its declared model mode in the isolated E2E database. It never seeds a
  * ready state or an adapter storage path.
  */
-export async function setVoiceProofModelMode(
-	voiceId: string,
-	modelMode: 'sft' | 'turbo'
-): Promise<void> {
+export async function setVoiceProofModelMode(voiceId: string, modelMode: string): Promise<void> {
 	const script = [
 		'from songmaker_cli.db.engine import connect_db, resolve_database_url',
 		'from songmaker_cli.db.queries.loras import get_user_lora, update_user_lora',
