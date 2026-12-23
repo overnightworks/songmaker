@@ -8,7 +8,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
@@ -220,18 +219,3 @@ def fail_the_adapter_move_into_place(monkeypatch) -> None:
         original_rename(source, destination)
 
     monkeypatch.setattr(lora_training.os, "rename", rename_that_fails_the_second_time)
-
-
-def refuse_the_completion_write(monkeypatch, *, stays_away: bool) -> None:
-    """Refuse the write that completes a training; ``stays_away`` refuses every later one too."""
-    refused = False
-    original = lora_training.update_job_status
-
-    def update_refused_once_completing(session, job_id, update):
-        nonlocal refused
-        if update.status == JobStatus.COMPLETED or (stays_away and refused):
-            refused = True
-            raise OperationalError("COMMIT", None, ConnectionError("database away"))
-        return original(session, job_id, update)
-
-    monkeypatch.setattr(lora_training, "update_job_status", update_refused_once_completing)

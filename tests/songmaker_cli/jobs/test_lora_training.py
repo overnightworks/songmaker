@@ -17,7 +17,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from sqlalchemy.exc import OperationalError
 from support.fake_training_worker import (
     FakeTrainingWorkerSettings,
     create_fake_training_worker_app,
@@ -29,7 +28,6 @@ from support.lora_training_world import (
     give_the_voice_an_adapter,
     patch_worker_calls,
     queued_training_job,
-    refuse_the_completion_write,
 )
 from support.object_store import an_object_store
 from support.web_app import SettledFakeAsyncRedis
@@ -727,16 +725,18 @@ def test_a_retraining_that_hands_over_no_weights_keeps_the_old_adapter(
     "stays_away", [False, True], ids=["back-for-the-failure", "away-until-reconciled"],
 )
 def test_a_retrained_voice_whose_last_database_write_fails_names_its_new_adapters_model(
-    seeded, db_factory, monkeypatch, stays_away: bool
+    seeded, db_factory, session_commit_failure, stays_away: bool
 ) -> None:
     final_dir = give_the_voice_an_adapter(db_factory, seeded)
+    refused = {JobStatus.COMPLETED, JobStatus.FAILED} if stays_away else {JobStatus.COMPLETED}
 
     with (
-        monkeypatch.context() as database,
         patch_worker_calls(str(final_dir.with_name("training_tmp"))),
-        suppress(OperationalError),
+        session_commit_failure(
+            db_factory, when=lambda session: get_job(session, "job-1").status in refused,
+        ),
+        suppress(RuntimeError),
     ):
-        refuse_the_completion_write(database, stays_away=stays_away)
         _run(
             run_lora_training_job(
                 "job-1", seeded["lora_id"], seeded["user_id"],
