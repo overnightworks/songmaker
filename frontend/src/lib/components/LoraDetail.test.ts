@@ -59,7 +59,11 @@ vi.mock('#lib/api/loras.ts', () => ({
 	addLoraSampleFromGeneration: (...args: unknown[]) => addLoraSampleFromGeneration(...args)
 }));
 
-vi.mock('#lib/stores/loras.ts', () => ({
+vi.mock('#lib/stores/loras.ts', async () => ({
+	voiceModels: (await import('svelte/store')).writable([
+		{ id: 'sft', is_active: true },
+		{ id: 'xl-turbo', is_active: false }
+	]),
 	refreshLora: (...args: unknown[]) => refreshLora(...args),
 	trainLora: (...args: unknown[]) => trainLora(...args),
 	isLoraActive: (status: string) =>
@@ -458,6 +462,30 @@ describe('LoraDetail', () => {
 		report.mockRestore();
 	});
 
+	it('waits for a model choice before a new voice can be trained', async () => {
+		trainLora.mockResolvedValueOnce(lora({ status: 'queued' }));
+		const target = await render(
+			lora({
+				samples: [
+					sample('s1', 'one', 'one', 0),
+					sample('s2', 'two', 'two', 1),
+					sample('s3', 'three', 'three', 2)
+				]
+			})
+		);
+		const train = target.querySelector<HTMLButtonElement>('.train-btn');
+		const model = target.querySelector<HTMLSelectElement>('select');
+		if (!train || !model) throw new Error('Expected the model select and the train button');
+		expect(train.disabled).toBe(true);
+
+		model.value = 'xl-turbo';
+		model.dispatchEvent(new Event('change', { bubbles: true }));
+		await tick();
+		train.click();
+
+		await vi.waitFor(() => expect(trainLora).toHaveBeenCalledWith('l1', 'xl-turbo'));
+	});
+
 	it('wraps the complete queue-limit sentence without truncation in a 375 px container', async () => {
 		const sentence = words['voiceRefusal.trainingQueueFull']({ waiting: '2' });
 		trainLora.mockRejectedValueOnce(
@@ -469,6 +497,7 @@ describe('LoraDetail', () => {
 		const target = await render(
 			lora({
 				status: 'failed',
+				training_model: 'sft',
 				error_message: {
 					key: 'voiceFailure.recorded',
 					values: { cause: 'The worker restarted before epoch 31 could finish.' }

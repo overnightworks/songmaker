@@ -4808,6 +4808,30 @@ msgctxt "voiceDetail.sampleTextsMissing"
 msgid "Every sample needs a non-empty caption and lyrics"
 msgstr "Jedes Sample braucht eine Caption und einen Songtext"
 
+msgctxt "voiceDetail.modelChoose"
+msgid "Choose a model"
+msgstr "Modell wählen"
+
+msgctxt "voiceDetail.modelConsequence"
+msgid "The voice sings only with this model."
+msgstr "Die Stimme singt nur mit diesem Modell."
+
+msgctxt "voiceDetail.modelOff"
+msgid "{model} is switched off right now. The voice can sing once the model is on again."
+msgstr "{model} ist gerade ausgeschaltet. Die Stimme singt erst, wenn das Modell wieder an ist."
+
+msgctxt "voiceDetail.retrainTitle"
+msgid "Train this voice again?"
+msgstr "Stimme erneut trainieren?"
+
+msgctxt "voiceDetail.retrainOtherModel"
+msgid "Afterwards the voice sings only with {model}, no longer with {previous}. Finished takes stay."
+msgstr "Danach singt die Stimme nur noch mit {model}, nicht mehr mit {previous}. Fertige Takes bleiben."
+
+msgctxt "voiceDetail.retrainSameModel"
+msgid "The new training replaces the current one. Finished takes stay."
+msgstr "Das neue Training ersetzt das bisherige. Fertige Takes bleiben."
+
 msgctxt "voiceDetail.progressLoadFailed"
 msgid "Could not load training progress"
 msgstr "Der Trainingsfortschritt konnte nicht geladen werden"
@@ -5430,8 +5454,8 @@ msgid "The training was cancelled or took too long."
 msgstr "Das Training wurde abgebrochen oder dauerte zu lange."
 
 msgctxt "voiceFailure.gpuOutOfMemory"
-msgid "The graphics card does not have enough memory for {model}."
-msgstr "Für {model} reicht der Speicher der Grafikkarte nicht."
+msgid "The graphics card does not have enough memory for {model}. Pick another model."
+msgstr "Für {model} reicht der Speicher der Grafikkarte nicht. Wähl ein anderes Modell."
 
 msgctxt "voiceFailure.modelNotStarted"
 msgid "{model} could not be started."

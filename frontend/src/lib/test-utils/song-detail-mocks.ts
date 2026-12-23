@@ -89,5 +89,5 @@ export function resetSongDetailApi(): void {
 	songDetailApi.deleteAlbumCover.mockReset();
 	songDetailApi.generateSong.mockReset();
 	songDetailApi.listLoras.mockReset();
-	songDetailApi.listLoras.mockResolvedValue([]);
+	songDetailApi.listLoras.mockResolvedValue({ loras: [], models: [] });
 }

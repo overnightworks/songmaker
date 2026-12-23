@@ -43,9 +43,9 @@ beforeEach(() => {
 
 describe('LoRA API client', () => {
 	it('listLoras calls /api/loras and returns list', async () => {
-		mockOk({ loras: [{ id: 'l1', name: 'Me', status: 'draft', samples: [] }] });
+		mockOk({ loras: [{ id: 'l1', name: 'Me', status: 'draft', samples: [] }], models: [] });
 		const result = await listLoras();
-		expect(result).toHaveLength(1);
+		expect(result.loras).toHaveLength(1);
 		expect(mockFetch).toHaveBeenCalledWith(
 			'/api/loras',
 			expect.objectContaining({ credentials: 'include' })
@@ -191,18 +191,19 @@ describe('LoRA API client', () => {
 		expect(init.method).toBe('DELETE');
 	});
 
-	it('trainLora sends POST to /train', async () => {
+	it('trainLora sends POST with the picked model to /train', async () => {
 		mockOk({ id: 'l1', status: 'queued', samples: [] });
-		const result = await trainLora('l1');
+		const result = await trainLora('l1', 'xl-turbo');
 		expect(result.status).toBe('queued');
 		const [url, init] = mockFetch.mock.calls[0];
 		expect(url).toBe('/api/loras/l1/train');
 		expect(init.method).toBe('POST');
+		expect(JSON.parse(init.body)).toEqual({ model: 'xl-turbo' });
 	});
 
 	it('trainLora surfaces 422 preflight errors', async () => {
 		mockError(422, 'At least 3 samples required for training (have 1)');
-		const err = (await trainLora('l1').catch((e) => e)) as ApiError;
+		const err = (await trainLora('l1', 'sft').catch((e) => e)) as ApiError;
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err.status).toBe(422);
 		expect(err.detail).toMatch(/3 samples/);

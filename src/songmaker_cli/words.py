@@ -1130,6 +1130,12 @@ type Key = Literal[
     'voiceDetail.trainButtonExporting',
     'voiceDetail.needSamples',
     'voiceDetail.sampleTextsMissing',
+    'voiceDetail.modelChoose',
+    'voiceDetail.modelConsequence',
+    'voiceDetail.modelOff',
+    'voiceDetail.retrainTitle',
+    'voiceDetail.retrainOtherModel',
+    'voiceDetail.retrainSameModel',
     'voiceDetail.progressLoadFailed',
     'voiceDetail.unsupportedFormat',
     'voiceDetail.pickFileFirst',
@@ -2541,6 +2547,12 @@ type MessageKey = Literal[
     'voiceDetail.trainButtonExporting',
     'voiceDetail.needSamples',
     'voiceDetail.sampleTextsMissing',
+    'voiceDetail.modelChoose',
+    'voiceDetail.modelConsequence',
+    'voiceDetail.modelOff',
+    'voiceDetail.retrainTitle',
+    'voiceDetail.retrainOtherModel',
+    'voiceDetail.retrainSameModel',
     'voiceDetail.progressLoadFailed',
     'voiceDetail.unsupportedFormat',
     'voiceDetail.pickFileFirst',
@@ -4081,6 +4093,12 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
             'other': 'Need at least {count} samples (have {have})',
         },
         'voiceDetail.sampleTextsMissing': 'Every sample needs a non-empty caption and lyrics',
+        'voiceDetail.modelChoose': 'Choose a model',
+        'voiceDetail.modelConsequence': 'The voice sings only with this model.',
+        'voiceDetail.modelOff': '{model} is switched off right now. The voice can sing once the model is on again.',
+        'voiceDetail.retrainTitle': 'Train this voice again?',
+        'voiceDetail.retrainOtherModel': 'Afterwards the voice sings only with {model}, no longer with {previous}. Finished takes stay.',
+        'voiceDetail.retrainSameModel': 'The new training replaces the current one. Finished takes stay.',
         'voiceDetail.progressLoadFailed': 'Could not load training progress',
         'voiceDetail.unsupportedFormat': 'Unsupported format. Accepted: {formats}',
         'voiceDetail.pickFileFirst': 'Pick an audio file first',
@@ -4241,7 +4259,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'voiceFailure.crashed': 'Training crashed or was interrupted',
         'voiceFailure.drainTimeout': 'Generation queue did not drain before LoRA training could start',
         'voiceFailure.cancelled': 'The training was cancelled or took too long.',
-        'voiceFailure.gpuOutOfMemory': 'The graphics card does not have enough memory for {model}.',
+        'voiceFailure.gpuOutOfMemory': 'The graphics card does not have enough memory for {model}. Pick another model.',
         'voiceFailure.modelNotStarted': '{model} could not be started.',
         'voiceFailure.samplesNotPrepared': 'Not every recording could be prepared.',
         'voiceFailure.modeUnsupported': 'Worker completed LoRA training with unsupported model mode: {workerMode}',
@@ -5621,6 +5639,12 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
             'other': 'Mindestens {count} Samples nötig (vorhanden: {have})',
         },
         'voiceDetail.sampleTextsMissing': 'Jedes Sample braucht eine Caption und einen Songtext',
+        'voiceDetail.modelChoose': 'Modell wählen',
+        'voiceDetail.modelConsequence': 'Die Stimme singt nur mit diesem Modell.',
+        'voiceDetail.modelOff': '{model} ist gerade ausgeschaltet. Die Stimme singt erst, wenn das Modell wieder an ist.',
+        'voiceDetail.retrainTitle': 'Stimme erneut trainieren?',
+        'voiceDetail.retrainOtherModel': 'Danach singt die Stimme nur noch mit {model}, nicht mehr mit {previous}. Fertige Takes bleiben.',
+        'voiceDetail.retrainSameModel': 'Das neue Training ersetzt das bisherige. Fertige Takes bleiben.',
         'voiceDetail.progressLoadFailed': 'Der Trainingsfortschritt konnte nicht geladen werden',
         'voiceDetail.unsupportedFormat': 'Format wird nicht unterstützt. Erlaubt: {formats}',
         'voiceDetail.pickFileFirst': 'Wähl zuerst eine Audiodatei',
@@ -5781,7 +5805,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'voiceFailure.crashed': 'Das Training ist abgestürzt oder wurde unterbrochen',
         'voiceFailure.drainTimeout': 'Die Generierungs-Warteschlange wurde nicht leer, bevor das LoRA-Training starten konnte',
         'voiceFailure.cancelled': 'Das Training wurde abgebrochen oder dauerte zu lange.',
-        'voiceFailure.gpuOutOfMemory': 'Für {model} reicht der Speicher der Grafikkarte nicht.',
+        'voiceFailure.gpuOutOfMemory': 'Für {model} reicht der Speicher der Grafikkarte nicht. Wähl ein anderes Modell.',
         'voiceFailure.modelNotStarted': '{model} ließ sich nicht starten.',
         'voiceFailure.samplesNotPrepared': 'Nicht alle Aufnahmen ließen sich vorbereiten.',
         'voiceFailure.modeUnsupported': 'Der Worker hat das LoRA-Training mit einem nicht unterstützten Modellmodus abgeschlossen: {workerMode}',
@@ -6456,87 +6480,92 @@ class _Values97(TypedDict):
 
 
 class _Values98(TypedDict):
-    formats: str
+    model: str
+    previous: str
 
 
 class _Values99(TypedDict):
+    formats: str
+
+
+class _Values100(TypedDict):
     count: int
     files: str
 
 
-class _Values100(TypedDict):
+class _Values101(TypedDict):
     limit: str
     used: str
 
 
-class _Values101(TypedDict):
+class _Values102(TypedDict):
     filename: str
 
 
-class _Values102(TypedDict):
+class _Values103(TypedDict):
     uses: str
 
 
-class _Values103(TypedDict):
+class _Values104(TypedDict):
     number: str
     version: str
-
-
-class _Values104(TypedDict):
-    length: str
-    number: str
 
 
 class _Values105(TypedDict):
     length: str
     number: str
-    version: str
 
 
 class _Values106(TypedDict):
+    length: str
+    number: str
     version: str
 
 
 class _Values107(TypedDict):
+    version: str
+
+
+class _Values108(TypedDict):
     count: int
     index: str
 
 
-class _Values108(TypedDict):
+class _Values109(TypedDict):
     cause: str
     completed: str
     count: int
     failed: str
 
 
-class _Values109(TypedDict):
+class _Values110(TypedDict):
     detail: str
     problem: str
 
 
-class _Values110(TypedDict):
-    workerMode: str
-
-
 class _Values111(TypedDict):
-    requestedMode: str
     workerMode: str
 
 
 class _Values112(TypedDict):
+    requestedMode: str
+    workerMode: str
+
+
+class _Values113(TypedDict):
     length: str
     position: str
 
 
-class _Values113(TypedDict):
+class _Values114(TypedDict):
     source: str
 
 
-class _Values114(TypedDict):
+class _Values115(TypedDict):
     sheet: str
 
 
-class _Values115(TypedDict):
+class _Values116(TypedDict):
     album: str
     count: int
 
@@ -7405,6 +7434,10 @@ def message(
         'voiceDetail.trainButtonTraining',
         'voiceDetail.trainButtonExporting',
         'voiceDetail.sampleTextsMissing',
+        'voiceDetail.modelChoose',
+        'voiceDetail.modelConsequence',
+        'voiceDetail.retrainTitle',
+        'voiceDetail.retrainSameModel',
         'voiceDetail.progressLoadFailed',
         'voiceDetail.pickFileFirst',
         'voiceDetail.captionLyricsRequired',
@@ -7883,6 +7916,7 @@ def message(
 def message(
     key: Literal[
         'modelRefusal.unavailable',
+        'voiceDetail.modelOff',
         'voiceFailure.gpuOutOfMemory',
         'voiceFailure.modelNotStarted',
     ],
@@ -8610,10 +8644,18 @@ def message(
 @overload
 def message(
     key: Literal[
-        'voiceDetail.unsupportedFormat',
+        'voiceDetail.retrainOtherModel',
     ],
     /,
     **values: Unpack[_Values98],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'voiceDetail.unsupportedFormat',
+    ],
+    /,
+    **values: Unpack[_Values99],
 ) -> Message: ...
 @overload
 def message(
@@ -8622,7 +8664,7 @@ def message(
         'referencesPage.storageFullFiles',
     ],
     /,
-    **values: Unpack[_Values99],
+    **values: Unpack[_Values100],
 ) -> Message: ...
 @overload
 def message(
@@ -8632,7 +8674,7 @@ def message(
         'referencesPage.doesNotFit',
     ],
     /,
-    **values: Unpack[_Values100],
+    **values: Unpack[_Values101],
 ) -> Message: ...
 @overload
 def message(
@@ -8644,7 +8686,7 @@ def message(
         'referenceRow.unkeep',
     ],
     /,
-    **values: Unpack[_Values101],
+    **values: Unpack[_Values102],
 ) -> Message: ...
 @overload
 def message(
@@ -8652,7 +8694,7 @@ def message(
         'referenceRow.usedIn',
     ],
     /,
-    **values: Unpack[_Values102],
+    **values: Unpack[_Values103],
 ) -> Message: ...
 @overload
 def message(
@@ -8660,7 +8702,7 @@ def message(
         'referenceUses.takeVersion',
     ],
     /,
-    **values: Unpack[_Values103],
+    **values: Unpack[_Values104],
 ) -> Message: ...
 @overload
 def message(
@@ -8668,7 +8710,7 @@ def message(
         'referenceUses.takeLength',
     ],
     /,
-    **values: Unpack[_Values104],
+    **values: Unpack[_Values105],
 ) -> Message: ...
 @overload
 def message(
@@ -8676,7 +8718,7 @@ def message(
         'referenceUses.takeVersionLength',
     ],
     /,
-    **values: Unpack[_Values105],
+    **values: Unpack[_Values106],
 ) -> Message: ...
 @overload
 def message(
@@ -8685,7 +8727,7 @@ def message(
         'generate.versionLabel',
     ],
     /,
-    **values: Unpack[_Values106],
+    **values: Unpack[_Values107],
 ) -> Message: ...
 @overload
 def message(
@@ -8693,7 +8735,7 @@ def message(
         'generate.takeOfCount',
     ],
     /,
-    **values: Unpack[_Values107],
+    **values: Unpack[_Values108],
 ) -> Message: ...
 @overload
 def message(
@@ -8701,7 +8743,7 @@ def message(
         'jobFailure.partialTakes',
     ],
     /,
-    **values: Unpack[_Values108],
+    **values: Unpack[_Values109],
 ) -> Message: ...
 @overload
 def message(
@@ -8709,7 +8751,7 @@ def message(
         'chatFailure.problem',
     ],
     /,
-    **values: Unpack[_Values109],
+    **values: Unpack[_Values110],
 ) -> Message: ...
 @overload
 def message(
@@ -8717,7 +8759,7 @@ def message(
         'voiceFailure.modeUnsupported',
     ],
     /,
-    **values: Unpack[_Values110],
+    **values: Unpack[_Values111],
 ) -> Message: ...
 @overload
 def message(
@@ -8725,7 +8767,7 @@ def message(
         'voiceFailure.modeMismatch',
     ],
     /,
-    **values: Unpack[_Values111],
+    **values: Unpack[_Values112],
 ) -> Message: ...
 @overload
 def message(
@@ -8733,7 +8775,7 @@ def message(
         'transport.seekPosition',
     ],
     /,
-    **values: Unpack[_Values112],
+    **values: Unpack[_Values113],
 ) -> Message: ...
 @overload
 def message(
@@ -8742,7 +8784,7 @@ def message(
         'nowPlaying.queueHeading',
     ],
     /,
-    **values: Unpack[_Values113],
+    **values: Unpack[_Values114],
 ) -> Message: ...
 @overload
 def message(
@@ -8750,7 +8792,7 @@ def message(
         'nowPlaying.closeSheet',
     ],
     /,
-    **values: Unpack[_Values114],
+    **values: Unpack[_Values115],
 ) -> Message: ...
 @overload
 def message(
@@ -8758,7 +8800,7 @@ def message(
         'songHeader.albumLine',
     ],
     /,
-    **values: Unpack[_Values115],
+    **values: Unpack[_Values116],
 ) -> Message: ...
 def message(key: MessageKey, /, **values: str | int) -> Message:
     return message_of(key, values)

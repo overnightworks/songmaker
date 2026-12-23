@@ -496,19 +496,22 @@ describe('SongDetailView recipe and takes', () => {
 	});
 
 	it('loads deleted voices once and names their existing takes', async () => {
-		listLoras.mockResolvedValueOnce([
-			{
-				id: 'l1',
-				user_id: 'u1',
-				name: 'Folk Alto',
-				slug: 'folk-alto',
-				status: 'ready',
-				model_mode: 'sft',
-				created_at: '2026-01-01T00:00:00+00:00',
-				deleted_at: '2026-01-02T00:00:00+00:00',
-				samples: []
-			}
-		]);
+		listLoras.mockResolvedValueOnce({
+			loras: [
+				{
+					id: 'l1',
+					user_id: 'u1',
+					name: 'Folk Alto',
+					slug: 'folk-alto',
+					status: 'ready',
+					model_mode: 'sft',
+					created_at: '2026-01-01T00:00:00+00:00',
+					deleted_at: '2026-01-02T00:00:00+00:00',
+					samples: []
+				}
+			],
+			models: []
+		});
 		songList.set([
 			song({
 				...editableSongDefaults(),

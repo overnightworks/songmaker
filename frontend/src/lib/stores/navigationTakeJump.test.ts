@@ -60,7 +60,7 @@ vi.mock('#lib/api/songs.ts', () => ({
 }));
 vi.mock('#lib/api/loras.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/api/loras.ts')>()),
-	listLoras: vi.fn().mockResolvedValue([])
+	listLoras: vi.fn().mockResolvedValue({ loras: [], models: [] })
 }));
 vi.mock('#lib/api/client.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/api/client.ts')>()),

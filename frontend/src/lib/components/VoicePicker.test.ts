@@ -39,7 +39,7 @@ let mounted: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
 	discardDraft();
 	loadSongData(makeSong());
-	listLoras.mockReset().mockResolvedValue([]);
+	listLoras.mockReset().mockResolvedValue({ loras: [], models: [] });
 	loras.set([]);
 	recipeModel.set('sft');
 });

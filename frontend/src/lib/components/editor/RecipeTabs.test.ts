@@ -31,7 +31,9 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
 	fetchVersions: vi.fn().mockResolvedValue([]),
 	createPreset: vi.fn()
 }));
-vi.mock('#lib/api/loras.ts', () => ({ listLoras: vi.fn().mockResolvedValue([]) }));
+vi.mock('#lib/api/loras.ts', () => ({
+	listLoras: vi.fn().mockResolvedValue({ loras: [], models: [] })
+}));
 
 const modelStandard: RecipeStandard = {
 	model: 'turbo',

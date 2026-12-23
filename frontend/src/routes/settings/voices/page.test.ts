@@ -324,6 +324,7 @@ describe('voices page', () => {
 			slug: 'my-tenor',
 			status: 'failed',
 			model_mode: 'sft',
+			training_model: 'sft',
 			error: failureReason,
 			error_message: { key: 'voiceFailure.recorded', values: { cause: failureReason } },
 			created_at: '2026-09-05T00:00:00Z',

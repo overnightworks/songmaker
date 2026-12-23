@@ -24,7 +24,8 @@ import {
 	createLora,
 	softDeleteLora,
 	trainLora,
-	refreshLora
+	refreshLora,
+	voiceModels
 } from './loras';
 import type { UserLoraItem } from '#lib/api/types.ts';
 
@@ -64,9 +65,14 @@ describe('LoRA store', () => {
 	});
 
 	it('loadLoras populates the store', async () => {
-		mockListLoras.mockResolvedValueOnce([makeLora(), makeLora({ id: 'l2' })]);
+		const models = [{ id: 'sft', is_active: true }];
+		mockListLoras.mockResolvedValueOnce({
+			loras: [makeLora(), makeLora({ id: 'l2' })],
+			models
+		});
 		await loadLoras();
 		expect(get(loras)).toHaveLength(2);
+		expect(get(voiceModels)).toEqual(models);
 	});
 
 	it('loadLoras hands a failure to its caller and keeps the voices it listed', async () => {
@@ -79,7 +85,7 @@ describe('LoRA store', () => {
 	});
 
 	it('loadLoras passes includeDeleted flag through', async () => {
-		mockListLoras.mockResolvedValueOnce([]);
+		mockListLoras.mockResolvedValueOnce({ loras: [], models: [] });
 		await loadLoras(true);
 		expect(mockListLoras).toHaveBeenCalledWith(true);
 	});
@@ -109,7 +115,7 @@ describe('LoRA store', () => {
 	it('trainLora updates entry with new status', async () => {
 		loras.set([makeLora({ id: 'x', status: 'draft' })]);
 		mockTrainLora.mockResolvedValueOnce(makeLora({ id: 'x', status: 'queued' }));
-		await trainLora('x');
+		await trainLora('x', 'sft');
 		expect(get(loras)[0].status).toBe('queued');
 	});
 
