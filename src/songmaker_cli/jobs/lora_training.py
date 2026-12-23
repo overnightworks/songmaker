@@ -713,7 +713,6 @@ async def _prepare_and_submit_lora(
 ) -> tuple[TrainLoraTaskResultDTO, Path, Path] | None:
     renew_task: asyncio.Task[None] | None = None
     handover = _LoraHoldHandover()
-
     on_heartbeat = partial(touch_heartbeat, db_factory, job_id)
     try:
         renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
@@ -759,6 +758,7 @@ async def _prepare_and_submit_lora(
             hold_token=hold_token,
             renew_task=renew_task,
             handover=handover,
+            on_heartbeat=on_heartbeat,
         )
         return worker_result, dataset_dir, tmp_output
     finally:
@@ -779,12 +779,10 @@ async def _train_on_the_worker(
     hold_token: str,
     renew_task: asyncio.Task[None],
     handover: _LoraHoldHandover,
+    on_heartbeat: HeartbeatCallback,
 ) -> TrainLoraTaskResultDTO:
     """Run the training on the worker; one songmaker gives up after the handover is cancelled."""
     progress = LoraProgressThrottle(db_factory, job_id, lora_id)
-
-    def on_heartbeat() -> None:
-        touch_heartbeat(db_factory, job_id)
 
     async def cancel() -> None:
         await asyncio.to_thread(cancel_worker_training, db_factory, job_id)
