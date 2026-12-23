@@ -14,13 +14,16 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from support.fake_monotonic_clock import FakeMonotonicClock
-from support.training_fork import training_fork
+from support.training_fork import export_final_adapter, train_final_adapter, training_fork
 from support.wrapper_deps import INTERNAL_HEADERS, training_runner_environment
 
+from songmaker_acestep_engine.models import LoraTrainingConfig
 from songmaker_acestep_engine.training_client import (
     ExportResult,
     PreprocessStatus,
     ScanDatasetResult,
+    TrainingResponseError,
+    TrainingStartedHandle,
     TrainingStatus,
 )
 from songmaker_acestep_worker.lora_training import (
@@ -35,6 +38,7 @@ pytestmark = pytest.mark.integration
 
 
 _WORKSPACE_PARENT = Path("safe-root") / "training"
+_OUT_OF_MEMORY = "CUDA out of memory. Tried to allocate 2.00 GiB"
 
 
 def _request(
@@ -42,6 +46,8 @@ def _request(
 ) -> TrainLoraRequest:
     dataset_dir = tmp_path / "source"
     dataset_dir.mkdir(exist_ok=True)
+    for index in range(3):
+        (dataset_dir / f"recording-{index}.caption.txt").write_text("warm pads\n")
     return TrainLoraRequest(
         mode="sft",
         dataset_dir=str(dataset_dir),
@@ -83,6 +89,52 @@ def _failing(message: str) -> Callable[..., Any]:
     return fail
 
 
+def _no_weights(config: LoraTrainingConfig) -> TrainingStartedHandle:
+    """A training the fork gave up on: it leaves no weights behind."""
+    return TrainingStartedHandle(tensor_dir=config.tensor_dir, output_dir=config.output_dir)
+
+
+def _ended_with(status: str) -> Callable[[], TrainingStatus]:
+    return lambda: TrainingStatus(is_training=False, status=status)
+
+
+def _no_memory_for_the_model(mode: str) -> None:
+    raise TrainingResponseError(
+        f"ACE-Step training request failed: Model initialization failed: {_OUT_OF_MEMORY}",
+    )
+
+
+@pytest.mark.parametrize(
+    "fork",
+    [
+        pytest.param({"initialize_model": _no_memory_for_the_model}, id="model-start"),
+        pytest.param(
+            {
+                "poll_preprocess": lambda task_id: PreprocessStatus(
+                    task_id="pre", status="failed", error=_OUT_OF_MEMORY
+                )
+            },
+            id="preprocessing",
+        ),
+        pytest.param(
+            {
+                "start_lokr": _no_weights,
+                "poll_training": _ended_with(f"\u274c Training failed: {_OUT_OF_MEMORY}"),
+            },
+            id="training",
+        ),
+    ],
+)
+def test_a_training_that_runs_out_of_graphics_memory_says_so(
+    tmp_path: Path, train_body, fork: dict[str, Any]
+) -> None:
+    snapshot, workspace = _run_runner(tmp_path, train_body, **fork)
+
+    assert snapshot.state == "error"
+    assert snapshot.error_kind == "gpu_out_of_memory"
+    assert not workspace.exists()
+
+
 class _ForkClock(FakeMonotonicClock):
     """A fake clock that moves on each time the fork answers a progress poll."""
 
@@ -108,6 +160,7 @@ def _preprocessing_polls(clock: _ForkClock, *, advances: bool) -> Callable[[str]
             status="completed" if poll == _POLLS_UNTIL_THE_FORK_FINISHES else "running",
             current=poll if advances else 1,
             total=_POLLS_UNTIL_THE_FORK_FINISHES,
+            num_tensors=3,
         )
 
     return poll_preprocess
@@ -176,6 +229,64 @@ def test_a_slow_training_that_keeps_advancing_is_not_cut(
     assert clock.polls >= _POLLS_UNTIL_THE_FORK_FINISHES
 
 
+@pytest.mark.parametrize(
+    ("start_lokr", "status"),
+    [
+        pytest.param(_no_weights, "\u274c Training failed: shapes differ", id="failure-text"),
+        pytest.param(_no_weights, "Starting...", id="no-weights"),
+        pytest.param(
+            train_final_adapter, "\u274c Training failed: disk full", id="weights-and-failure-text"
+        ),
+    ],
+)
+def test_a_training_that_did_not_finish_fails_with_the_forks_last_status(
+    tmp_path: Path,
+    train_body,
+    start_lokr: Callable[[LoraTrainingConfig], TrainingStartedHandle],
+    status: str,
+) -> None:
+    snapshot, _ = _run_runner(
+        tmp_path, train_body, start_lokr=start_lokr, poll_training=_ended_with(status)
+    )
+
+    assert snapshot.state == "error"
+    assert f"Training failed: {status}" in (snapshot.error or "")
+    assert snapshot.error_kind is None
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    "fork",
+    [
+        pytest.param(
+            {"scan_dataset": lambda path: ScanDatasetResult(num_samples=0)}, id="scan-finds-none"
+        ),
+        pytest.param(
+            {
+                "poll_preprocess": lambda task_id: PreprocessStatus(
+                    task_id="pre", status="completed", current=3, total=3, num_tensors=2
+                )
+            },
+            id="preprocessing-loses-one",
+        ),
+    ],
+)
+def test_a_lost_recording_fails_the_training_before_it_starts(
+    tmp_path: Path, train_body, fork: dict[str, Any]
+) -> None:
+    snapshot, _ = _run_runner(tmp_path, train_body, **fork)
+
+    assert snapshot.state == "error"
+    assert snapshot.error_kind == "samples_not_prepared"
+    assert snapshot.training_started_at is None
+
+
+def _export_without_weights(source: str, destination: str) -> ExportResult:
+    exported = export_final_adapter(source, destination)
+    next(Path(destination).glob("*.safetensors")).unlink()
+    return exported
+
+
 def test_a_held_worker_refuses_a_second_reservation(tmp_path: Path, train_scenario) -> None:
     app = create_app(train_scenario(tmp_path).deps)
     with TestClient(app) as client:
@@ -192,7 +303,9 @@ def test_a_preprocess_poll_without_a_total_does_not_fail_the_training(
     polls = iter(
         [
             PreprocessStatus(task_id="pre", status="running"),
-            PreprocessStatus(task_id="pre", status="completed", current=2, total=2),
+            PreprocessStatus(
+                task_id="pre", status="completed", current=3, total=3, num_tensors=3
+            ),
         ]
     )
 
@@ -273,6 +386,7 @@ def test_a_training_error_from_the_fork_fails_the_task_and_removes_the_workspace
             "export is missing",
             id="directory",
         ),
+        pytest.param(_export_without_weights, "one safetensors file", id="no-weights"),
     ],
 )
 def test_an_export_that_breaks_the_forks_contract_fails_the_task(

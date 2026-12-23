@@ -8,7 +8,11 @@ from unittest.mock import MagicMock
 
 import pytest
 from support.job_owner import an_owner
-from support.lora_training_world import fail_the_adapter_move_into_place, patch_worker_calls
+from support.lora_training_world import (
+    fail_the_adapter_move_into_place,
+    give_the_voice_an_adapter,
+    patch_worker_calls,
+)
 from support.object_store import an_object_store
 from tandem import Liveness
 
@@ -85,8 +89,7 @@ def test_a_training_whose_job_ended_while_it_ran_lands_nothing(
     final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
     temporary_dir = lora_root / USER_LORA_TRAINING_TMP_DIRNAME
     if has_previous_adapter:
-        final_dir.mkdir()
-        (final_dir / "previous-adapter.txt").write_text("previous")
+        give_the_voice_an_adapter(pg_factory, seeded, model_mode=MODEL_DEFAULT_MODE)
 
     left_by_the_owner_pass = None
 
@@ -121,30 +124,27 @@ def test_a_training_whose_job_ended_while_it_ran_lands_nothing(
     assert not (lora_root / USER_LORA_DATASET_DIRNAME).exists()
     assert final_dir.exists() == has_previous_adapter
     if has_previous_adapter:
-        assert (final_dir / "previous-adapter.txt").read_text() == "previous"
-        assert list(final_dir.iterdir()) == [final_dir / "previous-adapter.txt"]
+        assert (final_dir / "adapter.txt").read_text() == "old"
+        assert list(final_dir.iterdir()) == [final_dir / "adapter.txt"]
 
 
 def test_a_failed_adapter_replacement_marks_nothing_once_the_row_ended(
     seeded, pg_factory, monkeypatch,
 ) -> None:
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
-    final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
-    final_dir.mkdir()
-    (final_dir / "previous-adapter.txt").write_text("previous")
+    give_the_voice_an_adapter(pg_factory, seeded, model_mode=MODEL_DEFAULT_MODE)
     left_by_the_owner_pass = None
-    original_rmtree = lora_training.shutil.rmtree
-    move = fail_the_adapter_move_into_place(monkeypatch)
-    owner_pass_pending = True
+    original_wording = lora_training.sanitize_training_error
+    fail_the_adapter_move_into_place(monkeypatch)
 
-    def end_the_row_once_the_adapter_is_restored(path, *args, **kwargs) -> None:
-        nonlocal owner_pass_pending, left_by_the_owner_pass
-        if owner_pass_pending and move.renames_done >= 3:
-            owner_pass_pending = False
-            left_by_the_owner_pass = _fail_the_job_through_the_owner_pass(pg_factory, seeded)
-        original_rmtree(path, *args, **kwargs)
+    def end_the_row_before_the_failure_is_written(exc, job_id):
+        nonlocal left_by_the_owner_pass
+        left_by_the_owner_pass = _fail_the_job_through_the_owner_pass(pg_factory, seeded)
+        return original_wording(exc, job_id)
 
-    monkeypatch.setattr(lora_training.shutil, "rmtree", end_the_row_once_the_adapter_is_restored)
+    monkeypatch.setattr(
+        lora_training, "sanitize_training_error", end_the_row_before_the_failure_is_written,
+    )
     with patch_worker_calls(str(lora_root / USER_LORA_TRAINING_TMP_DIRNAME)):
         asyncio.run(_a_training_run(seeded, pg_factory, target_mode="sft"))
 

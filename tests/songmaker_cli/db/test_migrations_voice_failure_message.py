@@ -149,3 +149,6 @@ class TestVoiceFailureMigration(StoredMessageMigrationContract):
     new_column = NEW_COLUMN
     insert_row = staticmethod(_insert_lora)
     other_stored_keys = frozenset({RECORDED_KEY, *(token["key"] for token in MODE_TOKENS.values())})
+    reworded_sentences = frozenset({
+        "Job cancelled: exceeded LORA_TRAINING_JOB_TIMEOUT or worker shutdown",
+    })

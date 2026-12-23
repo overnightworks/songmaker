@@ -631,9 +631,11 @@ cron removes the claim file only.
 A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
 `lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the
 row's `storage_path` as an object key, then as the claim directory. The crashed-training
-reconciliation asks it: an object keeps the voice ready with the row unchanged, no object leaves
-the decision to the claim as before, and a store that cannot answer leaves the voice for the next
-tick.
+reconciliation asks it: a finished training's recovered adapter makes the voice ready with it, a
+surviving adapter the row already names keeps the voice ready with its old adapter and model under
+the training's failure message, any other voice fails, and a store that cannot answer leaves the
+voice for the next tick. A failed training's own job applies the same rule
+(`previous_adapter_survived`).
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album

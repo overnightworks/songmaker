@@ -44,8 +44,11 @@ voiceFailure.cancelled
 voiceFailure.crashed
 voiceFailure.deleted
 voiceFailure.drainTimeout
+voiceFailure.gpuOutOfMemory
 voiceFailure.modeMismatch
 voiceFailure.modeUnsupported
+voiceFailure.modelNotStarted
 voiceFailure.notFound
 voiceFailure.recorded
+voiceFailure.samplesNotPrepared
 voiceFailure.workerTrainingFailed

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import USER_LORA_TRAINING_TMP_DIRNAME
 from songmaker_cli.jobs.lora_training import (
@@ -37,7 +38,7 @@ def user_folder(audio_dir: Path) -> Path:
 def tmp_output(user_folder: Path) -> Path:
     output = user_folder / "L1" / USER_LORA_TRAINING_TMP_DIRNAME / "final"
     output.mkdir(parents=True)
-    (output / "adapter_config.json").write_text("{}")
+    (output / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
     return output
 
 
@@ -51,6 +52,15 @@ def test_the_reported_training_output_is_handed_over(
     tmp_output: Path,
 ) -> None:
     assert _handoff(audio_dir, tmp_output, tmp_output) == tmp_output.resolve()
+
+
+def test_a_training_output_without_its_weights_fails_the_handoff(
+    audio_dir: Path,
+    tmp_output: Path,
+) -> None:
+    (tmp_output / LOKR_WEIGHTS_FILENAME).unlink()
+    with pytest.raises(RuntimeError):
+        _handoff(audio_dir, tmp_output, tmp_output)
 
 
 def test_another_folder_inside_the_user_folder_fails_the_handoff(
