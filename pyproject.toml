@@ -152,7 +152,7 @@ torchcodec = { index = "pytorch-cpu" }
 overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.60.0" }
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.111.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.22.0" }
-overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.21.0" }
+overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
 overnightworks-design = { url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" }
 
 # ---------------------------------------------------------------
