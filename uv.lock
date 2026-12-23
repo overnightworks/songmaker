@@ -1464,8 +1464,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.111.0"
-source = { git = "https://github.com/overnightworks/agents?tag=v0.111.0#6ac5a92ab5ea7f49f23d9b6b592fdad03b2152b7" }
+version = "0.119.0"
+source = { git = "https://github.com/overnightworks/agents?tag=v0.119.0#026b668db8ef610de2a98b671c44b08a451cf37e" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -1484,8 +1484,8 @@ mcp-server = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.54.1"
-source = { git = "https://github.com/overnightworks/design?tag=v0.54.1#25d0b4190bd9f78f6c107ce9d183678370185281" }
+version = "0.55.0"
+source = { git = "https://github.com/overnightworks/design?tag=v0.55.0#38e365819cb44341282af544c36f1fa10675159a" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -2426,9 +2426,9 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26,<3" },
     { name = "nvidia-ml-py3", marker = "extra == 'acestep-worker'", specifier = ">=7.352,<8" },
     { name = "opentimestamps", marker = "extra == 'server'", specifier = ">=0.5,<0.6" },
-    { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.111.0" },
-    { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.111.0" },
-    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.54.1" },
+    { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.119.0" },
+    { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.119.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", git = "https://github.com/overnightworks/design?tag=v0.55.0" },
     { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
