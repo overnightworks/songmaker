@@ -16,6 +16,10 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from support.fake_training_worker import (
+    FakeTrainingWorkerSettings,
+    create_fake_training_worker_app,
+)
 from support.job_owner import an_owner
 from support.lora_training_world import (
     FakeWorker,
@@ -24,17 +28,19 @@ from support.lora_training_world import (
 )
 from support.object_store import an_object_store
 from support.web_app import SettledFakeAsyncRedis
-from support.wrapper_deps import reserved_gpu_hold
+from support.worker_http_peer import LoopbackServer
+from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import (
+    MODEL_AVAILABLE_MODES,
     USER_LORA_DATASET_DIRNAME,
     USER_LORA_OUTPUT_DIRNAME,
     LoraStatus,
 )
 from songmaker_cli.db.models import AuditLog, Job
 from songmaker_cli.db.queries.jobs import get_job
-from songmaker_cli.db.queries.loras import get_user_lora
+from songmaker_cli.db.queries.loras import get_user_lora, update_user_lora
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs.lora_training import (
     LoraProgressThrottle,
@@ -121,6 +127,49 @@ def test_lora_progress_throttles_until_interval_or_epoch_or_start_changes(
             assert job.train_epochs == 500
             assert job.status == JobStatus.RUNNING
             assert get_user_lora(session, seeded["lora_id"]).status == status
+
+
+@pytest.mark.parametrize("model_mode", sorted(MODEL_AVAILABLE_MODES))
+def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
+    seeded, db_factory, tmp_path, internal_token, model_mode,
+) -> None:
+    with db_factory() as session:
+        update_user_lora(session, seeded["lora_id"], model_mode=model_mode)
+        session.commit()
+    settings = FakeTrainingWorkerSettings(
+        redis_url="redis://unused",
+        internal_token=internal_token,
+        audio_dir=seeded["audio_dir"],
+        output_dir=tmp_path / "worker-output",
+        control_plane_url="",
+        progress_pause_seconds=0,
+    )
+
+    async def train() -> None:
+        server = LoopbackServer(
+            create_fake_training_worker_app(settings, redis=settled_fake_redis()),
+        )
+        worker = SimpleNamespace(id="w0", base_url=await server.start())
+        try:
+            with patch(
+                "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=worker),
+            ):
+                await run_lora_training_job(
+                    "job-1", seeded["lora_id"], seeded["user_id"],
+                    db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
+                    target_mode=model_mode, owner=an_owner("o1"),
+                )
+        finally:
+            await server.stop()
+
+    _run(train())
+
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        assert get_job(session, "job-1").status == JobStatus.COMPLETED
+        assert lora.status == LoraStatus.READY
+        assert lora.model_mode == model_mode
+        assert any((seeded["audio_dir"] / lora.storage_path).iterdir())
 
 
 def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplog) -> None:
@@ -250,8 +299,8 @@ def test_matching_worker_mode_is_recorded_when_training_completes(
             "lora_mode_mismatch",
         ),
         (
-            "xl-sft",
-            "Worker completed LoRA training with unsupported model mode: 'xl-sft'",
+            "unoffered",
+            "Worker completed LoRA training with unsupported model mode: 'unoffered'",
             "lora_mode_invalid",
         ),
     ],

@@ -25,7 +25,7 @@ from songmaker_cli.audio_paths import (
     lora_root,
 )
 from songmaker_cli.constants import (
-    LORA_TRAINING_MODEL_MODES,
+    MODEL_AVAILABLE_MODES,
     MODEL_DEFAULT_MODE,
     USER_LORA_DATASET_DIRNAME,
     USER_LORA_OUTPUT_DIRNAME,
@@ -273,7 +273,7 @@ def _read_completed_training_model_mode(
         )
     except ValidationError as exc:
         raise ValueError("Completed LoRA training mode record is invalid") from exc
-    if record.model_mode not in LORA_TRAINING_MODEL_MODES:
+    if record.model_mode not in MODEL_AVAILABLE_MODES:
         raise ValueError(
             f"Completed LoRA training recorded invalid model mode: {record.model_mode!r}",
         )
@@ -297,7 +297,7 @@ def _validate_completed_training_model_mode(
     worker_mode: str,
 ) -> str:
     """Accept only a supported worker mode that preserves the request's identity."""
-    if worker_mode not in LORA_TRAINING_MODEL_MODES:
+    if worker_mode not in MODEL_AVAILABLE_MODES:
         raise UnsupportedLoraTrainingModelModeError(
             message("voiceFailure.modeUnsupported", workerMode=repr(worker_mode)),
         )

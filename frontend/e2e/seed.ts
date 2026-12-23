@@ -564,7 +564,7 @@ export async function seedVoiceAdapterComparisonSong(
  */
 export async function setVoiceProofModelMode(
 	voiceId: string,
-	modelMode: 'sft' | 'turbo'
+	modelMode: string
 ): Promise<void> {
 	const script = [
 		'from songmaker_cli.db.engine import connect_db, resolve_database_url',

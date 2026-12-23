@@ -10,16 +10,12 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-from songmaker_cli.constants import LORA_TRAINING_MODEL_MODES, MODEL_DEFAULT_MODE
-
 revision: str = "f41ebd8f5103"
 down_revision: str | Sequence[str] | None = "889dfb248896"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_MODEL_MODE_CHECK = "model_mode IN (" + ", ".join(
-    repr(mode) for mode in sorted(LORA_TRAINING_MODEL_MODES)
-) + ")"
+_MODEL_MODE_CHECK = "model_mode IN ('sft', 'turbo')"
 
 
 def upgrade() -> None:
@@ -28,7 +24,7 @@ def upgrade() -> None:
     )
     op.execute(
         sa.text("UPDATE user_loras SET model_mode = :model_mode").bindparams(
-            model_mode=MODEL_DEFAULT_MODE,
+            model_mode="sft",
         ),
     )
     with op.batch_alter_table("user_loras") as batch_op:

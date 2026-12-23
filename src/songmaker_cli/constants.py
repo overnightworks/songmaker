@@ -51,7 +51,6 @@ MODEL_AVAILABLE_MODES: Final[frozenset[str]] = frozenset({
     "xl-base",
 })
 MODEL_DEFAULT_MODE: Final[str] = "sft"
-LORA_TRAINING_MODEL_MODES: Final[frozenset[str]] = frozenset({"sft", "turbo"})
 
 GENERATION_ETA_MIN_PROGRESS: Final[float] = 0.05
 # 0 asks ACE-Step to choose the song length.
