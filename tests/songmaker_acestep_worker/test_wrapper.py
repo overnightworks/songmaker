@@ -217,6 +217,7 @@ def test_health_endpoint(tmp_path: Path) -> None:
         pytest.param("/tasks/train_lora", "post", {"409", "422", "501"}, id="train-lora"),
         pytest.param("/tasks/{task_id}", "get", {"404"}, id="get-task"),
         pytest.param("/tasks/{task_id}/stream", "get", {"404"}, id="stream-task"),
+        pytest.param("/tasks/{task_id}/cancel", "post", {"404", "409"}, id="cancel-task"),
     ],
 )
 def test_worker_api_documents_its_http_error_responses(
