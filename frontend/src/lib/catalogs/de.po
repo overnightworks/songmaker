@@ -5426,10 +5426,20 @@ msgstr ""
 "starten konnte"
 
 msgctxt "voiceFailure.cancelled"
-msgid "Job cancelled: exceeded LORA_TRAINING_JOB_TIMEOUT or worker shutdown"
-msgstr ""
-"Job abgebrochen: LORA_TRAINING_JOB_TIMEOUT überschritten oder Worker "
-"heruntergefahren"
+msgid "The training was cancelled or took too long."
+msgstr "Das Training wurde abgebrochen oder dauerte zu lange."
+
+msgctxt "voiceFailure.gpuOutOfMemory"
+msgid "The graphics card does not have enough memory for {model}."
+msgstr "Für {model} reicht der Speicher der Grafikkarte nicht."
+
+msgctxt "voiceFailure.modelNotStarted"
+msgid "{model} could not be started."
+msgstr "{model} ließ sich nicht starten."
+
+msgctxt "voiceFailure.samplesNotPrepared"
+msgid "Not every recording could be prepared."
+msgstr "Nicht alle Aufnahmen ließen sich vorbereiten."
 
 msgctxt "voiceFailure.modeUnsupported"
 msgid "Worker completed LoRA training with unsupported model mode: {workerMode}"

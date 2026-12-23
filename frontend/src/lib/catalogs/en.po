@@ -5250,7 +5250,19 @@ msgid "Generation queue did not drain before LoRA training could start"
 msgstr ""
 
 msgctxt "voiceFailure.cancelled"
-msgid "Job cancelled: exceeded LORA_TRAINING_JOB_TIMEOUT or worker shutdown"
+msgid "The training was cancelled or took too long."
+msgstr ""
+
+msgctxt "voiceFailure.gpuOutOfMemory"
+msgid "The graphics card does not have enough memory for {model}."
+msgstr ""
+
+msgctxt "voiceFailure.modelNotStarted"
+msgid "{model} could not be started."
+msgstr ""
+
+msgctxt "voiceFailure.samplesNotPrepared"
+msgid "Not every recording could be prepared."
 msgstr ""
 
 msgctxt "voiceFailure.modeUnsupported"
