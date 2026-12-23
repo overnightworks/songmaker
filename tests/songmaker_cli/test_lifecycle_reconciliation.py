@@ -106,7 +106,7 @@ def test_a_voice_whose_adapter_is_a_stored_object_stays_ready_with_that_adapter(
     assert lora.status == LoraStatus.READY
     assert lora.storage_path == storage_path
     assert lora.model_mode == "turbo"
-    assert lora.error_message is None
+    assert lora.error_message == message("voiceFailure.crashed")
 
 
 def test_a_voice_whose_adapter_key_names_no_object_and_no_claim_fails(ctx, object_store) -> None:

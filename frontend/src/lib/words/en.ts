@@ -1278,6 +1278,9 @@ export type Words = {
     readonly "voiceFailure.crashed": string;
     readonly "voiceFailure.drainTimeout": string;
     readonly "voiceFailure.cancelled": string;
+    readonly "voiceFailure.gpuOutOfMemory": (gaps: { readonly model: string }) => string;
+    readonly "voiceFailure.modelNotStarted": (gaps: { readonly model: string }) => string;
+    readonly "voiceFailure.samplesNotPrepared": string;
     readonly "voiceFailure.modeUnsupported": (gaps: { readonly workerMode: string }) => string;
     readonly "voiceFailure.modeMismatch": (gaps: { readonly requestedMode: string; readonly workerMode: string }) => string;
     readonly "voiceFailure.recorded": (gaps: { readonly cause: string }) => string;
@@ -2965,7 +2968,10 @@ export const words: Words = {
     "voiceFailure.workerTrainingFailed": "Worker training failed",
     "voiceFailure.crashed": "Training crashed or was interrupted",
     "voiceFailure.drainTimeout": "Generation queue did not drain before LoRA training could start",
-    "voiceFailure.cancelled": "Job cancelled: exceeded LORA_TRAINING_JOB_TIMEOUT or worker shutdown",
+    "voiceFailure.cancelled": "The training was cancelled or took too long.",
+    "voiceFailure.gpuOutOfMemory": (gaps: { readonly model: string }) => "The graphics card does not have enough memory for " + gaps.model + ".",
+    "voiceFailure.modelNotStarted": (gaps: { readonly model: string }) => gaps.model + " could not be started.",
+    "voiceFailure.samplesNotPrepared": "Not every recording could be prepared.",
     "voiceFailure.modeUnsupported": (gaps: { readonly workerMode: string }) => "Worker completed LoRA training with unsupported model mode: " + gaps.workerMode,
     "voiceFailure.modeMismatch": (gaps: { readonly requestedMode: string; readonly workerMode: string }) => "Worker completed LoRA training with model mode " + gaps.workerMode + ", expected " + gaps.requestedMode,
     "voiceFailure.recorded": (gaps: { readonly cause: string }) => gaps.cause,

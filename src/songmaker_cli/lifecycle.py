@@ -355,7 +355,7 @@ def reconcile_admitted_generations(ctx: AppContext) -> int:
 
 
 def reconcile_crashed_loras(ctx: AppContext) -> int:
-    """Mark LoRAs stuck in active statuses as FAILED when their job is terminal.
+    """Settle LoRAs stuck in active statuses when their job is terminal.
 
     Runs at web-process startup and on every :func:`stale_job_reaper_loop`
     tick. If the music worker crashed mid-training, the LoRA row stays in

@@ -379,11 +379,11 @@ test('the Voices override proves create, mode binding, adapter effect, deletion,
 		).toBeVisible({
 			timeout: 15_000
 		});
-		await expect(failedVoice.card).toContainText(words['voiceFailure.workerTrainingFailed']);
+		const noMemory = words['voiceFailure.gpuOutOfMemory']({ model: 'SFT' });
+		await expect(failedVoice.card).toContainText(noMemory);
 		const failedState = await readVoice(request, failedVoice.id);
 		expect(failedState.status).toBe('failed');
-		expect(failedState.error).toBe('Worker training failed');
-		expect(failedState.error_message?.key).toBe('voiceFailure.workerTrainingFailed');
+		expect(failedState.error_message?.key).toBe('voiceFailure.gpuOutOfMemory');
 		expect((await readJob(request, trainingJobId(failedState))).status).toBe('failed');
 
 		const queuedVoiceOne = await createVoice(page, `E2E Queue One ${marker}`);

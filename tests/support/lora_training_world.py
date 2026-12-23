@@ -7,10 +7,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
-from songmaker_cli.constants import LoraStatus
+from songmaker_cli.constants import USER_LORA_OUTPUT_DIRNAME, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
 from songmaker_cli.job_types import JobType
 from songmaker_cli.jobs import lora_training
@@ -68,6 +70,24 @@ def seed_queued_lora(db_factory: sessionmaker[Session], tmp_path: Path) -> dict:
     }
 
 
+def give_the_voice_an_adapter(
+    db_factory: sessionmaker[Session], seeded: dict, *, model_mode: str = "turbo",
+) -> Path:
+    """Make the seeded voice one that sang before and is now training again; returns its adapter."""
+    relative = (
+        Path(USER_LORAS_DIRNAME) / seeded["user_id"] / seeded["lora_id"] / USER_LORA_OUTPUT_DIRNAME
+    )
+    final_dir = seeded["audio_dir"] / relative
+    final_dir.mkdir(parents=True)
+    (final_dir / "adapter.txt").write_text("old")
+    with db_factory() as session:
+        lora = session.get(UserLora, seeded["lora_id"])
+        lora.storage_path = str(relative)
+        lora.model_mode = model_mode
+        session.commit()
+    return final_dir
+
+
 class FakeWorker:
     id = "w0"
     base_url = "http://fake"
@@ -90,8 +110,17 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
     )
 
 
-def patch_worker_calls(adapter_dir: str, *, events=None, submitted_requests=None):
-    """Return context-manager patches for worker-side HTTP + SSE stubs."""
+def patch_worker_calls(
+    adapter_dir: str,
+    *,
+    events=None,
+    submitted_requests=None,
+    load_model_refusal: tuple[int, str] | None = None,
+):
+    """Return context-manager patches for worker-side HTTP + SSE stubs.
+
+    ``load_model_refusal`` is the status and detail the worker answers ``/load_model`` with.
+    """
     events = events or fake_events_ok
 
     @contextmanager
@@ -104,6 +133,11 @@ def patch_worker_calls(adapter_dir: str, *, events=None, submitted_requests=None
         async def post(*args, **kwargs):
             if submitted_requests is not None:
                 submitted_requests.append((args[0], kwargs.get("json")))
+            if load_model_refusal is not None and args[0].endswith("/load_model"):
+                status, detail = load_model_refusal
+                return httpx.Response(
+                    status, json={"detail": detail}, request=httpx.Request("POST", args[0]),
+                )
             if args[0].endswith("/gpu_hold/reserve"):
                 response.json = MagicMock(return_value={"token": "hold-token"})
             elif args[0].endswith("/tasks/train_lora"):
@@ -123,6 +157,7 @@ def patch_worker_calls(adapter_dir: str, *, events=None, submitted_requests=None
                     if not Path(adapter_dir).exists():
                         Path(adapter_dir).mkdir(parents=True)
                         (Path(adapter_dir) / "adapter_config.json").write_text("{}")
+                        (Path(adapter_dir) / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
                 yield ev_type, data
 
         with (

@@ -1,7 +1,7 @@
 """Where a voice's adapter lives: the object its row's value keys, else the claim directory `lora/`.
 
-A retraining swaps the directory with `lora.previous`; a crash leaves the swap to the web's
-reconciliation to restore.
+A retraining swaps the directory with `lora.previous`; a failed training settles an interrupted
+swap before it writes its voice, a crash leaves that to the web's reconciliation.
 """
 
 from __future__ import annotations
@@ -18,12 +18,6 @@ if TYPE_CHECKING:
     from songmaker_cli.object_store import ObjectStore
 
 LORA_ADAPTER_DESCRIPTION: Final = "LoRA adapter"
-
-
-class PreviousAdapterRestoredError(RuntimeError):
-    def __init__(self, message: str, previous_model_mode: str) -> None:
-        super().__init__(message)
-        self.previous_model_mode = previous_model_mode
 
 
 class AdapterSurvival(Enum):
@@ -55,7 +49,7 @@ def recover_claim_adapter(
     final_dir: Path, tmp_output: Path, *, training_recorded: bool,
 ) -> bool:
     """Settle an interrupted swap and report whether `final_dir` holds an adapter."""
-    previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
+    previous_dir = _previous_dir(final_dir)
     if training_recorded:
         return _recover_recorded_lora_adapter(final_dir, previous_dir, tmp_output)
     return restore_previous_lora_adapter(final_dir, previous_dir)
@@ -78,6 +72,19 @@ def _recover_recorded_lora_adapter(
     return final_dir.is_dir()
 
 
+def previous_adapter_survived(storage_path: str | None, final_dir: Path) -> bool:
+    """Whether a voice keeps the adapter it sang with after a training that failed.
+
+    Its row names one; an interrupted swap is settled first.
+    """
+    restore_previous_lora_adapter(final_dir, _previous_dir(final_dir))
+    return storage_path is not None
+
+
+def _previous_dir(final_dir: Path) -> Path:
+    return final_dir.with_name(f"{final_dir.name}.previous")
+
+
 def restore_previous_lora_adapter(final_dir: Path, previous_dir: Path) -> bool:
     if not previous_dir.exists():
         return final_dir.is_dir()
@@ -94,15 +101,11 @@ def _require_lora_adapter_directory(path: Path, description: str) -> None:
         raise RuntimeError(f"{description} path is not a directory: {path}")
 
 
-def replace_claim_adapter(
-    final_dir: Path,
-    tmp_output: Path,
-    previous_model_mode: str,
-) -> None:
+def replace_claim_adapter(final_dir: Path, tmp_output: Path) -> None:
+    """Move the new adapter into the claim, setting the one it replaces aside."""
     final_dir.parent.mkdir(parents=True, exist_ok=True)
-    previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
-    _stage_current_lora_adapter(final_dir, previous_dir)
-    _move_lora_adapter(tmp_output, final_dir, previous_dir, previous_model_mode)
+    _stage_current_lora_adapter(final_dir, _previous_dir(final_dir))
+    os.rename(tmp_output, final_dir)
 
 
 def _stage_current_lora_adapter(final_dir: Path, previous_dir: Path) -> None:
@@ -111,21 +114,3 @@ def _stage_current_lora_adapter(final_dir: Path, previous_dir: Path) -> None:
     if final_dir.exists():
         _require_lora_adapter_directory(final_dir, LORA_ADAPTER_DESCRIPTION)
         os.rename(final_dir, previous_dir)
-
-
-def _move_lora_adapter(
-    tmp_output: Path,
-    final_dir: Path,
-    previous_dir: Path,
-    previous_model_mode: str,
-) -> None:
-    try:
-        os.rename(tmp_output, final_dir)
-    except OSError as exc:
-        if not final_dir.exists() and previous_dir.is_dir():
-            os.rename(previous_dir, final_dir)
-            raise PreviousAdapterRestoredError(
-                "Failed to replace LoRA adapter; restored the previous adapter",
-                previous_model_mode,
-            ) from exc
-        raise
