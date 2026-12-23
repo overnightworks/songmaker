@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 from logline.testing import configured
 from support.job_owner import an_owner, given_owner_redis
 from support.log_fields import logged_field_values
+from support.lora_training_world import seed_queued_lora
 from support.redis_clock import Window, until
 from support.redis_server import settle_the_real_servers_epoch
 from support.reference_rows import a_reference
@@ -27,6 +29,7 @@ from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
 from songmaker_cli.cron_schedule import Cron, CronBody
 from songmaker_cli.db.models import Album, AuditLog, Job, ReferenceRecording, User
 from songmaker_cli.db.queries.jobs import create_job
+from songmaker_cli.db.queries.loras import add_user_lora_sample
 from songmaker_cli.job_payloads import (
     DownloadModelPayload,
     GeneratePayload,
@@ -52,14 +55,19 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def _make_worker(readiness_file: Path, worker: MusicWorker | None = None) -> MusicWorker:
-    """A worker with DB / dirs stubbed and the Redis client a started worker owns."""
+def _make_worker(
+    readiness_file: Path, worker: MusicWorker | None = None, db_factory=None,
+) -> MusicWorker:
+    """A worker with DB / dirs stubbed and the Redis client a started worker owns.
+
+    A claimed voice training counts its recordings, so its test hands in a real ``db_factory``.
+    """
     worker = worker or MusicWorker(readiness_file=readiness_file)
     worker.owner = an_owner(worker.owner_id)
     given_owner_redis(worker)
     worker.audio_dir = MagicMock(return_value="audio")
     worker.data_dir = MagicMock(return_value="data")
-    worker.get_db_factory = MagicMock(return_value=MagicMock())
+    worker.get_db_factory = MagicMock(return_value=db_factory or MagicMock())
     return worker
 
 
@@ -98,9 +106,9 @@ def _run_claimed(worker: MusicWorker, claimed: ClaimedJob) -> AsyncMock:
     ids=lambda payload: payload.job_type,
 )
 def test_a_claimed_row_runs_the_work_of_its_type_for_this_worker(
-    payload, readiness_file: Path,
+    payload, readiness_file: Path, pg_factory,
 ) -> None:
-    worker = _make_worker(readiness_file)
+    worker = _make_worker(readiness_file, db_factory=pg_factory)
 
     work = _run_claimed(worker, _claimed(payload))
 
@@ -168,9 +176,9 @@ def test_a_claimed_repaint_runs_with_the_task_of_its_row(readiness_file: Path) -
 
 
 def test_a_claimed_voice_training_runs_with_its_configuration_and_target_mode(
-    readiness_file: Path,
+    readiness_file: Path, pg_factory,
 ) -> None:
-    worker = _make_worker(readiness_file)
+    worker = _make_worker(readiness_file, db_factory=pg_factory)
 
     work = _run_claimed(worker, _claimed(A_LORA_TRAINING))
 
@@ -188,12 +196,13 @@ def test_a_claimed_voice_training_runs_with_its_configuration_and_target_mode(
     ids=lambda value: value.job_type if hasattr(value, "job_type") else value,
 )
 def test_a_job_that_outlasts_its_own_time_limit_is_cut(
-    payload, own_limit, other_limit, readiness_file: Path,
+    payload, own_limit, other_limit, readiness_file: Path, pg_factory,
 ) -> None:
     limits = {own_limit: 0, other_limit: FOREVER_SECONDS}
     worker = _make_worker(
         readiness_file,
         MusicWorker(get_settings().model_copy(update=limits), readiness_file=readiness_file),
+        db_factory=pg_factory,
     )
 
     async def outlasts_a_zero_limit(*_args, **_kwargs) -> None:
@@ -206,25 +215,77 @@ def test_a_job_that_outlasts_its_own_time_limit_is_cut(
         _run(running)
 
 
+A_SEEDED_TRAINING = LoraTrainingPayload(lora_id="lora-1", user_id="user-1", target_mode="xl-sft")
+
+
 @pytest.mark.parametrize(
-    ("payload", "limits_applied"),
+    ("payload", "recordings", "limits_applied"),
     [
-        (A_GENERATE.model_copy(update={"count": 1}), 1),
-        (A_GENERATE.model_copy(update={"count": 3}), 3),
-        (A_MODEL_LOAD, 1),
+        (A_GENERATE.model_copy(update={"count": 1}), 3, 1),
+        (A_GENERATE.model_copy(update={"count": 3}), 3, 3),
+        (A_MODEL_LOAD, 3, 1),
+        (A_SEEDED_TRAINING, 3, 3),
+        (A_SEEDED_TRAINING, 20, 20),
+        (A_LORA_TRAINING, 3, 1),
     ],
-    ids=["one take", "three takes", "a model job"],
+    ids=[
+        "one take",
+        "three takes",
+        "a model job",
+        "a voice of three recordings",
+        "a voice of twenty recordings",
+        "a voice that is gone",
+    ],
 )
-def test_the_job_time_limit_is_applied_once_per_take(
-    payload, limits_applied: int, readiness_file: Path,
+def test_the_job_time_limit_is_applied_once_per_take_or_recording(
+    payload, recordings: int, limits_applied: int, readiness_file: Path, pg_factory, tmp_path,
 ) -> None:
-    settings = get_settings().model_copy(update={"worker_job_timeout": FOREVER_SECONDS})
-    worker = _make_worker(readiness_file, MusicWorker(settings, readiness_file=readiness_file))
+    _seed_voice_with(pg_factory, tmp_path, recordings)
+    settings = get_settings().model_copy(update={
+        "worker_job_timeout": FOREVER_SECONDS, "lora_training_job_timeout": FOREVER_SECONDS,
+    })
+    worker = _make_worker(
+        readiness_file, MusicWorker(settings, readiness_file=readiness_file), db_factory=pg_factory,
+    )
 
     with patch.object(mw_mod.asyncio, "timeout", wraps=asyncio.timeout) as limit:
         _run_claimed(worker, _claimed(payload))
 
     limit.assert_called_once_with(limits_applied * FOREVER_SECONDS)
+
+
+def _seed_voice_with(db_factory, tmp_path: Path, recordings: int) -> None:
+    voice = seed_queued_lora(db_factory, tmp_path)
+    with db_factory() as session:
+        for index in range(len(voice["sample_ids"]), recordings):
+            add_user_lora_sample(
+                session, voice["lora_id"], audio_path=f"sample-{index}.wav",
+                caption="caption", lyrics="lyrics",
+            )
+        session.commit()
+
+
+def test_the_recordings_of_a_voice_are_counted_without_holding_up_the_event_loop(
+    readiness_file: Path, pg_factory,
+) -> None:
+    worker = _make_worker(readiness_file, db_factory=pg_factory)
+    loop_ran_meanwhile = threading.Event()
+
+    def count_that_needs_a_running_loop(_session, _lora_id) -> int:
+        assert loop_ran_meanwhile.wait(RUN_WITHIN_SECONDS), "the count blocked the event loop"
+        return 1
+
+    async def claim() -> None:
+        asyncio.get_running_loop().call_soon(loop_ran_meanwhile.set)
+        await worker.run_claimed(_claimed(A_SEEDED_TRAINING))
+
+    with (
+        patch.object(mw_mod, "count_user_lora_samples", count_that_needs_a_running_loop),
+        patch(WORK[JobType.LORA_TRAINING], new_callable=AsyncMock) as work,
+    ):
+        _run(claim())
+
+    work.assert_awaited_once()
 
 
 def test_file_cleanup_cron_audits_orphans_and_expires_files(

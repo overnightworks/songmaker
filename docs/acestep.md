@@ -168,8 +168,9 @@ The other services are single-stage images (`songmaker-music-worker`: server ext
 
 The Python settings and the test stack (`docker/docker-compose.test.yml`) both default `WORKER_JOB_TIMEOUT` to
 1000 seconds per take: a generate job gets it once for each take it makes, every
-other job once, except voice training, which has its own limit
-(`LORA_TRAINING_JOB_TIMEOUT`). `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate
+other job once, except voice training, which gets its own limit
+(`LORA_TRAINING_JOB_TIMEOUT`, 3600 seconds by default) once for each recording of
+the voice, counted when the job is claimed. `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate
 setting, 540 seconds in the Python default and in the platform's
 `apps/songmaker/acestep-worker.yaml`: a load now
 includes the eager DiT and LM init, which takes 5-8 minutes for a cold xl-turbo
