@@ -745,7 +745,8 @@ def test_a_test_stacks_redis_loads_the_rules_with_passwords_and_no_anonymous_use
     assert {name: rules[:-1] for name, rules in users.items()} == rules_by_user()
     passwords = [rules[-1].removeprefix(">") for rules in users.values()]
     assert all(rules[-1].startswith(">") for rules in users.values())
-    assert all(passwords) and len(set(passwords)) == len(passwords)
+    assert all(passwords)
+    assert len(set(passwords)) == len(passwords)
 
 
 def test_the_throwaway_secrets_writer_prints_no_password(tmp_path: Path) -> None:
