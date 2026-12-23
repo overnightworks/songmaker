@@ -16,6 +16,7 @@ from pathlib import Path
 
 from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
 from songmaker_cli.cron_schedule import Cron, CronBody, serve_due_crons
+from songmaker_cli.db.queries.loras import count_user_lora_samples
 from songmaker_cli.job_payloads import (
     DownloadModelPayload,
     GeneratePayload,
@@ -24,7 +25,7 @@ from songmaker_cli.job_payloads import (
     LoraTrainingPayload,
 )
 from songmaker_cli.job_queue import ClaimedJob, JobQueue
-from songmaker_cli.job_types import JobFunction, JobType, WorkerLivenessSignal
+from songmaker_cli.job_types import JobFunction, WorkerLivenessSignal
 from songmaker_cli.jobs import (
     download_model_on_worker as download_model_on_worker_impl,
 )
@@ -60,15 +61,23 @@ class MusicWorker(WorkerBase):
 
     async def run_claimed(self, claimed: ClaimedJob) -> None:
         """Run the claimed row within its time limit."""
-        async with asyncio.timeout(self._timeout_seconds(claimed)):
+        async with asyncio.timeout(await self._timeout_seconds(claimed.payload)):
             await self._run_logged[claimed.job_type](claimed.job_id, claimed.payload)
 
-    def _timeout_seconds(self, claimed: ClaimedJob) -> int:
-        if claimed.job_type is JobType.LORA_TRAINING:
-            return self._settings.lora_training_job_timeout
-        if isinstance(claimed.payload, GeneratePayload):
-            return self._settings.worker_job_timeout * claimed.payload.count
-        return self._settings.worker_job_timeout
+    async def _timeout_seconds(self, payload: JobPayload | None) -> int:
+        match payload:
+            case GeneratePayload():
+                return self._settings.worker_job_timeout * payload.count
+            case LoraTrainingPayload():
+                recordings = await asyncio.to_thread(self._count_recordings, payload.lora_id)
+                # A voice that is gone has none, and its job still needs time to say so.
+                return self._settings.lora_training_job_timeout * max(recordings, 1)
+            case _:
+                return self._settings.worker_job_timeout
+
+    def _count_recordings(self, lora_id: str) -> int:
+        with self.get_db_factory()() as session:
+            return count_user_lora_samples(session, lora_id)
 
     async def _run_payload(self, job_id: str, payload: JobPayload | None) -> None:
         redis = self._owner_redis

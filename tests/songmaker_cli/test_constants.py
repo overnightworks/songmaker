@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 from songmaker_cli.constants import (
-    LORA_TRAINING_MODEL_MODES,
     MODEL_AVAILABLE_MODES,
     MODEL_DEFAULT_MODE,
     AuditAction,
@@ -29,11 +28,6 @@ from songmaker_cli.job_types import (
 
 def test_default_model_mode_is_in_available() -> None:
     assert MODEL_DEFAULT_MODE in MODEL_AVAILABLE_MODES
-
-
-def test_lora_training_model_modes_are_available() -> None:
-    assert LORA_TRAINING_MODEL_MODES == {"sft", "turbo"}
-    assert LORA_TRAINING_MODEL_MODES <= MODEL_AVAILABLE_MODES
 
 
 def test_job_status_values_match_db_strings():

@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -25,7 +26,7 @@ from songmaker_cli.audio_paths import (
     lora_root,
 )
 from songmaker_cli.constants import (
-    LORA_TRAINING_MODEL_MODES,
+    MODEL_AVAILABLE_MODES,
     MODEL_DEFAULT_MODE,
     USER_LORA_DATASET_DIRNAME,
     USER_LORA_OUTPUT_DIRNAME,
@@ -41,6 +42,7 @@ from songmaker_cli.db.queries.jobs import (
     count_generation_jobs_awaiting_the_gpu,
     get_job,
     lock_active_job,
+    queue_wait_start,
     update_job_status,
 )
 from songmaker_cli.db.queries.loras import (
@@ -73,6 +75,7 @@ from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwner
 
 from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, write_if_active
+from .generation_wait import WAIT_REASON_OF_HOLD
 
 if TYPE_CHECKING:
     from songmaker_cli.object_store import ObjectStore
@@ -179,6 +182,10 @@ class LoraTrainingModelModeMismatchError(LoraTrainingModelModeError):
     error_type = "lora_mode_mismatch"
 
 
+class GenerationsGoFirst(RuntimeError):
+    """No training holds the card, but a generation has it or waits for it."""
+
+
 @dataclass
 class WorkerHandle:
     base_url: str
@@ -273,7 +280,7 @@ def _read_completed_training_model_mode(
         )
     except ValidationError as exc:
         raise ValueError("Completed LoRA training mode record is invalid") from exc
-    if record.model_mode not in LORA_TRAINING_MODEL_MODES:
+    if record.model_mode not in MODEL_AVAILABLE_MODES:
         raise ValueError(
             f"Completed LoRA training recorded invalid model mode: {record.model_mode!r}",
         )
@@ -297,7 +304,7 @@ def _validate_completed_training_model_mode(
     worker_mode: str,
 ) -> str:
     """Accept only a supported worker mode that preserves the request's identity."""
-    if worker_mode not in LORA_TRAINING_MODEL_MODES:
+    if worker_mode not in MODEL_AVAILABLE_MODES:
         raise UnsupportedLoraTrainingModelModeError(
             message("voiceFailure.modeUnsupported", workerMode=repr(worker_mode)),
         )
@@ -615,7 +622,10 @@ async def release_lora_hold(
         log.exception("lora_hold.release_failed", extra={"worker_id": worker.id})
 
 
-async def renew_lora_hold(worker: WorkerHandle, hold_token: str) -> None:
+async def renew_lora_hold(
+    worker: WorkerHandle, hold_token: str, on_renewed: HeartbeatCallback,
+) -> None:
+    """Keep the hold until cancelled; each renewal is also the job's sign of life."""
     import httpx
 
     while True:
@@ -627,17 +637,19 @@ async def renew_lora_hold(worker: WorkerHandle, hold_token: str) -> None:
                 headers=worker_request_headers(),
             )
             response.raise_for_status()
+        on_renewed()
 
 
 async def start_lora_hold_renewal(
     worker: WorkerHandle,
     hold_token: str,
+    on_renewed: HeartbeatCallback,
 ) -> asyncio.Task[None]:
     started = asyncio.Event()
 
     async def renew() -> None:
         started.set()
-        await renew_lora_hold(worker, hold_token)
+        await renew_lora_hold(worker, hold_token, on_renewed)
 
     task = asyncio.create_task(renew())
     await started.wait()
@@ -655,16 +667,29 @@ async def reserve_lora_worker(
     with db_factory() as session:
         picked = await pick_worker(session, redis, target_mode)
         if count_generation_jobs_awaiting_the_gpu(session) > 0:
-            raise AllWorkersHeld("A generation is waiting before LoRA training")
+            raise GenerationsGoFirst("A generation is waiting before LoRA training")
     async with httpx.AsyncClient(timeout=_LORA_SUBMIT_TIMEOUT_SECONDS) as client:
         response = await client.post(
             f"{picked.base_url}/gpu_hold/reserve",
             headers=worker_request_headers(),
         )
         if response.status_code == 409:
-            raise AllWorkersHeld("ACE-Step worker is busy or held")
+            raise GenerationsGoFirst("ACE-Step worker is busy or held")
         response.raise_for_status()
     return WorkerHandle(base_url=picked.base_url, id=picked.id), response.json()["token"]
+
+
+def _record_card_held(
+    db_factory: sessionmaker[Session],
+    job_id: str,
+    owner: JobOwner,
+    training_config: LoraTrainingJobConfig,
+) -> bool:
+    """Name the training's epochs on its row: from here queued trainings wait for it."""
+    return update_job(
+        db_factory, job_id, JobStatus.RUNNING, owner=owner,
+        train_epochs=training_config.train_epochs,
+    )
 
 
 async def _prepare_and_submit_lora(
@@ -683,9 +708,11 @@ async def _prepare_and_submit_lora(
 ) -> tuple[TrainLoraTaskResultDTO, Path, Path] | None:
     renew_task: asyncio.Task[None] | None = None
     handover = _LoraHoldHandover()
+
+    on_heartbeat = partial(touch_heartbeat, db_factory, job_id)
     try:
-        renew_task = await start_lora_hold_renewal(worker, hold_token)
-        if not update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):
+        renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
+        if not _record_card_held(db_factory, job_id, owner, training_config):
             return None
         dataset_dir = await race_with_renewal(
             asyncio.to_thread(
@@ -711,9 +738,6 @@ async def _prepare_and_submit_lora(
             shutil.rmtree(tmp_output)
 
         progress = LoraProgressThrottle(db_factory, job_id, lora_id)
-
-        def on_heartbeat() -> None:
-            touch_heartbeat(db_factory, job_id)
 
         request_payload = {
             "mode": target_mode,
@@ -1099,7 +1123,11 @@ async def _run_lora_training(
             redis=redis,
             db_factory=db_factory,
         )
-    except AllWorkersHeld:
+    except AllWorkersHeld as held:
+        # Every online worker is held for a training: waiting behind it has no limit.
+        defer_job(db_factory, job_id, WAIT_REASON_OF_HOLD[held.cause])
+        return
+    except GenerationsGoFirst:
         _defer_lora_training_for_generation(audio_dir, db_factory, job_id, lora_id, user_id)
         return
     submitted = await _submit_lora_training_job(
@@ -1165,9 +1193,8 @@ def _defer_lora_training_for_generation(
     user_id: str,
 ) -> None:
     waited_seconds = _lora_queue_wait_seconds(db_factory, job_id)
-    if waited_seconds is None:
-        return
-    if waited_seconds >= STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds:
+    drain_bound = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
+    if waited_seconds is not None and waited_seconds >= drain_bound:
         error_message = message("voiceFailure.drainTimeout")
         cleanup_failed_lora_with_factory(
             lora_id=lora_id,
@@ -1186,11 +1213,11 @@ def _lora_queue_wait_seconds(
     db_factory: sessionmaker[Session],
     job_id: str,
 ) -> float | None:
+    """How long the job's drain bound has run, or None while it does not apply."""
     with db_factory() as session:
         job = get_job(session, job_id)
-        if job is None:
-            return None
-        return (utcnow() - job.started_at).total_seconds()
+        waiting_since = None if job is None else queue_wait_start(session, job)
+    return None if waiting_since is None else (utcnow() - waiting_since).total_seconds()
 
 
 async def _submit_lora_training_job(

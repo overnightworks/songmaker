@@ -80,6 +80,18 @@ cancellation when `rmtree` succeeds. A `SIGKILL` can leave
 `/opt/acestep/training/<id>` in the container layer; the product job removes the
 shared `training_tmp` handoff directory.
 
+Both model loads take minutes and keep the job alive: during `/load_model` the
+job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which
+has its own limit and is not retried, the worker keeps sending progress events.
+The worker fails a training that prepares no further recording and trains no
+further step or epoch for 30 minutes, without waiting for the job's time limit.
+
+A queued training waits as long as another one holds the card. It yields to
+generations, and fails once they have kept the card from it for 1100 seconds.
+That bound and the reaper's queue bounds do not run while another training holds
+the card, and count from the later of its own queueing and the end of the last
+training that held it; one cancelled or failed while it waited restarts nothing.
+
 When a training ends, whether it succeeded, failed or was cancelled, the worker
 stops that mode's ACE-Step child before it releases the GPU hold, because the
 Fork does not put the LM back after a training. The scheduler loads the
@@ -168,8 +180,9 @@ The other services are single-stage images (`songmaker-music-worker`: server ext
 
 The Python settings and the test stack (`docker/docker-compose.test.yml`) both default `WORKER_JOB_TIMEOUT` to
 1000 seconds per take: a generate job gets it once for each take it makes, every
-other job once, except voice training, which has its own limit
-(`LORA_TRAINING_JOB_TIMEOUT`). `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate
+other job once, except voice training, which gets its own limit
+(`LORA_TRAINING_JOB_TIMEOUT`, 3600 seconds by default) once for each recording of
+the voice, counted when the job is claimed. `ACESTEP_STARTUP_TIMEOUT_SECONDS` is a separate
 setting, 540 seconds in the Python default and in the platform's
 `apps/songmaker/acestep-worker.yaml`: a load now
 includes the eager DiT and LM init, which takes 5-8 minutes for a cold xl-turbo

@@ -32,7 +32,6 @@ from webauth.ports import MAX_ACCOUNT_LANGUAGE_CHARS, AccountKind
 
 from songmaker_cli.constants import (
     AUTO_LENGTH_SECONDS,
-    LORA_TRAINING_MODEL_MODES,
     MODEL_DEFAULT_MODE,
 )
 from songmaker_cli.db.job_payload_column import JobPayloadColumn
@@ -727,12 +726,6 @@ class UserLora(Base):
     __tablename__ = "user_loras"
     __table_args__ = (
         CheckConstraint(
-            "model_mode IN (" + ", ".join(
-                repr(mode) for mode in sorted(LORA_TRAINING_MODEL_MODES)
-            ) + ")",
-            name="ck_user_loras_model_mode",
-        ),
-        CheckConstraint(
             "error_message IS NULL OR ("
             "COALESCE(json_typeof(error_message->'key'), '') = 'string' "
             "AND COALESCE(json_typeof(error_message->'values'), '') = 'object')",
@@ -748,7 +741,9 @@ class UserLora(Base):
     name: Mapped[str] = mapped_column(String(100))
     slug: Mapped[str] = mapped_column(String(LORA_SLUG_MAX_LENGTH))
     model_mode: Mapped[str] = mapped_column(
-        String(10), default=MODEL_DEFAULT_MODE,
+        String(10),
+        ForeignKey("available_models.id", name="fk_user_loras_model_mode_available_models"),
+        default=MODEL_DEFAULT_MODE,
     )
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
     storage_path: Mapped[str | None] = mapped_column(String(500), nullable=True)

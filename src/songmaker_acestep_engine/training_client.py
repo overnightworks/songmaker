@@ -45,6 +45,9 @@ TRAINING_SUBMIT_RETRIES: Final[int] = 3
 TRAINING_SUBMIT_RETRY_DELAYS: Final[tuple[float, ...]] = (1.0, 3.0, 10.0)
 TRAINING_DEFAULT_TIMEOUT_SECONDS: Final[float] = 60.0
 TRAINING_STATUS_TIMEOUT_SECONDS: Final[float] = 15.0
+# Loading a model takes minutes. The fork loads under a lock, so a retry would only wait behind
+# the load still running.
+TRAINING_MODEL_INIT_TIMEOUT_SECONDS: Final[float] = 600.0
 
 
 class ScanDatasetResult(BaseModel):
@@ -224,7 +227,9 @@ class AceStepTrainingClient:
     def initialize_model(self, mode: str) -> None:
         model = MODEL_CONFIG_PATHS[mode]
         payload = _InitializeModelRequestPayload(model=model).model_dump()
-        data = self._request_json("/v1/init", payload)
+        data = self._request_json(
+            "/v1/init", payload, timeout=TRAINING_MODEL_INIT_TIMEOUT_SECONDS, retries=1,
+        )
         if data.get("loaded_model") != model:
             raise TrainingResponseError(
                 f"ACE-Step model initialization failed for {model}: {data.get('error', data)}",

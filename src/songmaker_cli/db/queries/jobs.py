@@ -434,8 +434,28 @@ JOB_ERROR_SERVER_RESTARTED: Final = JobVerdict(
 )
 
 
+def queue_wait_start(session: Session, job: Job) -> datetime | None:
+    """Where the queued job's wait bounds start, or None while none applies.
+
+    A voice training waits as long as another one holds the card, so its bounds run only
+    while none does, and from the end of the last one that did. A row names its epochs once
+    its training holds the card: one that only asks for the card holds nobody up, and one
+    that ended while it still waited restarts no other wait. The asking job is left out
+    because its worker has already claimed it as running.
+    """
+    if job.type != JobType.LORA_TRAINING:
+        return job.started_at
+    others = session.query(Job).filter(
+        Job.type == JobType.LORA_TRAINING, Job.id != job.id, Job.train_epochs.is_not(None),
+    )
+    if session.query(others.filter(Job.status == JobStatus.RUNNING).exists()).scalar():
+        return None
+    last_ended = others.with_entities(func.max(Job.completed_at)).scalar()
+    return job.started_at if last_ended is None else max(job.started_at, last_ended)
+
+
 def _queued_verdict(
-    job: Job,
+    waiting_since: datetime | None,
     thresholds: JobStaleThresholds,
     liveness: WorkerLiveness,
     now: datetime,
@@ -448,29 +468,27 @@ def _queued_verdict(
             error_message=message("jobFailure.noWorkerAlive"),
             error_type="no_worker_alive",
         )
+    if waiting_since is None:
+        return None
     if liveness is WorkerLiveness.ALIVE:
         if max_queue_depth is None:
             max_queue_depth = get_settings().max_queue_depth
         full_queue_cutoff = now - timedelta(
             seconds=thresholds.full_queue_bound_seconds(max_queue_depth),
         )
-        if _is_started_stale(job, full_queue_cutoff):
+        if waiting_since < full_queue_cutoff:
             return JobVerdict(
                 error_message=message("jobFailure.queuedFullQueueBound"),
                 error_type="queued_full_queue_bound",
             )
         return None
     age_cutoff = now - timedelta(seconds=thresholds.queued_seconds)
-    if _is_started_stale(job, age_cutoff):
+    if waiting_since < age_cutoff:
         return JobVerdict(
             error_message=message("jobFailure.queuedTooLong"),
             error_type="queued_too_long",
         )
     return None
-
-
-def _is_started_stale(job: Job, cutoff: datetime) -> bool:
-    return job.started_at < cutoff
 
 
 def before_stale_job_recovery_update(_job: Job) -> None:
@@ -649,7 +667,7 @@ def _recover_stale_job(
     status = job.status
     heartbeat_at = job.heartbeat_at
     verdict = _owner_gone_verdict(job, owner_liveness) or _stale_job_verdict(
-        job, thresholds, now, worker_liveness, max_queue_depth,
+        session, job, thresholds, now, worker_liveness, max_queue_depth,
     )
     if verdict is None:
         return False
@@ -666,6 +684,7 @@ def _recover_stale_job(
 
 
 def _stale_job_verdict(
+    session: Session,
     job: Job,
     thresholds: JobStaleThresholds,
     now: datetime,
@@ -674,7 +693,8 @@ def _stale_job_verdict(
 ) -> JobVerdict | None:
     if job.status == JobStatus.QUEUED:
         liveness = liveness_for_job_type(JobType(job.type), worker_liveness)
-        return _queued_verdict(job, thresholds, liveness, now, max_queue_depth)
+        waiting_since = queue_wait_start(session, job)
+        return _queued_verdict(waiting_since, thresholds, liveness, now, max_queue_depth)
     cutoff = now - timedelta(seconds=thresholds.heartbeat_seconds)
     if not _is_heartbeat_stale(job, cutoff):
         return None
