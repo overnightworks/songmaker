@@ -160,6 +160,7 @@ def _preprocessing_polls(clock: _ForkClock, *, advances: bool) -> Callable[[str]
             status="completed" if poll == _POLLS_UNTIL_THE_FORK_FINISHES else "running",
             current=poll if advances else 1,
             total=_POLLS_UNTIL_THE_FORK_FINISHES,
+            num_tensors=3,
         )
 
     return poll_preprocess
