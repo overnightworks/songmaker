@@ -13,7 +13,7 @@ pytestmark = pytest.mark.integration
 
 
 def test_executing_an_unknown_tool_is_a_refused_outcome_not_a_crash():
-    outcome = execute_cowriter_tool(None, None, "delete_everything", {}, session_id=None)
+    outcome = execute_cowriter_tool(None, None, "delete_everything", {}, session_key=None)
 
     assert outcome.is_error is True
     assert outcome.content == "Unknown tool: delete_everything"
@@ -46,7 +46,7 @@ def test_arguments_that_break_the_declaration_are_refused_naming_the_field_befor
     tool_name, arguments, named_field,
 ):
     # No session: a handler that ran would crash, and a commit would too.
-    outcome = execute_cowriter_tool(None, None, tool_name, arguments, session_id=None)
+    outcome = execute_cowriter_tool(None, None, tool_name, arguments, session_key=None)
 
     assert outcome.is_error is True
     assert named_field in outcome.content

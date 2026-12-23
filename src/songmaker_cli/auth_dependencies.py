@@ -10,7 +10,8 @@ would hold a pooled connection for the whole stream.
 from __future__ import annotations
 
 from fastapi import Depends, Request
-from webauth.dependencies import admin_user, current_user
+from webauth.config import installed_web_auth_config
+from webauth.dependencies import admin_user, current_user, session_id_from_request
 from webauth.middleware import is_resource_admission
 from webauth.ports import AuthenticatedUser
 
@@ -18,6 +19,11 @@ from songmaker_cli.refusals import Refusal
 
 get_current_user = current_user
 require_admin = admin_user
+
+
+def asking_session_key(request: Request) -> str | None:
+    """The key the asking browser session's row is found by; None without a session cookie."""
+    return session_id_from_request(request, installed_web_auth_config(request.app))
 
 
 def require_sharing_caller(

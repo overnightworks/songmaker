@@ -326,18 +326,18 @@ def tool_rename_song(
 
 
 def tool_suggest_album_cover(
-    session: Session, user: AuthenticatedUser, album_id: str, *, session_id: str | None,
+    session: Session, user: AuthenticatedUser, album_id: str, *, session_key: str | None,
 ) -> CoverSuggestionRequestResult:
     """Queue one more cover suggestion through the album admission owner.
 
-    ``session_id`` is the browser session that asked; the cover runs as that session's
+    ``session_key`` is the key of the browser session that asked; the cover runs as that session's
     person. A caller without one is refused, because the picture needs a browser login.
     """
-    if session_id is None:
+    if session_key is None:
         raise CowriterToolError(text(SOURCE_LANGUAGE, "coverSuggestionRefusal.browserLogin"))
     try:
         job = request_cover_suggestions(
-            session, album_id, user, session_id=session_id, require_owner=True,
+            session, album_id, user, session_key=session_key, require_owner=True,
         )
     except CoverSuggestionRequestError as exc:
         raise CowriterToolError(str(exc)) from exc

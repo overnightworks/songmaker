@@ -35,7 +35,7 @@ def test_suggest_album_cover_queues_a_cover_job(db_session):
     owner = album_owner(db_session)
 
     result = tools.tool_suggest_album_cover(
-        db_session, owner, album_id="alice-album", session_id=_signed_in(db_session, owner.id),
+        db_session, owner, album_id="alice-album", session_key=_signed_in(db_session, owner.id),
     )
 
     assert result.status == JobStatus.QUEUED
@@ -54,7 +54,7 @@ def test_an_eleventh_cover_suggestion_of_a_day_queues_a_job(db_session):
     db_session.commit()
 
     result = tools.tool_suggest_album_cover(
-        db_session, owner, album_id="alice-album", session_id=_signed_in(db_session, owner.id),
+        db_session, owner, album_id="alice-album", session_key=_signed_in(db_session, owner.id),
     )
 
     assert result.status == JobStatus.QUEUED
@@ -82,7 +82,7 @@ def test_suggest_album_cover_surfaces_the_admission_owner_errors(
 
     with pytest.raises(tools.CowriterToolError, match=message):
         tools.tool_suggest_album_cover(
-            db_session, owner, album_id=album_id, session_id=session_id,
+            db_session, owner, album_id=album_id, session_key=session_id,
         )
 
 
@@ -92,7 +92,7 @@ def test_suggest_album_cover_refuses_a_caller_without_a_browser_session(db_sessi
 
     with pytest.raises(tools.CowriterToolError, match="need a browser login"):
         tools.tool_suggest_album_cover(
-            db_session, owner, album_id="alice-album", session_id=None,
+            db_session, owner, album_id="alice-album", session_key=None,
         )
 
     assert db_session.query(Job).count() == 0

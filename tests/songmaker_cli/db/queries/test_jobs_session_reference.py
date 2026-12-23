@@ -63,7 +63,7 @@ def _add_job_asked_by_the_session(
                 status=status,
                 album_id="alb",
                 user_id="u1",
-                session_id=reference_of(SESSION_ID),
+                session_key=reference_of(SESSION_ID),
                 owner_id=owner_id,
                 **kwargs,
             )
@@ -73,7 +73,7 @@ def _add_job_asked_by_the_session(
 
 def _reference(ctx: AppContext) -> str | None:
     with ctx.db() as session:
-        return session.get(Job, "job").session_id
+        return session.get(Job, "job").session_key
 
 
 @pytest.mark.parametrize(
@@ -133,5 +133,5 @@ def test_a_session_that_ends_keeps_the_job_and_its_suggestions(ctx, ending):
     if ending == "expiry":
         cleanup_sessions(ctx)
     with ctx.db() as session:
-        assert session.get(Job, "job").session_id is None
+        assert session.get(Job, "job").session_key is None
         assert session.get(AlbumCoverSuggestion, "sug") is not None

@@ -10,8 +10,6 @@ from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import ObjectDeletedError
-from webauth.config import installed_web_auth_config
-from webauth.dependencies import session_id_from_request
 from webauth.ports import AuthenticatedUser
 
 from songmaker_cli.agent.backend import TurnCaller, cover_admission
@@ -47,7 +45,7 @@ from songmaker_cli.api_models.cover_suggestions import (
 from songmaker_cli.api_models.songs import ShareKind, UnplayableSongSummary, public_share_url
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
 from songmaker_cli.audio_paths import AudioPathRejectedError
-from songmaker_cli.auth_dependencies import get_current_user
+from songmaker_cli.auth_dependencies import asking_session_key, get_current_user
 from songmaker_cli.constants import (
     COVER_MAX_BYTES,
     COVER_VARIANT_DETAIL,
@@ -494,18 +492,18 @@ def api_create_cover_suggestions(
     session: Session = Depends(get_db_session),
 ) -> JobResponse:
     session.commit()
-    session_id = session_id_from_request(request, installed_web_auth_config(request.app))
-    if session_id is None:
+    session_key = asking_session_key(request)
+    if session_key is None:
         raise Refusal(403, "coverSuggestionRefusal.browserLogin")
     # The route is sync, so its database work stays off the event loop; the library's call is async.
-    refusal = from_thread.run(cover_admission, TurnCaller(request.app, session_id, user))
+    refusal = from_thread.run(cover_admission, TurnCaller(request.app, session_key, user))
     if refusal is not None:
         raise HTTPException(  # unread: token
             503 if refusal.problem is AgentProblem.UNAVAILABLE else 403,
             CoverSuggestionRefusal(problem=refusal.problem).model_dump(),
         )
     try:
-        job = request_cover_suggestions(session, album_id, user, session_id=session_id)
+        job = request_cover_suggestions(session, album_id, user, session_key=session_key)
         record_audit(session, user.id, AuditAction.GENERATE, ResourceType.ALBUM, job.album_id)
         session.commit()
     except CoverSuggestionAlreadyRunningError as exc:
