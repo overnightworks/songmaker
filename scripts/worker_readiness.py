@@ -13,7 +13,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from songmaker_cli.redis_client import RedisConnectionSettings, create_async_redis
+from songmaker_cli.redis_client import create_async_redis
+from songmaker_cli.settings import RedisConnectionSettings
 from songmaker_cli.worker_liveness import (
     WorkerReadinessSettings,
     owner_leases,
@@ -22,8 +23,8 @@ from songmaker_cli.worker_liveness import (
 )
 
 
-async def is_ready(redis_url: str, readiness_file: Path) -> bool:
-    redis = create_async_redis(redis_url)
+async def is_ready(connection: RedisConnectionSettings, readiness_file: Path) -> bool:
+    redis = create_async_redis(connection.redis_url, connection.redis_password)
     try:
         return await worker_is_ready(
             owner_leases(redis), readiness_file, pid_one_start_ticks(),
@@ -32,21 +33,23 @@ async def is_ready(redis_url: str, readiness_file: Path) -> bool:
         await redis.aclose()
 
 
+def _failed_settings(refusal: ValidationError) -> str:
+    """Each refused setting by its variable's name and why, never with its value."""
+    return "; ".join(
+        f"{str(error['loc'][0]).upper()}: {error['msg']}" for error in refusal.errors()
+    )
+
+
 def main() -> int:
     try:
-        redis_url = RedisConnectionSettings().redis_url
-    except ValidationError:
-        print("REDIS_URL is not set", file=sys.stderr)
-        return 1
-
-    try:
+        connection = RedisConnectionSettings()
         readiness_file = WorkerReadinessSettings().worker_readiness_file
-    except ValidationError:
-        print("WORKER_READINESS_FILE is not set", file=sys.stderr)
+    except ValidationError as refusal:
+        print(_failed_settings(refusal), file=sys.stderr)
         return 1
 
     try:
-        ready = asyncio.run(is_ready(redis_url, readiness_file))
+        ready = asyncio.run(is_ready(connection, readiness_file))
     except Exception as exc:
         print(f"Redis connection failed: {exc}", file=sys.stderr)
         return 1

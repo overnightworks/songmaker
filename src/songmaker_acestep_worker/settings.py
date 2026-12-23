@@ -41,6 +41,8 @@ class WorkerSettings(BaseSettings):
 
     worker_id: str
     redis_url: str
+    # The password of the user `redis_url` names; without one the worker sends none.
+    redis_password: SecretStr | None = None
     songmaker_internal_token: SecretStr
     worker_host: str | None = None
     worker_bind_host: str = DEFAULT_WORKER_BIND_HOST

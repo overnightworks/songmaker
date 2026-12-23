@@ -460,6 +460,7 @@ These are set on the worker's container in the platform's `apps/songmaker/aceste
 | `WORKER_BIND_HOST` | `127.0.0.1` | Address the worker's FastAPI app listens on; the platform's Deployment and the test stack set `0.0.0.0` so the web container reaches it |
 | `WORKER_PORT` | 8001 | Port the worker's FastAPI app listens on |
 | `REDIS_URL` | (required) | Redis URL for heartbeat publishing |
+| `redis_password` (file `/run/secrets/redis_password`) | None | The password of the user `REDIS_URL` names. Without the file the worker sends none; a named user that Redis refuses ends the start with Redis' authentication error. |
 | `CONTROL_PLANE_URL` | None | Songmaker web URL for worker registration. If unset, registration is skipped. |
 | `songmaker_internal_token` (file `/run/secrets/songmaker_internal_token`) | (required, non-empty) | Shared secret for control-plane auth. The worker refuses to start without it, and every route except `/health` checks it in the `X-Internal-Token` header (see "How Songmaker Uses ACE-Step"). |
 | `VRAM_BUDGET_GB` | 24.0 | VRAM budget in GB. Passed to the ACE-Step subprocess as `MAX_CUDA_VRAM`. Lower values (e.g. 22 on a 24 GB card) cause ACE-Step to auto-fall-back to CPU VAE decode during xl-turbo generation, which is ~100x slower than GPU — raise the budget if the admin panel shows very slow xl-turbo generations at ~0% GPU util. |
