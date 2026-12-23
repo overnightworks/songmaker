@@ -190,7 +190,7 @@ async function openAdminVoices(page: Page): Promise<Locator> {
 	return section;
 }
 
-test('the Voices override proves create, mode binding, adapter effect, deletion, waiting, progress, ready, failed, limits and admin visibility at desktop and 375px', async ({
+test('the Voices override proves create, mode binding, adapter effect, a failed retraining, deletion, waiting, progress, ready, failed, limits and admin visibility at desktop and 375px', async ({
 	page,
 	request,
 	isMobile
@@ -286,6 +286,25 @@ test('the Voices override proves create, mode binding, adapter effect, deletion,
 			await readGeneratedWav(request, baselineTake)
 		);
 
+		const retrainedCard = page.locator('.lora-card').filter({ hasText: voiceName });
+		await expandVoice(retrainedCard);
+		await addUploadedSample(retrainedCard, FAILED_TRAINING_CAPTION, 'failed e2e lyrics', 4);
+		await retrainedCard
+			.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
+			.click();
+		const noMemory = words['voiceFailure.gpuOutOfMemory']({ model: 'SFT' });
+		await expect(retrainedCard).toContainText(noMemory, { timeout: 40_000 });
+		await page.reload();
+		await expandVoice(retrainedCard);
+		await expect(retrainedCard).toContainText(noMemory);
+		await expect(
+			retrainedCard.getByText(words['voicesPage.statusReady'], { exact: true })
+		).toBeVisible();
+		const keptState = await readVoice(request, createdVoice.id);
+		expect(keptState.status).toBe('ready');
+		expect(keptState.storage_path).toBe(readyVoice.storage_path);
+		expect((await readJob(request, trainingJobId(keptState))).status).toBe('failed');
+
 		await page.goto(`/album/${adapterSong.albumId}/${adapterSong.songSlug}`);
 		await expect(page.getByRole('heading', { name: /E2E With Voice/ })).toBeVisible();
 		if (isMobile) {
@@ -379,7 +398,6 @@ test('the Voices override proves create, mode binding, adapter effect, deletion,
 		).toBeVisible({
 			timeout: 15_000
 		});
-		const noMemory = words['voiceFailure.gpuOutOfMemory']({ model: 'SFT' });
 		await expect(failedVoice.card).toContainText(noMemory);
 		const failedState = await readVoice(request, failedVoice.id);
 		expect(failedState.status).toBe('failed');
