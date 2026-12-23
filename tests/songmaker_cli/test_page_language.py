@@ -8,10 +8,10 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from support.issuer_slot import Person
 from support.oidc_world import World
+from support.stored_sessions import change_session, stored_sessions
 from support.web_app import TEST_ORIGIN, make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.constants import SIGNED_OUT_PATH
-from songmaker_cli.db.models import UserSession
 from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER, PageShell, PageShellError
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.words import SOURCE_LANGUAGE, Language, text
@@ -78,7 +78,8 @@ def test_the_shell_follows_the_browser_among_the_offered_languages(
 
 def _store_account_language(factory, language: str) -> None:
     with factory() as session:
-        session.query(UserSession).update({UserSession.account_language: language})
+        [stored] = stored_sessions(session)
+        change_session(session, stored.key, account_language=language)
         session.commit()
 
 

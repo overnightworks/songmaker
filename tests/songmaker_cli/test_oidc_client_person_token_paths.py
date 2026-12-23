@@ -29,7 +29,6 @@ from songmaker_cli.db.models import (
     Album,
     ChatMessage,
     Job,
-    UserSession,
 )
 from songmaker_cli.db.queries.resource_events import create_generation_created_event
 from songmaker_cli.redis_client import SlotReleases
@@ -63,7 +62,7 @@ def test_t1_a_members_token_lists_only_their_songs_and_makes_the_account_without
     assert [song["title"] for song in second.json()["items"]] == ["Song alices"]
     assert token_world.users().count((TokenWorld.ALICE, "alice", "user")) == 1
     assert token_world.audits().count((None, "create", "user", TokenWorld.ALICE)) == 1
-    assert token_world.rows(UserSession, "id") == []
+    assert token_world.sessions() == []
 
 
 def test_t2_a_token_reaches_its_own_take_file_and_not_anothers(token_world: TokenWorld) -> None:
@@ -187,7 +186,7 @@ def _a_session_of_bob(token_world: TokenWorld) -> tuple:
         seed_user(session, "bob", user_id=TokenWorld.BOB)
         session.commit()
     sign_in_as(token_world.client, "bob")
-    return token_world.rows(UserSession, "id", "user_id", "expires_at")
+    return token_world.sessions()
 
 
 def test_t10_a_token_beside_a_valid_cookie_decides_and_leaves_the_session_alone(
@@ -198,7 +197,7 @@ def test_t10_a_token_beside_a_valid_cookie_decides_and_leaves_the_session_alone(
     response = token_world.client.get("/api/auth/me", headers=token_world.bearer(TokenWorld.ALICE))
 
     assert response.json()["id"] == TokenWorld.ALICE
-    assert token_world.rows(UserSession, "id", "user_id", "expires_at") == session_before
+    assert token_world.sessions() == session_before
 
 
 def test_t19_a_token_write_beside_another_persons_cookie_belongs_to_the_token(
@@ -213,7 +212,7 @@ def test_t19_a_token_write_beside_another_persons_cookie_belongs_to_the_token(
     assert response.status_code == 200
     assert token_world.albums() == [("Alices", TokenWorld.ALICE)]
     assert (TokenWorld.ALICE, "create", "album", response.json()["id"]) in token_world.audits()
-    assert token_world.rows(UserSession, "id", "user_id", "expires_at") == session_before
+    assert token_world.sessions() == session_before
 
 
 @pytest.mark.parametrize(
@@ -394,7 +393,7 @@ def test_t17_a_failing_admission_is_a_500_with_no_account_and_no_session(
     response = token_world.client.get("/api/songs", headers=token_world.bearer())
 
     assert response.status_code == 500
-    assert (token_world.users(), token_world.audits(), token_world.rows(UserSession, "id")) == (
+    assert (token_world.users(), token_world.audits(), token_world.sessions()) == (
         [], [], [],
     )
 

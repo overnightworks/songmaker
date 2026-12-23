@@ -6,12 +6,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from support.stored_sessions import change_session, end_session, reference_of, store_session
 from support.web_app import make_app_context, make_fake_redis
 from tandem import Liveness
 
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.db.models import Album, AlbumCoverSuggestion, Job, User, UserSession
-from songmaker_cli.db.queries.auth import delete_expired_sessions, delete_session
+from songmaker_cli.db.models import Album, AlbumCoverSuggestion, Job, User
 from songmaker_cli.db.queries.jobs import (
     JobStatusUpdate,
     recover_jobs_of_dead_owners,
@@ -19,7 +19,7 @@ from songmaker_cli.db.queries.jobs import (
 )
 from songmaker_cli.job_timing import JOB_HEARTBEAT_STALE_THRESHOLD_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.lifecycle import reap_stale_jobs
+from songmaker_cli.lifecycle import cleanup_sessions, reap_stale_jobs
 from songmaker_cli.worker_liveness import JobOwnerStamp
 
 pytestmark = pytest.mark.integration
@@ -37,13 +37,7 @@ def ctx(tmp_path: Path, pg_factory) -> AppContext:
         session.add(User(id="u1", username="u1", role="user"))
         session.flush()
         session.add(Album(id="alb", title="A", artist="B", created_by="u1"))
-        session.add(
-            UserSession(
-                id=SESSION_ID,
-                user_id="u1",
-                expires_at=NOW + timedelta(days=1),
-            )
-        )
+        store_session(session, "u1", SESSION_ID, expires_at=NOW + timedelta(days=1))
         session.commit()
     return make_app_context(
         db=pg_factory,
@@ -69,7 +63,7 @@ def _add_job_asked_by_the_session(
                 status=status,
                 album_id="alb",
                 user_id="u1",
-                session_id=SESSION_ID,
+                session_id=reference_of(SESSION_ID),
                 owner_id=owner_id,
                 **kwargs,
             )
@@ -99,7 +93,7 @@ def test_a_job_that_goes_on_running_keeps_its_session(ctx):
     with ctx.db() as session:
         update_job_status(session, "job", JobStatusUpdate(JobStatus.RUNNING))
         session.commit()
-    assert _reference(ctx) == SESSION_ID
+    assert _reference(ctx) == reference_of(SESSION_ID)
 
 
 def test_the_recovery_of_a_dead_owner_clears_the_session(ctx):
@@ -129,12 +123,15 @@ def test_a_session_that_ends_keeps_the_job_and_its_suggestions(ctx, ending):
                 png_path="p.png",
             )
         )
-        session.query(UserSession).update({"expires_at": datetime(2000, 1, 1, tzinfo=timezone.utc)})
+        change_session(
+            session, reference_of(SESSION_ID),
+            expires_at=datetime(2000, 1, 1, tzinfo=timezone.utc),
+        )
         if ending == "logout":
-            delete_session(session, SESSION_ID)
-        else:
-            delete_expired_sessions(session)
+            end_session(session, reference_of(SESSION_ID))
         session.commit()
+    if ending == "expiry":
+        cleanup_sessions(ctx)
     with ctx.db() as session:
         assert session.get(Job, "job").session_id is None
         assert session.get(AlbumCoverSuggestion, "sug") is not None

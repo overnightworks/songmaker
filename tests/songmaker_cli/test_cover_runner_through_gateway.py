@@ -45,6 +45,7 @@ from support.cowriter_gateway import (
 from support.image_files import image_bytes
 from support.issuer_slot import Person
 from support.log_fields import logged_field_values
+from support.stored_sessions import change_session, end_session, reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 from support.xmp_packet import read_digital_source_type
 from tandem import StoreError
@@ -58,10 +59,10 @@ from songmaker_cli.db.models import (
     Job,
     Song,
     User,
-    UserSession,
     Version,
 )
 from songmaker_cli.job_types import JobStatus
+from songmaker_cli.lifecycle import cleanup_sessions
 from songmaker_cli.oidc_client import normalised_oidc_issuer
 
 pytestmark = pytest.mark.integration
@@ -236,19 +237,18 @@ def _remove_from_the_api_group(world: CoverWorld, _job_id: str) -> None:
 
 def _log_out(world: CoverWorld, _job_id: str) -> None:
     with world.factory() as session:
-        session.query(UserSession).filter_by(id=world.stack.session_id).delete()
+        end_session(session, reference_of(world.stack.session_id))
         session.commit()
 
 
 def _let_the_session_expire(world: CoverWorld, _job_id: str) -> None:
-    from songmaker_cli.db.queries.auth import delete_expired_sessions
-
     with world.factory() as session:
-        row = session.get(UserSession, world.stack.session_id)
-        row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        change_session(
+            session, reference_of(world.stack.session_id),
+            expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+        )
         session.commit()
-        delete_expired_sessions(session)
-        session.commit()
+    cleanup_sessions(world.client.app.state.ctx)
 
 
 def _forget_the_session_as_before_the_deploy(world: CoverWorld, job_id: str) -> None:
@@ -747,7 +747,7 @@ def test_the_co_writers_cover_runs_as_the_turns_session_and_completes(world):
 
     world.run_next()
 
-    assert asked_from == world.stack.session_id
+    assert asked_from == reference_of(world.stack.session_id)
     assert world.job(job_id).status == JobStatus.COMPLETED
     [request] = world.picture_requests()
     fingerprint = json.loads(request.content)["user"]

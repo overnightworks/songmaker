@@ -7,10 +7,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from support.stored_sessions import change_session, read_session, reference_of
 from support.web_app import make_test_app, seed_user, sign_in_as
 from webauth.config import installed_web_auth_config
-
-from songmaker_cli.db.models import UserSession
 
 pytestmark = pytest.mark.integration
 
@@ -53,13 +52,11 @@ def test_me_unauthenticated(client: TestClient) -> None:
 def test_me_persists_renewal_without_reissuing_browser_cookie(client: TestClient) -> None:
     """defect:#1590: GET renewal survives in a fresh DB transaction."""
     _seed_admin(client)
-    sign_in_as(client, "admin")
+    key = reference_of(sign_in_as(client, "admin").session_id)
     old_expiry = datetime.now(timezone.utc) + timedelta(hours=1)
     factory = client.app.state.ctx.db
     with factory.begin() as db:
-        record = db.query(UserSession).one()
-        session_id = record.id
-        record.expires_at = old_expiry
+        change_session(db, key, expires_at=old_expiry)
 
     before = datetime.now(timezone.utc)
     response = client.get("/api/auth/me")
@@ -70,7 +67,7 @@ def test_me_persists_renewal_without_reissuing_browser_cookie(client: TestClient
     assert "set-cookie" not in response.headers
     idle = timedelta(seconds=installed_web_auth_config(client.app).session_lifetime.idle_seconds)
     with factory() as db:
-        expiry = db.get(UserSession, session_id).expires_at.replace(tzinfo=timezone.utc)
+        expiry = read_session(db, key).expires_at.replace(tzinfo=timezone.utc)
         whole_second = timedelta(seconds=1)  # the library reads the clock in whole seconds
         assert before + idle - whole_second <= expiry <= after + idle
         assert expiry > old_expiry

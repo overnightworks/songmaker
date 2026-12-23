@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from support.issuer_slot import RealmIssuer, a_fake_issuer
 from support.realm import LOGIN_GROUP
+from support.stored_sessions import StoredSession, stored_sessions
 from support.web_app import TEST_ORIGIN, make_test_app, seed_user
 
 from songmaker_cli.db.models import Album, AuditLog, Generation, Song, User, Version
@@ -78,6 +79,10 @@ class TokenWorld:
                 AuditLog, "user_id", "action", "resource_type", "resource_id",
             )
         ]
+
+    def sessions(self) -> list[StoredSession]:
+        with self.factory() as session:
+            return stored_sessions(session)
 
     def albums(self) -> list[tuple[str, str | None]]:
         return self.rows(Album, "title", "created_by")

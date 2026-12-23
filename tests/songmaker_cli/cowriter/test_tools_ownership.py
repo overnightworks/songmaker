@@ -9,11 +9,10 @@ import pytest
 from agents.backend.fake_gateway import completion
 from agents.tools import Principal
 from support.cowriter_gateway import attach_cowriter_gateway
-from support.session_ids import a_session_id
+from support.stored_sessions import reference_of, store_session
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli.agent.tools import CallingTurn, bound_to_turn, cowriter_hand_tools
-from songmaker_cli.auth_stores import DatabaseSessionRecordStore
 from songmaker_cli.cowriter import acting_user as auth
 from songmaker_cli.cowriter.tools import COWRITER_TOOLS, execute_cowriter_tool
 from songmaker_cli.db.models import (
@@ -23,13 +22,14 @@ from songmaker_cli.db.models import (
     Score,
     Song,
     User,
-    UserSession,
     UserSongWork,
     Version,
 )
 from songmaker_cli.job_types import JobStatus, JobType
 
 pytestmark = pytest.mark.integration
+
+_ACTOR_SESSION_ID = "actor-session"
 
 
 @pytest.fixture
@@ -60,9 +60,9 @@ def ownership_factory(pg_factory):
                 value={"bpm_detected": 96.0},
             ))
         now = datetime.now(timezone.utc)
-        DatabaseSessionRecordStore(session).create(
-            "actor", session_id=a_session_id(), now=now, expires_at=now + timedelta(hours=1),
-            refresh_token=None, id_token=None, account_language=None, account_theme=None,
+        store_session(
+            session, "actor", _ACTOR_SESSION_ID,
+            created_at=now, expires_at=now + timedelta(hours=1),
         )
         session.commit()
     return factory
@@ -74,11 +74,6 @@ def _running_chat_job_id(factory) -> str:
         session.add(job)
         session.commit()
         return job.id
-
-
-def _actor_session_id(factory) -> str:
-    with factory() as session:
-        return session.query(UserSession).filter_by(user_id="actor").one().id
 
 
 VERDICT_TOOL = "save_coherence_verdict"
@@ -111,13 +106,14 @@ def _dispatch_ownership_tool(factory, monkeypatch, route, name, arguments):
     if route == "hand-tool":
         hand_tool = next(t for t in cowriter_hand_tools(factory) if t.declaration.name == name)
         principal = Principal(iss="issuer.test", sub="actor")
-        with bound_to_turn(CallingTurn(_actor_session_id(factory), _running_chat_job_id(factory))):
+        turn = CallingTurn(reference_of(_ACTOR_SESSION_ID), _running_chat_job_id(factory))
+        with bound_to_turn(turn):
             result = asyncio.run(hand_tool.handler(principal, arguments))
         return result.is_error, result.content if result.is_error else json.loads(result.content)
     with factory() as session:
         result = execute_cowriter_tool(
             session, auth.load_user(session, "actor"), name, arguments,
-            session_id=_actor_session_id(factory),
+            session_id=reference_of(_ACTOR_SESSION_ID),
         )
     return result.is_error, result.content if result.is_error else json.loads(result.content)
 

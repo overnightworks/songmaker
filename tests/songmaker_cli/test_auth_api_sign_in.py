@@ -14,14 +14,16 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from httpx import Response
+from support.cowriter_gateway import held_session_id
 from support.issuer_slot import Person
 from support.mcp_world import MCP_ENVIRONMENT
 from support.oidc_client import TEST_CLIENT_SECRET
 from support.oidc_world import World
 from support.realm import REALM_ENVIRONMENT
+from support.stored_sessions import change_session
 from support.web_app import TEST_ORIGIN, make_test_app, sign_in_as, web_client
 
-from songmaker_cli.db.models import USERNAME_MAX_LENGTH, AuditLog, UserSession
+from songmaker_cli.db.models import USERNAME_MAX_LENGTH, AuditLog
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 
 pytestmark = pytest.mark.integration
@@ -224,9 +226,8 @@ def test_a_refusal_without_the_page_shell_answers_the_json_failure(oidc_world: W
     assert oidc_world.session_count() == 0
 
 
-def _session_ids(oidc_world: World) -> set[str]:
-    with oidc_world.factory() as session:
-        return {row.id for row in session.query(UserSession)}
+def _session_keys(oidc_world: World) -> set[str]:
+    return {stored.key for stored in oidc_world.sessions()}
 
 
 def test_signing_in_past_the_session_limit_keeps_only_the_limit_and_the_newest_works(
@@ -246,11 +247,11 @@ def test_signing_in_past_the_session_limit_keeps_only_the_limit_and_the_newest_w
 
 def test_signing_in_again_in_the_same_browser_ends_its_previous_session(oidc_world: World) -> None:
     oidc_world.sign_in(_member())
-    before = _session_ids(oidc_world)
+    before = _session_keys(oidc_world)
 
     oidc_world.sign_in(_member())
 
-    after = _session_ids(oidc_world)
+    after = _session_keys(oidc_world)
     assert len(after) == 1
     assert not before & after
 
@@ -315,8 +316,8 @@ def _same_origin() -> dict[str, str]:
 
 
 def _stored_id_token(oidc_world: World) -> str:
-    with oidc_world.factory() as session:
-        return session.query(UserSession).one().id_token.get_secret_value()
+    [stored] = oidc_world.sessions()
+    return stored.id_token.get_secret_value()
 
 
 def _hidden_fields(page: Response) -> dict[str, str]:
@@ -383,8 +384,9 @@ def test_logging_out_without_a_session_still_clears_the_cookie_and_posts_no_hint
 def test_logging_out_a_row_from_before_the_upgrade_posts_no_hint(oidc_world: World) -> None:
     """E1, cell 22."""
     oidc_world.sign_in(_member())
+    [stored] = oidc_world.sessions()
     with oidc_world.factory() as session:
-        session.query(UserSession).one().stored_id_token = None
+        change_session(session, stored.key, id_token=None)
         session.commit()
 
     response = oidc_world.client.post(SIGN_IN_PATHS.logout_path, headers=_same_origin())
@@ -683,8 +685,8 @@ def test_the_refresh_token_is_stored_with_the_session_and_reaches_no_log_or_resp
 def test_a_sign_in_keeps_the_issued_refresh_token_in_the_session_row(oidc_world: World) -> None:
     oidc_world.sign_in(_member())
 
-    with oidc_world.factory() as session:
-        stored = session.query(UserSession).one().refresh_token
+    [session_row] = oidc_world.sessions()
+    stored = session_row.refresh_token
     (issued,) = oidc_world.issuer.refresh_tokens
     assert stored is not None
     assert stored.get_secret_value() == issued
@@ -697,8 +699,8 @@ def test_a_sign_in_keeps_the_id_token_in_the_session_row_and_sets_only_the_sessi
     """acceptance 1, cell 16."""
     response = oidc_world.sign_in(_member())
 
-    with oidc_world.factory() as session:
-        stored = session.query(UserSession).one().id_token
+    [session_row] = oidc_world.sessions()
+    stored = session_row.id_token
     assert stored is not None
     assert stored.get_secret_value().count(".") == 2
     assert "eyJ" not in repr(stored)
@@ -723,8 +725,8 @@ def test_a_sign_in_keeps_the_theme_of_the_id_token_in_the_session_row(
     response = oidc_world.callback(person, oidc_world.start(), claims=person.claims | claimed)
 
     assert response.status_code == 303
-    with oidc_world.factory() as session:
-        assert session.query(UserSession).one().account_theme == stored
+    [session_row] = oidc_world.sessions()
+    assert session_row.account_theme == stored
 
 
 def test_the_id_token_is_in_no_log_and_no_url_of_the_sign_in_and_the_sign_out(
@@ -795,8 +797,7 @@ def test_a_cookie_with_a_bare_session_hmac_is_refused_even_for_a_live_session(
     from support.web_app import TEST_SECRET
 
     oidc_world.sign_in(_member())
-    with oidc_world.factory() as session:
-        session_id = session.query(UserSession).one().id
+    session_id = held_session_id(oidc_world.client)
     legacy_signature = hmac.new(TEST_SECRET, session_id.encode(), hashlib.sha256).hexdigest()
     old = web_client(
         oidc_world.client.app,

@@ -6,9 +6,15 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import delete, text
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
-from support.session_ids import a_session_id
+from support.stored_sessions import (
+    a_session_id,
+    end_session,
+    read_session,
+    reference_of,
+    store_session,
+)
 from support.web_app import make_authenticated_user
 
 from songmaker_cli import cover_suggestions
@@ -16,7 +22,7 @@ from songmaker_cli.cover_suggestions import (
     CoverSuggestionSessionEndedError,
     request_cover_suggestions,
 )
-from songmaker_cli.db.models import Album, Job, User, UserSession
+from songmaker_cli.db.models import Album, Job, User
 from songmaker_cli.db.queries import jobs as job_queries
 from songmaker_cli.db.queries.auth import renew_session
 from songmaker_cli.db.queries.jobs import (
@@ -39,16 +45,13 @@ def test_a_reaper_that_loses_its_race_leaves_the_competitors_row_and_session(
     with pg_factory() as session:
         session.add(User(id="reaper-user", username="reaper-user"))
         session.flush()
-        asking_session = UserSession(
-            id=a_session_id(), user_id="reaper-user", expires_at=now + timedelta(days=1),
-        )
-        session.add(asking_session)
-        session.flush()
-        job = create_job(session, JobType.COVER, session_id=asking_session.id)
+        asking_session_id = a_session_id()
+        store_session(session, "reaper-user", asking_session_id, expires_at=now + timedelta(days=1))
+        job = create_job(session, JobType.COVER, session_id=reference_of(asking_session_id))
         update_job_status(session, job.id, JobStatusUpdate(JobStatus.RUNNING))
         job.heartbeat_at = now - timedelta(hours=1)
         session.commit()
-        job_id, asking_session_id = job.id, asking_session.id
+        job_id = job.id
 
     def competing_heartbeat(candidate: Job) -> None:
         if candidate.id == job_id:
@@ -66,7 +69,7 @@ def test_a_reaper_that_loses_its_race_leaves_the_competitors_row_and_session(
         job = session.get(Job, job_id)
         assert job.status == JobStatus.RUNNING
         assert job.heartbeat_at > now - timedelta(minutes=1)
-        assert job.session_id == asking_session_id
+        assert job.session_id == reference_of(asking_session_id)
 
 
 def test_an_ended_session_is_refused_on_postgresql_without_a_job_or_log_trace(
@@ -84,7 +87,7 @@ def test_an_ended_session_is_refused_on_postgresql_without_a_job_or_log_trace(
     with pg_factory() as session:
         with pytest.raises(CoverSuggestionSessionEndedError) as refusal:
             request_cover_suggestions(
-                session, "pg-album", asker, session_id=ended_session_id,
+                session, "pg-album", asker, session_id=reference_of(ended_session_id),
             )
         session.rollback()
 
@@ -99,13 +102,11 @@ def _seed_asker_with_a_live_session(pg_factory) -> str:
         session.add(User(id="asker", username="asker"))
         session.flush()
         session.add(Album(id="pg-album", title="T", artist="A", created_by="asker"))
-        asking = UserSession(
-            id=a_session_id(), user_id="asker",
-            expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-        )
-        session.add(asking)
+        asking_id = a_session_id()
+        expires_at = datetime.now(timezone.utc) + timedelta(days=1)
+        store_session(session, "asker", asking_id, expires_at=expires_at)
         session.commit()
-        return asking.id
+        return asking_id
 
 
 def test_a_logout_cannot_delete_the_session_before_the_job_that_references_it_is_written(
@@ -113,27 +114,27 @@ def test_a_logout_cannot_delete_the_session_before_the_job_that_references_it_is
 ) -> None:
     asking_id = _seed_asker_with_a_live_session(pg_factory)
     real_create_job = cover_suggestions.create_job
-    delete_the_asking_session = delete(UserSession).where(UserSession.id == asking_id)
 
     def create_job_after_a_logout_attempt(*args, **kwargs):
         with pg_factory() as logout:
             logout.execute(text("SET LOCAL lock_timeout = '300ms'"))
             with pytest.raises(OperationalError):
-                logout.execute(delete_the_asking_session)
+                end_session(logout, reference_of(asking_id))
         return real_create_job(*args, **kwargs)
 
     monkeypatch.setattr(cover_suggestions, "create_job", create_job_after_a_logout_attempt)
 
     with pg_factory() as admitting:
         job = request_cover_suggestions(
-            admitting, "pg-album", make_authenticated_user("asker"), session_id=asking_id,
+            admitting, "pg-album", make_authenticated_user("asker"),
+            session_id=reference_of(asking_id),
         )
         admitting.commit()
         job_id = job.id
 
     with pg_factory() as session:
-        assert session.get(Job, job_id).session_id == asking_id
-        session.execute(delete(UserSession).where(UserSession.id == asking_id))
+        assert session.get(Job, job_id).session_id == reference_of(asking_id)
+        end_session(session, reference_of(asking_id))
         session.commit()
         assert session.get(Job, job_id).session_id is None
 
@@ -144,13 +145,16 @@ def test_a_session_renews_while_a_cover_admission_is_still_uncommitted(pg_factor
 
     with pg_factory() as admitting:
         request_cover_suggestions(
-            admitting, "pg-album", make_authenticated_user("asker"), session_id=asking_id,
+            admitting, "pg-album", make_authenticated_user("asker"),
+            session_id=reference_of(asking_id),
         )
         with pg_factory() as renewing:
             renewing.execute(text("SET LOCAL lock_timeout = '300ms'"))
-            assert renew_session(renewing, asking_id, expires_at=renewed_until) is True
+            assert renew_session(
+                renewing, reference_of(asking_id), expires_at=renewed_until,
+            ) is True
             renewing.commit()
         admitting.rollback()
 
     with pg_factory() as session:
-        assert session.get(UserSession, asking_id).expires_at == renewed_until
+        assert read_session(session, reference_of(asking_id)).expires_at == renewed_until
