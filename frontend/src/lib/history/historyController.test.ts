@@ -29,6 +29,7 @@ import {
 	fakePage,
 	followBeforeNavigate,
 	holdRouteLoads,
+	holdShallowWrites,
 	landed,
 	reportedNavigations,
 	startFakeRouter
@@ -806,6 +807,26 @@ describe('route convergence after a landing', () => {
 		newerRouteLoaded();
 		await newerMounted;
 		expect(standingHistoryEntry()).toEqual(dialog);
+	});
+
+	it('a mount behind a write still queued waits for it, leaving the entries below as they are', async () => {
+		const albumA = standingHistoryEntry();
+		const olderMounted = navigateTo(location.href, { replace: true, reset: false, state: {} });
+		const releaseWrites = holdShallowWrites();
+		const albumB = pushEntry('/album/b', {});
+		const dialog = pushEntry('/album/b', {}, 'confirm-dialog');
+		vi.mocked(goto).mockClear();
+
+		const newerMounted = remountOverStandingEntry('/album/b', {});
+		await olderMounted;
+
+		expect(goto).not.toHaveBeenCalled();
+		expect(standingHistoryEntry()).toEqual(albumA);
+		await releaseWrites();
+		await newerMounted;
+		expect(standingHistoryEntry()).toEqual(dialog);
+		await pressBack();
+		expect(standingHistoryEntry()).toEqual(albumB);
 	});
 
 	function navigationTo(pathname: string): NavigationTarget {
