@@ -24,6 +24,7 @@ from types import ModuleType
 
 import boto3
 import pytest
+from botocore.config import Config
 from botocore.response import StreamingBody
 
 from songmaker_cli import audio_paths, queue_streams
@@ -53,6 +54,13 @@ def configured_bucket() -> str:
 
 def an_object_store() -> ObjectStore:
     return ObjectStore(configured_bucket())
+
+
+def write_object(key: str, body: bytes, *, content_type: str) -> None:
+    """Place an object in the run's bucket."""
+    boto3.client("s3", config=Config(s3={"addressing_style": "path"})).put_object(
+        Bucket=configured_bucket(), Key=key, Body=body, ContentType=content_type,
+    )
 
 
 def _point_at_loopback_port(monkeypatch: pytest.MonkeyPatch, port: int) -> ObjectStore:

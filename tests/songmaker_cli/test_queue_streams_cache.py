@@ -8,7 +8,12 @@ from pathlib import Path
 
 import pytest
 from logline.testing import captured
-from support.object_store import AgedObjectStore, an_aged_object_store, isolate_queue_stream_keys
+from support.object_store import (
+    AgedObjectStore,
+    an_aged_object_store,
+    isolate_queue_stream_keys,
+    write_object,
+)
 from support.web_app import SettledFakeAsyncRedis, make_app_context, make_fake_redis
 
 from songmaker_cli import queue_streams
@@ -59,7 +64,7 @@ def _snapshot_keys(snapshot_id: str) -> set[str]:
 
 def _plant(ctx: AppContext, name: str, age: timedelta, size: int = 1) -> str:
     key = f"{queue_streams.QUEUE_STREAM_KEY_PREFIX}{name}"
-    ctx.object_store.put_bytes(key, b"x" * size, content_type="application/octet-stream")
+    write_object(key, b"x" * size, content_type="application/octet-stream")
     _aged_store(ctx).age(key, age)
     return key
 
@@ -79,12 +84,12 @@ def _plant_snapshot(
         "windowed": False,
         **legacy_fields,
     }
-    ctx.object_store.put_bytes(
+    write_object(
         queue_stream_manifest_object_key(snapshot_id),
         json.dumps(record).encode(),
         content_type="application/json",
     )
-    ctx.object_store.put_bytes(
+    write_object(
         queue_stream_audio_object_key(snapshot_id), b"\xff\xfb\x90\x00" * 100,
         content_type="audio/mpeg",
     )
@@ -122,7 +127,7 @@ def test_the_sweep_removes_the_objects_of_a_snapshot_whose_record_is_unreadable(
     ctx, unreadable_record: bytes,
 ) -> None:
     _plant_snapshot(ctx, OTHER_SNAPSHOT_ID, expires_in=timedelta(hours=1))
-    ctx.object_store.put_bytes(
+    write_object(
         queue_stream_manifest_object_key(OTHER_SNAPSHOT_ID), unreadable_record,
         content_type="application/json",
     )

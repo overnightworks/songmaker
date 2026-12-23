@@ -14,6 +14,7 @@ from support.object_store import (
     a_store_that_refuses_every_call,
     a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
+    write_object,
 )
 from support.reference_api_world import (
     AUDIO_BYTES,
@@ -44,7 +45,7 @@ def test_a_reference_whose_object_exists_is_served_from_the_bucket(
     signed_in_to_store, object_store: ObjectStore,
 ) -> None:
     client = signed_in_to_store(object_store)
-    reference_id = seed_reference_held_in(client, object_store, (CLAIM, BUCKET))
+    reference_id = seed_reference_held_in(client, (CLAIM, BUCKET))
 
     response = client.get(audio_path(reference_id))
 
@@ -57,7 +58,7 @@ def test_a_range_of_a_reference_in_the_bucket_is_answered_206_and_a_range_beyond
     signed_in_to_store, object_store: ObjectStore,
 ) -> None:
     client = signed_in_to_store(object_store)
-    reference_id = seed_reference_held_in(client, object_store, (BUCKET,))
+    reference_id = seed_reference_held_in(client, (BUCKET,))
 
     partial = client.get(audio_path(reference_id), headers={"Range": "bytes=2-5"})
     beyond = client.get(
@@ -74,7 +75,7 @@ def test_a_reference_without_an_object_is_served_from_the_claim(
     signed_in_to_store, object_store: ObjectStore,
 ) -> None:
     client = signed_in_to_store(object_store)
-    reference_id = seed_reference_held_in(client, object_store, (CLAIM,))
+    reference_id = seed_reference_held_in(client, (CLAIM,))
 
     response = client.get(audio_path(reference_id))
 
@@ -86,7 +87,7 @@ def test_a_reference_with_neither_object_nor_file_is_not_found(
     signed_in_to_store, object_store: ObjectStore,
 ) -> None:
     client = signed_in_to_store(object_store)
-    reference_id = seed_reference_held_in(client, object_store, ())
+    reference_id = seed_reference_held_in(client, ())
 
     assert client.get(audio_path(reference_id)).status_code == 404
 
@@ -104,7 +105,7 @@ def test_an_unreachable_store_answers_the_owner_503_and_a_non_owner_404(
 ) -> None:
     store = an_unreachable_object_store(monkeypatch)
     client = signed_in_to_store(store)
-    reference_id = seed_reference_held_in(client, store, (CLAIM,))
+    reference_id = seed_reference_held_in(client, (CLAIM,))
 
     assert signed_in_as(client, person).get(audio_path(reference_id)).status_code == status_code
 
@@ -115,7 +116,7 @@ def test_a_reference_row_naming_another_persons_directory_is_not_found_and_not_s
     client = signed_in_to_store(object_store)
     foreign_path = "other-id/refs/foreign.wav"
     reference_id = seed_reference(client, "owner-id", "foreign.wav", storage_path=foreign_path)
-    object_store.put_bytes(
+    write_object(
         stored_file_key(foreign_path), BUCKET_AUDIO_BYTES, content_type="audio/wav",
     )
 
@@ -143,7 +144,7 @@ def test_deleting_a_reference_removes_its_file_from_every_place_that_holds_it(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     client = signed_in_to_store(object_store)
-    reference_id = seed_reference_held_in(client, object_store, places)
+    reference_id = seed_reference_held_in(client, places)
     object_key = reference_object_key(client, reference_id)
 
     with caplog.at_level(logging.INFO):
@@ -176,7 +177,7 @@ def test_a_store_that_cannot_delete_leaves_the_row_gone_the_claim_clean_and_the_
     refused_keys: list[str] = []
     with refusing_store(monkeypatch, refused_keys) as store:
         client = signed_in_to_store(store)
-        reference_id = seed_reference_held_in(client, store, (CLAIM,))
+        reference_id = seed_reference_held_in(client, (CLAIM,))
         object_key = reference_object_key(client, reference_id)
         refused_keys.append(object_key)
 

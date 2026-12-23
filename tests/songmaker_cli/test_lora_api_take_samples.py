@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 from support.lora_api_world import make_lora, make_take, post_sample_from_take, take_stored_path
-from support.object_store import a_mid_body_dropping_object_store
+from support.object_store import a_mid_body_dropping_object_store, write_object
 
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import stored_file_key
@@ -45,7 +45,7 @@ def test_a_failed_copy_of_a_take_leaves_no_sample_row_and_no_file(
     client, ctx = client_and_ctx_on_store(store)
     lora_id = make_lora(ctx)
     take_id = make_take(ctx)
-    store.put_bytes(
+    write_object(
         stored_file_key(take_stored_path(ctx, take_id)), b"take bytes", content_type="audio/mpeg",
     )
     audio_before = {path for path in ctx.audio_dir.rglob("*") if path.is_file()}
