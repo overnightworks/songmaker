@@ -17,6 +17,7 @@ import uvicorn
 from redis.asyncio import Redis
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_worker.__main__ import create_redis
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
 from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
@@ -211,7 +212,7 @@ def build_fake_worker_deps(
     *,
     redis: Redis | None = None,
 ) -> WorkerDeps:
-    redis_client = redis or Redis.from_url(settings.redis_url, decode_responses=False)
+    redis_client = redis or create_redis(settings.redis_url)
     registry_client = (
         RegistryClient(
             control_plane_url=settings.control_plane_url,

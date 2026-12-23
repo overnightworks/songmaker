@@ -18,7 +18,7 @@ export default defineConfig({
 					name: 'components',
 					include: ['src/**/*.test.ts'],
 					environment: 'jsdom',
-					// Node 26's built-in localStorage shadows jsdom's; the negated flag is accepted by Node 24 too.
+					// Node 26's built-in localStorage shadows jsdom's.
 					execArgv: ['--no-experimental-webstorage'],
 					setupFiles: ['src/tests/setup.ts']
 				}

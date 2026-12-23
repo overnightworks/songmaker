@@ -305,7 +305,9 @@ class WorkerBase:
 
     async def _start_owner_lease(self) -> None:
         """Say this process lives, on a client of its own with retries and timeouts."""
-        self._owner_redis = create_async_redis(self._settings.redis_url)
+        self._owner_redis = create_async_redis(
+            self._settings.redis_url, self._settings.redis_password,
+        )
         self.wake_channel = app_wake_channel(self._owner_redis)
         self._lease_stack = AsyncExitStack()
         try:

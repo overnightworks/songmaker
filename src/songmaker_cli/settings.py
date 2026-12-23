@@ -199,7 +199,29 @@ class RealmSettings(BaseSettings):
         return self.ai_group
 
 
-class Settings(BaseSettings):
+class RedisConnectionSettings(BaseSettings):
+    """The settings every Redis connection needs.
+
+    Processes that must not require the app's other settings or secrets (the
+    worker healthcheck) read them through this type; ``REDIS_URL`` has no
+    default. It names the user, and the secret file ``redis_password`` holds that
+    user's password; without one the client sends none.
+    """
+
+    model_config = SettingsConfigDict(
+        extra="ignore",
+        case_sensitive=False,
+        # A missing directory would make pydantic-settings warn.
+        secrets_dir=SECRETS_DIRECTORY if SECRETS_DIRECTORY.is_dir() else None,
+        # The input dict of a failed validation would show a loaded secret.
+        hide_input_in_errors=True,
+    )
+
+    redis_url: str
+    redis_password: SecretStr | None = None
+
+
+class Settings(RedisConnectionSettings):
     """Validated application settings, loaded from env, .env and the secret files.
 
     All env reads in ``src/songmaker_cli`` and ``src/songmaker_acestep_worker`` go
@@ -208,22 +230,16 @@ class Settings(BaseSettings):
     code review (no fallback chains, no sentinel coercion).
     """
 
+    # Precedence: constructor, environment, .env, then the inherited secret files.
     model_config = SettingsConfigDict(
         env_file=find_env_file(),
         env_file_encoding="utf-8",
         extra="forbid",
-        case_sensitive=False,
         env_nested_delimiter="__",
-        # Precedence stays: constructor, environment, .env, then files. A
-        # missing directory would make pydantic-settings warn.
-        secrets_dir=SECRETS_DIRECTORY if SECRETS_DIRECTORY.is_dir() else None,
-        # The input dict of a failed validation would show a loaded secret.
-        hide_input_in_errors=True,
     )
 
     # ── Required (no defaults — startup fails if missing) ─────────────
     database_url: str
-    redis_url: str
     session_secret: Annotated[SecretStr, Field(min_length=1)]
     songmaker_internal_token: Annotated[SecretStr, Field(min_length=1)]
     # Optional so direct runs and tests start; /metrics answers 503 while unset.
