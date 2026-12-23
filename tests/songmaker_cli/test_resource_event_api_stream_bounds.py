@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 
 import pytest
+from support.fake_monotonic_clock import FakeMonotonicClock
 from support.resource_event_world import _authenticated_clients, _collect, _create_event, _parse_sse
 
 import songmaker_cli.resource_event_api as resource_api
@@ -18,16 +19,8 @@ from songmaker_cli.db.models import ResourceEvent
 pytestmark = pytest.mark.integration
 
 
-class _FakeClock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-def _install_fake_clock(monkeypatch: pytest.MonkeyPatch) -> _FakeClock:
-    clock = _FakeClock()
+def _install_fake_clock(monkeypatch: pytest.MonkeyPatch) -> FakeMonotonicClock:
+    clock = FakeMonotonicClock()
     monkeypatch.setattr(resource_api, "monotonic", clock)
     return clock
 

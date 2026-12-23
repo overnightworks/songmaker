@@ -1895,19 +1895,21 @@ def test_reaper_uses_each_types_queued_and_heartbeat_threshold(
     now = datetime(2030, 1, 1, tzinfo=timezone.utc)
     thresholds = STALE_JOB_THRESHOLDS[job_type]
     queued = create_job(db_session, job_type)
+    queued.started_at = now - timedelta(seconds=thresholds.queued_seconds + 1)
+    db_session.commit()
+
+    assert recover_stale_jobs_by_age_and_type(db_session, now=now) == {job_type: 1}
+    assert get_job(db_session, queued.id).error_type == "queued_too_long"
+
     running = create_job(db_session, job_type)
     healthy = create_job(db_session, job_type)
     update_job_status(db_session, running.id, JobStatusUpdate(JobStatus.RUNNING))
     update_job_status(db_session, healthy.id, JobStatusUpdate(JobStatus.RUNNING))
-    queued.started_at = now - timedelta(seconds=thresholds.queued_seconds + 1)
     running.heartbeat_at = now - timedelta(seconds=thresholds.heartbeat_seconds + 1)
     healthy.heartbeat_at = now
     db_session.commit()
 
-    assert recover_stale_jobs_by_age_and_type(
-        db_session, now=now,
-    ) == {job_type: 2}
-    assert get_job(db_session, queued.id).error_type == "queued_too_long"
+    assert recover_stale_jobs_by_age_and_type(db_session, now=now) == {job_type: 1}
     assert get_job(db_session, running.id).error_type == "heartbeat_lost"
     assert get_job(db_session, healthy.id).status == JobStatus.RUNNING
 

@@ -70,7 +70,8 @@ class JobStaleThresholds:
 
     A queued job uses its execution worker's signal. Unknown signals use the
     queued-age guard; an alive signal instead permits one whole queue's worth
-    of running-heartbeat windows.
+    of running-heartbeat windows. A voice training waits as long as another one
+    holds the card, so both bounds count from the end of the last one that did.
     """
 
     queued_seconds: int

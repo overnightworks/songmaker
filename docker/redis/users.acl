@@ -1,0 +1,2 @@
+user gpu-worker on resetkeys resetchannels -@all ~songmaker:acestep:worker:* ~songmaker:acestep:admitted:* ~songmaker:acestep:lm-failure:* ~songmaker-gpu:tandem:v1:epoch ~songmaker-gpu:tandem:v1:lock:gpu:expiry ~songmaker-gpu:tandem:v1:lock:gpu:generation +client|setinfo +set +get +del +scard +evalsha +script|load +time +zscore +zrangebyscore +zadd +zrem +hget +hset +hdel
+user app on ~* &* +@all -@admin -@dangerous

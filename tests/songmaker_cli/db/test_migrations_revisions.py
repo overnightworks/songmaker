@@ -15,7 +15,7 @@ from support.migration_chain import column_names
 from support.postgresql import upgrade_to_head
 from support.reference_link_migration import execute
 
-from songmaker_cli.constants import MODEL_AVAILABLE_MODES, MODEL_DEFAULT_MODE
+from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.db.models import (
     PLAYLIST_SLUG_MAX_LENGTH,
     SONG_SLUG_MAX_LENGTH,
@@ -157,7 +157,7 @@ def test_user_lora_model_mode_migration_backfills_constrains_and_removes(databas
     assert "ck_user_loras_model_mode" in checks
     with engine.begin() as conn:
         model_mode = conn.execute(text("SELECT model_mode FROM user_loras")).scalar_one()
-        assert model_mode == MODEL_DEFAULT_MODE
+        assert model_mode in MODEL_AVAILABLE_MODES
         invalid_lora = text(
             "INSERT INTO user_loras "
             "(id, user_id, name, slug, status, model_mode, created_at) "
@@ -170,6 +170,71 @@ def test_user_lora_model_mode_migration_backfills_constrains_and_removes(databas
     command.downgrade(config, migration.down_revision)
 
     assert "model_mode" not in column_names(engine, "user_loras")
+
+
+VOICE_MODEL_MIGRATION = "b7d2f4a9c1e6_a_voice_names_a_model_songmaker_offers"
+
+
+def _seed_voice(engine: sa.Engine, voice_id: str, model_mode: str) -> None:
+    execute(
+        engine,
+        "INSERT INTO user_loras (id, user_id, name, slug, status, model_mode, created_at) "
+        "VALUES (:id, 'u1', :id, :id, 'ready', :model_mode, CURRENT_TIMESTAMP)",
+        id=voice_id,
+        model_mode=model_mode,
+    )
+
+
+def _voice_models(engine: sa.Engine) -> list[tuple[str, str]]:
+    with engine.connect() as connection:
+        rows = connection.execute(text("SELECT id, model_mode FROM user_loras ORDER BY id"))
+        return [tuple(row) for row in rows]
+
+
+def test_voice_model_migration_keeps_existing_voices_up_and_down(database) -> None:
+    migration = _migration(VOICE_MODEL_MIGRATION)
+    config, _ = database
+    engine = _upgrade_to_previous_of(database, migration)
+    _seed_accounts(engine, "u1")
+    _seed_voice(engine, "v-sft", "sft")
+    _seed_voice(engine, "v-turbo", "turbo")
+    existing = _voice_models(engine)
+
+    command.upgrade(config, migration.revision)
+
+    assert _voice_models(engine) == existing
+    with pytest.raises(IntegrityError):
+        _seed_voice(engine, "v-unoffered", "unoffered")
+
+    command.downgrade(config, migration.down_revision)
+
+    assert _voice_models(engine) == existing
+    with pytest.raises(IntegrityError):
+        _seed_voice(engine, "v-xl", "xl-sft")
+
+
+@pytest.mark.parametrize(
+    "xl_mode", sorted(mode for mode in MODEL_AVAILABLE_MODES if mode.startswith("xl-")),
+)
+def test_voice_model_downgrade_refuses_while_a_voice_of_an_xl_model_exists(
+    database, xl_mode: str,
+) -> None:
+    migration = _migration(VOICE_MODEL_MIGRATION)
+    config, _ = database
+    engine = _upgrade_to_previous_of(database, migration)
+    _seed_accounts(engine, "u1")
+    command.upgrade(config, migration.revision)
+    _seed_voice(engine, "v-xl", xl_mode)
+
+    with pytest.raises(IntegrityError):
+        command.downgrade(config, migration.down_revision)
+
+    assert _voice_models(engine) == [("v-xl", xl_mode)]
+    with pytest.raises(IntegrityError):
+        _seed_voice(engine, "v-unoffered", "unoffered")
+    with engine.connect() as connection:
+        revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    assert revision == migration.revision
 
 
 def test_generation_progress_migration_preserves_existing_jobs(database) -> None:
