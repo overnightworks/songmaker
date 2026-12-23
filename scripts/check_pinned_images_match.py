@@ -1,11 +1,15 @@
 """CI guard: CI's Postgres and Redis services run the images the test stack pins,
-and the pins of Postgres, Redis and Garage carry the version tag the platform runs live.
+the browser server's image is the one of the installed Playwright version, and the
+pins of Postgres, Redis and Garage carry the version tag the platform runs live.
 
 Dependabot moves the pins in docker/docker-compose.test.yml only; the services in
 .github/workflows/ci.yml repeat them by hand, so a compose bump would leave CI
 testing another Postgres or Redis than the test stack boots. Garage is no CI
 service (the backend job takes it from the platform's action), so only the platform
-leg covers it. The platform leg (``--platform``, CI only because it reads
+leg covers it. The WebKit leg's tests connect to the ``playwright-webkit`` service,
+whose image must be of the ``@playwright/test`` version in frontend/package.json:
+Playwright refuses a server of another version, and Dependabot moves the package
+alone. The platform leg (``--platform``, CI only because it reads
 overnightworks/platform's main over the network) fails when a test pin's version
 tag differs from the platform's.
 
@@ -17,6 +21,7 @@ Run from the project root:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import urllib.error
 import urllib.request
@@ -28,7 +33,9 @@ import yaml
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 COMPOSE_FILE = REPOSITORY_ROOT / "docker/docker-compose.test.yml"
 WORKFLOW_FILE = REPOSITORY_ROOT / ".github/workflows/ci.yml"
+PACKAGE_FILE = REPOSITORY_ROOT / "frontend/package.json"
 SERVICE_NAMES = ("postgres", "redis")
+BROWSER_SERVICE_NAME = "playwright-webkit"
 PLATFORM_RAW_LOCATION = "raw.githubusercontent.com/overnightworks/platform/main/"
 PLATFORM_MANIFESTS = {
     "postgres": "infrastructure/postgres/postgres.yaml",
@@ -65,6 +72,21 @@ def _mismatches(compose_file: Path, workflow_file: Path, service_name: str) -> l
         f"{workflow_file.name} job '{job}' pins {image}"
         for job, image in workflow_images.items()
         if image != compose_image
+    ]
+
+
+def _browser_mismatches(compose_file: Path, package_file: Path) -> list[str]:
+    compose_image = _compose_image(compose_file, BROWSER_SERVICE_NAME)
+    if compose_image is None:
+        return [f"{compose_file}: no '{BROWSER_SERVICE_NAME}' service image"]
+    version = json.loads(package_file.read_text())["devDependencies"]["@playwright/test"]
+    # Playwright's tags are ``v<version>-<Ubuntu release>``.
+    if _version_tag(compose_image).startswith(f"v{version}-"):
+        return []
+    return [
+        f"Playwright version differs: {compose_file.name} service '{BROWSER_SERVICE_NAME}' pins "
+        f"{compose_image}, {package_file.name} pins @playwright/test {version}; move the image's "
+        "tag and digest with the package"
     ]
 
 
@@ -123,6 +145,7 @@ def _platform_mismatches(
 def run(
     compose_file: Path,
     workflow_file: Path,
+    package_file: Path,
     platform_fetch: Callable[[str], str] | None = None,
 ) -> int:
     messages = [
@@ -130,6 +153,7 @@ def run(
         for service_name in SERVICE_NAMES
         for message in _mismatches(compose_file, workflow_file, service_name)
     ]
+    messages += _browser_mismatches(compose_file, package_file)
     if platform_fetch is not None:
         messages += [
             message
@@ -147,7 +171,8 @@ def main(arguments: list[str] | None = None) -> int:
         "--platform", action="store_true", help="also compare with the platform's main (network)"
     )
     options = parser.parse_args(arguments)
-    return run(COMPOSE_FILE, WORKFLOW_FILE, fetch_platform_manifest if options.platform else None)
+    platform_fetch = fetch_platform_manifest if options.platform else None
+    return run(COMPOSE_FILE, WORKFLOW_FILE, PACKAGE_FILE, platform_fetch)
 
 
 if __name__ == "__main__":

@@ -215,7 +215,7 @@ test, or a describe whose every test belongs to one shell, carries
 `ONLY_IN_SHELL.desktop` or `ONLY_IN_SHELL.mobile` from
 `frontend/e2e/helpers.ts`, and the other shell's project leaves it out.
 
-A third project, `webkit`, runs only `offline-route-load.spec.ts`, in its own job leg with WebKit installed: WebKit keeps the failed fetch of a preloaded route chunk as its answer, so a section opened offline stays on the error page after reconnect unless the error page fetches the chunks again, which neither Chromium project can show. The other specs stay in Chromium, where the 8-shard matrix runs them.
+A third project, `webkit`, runs only `offline-route-load.spec.ts`, in its own job leg: WebKit keeps the failed fetch of a preloaded route chunk as its answer, so a section opened offline stays on the error page after reconnect unless the error page fetches the chunks again, which neither Chromium project can show. The other specs stay in Chromium, where the 8-shard matrix runs them. That leg installs no browser: it starts the `playwright-webkit` service of the test stack, Playwright's own image with WebKit and its system libraries, and the tests on the runner connect to its server (`PW_TEST_CONNECT_WS_ENDPOINT`) and carry the browser's loopback requests to the app (`PW_TEST_CONNECT_EXPOSE_NETWORK`), so reports and coverage are written on the runner as in every leg. The image's version follows `@playwright/test`: `scripts/check_pinned_images_match.py` fails when they differ, and the tag and digest in `docker/docker-compose.test.yml` move in the pull request that moves the package.
 
 What a flow proves that a unit test cannot: the album pick really plays (the
 transport offers Pause, not Retry), Now Playing opens on the judged take, a

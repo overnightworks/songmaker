@@ -93,3 +93,8 @@ updates:
       - dependency-name: "postgres"
       - dependency-name: "redis"
       - dependency-name: "dxflrs/garage"
+      # The tag moves by hand with @playwright/test (check_pinned_images_match.py); a
+      # digest-only bump carries no semver type and still arrives.
+      - dependency-name: "playwright"
+        update-types:
+          ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
