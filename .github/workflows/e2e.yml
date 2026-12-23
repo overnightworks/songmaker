@@ -31,7 +31,7 @@ jobs:
         project: [desktop, mobile]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
         include:
-          # The webkit project lists one test, which its first shard holds; no other leg installs WebKit.
+          # The webkit project lists one test, which its first shard holds; no other leg starts the WebKit server.
           - project: webkit
             shard: 1
     steps:
@@ -158,7 +158,7 @@ jobs:
 
       # why: WebKit needs system libraries the runner image lacks, and the package mirror
       # can hang: Playwright's own image carries both, and only the browser runs in it.
-      # The pull takes about a minute, so past 5 min the step is a hang.
+      # The step, image pull included, takes under half a minute, so past 5 min it is a hang.
       - name: Start the Playwright WebKit server
         if: ${{ matrix.project == 'webkit' }}
         timeout-minutes: 5
