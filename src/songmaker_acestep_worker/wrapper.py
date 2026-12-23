@@ -82,7 +82,11 @@ from songmaker_acestep_worker.task_inputs import (
     InputPool,
     register_input_routes,
 )
-from songmaker_acestep_worker.task_results import register_result_routes, write_result_file
+from songmaker_acestep_worker.task_results import (
+    TASK_MISSING_DESCRIPTION,
+    register_result_routes,
+    write_result_file,
+)
 from songmaker_acestep_worker.task_store import TaskStore
 
 log = logging.getLogger(__name__)
@@ -705,13 +709,13 @@ def _register_task_routes(router: APIRouter, routes: _WorkerRoutes) -> None:
         "/tasks/{task_id}",
         routes.get_task,
         methods=["GET"],
-        responses={404: {"description": "Task does not exist"}},
+        responses={404: {"description": TASK_MISSING_DESCRIPTION}},
     )
     router.add_api_route(
         "/tasks/{task_id}/stream",
         routes.stream_task,
         methods=["GET"],
-        responses={404: {"description": "Task does not exist"}},
+        responses={404: {"description": TASK_MISSING_DESCRIPTION}},
     )
     router.add_api_route(
         "/tasks/{task_id}/cancel",
@@ -719,7 +723,7 @@ def _register_task_routes(router: APIRouter, routes: _WorkerRoutes) -> None:
         methods=["POST"],
         status_code=204,
         responses={
-            404: {"description": "Task does not exist"},
+            404: {"description": TASK_MISSING_DESCRIPTION},
             409: {"description": "Task is not a training"},
         },
     )
