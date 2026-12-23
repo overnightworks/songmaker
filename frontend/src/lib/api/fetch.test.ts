@@ -436,24 +436,16 @@ describe('refusal reactions', () => {
 		}
 	);
 
-	const PUBLIC_SHARE_REQUESTS = [
-		{ request: 'a share read', path: '/shared/playlist/p1', init: undefined },
-		{ request: 'a share stream build', path: '/shared/p1/stream', init: { method: 'POST' } }
-	];
+	it('925_M2_C3: a 401 from a share read tells sessionLost nothing and rejects with its ApiError', async () => {
+		const told = refusalsTold();
+		serverRefusesWith(401);
 
-	it.each(PUBLIC_SHARE_REQUESTS)(
-		'925_M2_C3: a 401 from $request tells sessionLost nothing and rejects with its ApiError',
-		async ({ path, init }) => {
-			const told = refusalsTold();
-			serverRefusesWith(401);
+		const failure = await apiFetch('/shared/playlist/p1').catch((e: unknown) => e);
 
-			const failure = await apiFetch(path, init).catch((e: unknown) => e);
-
-			expect(failure).toBeInstanceOf(ApiError);
-			expect((failure as ApiError).status).toBe(401);
-			expect(told).toEqual([]);
-		}
-	);
+		expect(failure).toBeInstanceOf(ApiError);
+		expect((failure as ApiError).status).toBe(401);
+		expect(told).toEqual([]);
+	});
 
 	it('925_M3_P7: the request rejects only after sessionLost has settled', async () => {
 		const happened: string[] = [];

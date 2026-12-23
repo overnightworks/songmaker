@@ -10,6 +10,7 @@ updates:
         patterns: ["overnightworks-*"]
       python-dependencies:
         patterns: ["*"]
+        exclude-patterns: ["overnightworks-*"]
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
     cooldown:
@@ -55,6 +56,7 @@ updates:
         patterns: ["overnightworks/quality*"]
       actions:
         patterns: ["*"]
+        exclude-patterns: ["overnightworks/quality*"]
         update-types: ["minor", "patch"]
     open-pull-requests-limit: 5
     cooldown:

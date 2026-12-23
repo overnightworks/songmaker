@@ -209,50 +209,10 @@ def test_shared_album_not_found(sharing_app: TestClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "scope",
-    [
-        pytest.param("shared-playlist", id="deleted-playlist"),
-        pytest.param("shared-album", id="deleted-album"),
-        pytest.param("unexpected", id="unexpected-scope"),
-    ],
-)
-def test_shared_queue_manifest_rejects_resources_that_no_longer_exist(scope: str) -> None:
-    from unittest.mock import MagicMock, patch
-
-    from fastapi import HTTPException
-
-    from songmaker_cli.queue_streams import QueueStreamManifest
-    from songmaker_cli.sharing_api import validate_shared_queue_manifest
-
-    manifest = QueueStreamManifest.model_construct(
-        snapshot_id="snapshot",
-        scope=scope,
-        scope_id="shared-resource",
-        content_hash="hash",
-        expires_at=datetime.now(timezone.utc),
-        total_duration=0,
-        tracks=[],
-    )
-    db = MagicMock()
-    with (
-        patch("songmaker_cli.sharing_api.get_playlist_by_slug", return_value=None),
-        patch("songmaker_cli.sharing_api.get_album_by_slug", return_value=None),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            validate_shared_queue_manifest(manifest, db)
-
-    expected_detail = "Not found" if scope != "unexpected" else "Queue stream not found"
-    assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == expected_detail
-
-
-@pytest.mark.parametrize(
     "endpoint",
     [
-        pytest.param("album-stream", id="album-stream"),
         pytest.param("song-cover", id="song-cover"),
         pytest.param("playlist-cover", id="playlist-cover"),
-        pytest.param("playlist-stream", id="playlist-stream"),
     ],
 )
 def test_missing_shared_resources_raise_not_found(endpoint: str) -> None:
@@ -261,28 +221,19 @@ def test_missing_shared_resources_raise_not_found(endpoint: str) -> None:
 
     from fastapi import HTTPException
 
-    from songmaker_cli.shared_views_api import get_shared_album_stream, get_shared_playlist_stream
     from songmaker_cli.sharing_api import get_shared_playlist_cover, get_shared_song_cover
 
     request = MagicMock()
     db = MagicMock()
     ctx = MagicMock()
-    if endpoint == "album-stream":
-        action = partial(get_shared_album_stream, "missing", request, db, ctx)
-    elif endpoint == "song-cover":
+    if endpoint == "song-cover":
         action = partial(get_shared_song_cover, "missing", request, db=db, ctx=ctx)
-    elif endpoint == "playlist-cover":
-        action = partial(get_shared_playlist_cover, "missing", request, db=db, ctx=ctx)
     else:
-        action = partial(get_shared_playlist_stream, "missing", request, db, ctx)
+        action = partial(get_shared_playlist_cover, "missing", request, db=db, ctx=ctx)
     with (
         patch("songmaker_cli.sharing_api.check_shared_rate_limit"),
-        patch("songmaker_cli.shared_views_api.check_shared_rate_limit"),
-        patch("songmaker_cli.shared_views_api.check_shared_stream_rate_limit"),
-        patch("songmaker_cli.shared_views_api.get_album_by_slug", return_value=None),
         patch("songmaker_cli.sharing_api.get_song_by_slug", return_value=None),
         patch("songmaker_cli.sharing_api.get_playlist_by_slug", return_value=None),
-        patch("songmaker_cli.shared_views_api.get_playlist_by_slug", return_value=None),
     ):
         with pytest.raises(HTTPException) as exc_info:
             action()
@@ -856,24 +807,11 @@ def test_shared_audio_lookups_authorize_canonical_missing_names_before_file_chec
     assert checked_paths == []
 
 
-def _stream_audio_url(client: TestClient, stream_path: str) -> str:
-    return client.post(stream_path).json()["stream_url"]
-
-
-def _public_stream_manifest(client: TestClient, stream_path: str) -> dict:
-    return client.post(stream_path).json()
-
-
-def _audio_url(client: TestClient, audio_path: str) -> str:
-    return audio_path
-
-
 def _cache_directives(
     sharing_app: TestClient,
     share_path: str | None,
     audio_path: str,
     seed: Callable | None,
-    resolve_audio_url: Callable[[TestClient, str], str],
 ) -> set[str]:
     if seed is not None:
         with sharing_app.app.state.ctx.db() as session:
@@ -886,7 +824,7 @@ def _cache_directives(
         audio_path = audio_path.format(slug=slug)
         client = web_client(sharing_app.app, cookies={})
 
-    response = client.get(resolve_audio_url(client, audio_path))
+    response = client.get(audio_path)
 
     assert response.status_code == 200
     return {directive.strip() for directive in response.headers["cache-control"].split(",")}
@@ -921,88 +859,11 @@ def test_generation_audio_is_cached_for_good_by_the_listeners_browser_only(
     audio_path: str,
     seed: Callable | None,
 ) -> None:
-    directives = _cache_directives(sharing_app, share_path, audio_path, seed, _audio_url)
+    directives = _cache_directives(sharing_app, share_path, audio_path, seed)
 
     assert {"private", "immutable"} <= directives
     max_age = next(d for d in directives if d.startswith("max-age="))
     assert int(max_age.removeprefix("max-age=")) > 0
-
-
-@pytest.mark.parametrize(
-    ("share_path", "stream_path", "seed", "resolve_audio_url"),
-    [
-        pytest.param(
-            "/api/albums/test_album/share", "/shared/{slug}/stream", None, _stream_audio_url,
-            id="album-stream",
-        ),
-        pytest.param(
-            "/api/playlists/pl1/share", "/shared/playlist/{slug}/stream",
-            _seed_shared_playlist_audio, _stream_audio_url,
-            id="playlist-stream",
-        ),
-    ],
-)
-@pytest.mark.usefixtures("fake_queue_stream_build")
-def test_stream_snapshot_audio_is_never_stored(
-    sharing_app: TestClient,
-    share_path: str | None,
-    stream_path: str,
-    seed: Callable | None,
-    resolve_audio_url: Callable[[TestClient, str], str],
-) -> None:
-    directives = _cache_directives(
-        sharing_app, share_path, stream_path, seed, resolve_audio_url,
-    )
-
-    assert directives == {"no-store"}
-
-
-@pytest.mark.parametrize(
-    ("share_path", "stream_path", "seed", "resolve_manifest", "expected_seed", "expected_path"),
-    [
-        pytest.param(
-            "/api/albums/test_album/share", "/shared/{slug}/stream", None,
-            _public_stream_manifest, None, "", id="album-stream",
-        ),
-        pytest.param(
-            "/api/playlists/pl1/share", "/shared/playlist/{slug}/stream",
-            _seed_shared_playlist_audio, _public_stream_manifest, None, "",
-            id="playlist-stream",
-        ),
-    ],
-)
-@pytest.mark.usefixtures("fake_queue_stream_build")
-def test_public_stream_tracks_hide_seed_and_stored_path(
-    sharing_app: TestClient,
-    share_path: str | None,
-    stream_path: str,
-    seed: Callable | None,
-    resolve_manifest: Callable[[TestClient, str], dict],
-    expected_seed: int | None,
-    expected_path: str,
-) -> None:
-    if seed is not None:
-        with sharing_app.app.state.ctx.db() as session:
-            seed(session)
-            session.commit()
-    client = sharing_app
-    if share_path is not None:
-        slug = sharing_app.post(share_path).json()["share_slug"]
-        stream_path = stream_path.format(slug=slug)
-        client = web_client(sharing_app.app, cookies={})
-
-    tracks = resolve_manifest(client, stream_path)["tracks"]
-
-    assert [track["seed"] for track in tracks] == [expected_seed]
-    assert [track["mp3_path"] for track in tracks] == [expected_path]
-    if share_path is not None:
-        creator_id = "admin_user"
-        assert not [
-            field
-            for track in tracks
-            for field, value in track.items()
-            if field != "audio_url" and creator_id in str(value)
-        ]
 
 
 def test_shared_audio_not_found_wrong_file(sharing_app: TestClient) -> None:
@@ -1067,14 +928,12 @@ class PublicShare:
     share_path: str
     page_path: str
     audio_path: str
-    stream_path: str | None = None
     seed: Callable | None = None
 
 
 _PUBLIC_SHARES = [
     PublicShare(
         "album", "/api/albums/test_album/share", "/shared/{slug}", "/shared/{slug}/audio",
-        stream_path="/shared/{slug}/stream",
     ),
     PublicShare(
         "song", "/api/songs/s1/share", "/shared/song/{slug}", "/shared/song/{slug}/audio",
@@ -1084,11 +943,9 @@ _PUBLIC_SHARES = [
     ),
     PublicShare(
         "playlist", "/api/playlists/pl1/share", "/shared/playlist/{slug}",
-        "/shared/playlist/{slug}/audio", stream_path="/shared/playlist/{slug}/stream",
-        seed=_seed_shared_playlist_audio,
+        "/shared/playlist/{slug}/audio", seed=_seed_shared_playlist_audio,
     ),
 ]
-_STREAMING_SHARES = [share for share in _PUBLIC_SHARES if share.stream_path is not None]
 _STORED_AUDIO_PATH = "admin_user/g1.mp3"
 _AUDIO_BYTES = b"\xff\xfb\x90\x00" * 100
 
@@ -1147,24 +1004,6 @@ def test_public_share_page_and_audio_carry_no_account_id(
     assert audio_urls
     for audio_url in audio_urls:
         _assert_plays_with_ranges(listener, audio_url)
-
-
-@pytest.mark.parametrize("share", _STREAMING_SHARES, ids=lambda share: share.name)
-@pytest.mark.usefixtures("fake_queue_stream_build")
-def test_public_share_stream_carries_no_account_id_and_plays(
-    sharing_app: TestClient, share: PublicShare,
-) -> None:
-    creator_identifiers = _creator_identifiers(sharing_app)
-    listener, slug = _open_public_share(sharing_app, share)
-
-    manifest = listener.post(share.stream_path.format(slug=slug))
-
-    assert manifest.status_code == 200
-    assert not [creator for creator in creator_identifiers if creator in manifest.text]
-    for audio_url in _audio_urls_in(manifest.json()):
-        _assert_plays_with_ranges(listener, audio_url)
-    stream = listener.get(manifest.json()["stream_url"], headers={"Range": "bytes=0-3"})
-    assert stream.status_code == 206
 
 
 @pytest.mark.parametrize(
@@ -1662,7 +1501,7 @@ def test_shared_playlist_view_includes_pick_media(tmp_path: Path, pg_factory) ->
         assert entry["lyrics"] == f"Lyrics {i}"
 
 
-def test_shared_playlist_page_manifest_exposes_its_own_cover_and_stream_stays_audio_only(
+def test_shared_playlist_page_manifest_exposes_its_own_cover(
     tmp_path: Path, pg_factory,
 ) -> None:
     client, _ = make_test_app(tmp_path, factory=pg_factory, seed_db=_seed_playlist_with_entries)
@@ -1684,10 +1523,6 @@ def test_shared_playlist_page_manifest_exposes_its_own_cover_and_stream_stays_au
     }
     assert page_manifest["album_covers"] == []
     assert public.get(page_manifest["cover"]["detail"]).status_code == 200
-
-    stream_manifest = public.post(f"/shared/playlist/{slug}/stream").json()
-    assert "cover" not in stream_manifest
-    assert "album_covers" not in stream_manifest
 
 
 def test_shared_playlist_page_manifest_exposes_at_most_four_share_bound_mosaic_covers(
@@ -1938,24 +1773,17 @@ def _shared_album_slug(client: TestClient) -> str:
     return client.post("/api/albums/test_album/share").json()["share_slug"]
 
 
-@pytest.mark.parametrize("stream", [False, True], ids=["page", "stream"])
-def test_shared_rate_limit(tmp_path, monkeypatch: pytest.MonkeyPatch, stream: bool, pg_factory):
+def test_shared_rate_limit(tmp_path, monkeypatch: pytest.MonkeyPatch, pg_factory):
     import songmaker_cli.constants as consts
 
     client, _ = _make_sharing_app(tmp_path, pg_factory)
     slug = _shared_album_slug(client)
-    monkeypatch.setattr(consts, "SHARING_RATE_LIMIT", 100 if stream else 2)
-    monkeypatch.setattr(consts, "SHARING_STREAM_RATE_LIMIT", 2)
+    monkeypatch.setattr(consts, "SHARING_RATE_LIMIT", 2)
     unauthed = web_client(client.app, cookies={})
     for _ in range(3):
-        resp = (
-            unauthed.post("/shared/missing/stream")
-            if stream else unauthed.get(f"/shared/{slug}")
-        )
+        resp = unauthed.get(f"/shared/{slug}")
 
     assert resp.status_code == 429
-    if stream:
-        assert unauthed.get(f"/shared/{slug}").status_code == 200
 
 
 def test_shared_rate_limit_is_per_listener_behind_a_proxy(

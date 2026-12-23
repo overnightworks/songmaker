@@ -26,7 +26,7 @@ from support.fake_calendars import (
 )
 from support.generation_job_world import post_process_with_stubbed_audio
 from support.library_rows import a_song, a_take, a_version, an_album
-from support.object_store import StoredFilePlace, an_unreachable_object_store
+from support.object_store import StoredFilePlace, an_unreachable_object_store, write_object
 from support.reference_rows import a_reference
 from support.take_evidence_builder import an_evidence_record
 from support.web_app import make_test_app, seed_user, sign_in_as, web_client
@@ -190,16 +190,16 @@ def _flip_first_byte(content: bytes) -> bytes:
     return bytes([content[0] ^ 1]) + content[1:]
 
 
-def _hold_in_bucket(store: ObjectStore, part: str, content: bytes) -> None:
-    store.put_bytes(
+def _hold_in_bucket(part: str, content: bytes) -> None:
+    write_object(
         stored_file_key(f"{OWNER_ID}/{FILE_NAMES[part]}"), content,
         content_type="audio/mpeg" if part == "mp3" else "audio/wav",
     )
 
 
-def _hold_every_file_in_bucket(world: World, store: ObjectStore) -> None:
+def _hold_every_file_in_bucket(world: World) -> None:
     for part in PARTS:
-        _hold_in_bucket(store, part, world.claim_file(part).read_bytes())
+        _hold_in_bucket(part, world.claim_file(part).read_bytes())
 
 
 def test_a_written_take_has_one_record_of_its_three_files_and_its_recipe(
@@ -273,7 +273,7 @@ def test_a_take_whose_files_are_unchanged_is_intact_in_either_place(
     world = world_of(object_store)
     world.write_take()
     if place is StoredFilePlace.BUCKET:
-        _hold_every_file_in_bucket(world, object_store)
+        _hold_every_file_in_bucket(world)
         for part in PARTS:
             world.claim_file(part).unlink()
 
@@ -293,8 +293,8 @@ def test_a_flipped_byte_in_a_file_is_a_change_of_that_part(
     if place is StoredFilePlace.CLAIM:
         world.claim_file(part).write_bytes(_flip_first_byte(original))
     else:
-        _hold_every_file_in_bucket(world, object_store)
-        _hold_in_bucket(object_store, part, _flip_first_byte(original))
+        _hold_every_file_in_bucket(world)
+        _hold_in_bucket(part, _flip_first_byte(original))
 
     response = world.evidence()
 

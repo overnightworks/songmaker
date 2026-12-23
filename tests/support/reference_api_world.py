@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
-from support.object_store import StoredFilePlace
+from support.object_store import StoredFilePlace, write_object
 from support.reference_rows import a_reference
 from support.web_app import make_test_app, refusal_body, sign_in_as, web_client
 
@@ -138,7 +138,7 @@ BUCKET_AUDIO_BYTES = bytes(reversed(AUDIO_BYTES))
 
 
 def seed_reference_held_in(
-    client: TestClient, store: ObjectStore, places: tuple[StoredFilePlace, ...],
+    client: TestClient, places: tuple[StoredFilePlace, ...],
     user_id: str = "owner-id", name: str = SECRET_FILENAME,
 ) -> str:
     """A reference row whose audio the claim, the bucket, both or neither hold."""
@@ -146,7 +146,7 @@ def seed_reference_held_in(
     if StoredFilePlace.CLAIM in places:
         _write_claim_file(client, reference_storage_path(client, reference_id))
     if StoredFilePlace.BUCKET in places:
-        store.put_bytes(
+        write_object(
             reference_object_key(client, reference_id), BUCKET_AUDIO_BYTES,
             content_type="audio/wav",
         )

@@ -1,11 +1,11 @@
-"""Public share file endpoints: covers, audio and queue-stream audio."""
+"""Public share file endpoints: covers and audio."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
@@ -27,23 +27,11 @@ from songmaker_cli.db.queries.albums import get_album_by_slug
 from songmaker_cli.db.queries.generations import get_presented_generation
 from songmaker_cli.db.queries.playlists import get_playlist_by_slug
 from songmaker_cli.db.queries.sharing import (
-    is_playable_take,
-    presented_playlist_entries,
-    presented_take,
     shared_album_take_stored_path,
     shared_playlist_take_stored_path,
     shared_song_take_stored_path,
 )
 from songmaker_cli.db.queries.songs import get_song_by_slug
-from songmaker_cli.object_store import ObjectMissingError
-from songmaker_cli.queue_streams import (
-    QUEUE_STREAM_AUDIO_CONTENT_TYPE,
-    QUEUE_STREAM_AUDIO_NOT_FOUND_DETAIL,
-    QUEUE_STREAM_NOT_FOUND_DETAIL,
-    QueueStreamManifest,
-    load_queue_stream_manifest,
-    queue_stream_audio_object_key,
-)
 from songmaker_cli.shared_access import (
     NOT_FOUND_DETAIL,
     check_shared_rate_limit,
@@ -51,10 +39,7 @@ from songmaker_cli.shared_access import (
     generation_id_of_shared_audio_name,
 )
 from songmaker_cli.stored_files import (
-    QUEUE_STREAM_AUDIO_CACHE_CONTROL,
-    RANGE_NOT_SATISFIABLE_DETAIL,
     cover_file_response,
-    ranged_object_response,
     take_response,
 )
 
@@ -93,39 +78,6 @@ def _shared_cover_response(
     if entity is None:
         raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
     return cover_file_response(ctx, kind, entity, variant, version)
-
-
-def validate_shared_queue_manifest(manifest: QueueStreamManifest, db: Session) -> None:
-    scope = manifest.scope
-    slug = manifest.scope_id
-    tracks = manifest.tracks
-    if scope == "shared-playlist":
-        playlist = get_playlist_by_slug(db, slug)
-        if not playlist:
-            raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
-        valid_tracks = {
-            (entry.id, entry.generation.id)
-            for entry in presented_playlist_entries(playlist)
-            if is_playable_take(entry.generation)
-        }
-        if any((track.entry_id, track.generation_id) not in valid_tracks for track in tracks):
-            raise HTTPException(404, QUEUE_STREAM_NOT_FOUND_DETAIL)  # unread: share
-        return
-
-    if scope == "shared-album":
-        album = get_album_by_slug(db, slug)
-        if not album:
-            raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
-        valid_tracks = {
-            (song.id, gen.id)
-            for song in album.songs
-            if (gen := presented_take(song.generations)) is not None
-        }
-        if any((track.song_id, track.generation_id) not in valid_tracks for track in tracks):
-            raise HTTPException(404, QUEUE_STREAM_NOT_FOUND_DETAIL)  # unread: share
-        return
-
-    raise HTTPException(404, QUEUE_STREAM_NOT_FOUND_DETAIL)  # unread: share
 
 
 @router.get(
@@ -320,40 +272,3 @@ def get_shared_playlist_audio(
     return _presented_audio_response(
         request, db, ctx, slug, filename, shared_playlist_take_stored_path,
     )
-
-
-@router.get(
-    "/shared/queue-streams/{snapshot_id}/audio",
-    responses={
-        404: {"description": QUEUE_STREAM_NOT_FOUND_DETAIL},
-        416: {"description": RANGE_NOT_SATISFIABLE_DETAIL},
-        503: {"description": "The object store cannot be reached"},
-    },
-    openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
-)
-def get_shared_queue_stream_audio(
-    snapshot_id: str,
-    request: Request,
-    db: Session = Depends(get_db_session),
-    ctx: AppContext = Depends(get_app_context),
-) -> StreamingResponse:
-    check_shared_rate_limit(request)
-    manifest = load_queue_stream_manifest(ctx, snapshot_id)
-    validate_shared_queue_manifest(manifest, db)
-    return _queue_stream_audio_response(ctx, snapshot_id, request.headers.get("range"))
-
-
-def _queue_stream_audio_response(
-    ctx: AppContext, snapshot_id: str, byte_range: str | None,
-) -> StreamingResponse:
-    """Stream the snapshot's audio from the bucket, a byte range of it when the player asks."""
-    try:
-        return ranged_object_response(
-            ctx.object_store,
-            queue_stream_audio_object_key(snapshot_id),
-            byte_range,
-            media_type=QUEUE_STREAM_AUDIO_CONTENT_TYPE,
-            cache_control=QUEUE_STREAM_AUDIO_CACHE_CONTROL,
-        )
-    except ObjectMissingError as exc:
-        raise HTTPException(404, QUEUE_STREAM_AUDIO_NOT_FOUND_DETAIL) from exc  # unread: share

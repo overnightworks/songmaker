@@ -441,12 +441,6 @@ def test_a_write_needs_the_browser_to_say_it_is_same_origin_and_no_token(oidc_wo
 # -- M18: callers without a session ----------------------------------------------
 
 
-def test_an_anonymous_share_manifest_post_passes_the_csrf_checks(oidc_world: World) -> None:
-    response = oidc_world.client.post("/shared/no-such-share/stream", json={})
-
-    assert response.status_code == 404
-
-
 def test_a_worker_call_with_the_internal_token_passes_the_csrf_checks(
     oidc_world: World, internal_token: str,
 ) -> None:

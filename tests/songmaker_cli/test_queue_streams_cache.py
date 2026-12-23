@@ -1,27 +1,28 @@
-"""The queue-stream cache: reuse of a built snapshot, the cleanup sweep and the size quota."""
+"""The queue-stream sweep: what it keeps, what it removes, the size quota and its report."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import anyio
 import pytest
-from anyio.from_thread import BlockingPortal, start_blocking_portal
-from support.object_store import AgedObjectStore, an_aged_object_store
-from support.queue_stream_audio import stub_audio_build
+from logline.testing import captured
+from support.object_store import (
+    AgedObjectStore,
+    an_aged_object_store,
+    isolate_queue_stream_keys,
+    write_object,
+)
 from support.web_app import SettledFakeAsyncRedis, make_app_context, make_fake_redis
 
 from songmaker_cli import queue_streams
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.db.models import Generation
 from songmaker_cli.queue_streams import (
     QUEUE_STREAM_ORPHAN_MAX_AGE,
-    build_queue_stream_snapshot,
     cleanup_expired_queue_streams,
     queue_stream_audio_object_key,
     queue_stream_manifest_object_key,
-    track_source_from_generation,
 )
 
 pytestmark = pytest.mark.integration
@@ -29,36 +30,16 @@ pytestmark = pytest.mark.integration
 
 OTHER_SNAPSHOT_ID = "f" * 32
 PAST_ORPHAN_AGE = QUEUE_STREAM_ORPHAN_MAX_AGE + timedelta(hours=1)
-
-
-_request_loop: BlockingPortal | None = None
-
-
-@pytest.fixture(autouse=True)
-def _event_loop_of_the_requests():
-    """The loop a request's worker thread reaches the build lock on; one per test."""
-    global _request_loop
-    with start_blocking_portal() as portal:
-        _request_loop = portal
-        yield
-    _request_loop = None
-
-
-def _in_a_request_thread(function):
-    assert _request_loop is not None
-    return _request_loop.call(anyio.to_thread.run_sync, function)
+SWEPT_EVENT = "queue_stream_cleanup.swept"
 
 
 @pytest.fixture
 def ctx(tmp_path: Path, pg_factory, monkeypatch) -> AppContext:
-    stub_audio_build(monkeypatch)
-    audio_dir = tmp_path / "audio"
-    (audio_dir / "owner").mkdir(parents=True)
-    (audio_dir / "owner" / "take.mp3").write_bytes(b"source")
+    isolate_queue_stream_keys(monkeypatch)
     return make_app_context(
         object_store=an_aged_object_store(),
         db=pg_factory,
-        audio_dir=audio_dir,
+        audio_dir=tmp_path / "audio",
         data_dir=tmp_path / "data",
         redis=make_fake_redis(),
         async_redis=SettledFakeAsyncRedis(),
@@ -83,117 +64,72 @@ def _snapshot_keys(snapshot_id: str) -> set[str]:
 
 def _plant(ctx: AppContext, name: str, age: timedelta, size: int = 1) -> str:
     key = f"{queue_streams.QUEUE_STREAM_KEY_PREFIX}{name}"
-    ctx.object_store.put_bytes(key, b"x" * size, content_type="application/octet-stream")
+    write_object(key, b"x" * size, content_type="application/octet-stream")
     _aged_store(ctx).age(key, age)
     return key
 
 
-def _expire(ctx: AppContext, snapshot_id: str) -> None:
-    key = queue_stream_manifest_object_key(snapshot_id)
-    manifest = queue_streams.QueueStreamManifest.model_validate_json(
-        ctx.object_store.get_bytes(key),
-    )
-    expired = manifest.model_copy(update={"expires_at": manifest.expires_at - timedelta(days=1)})
-    ctx.object_store.put_bytes(
-        key, expired.model_dump_json().encode(), content_type="application/json",
-    )
-
-
-def _build_snapshot(ctx: AppContext, scope_id: str = "album") -> str:
-    take = Generation(
-        id="take", mp3_path="owner/take.mp3", generation_number=1, model_mode="base",
-    )
-    source = track_source_from_generation(
-        take, key="take", index=0, entry_id=None, audio_url="/audio/owner/take.mp3",
-    )
-    manifest = _in_a_request_thread(lambda: build_queue_stream_snapshot(
-        ctx, [source], scope="shared-album", scope_id=scope_id, stream_url="",
-    ))
-    return manifest.snapshot_id
-
-
-def test_a_second_build_of_the_same_queue_reuses_the_first_snapshot(ctx) -> None:
-    first = _build_snapshot(ctx)
-
-    assert _build_snapshot(ctx) == first
-
-
-def test_a_build_holds_no_pooled_database_connection_while_ffmpeg_runs(
-    ctx, pg_factory, monkeypatch
+def _plant_snapshot(
+    ctx: AppContext, snapshot_id: str, *, expires_in: timedelta, **legacy_fields: object,
 ) -> None:
-    pool = pg_factory.kw["bind"].pool
-    connections_out_during_ffmpeg: list[int] = []
-    original_concat = queue_streams.run_ffmpeg_concat
-
-    def watching_concat(concat_path: Path, output_path: Path) -> None:
-        connections_out_during_ffmpeg.append(pool.checkedout())
-        original_concat(concat_path, output_path)
-
-    monkeypatch.setattr(queue_streams, "run_ffmpeg_concat", watching_concat)
-
-    _build_snapshot(ctx)
-
-    assert connections_out_during_ffmpeg == [0]
-
-
-def test_a_build_leaves_nothing_of_its_rendering_on_the_machine(
-    ctx, monkeypatch, tmp_path: Path
-) -> None:
-    work_dirs: list[Path] = []
-    original_concat = queue_streams.run_ffmpeg_concat
-
-    def noting_concat(concat_path: Path, output_path: Path) -> None:
-        work_dirs.append(output_path.parent)
-        original_concat(concat_path, output_path)
-
-    monkeypatch.setattr(queue_streams, "run_ffmpeg_concat", noting_concat)
-
-    snapshot_id = _build_snapshot(ctx)
-
-    assert (
-        [path.exists() for path in work_dirs], (tmp_path / "data").exists(), _keys(ctx),
-    ) == ([False], False, _snapshot_keys(snapshot_id))
-
-
-def test_a_build_passes_over_an_expired_snapshot(ctx) -> None:
-    first = _build_snapshot(ctx)
-    _expire(ctx, first)
-
-    assert _build_snapshot(ctx) != first
-
-
-def test_a_build_passes_over_an_unreadable_record(ctx) -> None:
-    first = _build_snapshot(ctx)
-    ctx.object_store.put_bytes(
-        queue_stream_manifest_object_key(first), b"{", content_type="application/json",
+    """A snapshot as the build wrote it: its record beside its audio."""
+    record = {
+        "snapshot_id": snapshot_id,
+        "scope": "shared-album",
+        "scope_id": "album",
+        "content_hash": "0" * 64,
+        "expires_at": (datetime.now(timezone.utc) + expires_in).isoformat(),
+        "total_duration": 10.0,
+        "tracks": [{"key": "take", "index": 0, "entry_id": None, "generation_id": "take"}],
+        "windowed": False,
+        **legacy_fields,
+    }
+    write_object(
+        queue_stream_manifest_object_key(snapshot_id),
+        json.dumps(record).encode(),
+        content_type="application/json",
     )
-
-    assert _build_snapshot(ctx) != first
+    write_object(
+        queue_stream_audio_object_key(snapshot_id), b"\xff\xfb\x90\x00" * 100,
+        content_type="audio/mpeg",
+    )
 
 
 def test_the_sweep_keeps_every_object_of_a_live_snapshot_however_old(ctx) -> None:
-    live = _build_snapshot(ctx)
-    for key in _snapshot_keys(live):
+    _plant_snapshot(ctx, OTHER_SNAPSHOT_ID, expires_in=timedelta(hours=1))
+    for key in _snapshot_keys(OTHER_SNAPSHOT_ID):
         _aged_store(ctx).age(key, PAST_ORPHAN_AGE)
 
     cleanup_expired_queue_streams(ctx)
 
-    assert _keys(ctx) == _snapshot_keys(live)
+    assert _keys(ctx) == _snapshot_keys(OTHER_SNAPSHOT_ID)
 
 
-def test_the_sweep_removes_the_objects_of_an_expired_snapshot(ctx) -> None:
-    first = _build_snapshot(ctx)
-    _expire(ctx, first)
+@pytest.mark.parametrize(
+    "legacy_fields",
+    [{}, {"pinned": True, "pinned_at": "2026-01-01T00:00:00+00:00"}],
+    ids=["expired", "expired-but-still-says-pinned"],
+)
+def test_the_sweep_removes_the_objects_of_an_expired_snapshot(ctx, legacy_fields) -> None:
+    _plant_snapshot(ctx, OTHER_SNAPSHOT_ID, expires_in=-timedelta(seconds=1), **legacy_fields)
 
     cleanup_expired_queue_streams(ctx)
 
     assert _keys(ctx) == set()
 
 
-def test_the_sweep_removes_the_objects_of_a_snapshot_whose_record_is_unreadable(ctx) -> None:
-    first = _build_snapshot(ctx)
-    ctx.object_store.put_bytes(
-        queue_stream_manifest_object_key(first), b"{", content_type="application/json",
+@pytest.mark.parametrize(
+    "unreadable_record",
+    [b"{", b"[]", b'{"snapshot_id": "abc"}', b'{"expires_at": "not-a-date"}'],
+    ids=["malformed-json", "not-an-object", "missing-required-fields", "unparseable-expiry"],
+)
+def test_the_sweep_removes_the_objects_of_a_snapshot_whose_record_is_unreadable(
+    ctx, unreadable_record: bytes,
+) -> None:
+    _plant_snapshot(ctx, OTHER_SNAPSHOT_ID, expires_in=timedelta(hours=1))
+    write_object(
+        queue_stream_manifest_object_key(OTHER_SNAPSHOT_ID), unreadable_record,
+        content_type="application/json",
     )
 
     cleanup_expired_queue_streams(ctx)
@@ -236,10 +172,9 @@ def test_eviction_neither_counts_nor_removes_a_stray_mp3(ctx, monkeypatch) -> No
 def test_eviction_removes_the_oldest_snapshot_first_and_stops_once_the_cache_fits(
     ctx, monkeypatch
 ) -> None:
-    oldest = _build_snapshot(ctx, "oldest")
-    middle = _build_snapshot(ctx, "middle")
-    newest = _build_snapshot(ctx, "newest")
+    oldest, middle, newest = "a" * 32, "b" * 32, "c" * 32
     for index, snapshot_id in enumerate((oldest, middle, newest)):
+        _plant_snapshot(ctx, snapshot_id, expires_in=timedelta(hours=1))
         _aged_store(ctx).age(queue_stream_audio_object_key(snapshot_id), timedelta(hours=3 - index))
     one_snapshot = next(
         entry.size for entry in ctx.object_store.list(queue_streams.QUEUE_STREAM_KEY_PREFIX)
@@ -252,11 +187,20 @@ def test_eviction_removes_the_oldest_snapshot_first_and_stops_once_the_cache_fit
     assert _keys(ctx) == _snapshot_keys(middle) | _snapshot_keys(newest)
 
 
-def test_a_build_over_quota_evicts_older_snapshots_and_keeps_its_own(ctx, monkeypatch) -> None:
-    older = _build_snapshot(ctx, "older")
-    monkeypatch.setattr(queue_streams, "QUEUE_STREAM_MAX_CACHE_BYTES", 1)
+@pytest.mark.parametrize(
+    ("planted_age", "objects_left"),
+    [
+        pytest.param(timedelta(hours=1), 1, id="a-pass-that-leaves-an-object-younger-than-a-day"),
+        pytest.param(PAST_ORPHAN_AGE, 0, id="a-pass-that-empties-the-prefix"),
+    ],
+)
+def test_a_sweep_pass_logs_how_many_objects_it_left_under_the_prefix(
+    ctx, planted_age: timedelta, objects_left: int,
+) -> None:
+    _plant(ctx, "stray.mp3", planted_age)
 
-    newer = _build_snapshot(ctx, "newer")
+    with captured("songmaker-web") as stream:
+        cleanup_expired_queue_streams(ctx)
 
-    assert _keys(ctx) == _snapshot_keys(newer)
-    assert older != newer
+    (line,) = stream.events(SWEPT_EVENT)
+    assert line["objects_left"] == objects_left

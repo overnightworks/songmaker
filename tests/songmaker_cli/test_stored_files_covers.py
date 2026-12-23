@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from support.image_files import png_bytes
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.log_fields import logged_field_values
-from support.object_store import an_unreachable_object_store
+from support.object_store import an_unreachable_object_store, write_object
 from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
 from songmaker_cli.audio_paths import stored_file_key
@@ -189,7 +189,7 @@ class World:
         if BUCKET in places:
             for key in (cover_key, STALE_COVER_KEY):
                 for variant in COVER_VARIANTS:
-                    self.store.put_bytes(
+                    write_object(
                         _object_key(case, key, variant),
                         _bucket_bytes(variant),
                         content_type=COVER_MEDIA_TYPE_JPEG,
@@ -245,7 +245,7 @@ class World:
             claim_file.parent.mkdir(parents=True, exist_ok=True)
             claim_file.write_bytes(CLAIM_PICTURE)
         if BUCKET in places:
-            self.store.put_bytes(
+            write_object(
                 stored_file_key(stored_path), BUCKET_PICTURE, content_type="image/png",
             )
 

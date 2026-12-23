@@ -12,11 +12,7 @@ import songmaker_cli.constants as _consts
 from songmaker_cli.api_helpers import RateLimitRejected, enforce_rate_limit
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import AudioPathRejectedError, require_canonical_audio_filename
-from songmaker_cli.constants import (
-    REDIS_RL_SHARED_PREFIX,
-    REDIS_RL_SHARED_STREAM_PREFIX,
-    LimiterFailurePolicy,
-)
+from songmaker_cli.constants import REDIS_RL_SHARED_PREFIX, LimiterFailurePolicy
 from songmaker_cli.db.models import Generation
 from songmaker_cli.redis_client import get_cached_limiter
 
@@ -32,41 +28,21 @@ SHARED_AUDIO_SUFFIX: Final = ".mp3"
 _SHARED_LIMITER_FAILURE_POLICY = LimiterFailurePolicy.FAIL_OPEN
 
 
-def get_shared_limiter(request: Request, *, stream: bool = False) -> RedisRateLimitBackend:
-    state_attr, prefix = (
-        ("_shared_stream_limiter", REDIS_RL_SHARED_STREAM_PREFIX)
-        if stream else ("_shared_limiter", REDIS_RL_SHARED_PREFIX)
-    )
-
+def get_shared_limiter(request: Request) -> RedisRateLimitBackend:
     def build() -> RedisRateLimitBackend:
         ctx: AppContext = request.app.state.ctx
-        return RedisRateLimitBackend(ctx.redis, prefix)
+        return RedisRateLimitBackend(ctx.redis, REDIS_RL_SHARED_PREFIX)
 
-    return get_cached_limiter(request, state_attr, build)
+    return get_cached_limiter(request, "_shared_limiter", build)
 
 
 def check_shared_rate_limit(request: Request) -> None:
-    check_rate_limit(
-        request,
-        get_shared_limiter(request),
-        limit=_consts.SHARING_RATE_LIMIT,
-        window_seconds=_consts.SHARING_RATE_WINDOW_SECONDS,
-    )
-
-
-def check_rate_limit(
-    request: Request,
-    limiter: RedisRateLimitBackend,
-    *,
-    limit: int,
-    window_seconds: int,
-) -> None:
     try:
         enforce_rate_limit(
-            limiter, client_address(request),
+            get_shared_limiter(request), client_address(request),
             policy=_SHARED_LIMITER_FAILURE_POLICY,
-            limit=limit,
-            window_seconds=window_seconds,
+            limit=_consts.SHARING_RATE_LIMIT,
+            window_seconds=_consts.SHARING_RATE_WINDOW_SECONDS,
             limiter_name="shared",
         )
     except RateLimitRejected as rejected:
