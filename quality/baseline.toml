@@ -62,7 +62,7 @@
 "build_deps" = 65
 
 [function_lines."src/songmaker_acestep_worker/wrapper.py"]
-"_register_protected_routes" = 76
+"_register_protected_routes" = 65
 
 [function_lines."src/songmaker_cli/db/migrations/versions/2a5ce2401805_initial_schema_baseline.py"]
 "upgrade" = 173
@@ -90,7 +90,7 @@
 "run_generation_job" = 80
 
 [function_lines."src/songmaker_cli/jobs/lora_training.py"]
-"_prepare_and_submit_lora" = 70
+"_prepare_and_submit_lora" = 67
 
 [function_lines."src/songmaker_cli/jobs/model_lifecycle.py"]
 "_run_download_attempt" = 80

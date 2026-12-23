@@ -715,18 +715,6 @@ async def _prepare_and_submit_lora(
         if tmp_output.exists():
             shutil.rmtree(tmp_output)
 
-        progress = LoraProgressThrottle(db_factory, job_id, lora_id)
-
-        def on_heartbeat() -> None:
-            touch_heartbeat(db_factory, job_id)
-
-        async def cancel_if_the_job_has_ended() -> None:
-            # A job ended before the worker had its task found nothing there to cancel.
-            with db_factory() as session:
-                ended = terminal_job_ids(session, [job_id])
-            if ended:
-                await asyncio.to_thread(cancel_worker_training, db_factory, job_id)
-
         request_payload = {
             "mode": target_mode,
             "dataset_dir": str(dataset_dir),
@@ -734,7 +722,55 @@ async def _prepare_and_submit_lora(
             "task_id": job_id,
             **training_config.payload(),
         }
-        worker_result = await pick_and_call_worker(
+        worker_result = await _train_on_the_worker(
+            db_factory=db_factory,
+            job_id=job_id,
+            lora_id=lora_id,
+            request_payload=request_payload,
+            target_mode=target_mode,
+            worker=worker,
+            hold_token=hold_token,
+            renew_task=renew_task,
+            handover=handover,
+        )
+        return worker_result, dataset_dir, tmp_output
+    finally:
+        if not handover.complete:
+            await release_lora_hold(worker, hold_token, best_effort=True)
+        if renew_task is not None:
+            await _cancel_child_task(renew_task, suppress_failure=True)
+
+
+async def _train_on_the_worker(
+    *,
+    db_factory: sessionmaker[Session],
+    job_id: str,
+    lora_id: str,
+    request_payload: dict,
+    target_mode: str,
+    worker: WorkerHandle,
+    hold_token: str,
+    renew_task: asyncio.Task[None],
+    handover: _LoraHoldHandover,
+) -> TrainLoraTaskResultDTO:
+    """Run the training on the worker; one songmaker gives up after the handover is cancelled."""
+    progress = LoraProgressThrottle(db_factory, job_id, lora_id)
+
+    def on_heartbeat() -> None:
+        touch_heartbeat(db_factory, job_id)
+
+    async def cancel() -> None:
+        await asyncio.to_thread(cancel_worker_training, db_factory, job_id)
+
+    async def cancel_if_the_job_has_ended() -> None:
+        # A job ended before the worker had its task found nothing there to cancel.
+        with db_factory() as session:
+            ended = terminal_job_ids(session, [job_id])
+        if ended:
+            await cancel()
+
+    try:
+        return await pick_and_call_worker(
             target_mode=target_mode,
             request_payload=request_payload,
             worker=worker,
@@ -745,17 +781,11 @@ async def _prepare_and_submit_lora(
             on_progress=progress.report,
             on_heartbeat=on_heartbeat,
         )
-        return worker_result, dataset_dir, tmp_output
     except BaseException:
         # Whatever ends the wait, the time limit included, the worker would train on.
         if handover.complete:
-            await asyncio.to_thread(cancel_worker_training, db_factory, job_id)
+            await cancel()
         raise
-    finally:
-        if not handover.complete:
-            await release_lora_hold(worker, hold_token, best_effort=True)
-        if renew_task is not None:
-            await _cancel_child_task(renew_task, suppress_failure=True)
 
 
 def cleanup_failed_lora_paths(

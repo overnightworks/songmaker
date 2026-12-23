@@ -697,16 +697,10 @@ def _register_protected_routes(router: APIRouter, routes: _WorkerRoutes) -> None
         },
     )
     router.add_api_route("/download_model", routes.download_model, methods=["POST"])
-    router.add_api_route(
-        "/tasks/{task_id}/cancel",
-        routes.cancel_task,
-        methods=["POST"],
-        status_code=204,
-        responses={
-            404: {"description": "Task does not exist"},
-            409: {"description": "Task is not a training"},
-        },
-    )
+    _register_task_routes(router, routes)
+
+
+def _register_task_routes(router: APIRouter, routes: _WorkerRoutes) -> None:
     router.add_api_route(
         "/tasks/{task_id}",
         routes.get_task,
@@ -718,6 +712,16 @@ def _register_protected_routes(router: APIRouter, routes: _WorkerRoutes) -> None
         routes.stream_task,
         methods=["GET"],
         responses={404: {"description": "Task does not exist"}},
+    )
+    router.add_api_route(
+        "/tasks/{task_id}/cancel",
+        routes.cancel_task,
+        methods=["POST"],
+        status_code=204,
+        responses={
+            404: {"description": "Task does not exist"},
+            409: {"description": "Task is not a training"},
+        },
     )
 
 

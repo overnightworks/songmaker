@@ -13,7 +13,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
-from support.job_owner import an_owner
+from support.job_owner import an_owner, stored_status
 from support.web_app import make_app_context, make_authenticated_user, make_router_app, web_client
 from support.worker_http_peer import (
     GenerationWorkerPeer,
@@ -28,7 +28,6 @@ from songmaker_acestep_worker.model_cache import LoadedModel
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.db.models import Job
-from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import JobStatus, JobType
@@ -49,11 +48,6 @@ def _queued_training(seeded: dict, db_factory: sessionmaker) -> str:
         get_user_lora(session, seeded["lora_id"]).training_job_id = job.id
         session.commit()
         return job.id
-
-
-def _status_of(job_id: str, db_factory: sessionmaker) -> str:
-    with db_factory() as session:
-        return get_job(session, job_id).status
 
 
 def _web(seeded: dict, db_factory: sessionmaker, tmp_path: Path) -> tuple[AppContext, TestClient]:
@@ -153,7 +147,7 @@ async def _the_reaper_ends_the_job(
 ) -> None:
     await training.followed()
     # A tick leaves a row whose heartbeat moved while it read it; the next one takes it.
-    while _status_of(training.job_id, db_factory) != JobStatus.FAILED:
+    while stored_status(db_factory, training.job_id) != JobStatus.FAILED:
         await asyncio.to_thread(
             run_stale_job_reaper_tick, training.ctx, now=utcnow() + timedelta(days=1),
         )
@@ -162,7 +156,7 @@ async def _the_reaper_ends_the_job(
 
 async def _the_job_fails(training: _HandedOverTraining, db_factory: sessionmaker) -> None:
     await training.ended()
-    assert _status_of(training.job_id, db_factory) == JobStatus.FAILED
+    assert stored_status(db_factory, training.job_id) == JobStatus.FAILED
 
 
 @pytest.mark.parametrize(
@@ -240,7 +234,7 @@ def test_a_person_cancel_counts_when_the_worker_cannot_be_reached(
         response = client.post(f"/api/jobs/{job_id}/cancel")
 
     assert response.status_code == 200
-    assert _status_of(job_id, pg_factory) == JobStatus.CANCELLED
+    assert stored_status(pg_factory, job_id) == JobStatus.CANCELLED
     assert "unreachable-worker" in [
         getattr(record, "worker_id", None) for record in caplog.records
     ]
