@@ -68,7 +68,7 @@ class CoverSuggestionSessionEndedError(CoverSuggestionRequestError):
 
 def request_cover_suggestions(
     session: Session, album_id: str, actor: Actor,
-    *, session_id: str, require_owner: bool = False,
+    *, session_key: str, require_owner: bool = False,
 ) -> Job:
     """Prepare one single-image cover job after enforcing the album's request contract.
 
@@ -86,11 +86,11 @@ def request_cover_suggestions(
     if has_active_cover_job(session, album.id):
         raise CoverSuggestionAlreadyRunningError()
 
-    if not lock_session_row(session, session_id):
+    if not lock_session_row(session, session_key):
         raise CoverSuggestionSessionEndedError()
 
     return create_job(
-        session, JobType.COVER, user_id=actor.id, album_id=album.id, session_id=session_id,
+        session, JobType.COVER, user_id=actor.id, album_id=album.id, session_key=session_key,
     )
 
 

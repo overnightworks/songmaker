@@ -401,8 +401,8 @@ class Job(Base):
     version_id: Mapped[str | None] = mapped_column(
         ForeignKey("versions.id", ondelete=SET_NULL), nullable=True, index=True,
     )
-    session_id: Mapped[str | None] = mapped_column(
-        String(SESSION_ID_LENGTH), ForeignKey("user_sessions.id", ondelete=SET_NULL),
+    session_key: Mapped[str | None] = mapped_column(
+        "session_id", String(SESSION_ID_LENGTH), ForeignKey("user_sessions.id", ondelete=SET_NULL),
         nullable=True, index=True,
     )
     owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)

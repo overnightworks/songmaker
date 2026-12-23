@@ -163,7 +163,7 @@ def test_a_member_gets_one_suggestion_drawn_by_the_picture_agent(world):
 
     job = world.job(job_id)
     assert job.status == JobStatus.COMPLETED
-    assert job.session_id is None
+    assert job.session_key is None
     [suggestion] = world.suggestions()
     published_path = world.audio_dir / suggestion.png_path
     with Image.open(published_path) as published:
@@ -253,7 +253,7 @@ def _let_the_session_expire(world: CoverWorld, _job_id: str) -> None:
 
 def _forget_the_session_as_before_the_deploy(world: CoverWorld, job_id: str) -> None:
     with world.factory() as session:
-        session.get(Job, job_id).session_id = None
+        session.get(Job, job_id).session_key = None
         session.commit()
 
 
@@ -287,7 +287,7 @@ def test_a_job_refused_at_its_start_ends_before_any_request(world, change, probl
 
     job = world.job(job_id)
     assert (job.status, job.error_type) == (JobStatus.FAILED, problem.value)
-    assert job.session_id is None
+    assert job.session_key is None
     assert world.picture_requests() == []
     assert world.suggestions() == []
 
@@ -747,7 +747,7 @@ def test_the_co_writers_cover_runs_as_the_turns_session_and_completes(world):
     frames = _turn_that_asks_for_a_cover(world)
     with world.factory() as session:
         job = session.query(Job).filter_by(type="cover").one()
-        job_id, asked_from = job.id, job.session_id
+        job_id, asked_from = job.id, job.session_key
 
     world.run_next()
 
