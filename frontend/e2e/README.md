@@ -308,7 +308,8 @@ throw it away:
 ```bash
 cd <repo root>
 export COMPOSE_PROJECT_NAME="songmaker-e2e-$$" WEB_PORT="$(scripts/free_loopback_port.sh)"
-# Throwaway secret files; the stack has no default.
+# Throwaway secret files; the stack has no default. Among them are the users file and
+# passwords of the stack's Redis, which refuses anonymous clients; the live one is open.
 secrets_env="$(scripts/write_throwaway_secrets.sh "$(mktemp -d)")"
 mapfile -t secret_variables <<<"$secrets_env" && export "${secret_variables[@]}"
 export E2E_ADMIN_USERNAME=e2e-ci-admin
