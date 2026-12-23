@@ -1,8 +1,0 @@
-claim_id = "af99aa3cdba54fec95de703a46af25d1"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "99d8bc978c8508a168f7420bf22e111f01db5f2e"
-branch = "claude/issue-3871-a-voice-training-that-fails-says-why-and"
-scope = ["docs/acestep.md", "frontend/e2e/voices.spec.ts", "frontend/src/lib/catalogs", "frontend/src/lib/components/LoraDetail.svelte", "frontend/src/lib/components/LoraDetail.test.ts", "frontend/src/lib/words", "quality/baseline.toml", "scripts/stored_message_keys.txt", "src/songmaker_acestep_engine", "src/songmaker_acestep_worker/lora_training.py", "src/songmaker_acestep_worker/wrapper.py", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/lifecycle.py", "src/songmaker_cli/lora_adapters.py", "src/songmaker_cli/scheduler.py", "src/songmaker_cli/words.py", "tests/songmaker_acestep_engine", "tests/songmaker_acestep_worker", "tests/songmaker_cli", "tests/support"]
-opened_commit = "da2803c4247490f5538da85c5ff188a536541315"
-whole_reason = "The cause is found in the worker, carried by the job and read on the voice; a part of it alone would still show the wrong message."
