@@ -30,6 +30,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import BinaryIO, Final
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -276,11 +277,12 @@ def cancel_worker_training(db_factory: sessionmaker[Session], job_id: str) -> No
             worker.id: worker_base_url(worker.host, worker.port)
             for worker in list_worker_identities(session)
         }
+    task_segment = quote(job_id, safe="")
     with httpx.Client(timeout=_TRAINING_CANCEL_TIMEOUT_SECONDS) as client:
         for worker_id, url in worker_urls.items():
             try:
                 response = client.post(
-                    f"{url}/tasks/{job_id}/cancel", headers=worker_request_headers(),
+                    f"{url}/tasks/{task_segment}/cancel", headers=worker_request_headers(),
                 )
                 if response.status_code != 404:
                     response.raise_for_status()

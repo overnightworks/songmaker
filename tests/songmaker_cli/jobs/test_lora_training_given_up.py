@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
@@ -14,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 from support.job_owner import an_owner, stored_status
 from support.web_app import make_app_context, make_authenticated_user, make_router_app, web_client
 from support.worker_http_peer import (
@@ -36,6 +37,7 @@ from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs.lora_training import run_lora_training_job
 from songmaker_cli.lifecycle import run_stale_job_reaper_tick
+from songmaker_cli.scheduler import cancel_worker_training
 from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import utcnow
 
@@ -59,6 +61,22 @@ def _web(seeded: dict, db_factory: sessionmaker, tmp_path: Path) -> tuple[AppCon
     )
     person = make_authenticated_user(seeded["user_id"])
     return ctx, web_client(make_router_app(ctx, user=person))
+
+
+@asynccontextmanager
+async def _registered_worker(db_factory: sessionmaker, app: ASGIApp) -> AsyncIterator[None]:
+    server = LoopbackServer(app)
+    await server.start()
+    try:
+        with db_factory() as session:
+            register_worker(
+                session, worker_id="observing-worker", host="127.0.0.1",
+                port=server.socket.getsockname()[1], gpu_id=None, vram_total_gb=1.0,
+            )
+            session.commit()
+        yield
+    finally:
+        await server.stop()
 
 
 @dataclass
@@ -256,20 +274,26 @@ def test_a_person_cancel_holds_no_database_connection_while_the_worker_is_asked(
         await Response(status_code=204)(scope, receive, send)
 
     async def proof() -> None:
-        server = LoopbackServer(worker)
-        await server.start()
-        try:
-            with pg_factory() as session:
-                register_worker(
-                    session, worker_id="observing-worker", host="127.0.0.1",
-                    port=server.socket.getsockname()[1], gpu_id=None, vram_total_gb=1.0,
-                )
-                session.commit()
+        async with _registered_worker(pg_factory, worker):
             response = await asyncio.to_thread(client.post, f"/api/jobs/{job_id}/cancel")
             assert response.status_code == 200
-        finally:
-            await server.stop()
 
     asyncio.run(proof())
 
     assert held_while_asked == [0]
+
+
+def test_a_job_id_with_path_characters_reaches_no_other_route_of_the_worker(pg_factory) -> None:
+    asked: list[bytes] = []
+
+    async def worker(scope: Scope, receive: Receive, send: Send) -> None:
+        asked.append(scope["raw_path"])
+        await Response(status_code=204)(scope, receive, send)
+
+    async def proof() -> None:
+        async with _registered_worker(pg_factory, worker):
+            await asyncio.to_thread(cancel_worker_training, pg_factory, "../gpu_hold/release?")
+
+    asyncio.run(proof())
+
+    assert asked == [b"/tasks/..%2Fgpu_hold%2Frelease%3F/cancel"]
