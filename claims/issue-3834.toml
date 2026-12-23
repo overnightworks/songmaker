@@ -1,8 +1,0 @@
-claim_id = "747c54828147419fa7fc441aff5efbb1"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "d3df5a4772235c99dbf621c776f370407f311358"
-branch = "claude/issue-3834-the-library-queue-s-chip-names-a-queue-n"
-scope = ["frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/components/LibraryQueueFeedback.svelte", "frontend/src/lib/components/LibraryQueueFeedback.test.ts", "frontend/src/lib/words", "src/songmaker_cli/words.py"]
-opened_commit = "8bc177086585b564907d35f6f26b4d6316a293a3"
-whole_reason = "The keys live in both catalogs and the generated words directory, which design-catalogs regenerates together."
