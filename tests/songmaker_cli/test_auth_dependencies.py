@@ -11,7 +11,14 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from logline.testing import captured
 from sqlalchemy.orm import Session
-from support.session_ids import a_session_id
+from support.stored_sessions import (
+    a_session_id,
+    change_session,
+    end_session,
+    read_session,
+    reference_of,
+    store_session,
+)
 from support.web_app import (
     install_app_context,
     make_app_context,
@@ -28,7 +35,6 @@ from songmaker_cli.auth_dependencies import (
     require_admin,
 )
 from songmaker_cli.constants import SIGNED_OUT_PATH
-from songmaker_cli.db.queries.auth import create_session, get_session_with_user
 
 pytestmark = pytest.mark.integration
 
@@ -96,11 +102,13 @@ def _make_user_and_session(
             expires = datetime.now(timezone.utc) - timedelta(days=1)
         else:
             expires = datetime.now(timezone.utc) + timedelta(days=1)
-        user_session = create_session(session, user.id, expires, session_id=a_session_id())
+        session_id = a_session_id()
+        created_at = None
         if created_days_ago:
-            user_session.created_at = datetime.now(timezone.utc) - timedelta(days=created_days_ago)
+            created_at = datetime.now(timezone.utc) - timedelta(days=created_days_ago)
+        store_session(session, user.id, session_id, expires_at=expires, created_at=created_at)
         session.commit()
-        return user_session.id
+        return session_id
 
 
 @pytest.fixture
@@ -170,24 +178,22 @@ def test_an_authenticated_request_line_names_the_account(
 
     request_lines = {line["route"]: line["sub"] for line in stream.request_lines()}
     with session_factory() as db:
-        account_id = get_session_with_user(db, sid).user_id
+        account_id = read_session(db, reference_of(sid)).user_id
     assert request_lines == {"/protected": account_id, SIGNED_OUT_PATH: None}
 
 
 def test_sliding_window_renewal(auth_app: TestClient, create_session_id) -> None:
-    from songmaker_cli.db.queries.auth import get_session_with_user
-
     sid = create_session_id()
     factory = auth_app.app.state.ctx.db
 
     with factory() as db:
-        old_expires = get_session_with_user(db, sid).expires_at
+        old_expires = read_session(db, reference_of(sid)).expires_at
 
     auth_app.cookies.set(_cookie_name(auth_app.app), sign_session_id(sid, _TEST_SECRET))
     auth_app.get("/protected")
 
     with factory() as db:
-        new_expires = get_session_with_user(db, sid).expires_at
+        new_expires = read_session(db, reference_of(sid)).expires_at
         assert new_expires >= old_expires
 
 
@@ -215,13 +221,10 @@ def test_auth_transaction_commits_the_renewal(
     """defect:#1590: an auth commit failure leaves no renewal."""
     from starlette.requests import Request
 
-    from songmaker_cli.db.queries.auth import get_session_with_user
-
     sid = _make_user_and_session(_db)
     old_expiry = datetime.now(timezone.utc) + timedelta(hours=1)
     with _db() as db:
-        record = get_session_with_user(db, sid)
-        record.expires_at = old_expiry
+        change_session(db, reference_of(sid), expires_at=old_expiry)
         db.commit()
 
     app = _build_auth_app(_db, tmp_path)
@@ -244,8 +247,7 @@ def test_auth_transaction_commits_the_renewal(
             assert get_current_user(request).username.startswith("test_user")
 
     with _db() as db:
-        record = get_session_with_user(db, sid)
-        expiry = record.expires_at.replace(tzinfo=timezone.utc)
+        expiry = read_session(db, reference_of(sid)).expires_at.replace(tzinfo=timezone.utc)
         if commit_fails:
             assert expiry == old_expiry
         else:
@@ -258,15 +260,14 @@ def test_authentication_persists_independently_of_endpoint_writes(
 ) -> None:
     """defect:#1590: the renewal commits; endpoint work never piggybacks."""
     from songmaker_cli.app_context import get_db_session
-    from songmaker_cli.db.queries.auth import get_session_with_user, get_user
+    from songmaker_cli.db.queries.auth import get_user
 
     sid = _make_user_and_session(_db)
     old_expiry = datetime.now(timezone.utc) + timedelta(hours=1)
     with _db() as db:
-        record = get_session_with_user(db, sid)
-        record.expires_at = old_expiry
-        user_id = record.user_id
-        original_name = record.user.username
+        change_session(db, reference_of(sid), expires_at=old_expiry)
+        user_id = read_session(db, reference_of(sid)).user_id
+        original_name = get_user(db, user_id).username
         db.commit()
 
     app = _build_auth_app(_db, tmp_path)
@@ -289,8 +290,8 @@ def test_authentication_persists_independently_of_endpoint_writes(
     assert response.status_code == (409 if endpoint_write == "failed" else 200)
     assert "set-cookie" not in response.headers
     with _db() as db:
-        record = get_session_with_user(db, sid)
-        assert record.expires_at.replace(tzinfo=timezone.utc) > old_expiry
+        expires_at = read_session(db, reference_of(sid)).expires_at
+        assert expires_at.replace(tzinfo=timezone.utc) > old_expiry
         assert get_user(db, user_id).username == original_name
 
 
@@ -298,8 +299,6 @@ def test_failed_session_renewal_refuses_authentication(_db, tmp_path) -> None:
     """defect:#1590: a vanished row makes touch return False and auth return 401."""
     from sqlalchemy import event
     from starlette.requests import Request
-
-    from songmaker_cli.db.models import UserSession
 
     sid = _make_user_and_session(_db)
     app = _build_auth_app(_db, tmp_path)
@@ -312,7 +311,8 @@ def test_failed_session_renewal_refuses_authentication(_db, tmp_path) -> None:
 
     def remove_before_renewal(conn, cursor, statement, parameters, context, executemany):
         if statement.lstrip().upper().startswith("UPDATE USER_SESSIONS"):
-            conn.execute(UserSession.__table__.delete().where(UserSession.id == sid))
+            with Session(bind=conn) as other:
+                end_session(other, reference_of(sid))
 
     event.listen(engine, "before_cursor_execute", remove_before_renewal)
     try:

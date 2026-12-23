@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from logline.testing import captured, configured, parse_lines
 from sqlalchemy.engine import URL
 from support.object_store import configured_bucket
+from support.stored_sessions import count_sessions, store_session
 from support.web_app import (
     BUILT_SHELL,
     hold_a_worker_lease,
@@ -36,8 +37,7 @@ from songmaker_cli.constants import (
     SIGNED_OUT_PATH,
     RootStaticFile,
 )
-from songmaker_cli.db.models import Album, Generation, Score, Song, User, UserSession, Version
-from songmaker_cli.db.queries.auth import create_session as create_db_session
+from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
 from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.health_api import compute_script_hashes
 from songmaker_cli.job_types import JobType, WorkerLivenessSignal
@@ -311,11 +311,11 @@ def test_startup_cleans_expired_sessions(tmp_path: Path, pg_factory) -> None:
         session.add(user)
         session.flush()
         expired = datetime.now(timezone.utc) - timedelta(days=1)
-        create_db_session(session, user.id, expired, session_id="expired")
+        store_session(session, user.id, "expired", expires_at=expired)
         session.commit()
 
     with pg_factory() as session:
-        assert session.query(UserSession).count() == 1
+        assert count_sessions(session) == 1
 
     ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
     hold_a_worker_lease(ctx.async_redis)
@@ -328,7 +328,7 @@ def test_startup_cleans_expired_sessions(tmp_path: Path, pg_factory) -> None:
     assert (call.args, music_roster.holders) == ((ctx,), {"music-worker"})
 
     with pg_factory() as session:
-        assert session.query(UserSession).count() == 0
+        assert count_sessions(session) == 0
 
 
 # ── run_server ──────────────────────────────────────────────────────

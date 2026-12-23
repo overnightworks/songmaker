@@ -5,11 +5,10 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from support.cover_album_world import album_owner, seed_cover_albums
-from support.session_ids import a_session_id
+from support.stored_sessions import a_session_id, reference_of, store_session
 
 from songmaker_cli.cowriter import tool_bodies as tools
 from songmaker_cli.db.models import Job
-from songmaker_cli.db.queries.auth import create_session
 from songmaker_cli.job_types import JobStatus, JobType
 
 pytestmark = pytest.mark.integration
@@ -25,10 +24,11 @@ def db_session(pg_factory):
 
 def _signed_in(session, user_id: str) -> str:
     """A browser session of ``user_id``: the cover tool runs only as one."""
+    session_id = a_session_id()
     expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
-    record = create_session(session, user_id, expires_at, session_id=a_session_id())
+    store_session(session, user_id, session_id, expires_at=expires_at)
     session.commit()
-    return record.id
+    return reference_of(session_id)
 
 
 def test_suggest_album_cover_queues_a_cover_job(db_session):

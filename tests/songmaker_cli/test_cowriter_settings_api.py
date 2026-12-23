@@ -8,6 +8,7 @@ import pytest
 from support.admin_client import build_admin_client
 from support.cowriter_gateway import attach_cowriter_gateway
 from support.setting_rows import store_setting_row
+from support.stored_sessions import reference_of
 from support.web_app import (
     hold_session_cookies,
     make_authenticated_user,
@@ -285,7 +286,7 @@ def test_suggest_album_cover_tool_hits_the_canonical_admission_owner(admin_clien
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, user, "suggest_album_cover", {"album_id": "alb1"},
-            session_id=stack.session_id,
+            session_id=reference_of(stack.session_id),
         )
         assert outcome.is_error is False
         assert '"status": "queued"' in outcome.content

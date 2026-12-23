@@ -10,12 +10,13 @@ from httpx import Response
 from sqlalchemy.orm import Session
 from support.issuer_slot import Person, a_fake_issuer
 from support.oidc_world import World
+from support.stored_sessions import count_sessions, sessions_in
 from support.web_app import make_test_app, web_client
 from webauth.testing import ABSENT
 
 from songmaker_cli.app_context import allowed_hosts
 from songmaker_cli.auth_stores import DatabaseAuditSink
-from songmaker_cli.db.models import AuditLog, UserSession
+from songmaker_cli.db.models import AuditLog
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.settings import get_settings
 
@@ -78,8 +79,8 @@ def test_a_valid_logout_token_ends_every_session_of_its_subject(
     response = _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT), host=host)
 
     assert response.status_code == 200
+    remaining = {stored.user_id for stored in sessions_in(oidc_world.factory)}
     with oidc_world.factory() as session:
-        remaining = {row.user_id for row in session.query(UserSession).all()}
         audited = session.query(AuditLog).filter_by(resource_id=SUBJECT, action="delete").count()
     assert remaining == {OTHER_SUBJECT}
     assert audited == 1
@@ -92,7 +93,7 @@ def test_a_failing_deleting_transaction_answers_400_and_keeps_the_sessions(
 
     def ends_the_sessions(session: Session) -> bool:
         """False for the lock's empty pre-commit, true only in the deleting transaction."""
-        return session.query(UserSession).filter_by(user_id=SUBJECT).count() == 0
+        return count_sessions(session, SUBJECT) == 0
 
     with session_commit_failure(oidc_world.factory, when=ends_the_sessions):
         response = _backchannel(oidc_world, oidc_world.issuer.logout_token(SUBJECT))

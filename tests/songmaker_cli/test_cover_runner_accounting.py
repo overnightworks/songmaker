@@ -18,6 +18,7 @@ from sqlalchemy import create_engine, delete, event, inspect, text
 from sqlalchemy.orm import sessionmaker
 from support.cowriter_gateway import HeldGateway, attach_cowriter_gateway
 from support.image_files import png_bytes
+from support.stored_sessions import reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli import cover_runner
@@ -67,7 +68,8 @@ def running_cover(accounting_factory, tmp_path):
     with accounting_factory() as session:
         session.add(Job(
             id="cover", type=JobType.COVER, status=JobStatus.RUNNING,
-            album_id="album", user_id="owner", session_id=stack.session_id, started_at=STARTED,
+            album_id="album", user_id="owner", session_id=reference_of(stack.session_id),
+            started_at=STARTED,
         ))
         session.commit()
     return RunningCover(client.app, ctx.audio_dir, gateway)

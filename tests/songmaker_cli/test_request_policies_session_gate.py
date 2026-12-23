@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from support.mcp_world import McpWorld
+from support.stored_sessions import change_session, end_session, stored_sessions
 from support.token_world import TokenWorld, make_token_world
 from support.web_app import hold_session_cookies, seed_user, sign_in_session, web_client
 from webauth.dependencies import admin_user, current_user
@@ -34,7 +35,7 @@ from songmaker_cli.constants import (
     ROOT_STATIC_FILES,
     SIGNED_OUT_PATH,
 )
-from songmaker_cli.db.models import User, UserSession
+from songmaker_cli.db.models import User
 from songmaker_cli.request_policies import (
     APP_SHELL_PATH,
     HEALTH_DETAILS_PATH,
@@ -168,12 +169,13 @@ class GateWorld:
 
     def end_sessions(self) -> None:
         with self.factory() as session:
-            session.query(UserSession).delete()
+            for stored in stored_sessions(session):
+                end_session(session, stored.key)
             session.commit()
 
     def stored_expiries(self) -> list[object]:
         with self.factory() as session:
-            return sorted(row.expires_at for row in session.query(UserSession).all())
+            return sorted(stored.expires_at for stored in stored_sessions(session))
 
     def advance_clock(self) -> None:
         """Move the clock past the opening second of a session: renewal counts whole seconds."""
@@ -376,7 +378,8 @@ def test_a_public_page_follows_the_account_language_and_leaves_the_stored_expiry
 ) -> None:
     cookies = gate_world.cookies("live")
     with gate_world.factory() as session:
-        session.query(UserSession).update({UserSession.account_language: "de"})
+        [stored] = stored_sessions(session)
+        change_session(session, stored.key, account_language="de")
         session.commit()
     expiries = gate_world.stored_expiries()
     gate_world.advance_clock()
