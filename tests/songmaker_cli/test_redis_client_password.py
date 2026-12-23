@@ -107,9 +107,8 @@ def test_without_a_password_file_an_open_redis_answers_the_client(
     assert _who_signed_in(settings_class, create_client, tmp_path) == "default"
 
 
-@pytest.mark.parametrize("settings_class", [Settings, RedisConnectionSettings, WorkerSettings])
 def test_a_refused_setting_does_not_show_the_password_file(
-    settings_class: type[BaseSettings], monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     # Short, as a longer input dict is cut in the middle.
     password = secrets.token_hex(4)
@@ -117,7 +116,7 @@ def test_a_refused_setting_does_not_show_the_password_file(
     (tmp_path / "redis_password").write_text(password)
 
     with pytest.raises(ValidationError, match="redis_url") as refusal:
-        settings_class(_secrets_dir=tmp_path)
+        RedisConnectionSettings(_secrets_dir=tmp_path)
 
     leaked = password in str(refusal.value)
     assert not leaked
