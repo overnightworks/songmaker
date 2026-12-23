@@ -1,0 +1,8 @@
+claim_id = "9ba36b6e15a44bd2851f9c6f46d4c983"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "cc70b0aaababa3a20cbaafad44bc685ece5396ec"
+branch = "claude/issue-3909-the-asking-session-s-key-has-one-source"
+scope = ["docs/architecture.md", "docs/security.md", "quality/baseline.toml", "src/songmaker_cli/agent/backend.py", "src/songmaker_cli/agent/tools.py", "src/songmaker_cli/album_api.py", "src/songmaker_cli/auth_dependencies.py", "src/songmaker_cli/conversation_api.py", "src/songmaker_cli/cover_runner.py", "src/songmaker_cli/cover_suggestions.py", "src/songmaker_cli/cowriter/tool_bodies.py", "src/songmaker_cli/cowriter/tools.py", "src/songmaker_cli/db/models.py", "src/songmaker_cli/db/queries/jobs.py", "src/songmaker_cli/server.py", "tests/songmaker_cli", "tests/support"]
+opened_commit = "16b3685c1af4f1dee5f5804d6a56dec13711c8eb"
+whole_reason = "One name runs from the cookie to the job row; half of a rename would leave two names for one value."
