@@ -52,6 +52,7 @@ from songmaker_cli.job_types import (
 )
 from songmaker_cli.redis_client import StreamSlotFamily, hold_stream_slot, open_stream_slot
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.scheduler import cancel_worker_training
 from songmaker_cli.settings import get_settings
 
 router = APIRouter()
@@ -271,6 +272,8 @@ def api_cancel_job(
     session.commit()
     if job.type in _SIGNALLED_JOB_TYPES:
         from_thread.run(publish_cover_cancel, ctx.wake_channel, job_id)
+    if job.type == JobType.LORA_TRAINING:
+        cancel_worker_training(ctx.db, job_id)
     job = get_job(session, job_id)
     return JobResponse.from_orm(job)
 

@@ -126,8 +126,8 @@ class TaskStore:
     async def request_cancel(self, task_id: str) -> None:
         """Ask the run of an unfinished task to stop; a finished task stays as it is."""
         async with self._lock:
-            task = self._tasks[task_id]
-            if task.state not in _TERMINAL_STATES:
+            task = self._tasks.get(task_id)
+            if task is not None and task.state not in _TERMINAL_STATES:
                 task.cancel_requested.set()
 
     def cancel_requested(self, task_id: str) -> asyncio.Event:

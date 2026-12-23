@@ -200,6 +200,7 @@ def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplo
                 "dataset_dir": str(dataset_path),
                 "output_dir": str(output_dir),
                 "hold_token": "hold-token",
+                "task_id": "job-1",
                 **TEST_LORA_TRAINING_CONFIG.payload(),
             },
         ),
