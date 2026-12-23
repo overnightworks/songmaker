@@ -985,7 +985,7 @@ starts no job. The turn then runs as a task of its own through
    running turns and the background loops have ended.
 3. It builds the turn's person: the principal is the normalised issuer and the
    user's id, the role is the account's role, and the groups come from a fresh
-   refresh grant (`current_groups` through `DatabaseSessionTransaction`). The
+   refresh grant (`current_groups` through `DatabaseStoredKeyTransaction`). The
    client checks the role against the agent file's `appRoles` and the groups
    against `REALM_AI_GROUP` before it reads the key file.
 4. It runs `agents/cowriter.md` (the thirteen tools of
@@ -1110,7 +1110,8 @@ so the workers, which never create the web app, start without the realm's settin
 the relying party itself and keeps the handle on `app.state.web_auth`.
 `GET /auth/start` starts the login; `GET /auth/callback`
 writes the account and the session in one `DatabaseSignInTransaction` entry (a fresh database
-session under `DatabaseWriteLock`, committed on a clean exit, rolled back when the block raises)
+session around webauth's `sign_in_entry`, which holds advisory lock 9, committed on a clean exit,
+rolled back when the block raises)
 and the library issues the cookies after it; `POST /logout` and the back-channel route
 enter the same transaction, and the callback logs `sign_in.refused` or `sign_in.completed`. A refusal at the callback is answered with the SPA shell and 403 (the
 path is the marker the SPA reads), except a non-member, who is redirected to `/no-access`.
@@ -1131,23 +1132,18 @@ A build is absent only in a checkout that never built the frontend, and then the
 the JSON `{"detail": "Login failed"}`.
 
 Songmaker's own data — accounts, sessions, audit entries — reaches the library
-through the `webauth.ports` protocols, implemented in
-`songmaker_cli/auth_stores.py` over `db/queries/auth.py`:
-`DatabaseSubjectUserStore` (an account is keyed by the Keycloak subject;
-`create_for_subject`, exact `get`, `set_role`), `DatabaseSessionRecordStore`
-(`create(user_id, now=, expires_at=, refresh_token=, id_token=, account_language=, account_theme=)`,
-`touch(expires_at=)`, `replace_refresh_token` and `replace_account_theme`, which each return whether
-exactly one existing row was updated; a missing row is refused, never recreated; `load` takes no row lock)
-and `DatabaseAuditSink`, which maps the library's account events (creation, role
-change) to audit rows without a person. No store commits: the endpoint owns its
-business transaction. `current_user` (`auth_dependencies.get_current_user`) opens its own short
-`DatabaseSessionTransaction` entry that commits session renewal before the endpoint runs. Stream
-callers call it directly before they open the session their stream reads from.
-`DatabaseWriteLock` commits preceding auth work before acquiring advisory lock 9;
-endpoints must have no business changes before entry. Any further hold in the same
-transaction, nested or sequential, shares that lock; after a commit or rollback the
-next hold locks again. Exiting does not commit or release the database lock: the
-endpoint commits on success, and the request's DB dependency rolls back on failure.
+through the `webauth.ports` protocols. `songmaker_cli/auth_stores.py` implements the two that are
+songmaker's, over `db/queries/auth.py`: `DatabaseSubjectUserStore` (an account is keyed by the
+Keycloak subject; `create_for_subject`, exact `get`, `set_role`) and `DatabaseAuditSink`, which maps
+the library's account events (creation, role change) to audit rows without a person. The sessions
+are webauth's own `PostgresSessionStore` over the `sessions` table that `db/models.py` puts on
+songmaker's metadata with `session_table`; songmaker writes the migrations and reads the table
+only to hold a row under a cover admission and to count the live sessions. No store commits: the
+endpoint owns its business transaction. `current_user` (`auth_dependencies.get_current_user`) opens
+its own short `DatabaseSessionTransaction` entry that commits session renewal before the endpoint
+runs. Stream callers call it directly before they open the session their stream reads from.
+`DatabaseStoredKeyTransaction` is the same entry around `PostgresStoredKeySessions`, for work that
+holds a session's stored key and no id.
 
 The same seam carries the four request policies in `webauth.policies`. The
 library owns what a rate limit, a CSRF check, a body cap, and a response header
@@ -1229,10 +1225,10 @@ User (id = Keycloak subject, username, role: admin|user)
   ├── ReferenceRecording (storage_path — unique, `{user}/refs/{uuid}.{ext}`; original_filename, size_bytes, duration_sec?, is_kept — the owner keeps the reference: keep clears the stamp and unkeep of a kept row starts a fresh full countdown, stamping at once unless a link holds the row, both under the row lock, unused_since? — when it last became unused: set at upload and when a take delete, an in-place version edit, a version delete, a song cleanup, an album cleanup, the trash expiry's hard delete of an album or song or retention's final take deletion leaves it without a link (never overwritten, kept rows skipped), cleared under the row lock when a version or take links it; the daily unused-stamp reconciliation stamps unstamped, unkept, unlinked rows late and clears the stamps of kept or linked rows, each half under the rows' locks in its own transaction; one row per uploaded reference file, counted by the upload quota; a version links it by key, so the database refuses to delete a linked row; the list hands out `deletes_at` for each stamped row — the next daily run (`DAILY_CLEANUP_HOUR_UTC`) at or after the later of `unused_since` and the publication instant (`now` until published) plus `final_deletion_days`, none for a kept or linked row — and `countdown_epoch` when any row carries a date; the daily run deletes exactly the stamped, unkept, unlinked rows whose listed date has passed, under that same formula, each in its own transaction under its row lock (the row, then its file) and holding neither the owner lock nor the purge lock, so it adds no edge to the lock order. The publication instant lives in one global `rate_limit_settings` row (`reference_countdown_visible_since`, seeded by its migration with a fresh uuid4 `id` as the epoch, `value_text` empty): `POST /api/references/countdown-shown` with that epoch writes the server's instant into it once, answers 204 for the current epoch whether or not it wrote, and 409 for any other; nothing is published until a page posts the epoch, and a reader that finds the row missing, duplicated or malformed fails the list)
   ├── ResourceEventCursor (per-user monotonic high-water mark)
   ├── ResourceEvent (30-day durable invalidation history; historical IDs, no resource FK)
-  ├── Job (type, status, progress, phase?, generation_started_at?, take_index?, take_count?, completed_takes? — the takes a partial Generate finished, written with `take_count`, error_message? — the failure, stored as a `Message` token like the wait below and answered beside `error`, the agent's English sentence built from the token and the takes (`api_models/jobs.py`), error_type?, queue_reason_message? — the wait a queued job shows, stored as a `Message` token (a catalog key and its gap values; `db/message_column.py` checks it against the catalog on write only, so a row with a retired key still loads) and answered beside `queue_reason`, the same wait as the agent's English sentence, payload? — the arguments of the job's type as a typed record (`job_payloads.py`), never carried by an answer, run_after? — until when a queued job waits, read by `claim_next_queued_job`, which claims a queued row only once it has passed, never carried by an answer, queue_position, album?, version? → Version, ON DELETE SET NULL — the version a take job renders; a queued or running job blocks its deletion and makes a save that changes it create a new version; the job answer carries it as `version_id`, session? → UserSession, ON DELETE SET NULL — the session that asked for a cover job, cleared at every terminal state, never carried by an answer, frame or log; one future reader: the cover job at its start, owner_id? — the web or worker process that runs the job, never carried by an answer)
+  ├── Job (type, status, progress, phase?, generation_started_at?, take_index?, take_count?, completed_takes? — the takes a partial Generate finished, written with `take_count`, error_message? — the failure, stored as a `Message` token like the wait below and answered beside `error`, the agent's English sentence built from the token and the takes (`api_models/jobs.py`), error_type?, queue_reason_message? — the wait a queued job shows, stored as a `Message` token (a catalog key and its gap values; `db/message_column.py` checks it against the catalog on write only, so a row with a retired key still loads) and answered beside `queue_reason`, the same wait as the agent's English sentence, payload? — the arguments of the job's type as a typed record (`job_payloads.py`), never carried by an answer, run_after? — until when a queued job waits, read by `claim_next_queued_job`, which claims a queued row only once it has passed, never carried by an answer, queue_position, album?, version? → Version, ON DELETE SET NULL — the version a take job renders; a queued or running job blocks its deletion and makes a save that changes it create a new version; the job answer carries it as `version_id`, session_key? → sessions, ON DELETE SET NULL — the stored key of the session that asked for a cover job, cleared at every terminal state, never carried by an answer, frame or log; one future reader: the cover job at its start, owner_id? — the web or worker process that runs the job, never carried by an answer)
   └── AuditLog (action, resource_type, resource_id, detail)
 
-Also: UserSession, Playlist (slug — globally unique, share_slug?, is_shared), PlaylistEntry,
+Also: sessions (webauth's table, found by the stored key; ON DELETE CASCADE with its account), Playlist (slug — globally unique, share_slug?, is_shared), PlaylistEntry,
       GenerationPreset, AvailableModel, RateLimitSetting,
       Conversation / ConversationSummary / ChatMessage (global co-writer thread; one unarchived Conversation per user, held by the partial unique index `uq_conversations_one_active_per_user` and the per-person advisory lock `OwnerLock.CONVERSATIONS` that both writers of a new one take),
       CowriterSongMemory, CowriterAlbumMemory,

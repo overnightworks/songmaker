@@ -265,7 +265,7 @@ request budget per shell.
 - **A signed-in request passes the real gate.** A test opens its session through
   `webauth.testing.signed_in_session` (`sign_in_session` and `sign_in_as` of `tests/support/web_app.py`
   wrap it) and sends the cookies it returns; no test overrides `get_current_user`.
-- **The stores keep webauth's store contract.** `tests/songmaker_cli/test_auth_stores_contract_postgres.py` runs every check of `webauth.testing.store_contract.STORE_CHECKS` against the account and session stores on PostgreSQL, the cross-process sign-in check included (it spawns a second process on the same database). Run it with `scripts/test_postgresql.sh`.
+- **The stores keep webauth's store contract.** `tests/songmaker_cli/test_auth_stores_contract_postgres.py` runs every check of `webauth.testing.store_contract.STORE_CHECKS` against what songmaker hands to webauth on PostgreSQL, its account store and webauth's session store inside songmaker's sign-in transaction, the cross-process sign-in check included (it spawns a second process on the same database). Run it with `scripts/test_postgresql.sh`.
 - **Selectors are roles and accessible names** from the domain modules under `frontend/src/lib/constants/`.
   No `data-testid`. A row that cannot be found by its accessible name is an
   accessibility defect, not a selector problem.
