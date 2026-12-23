@@ -631,9 +631,11 @@ cron removes the claim file only.
 A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
 `lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the
 row's `storage_path` as an object key, then as the claim directory. The crashed-training
-reconciliation asks it: an object keeps the voice ready with the row unchanged, no object leaves
-the decision to the claim as before, and a store that cannot answer leaves the voice for the next
-tick.
+reconciliation asks it: a finished training's recovered adapter makes the voice ready with it, a
+surviving adapter the row already names keeps the voice ready with its old adapter and model under
+the training's failure message, any other voice fails, and a store that cannot answer leaves the
+voice for the next tick. A failed training's own job applies the same rule
+(`previous_adapter_survived`).
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
@@ -1132,9 +1134,9 @@ through the `webauth.ports` protocols, implemented in
 `songmaker_cli/auth_stores.py` over `db/queries/auth.py`:
 `DatabaseSubjectUserStore` (an account is keyed by the Keycloak subject;
 `create_for_subject`, exact `get`, `set_role`), `DatabaseSessionRecordStore`
-(`create(user_id, now=, expires_at=, refresh_token=, id_token=, account_language=)`, `touch(expires_at=)` and
-`replace_refresh_token`, which each return whether exactly one existing row was
-updated; a missing row is refused, never recreated; `load` takes no row lock)
+(`create(user_id, now=, expires_at=, refresh_token=, id_token=, account_language=, account_theme=)`,
+`touch(expires_at=)`, `replace_refresh_token` and `replace_account_theme`, which each return whether
+exactly one existing row was updated; a missing row is refused, never recreated; `load` takes no row lock)
 and `DatabaseAuditSink`, which maps the library's account events (creation, role
 change) to audit rows without a person. No store commits: the endpoint owns its
 business transaction. `current_user` (`auth_dependencies.get_current_user`) opens its own short

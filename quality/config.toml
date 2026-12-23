@@ -11,34 +11,6 @@ mandatory_jobs = [
 [languages]
 render_pass = "Render pass"
 
-[[size.generated]]
-path = "frontend/src/lib/api/types.ts"
-job = "Backend (Python 3.14)"
-item = "#2509"
-date = 2026-11-09
-reason = "written by scripts/generate_types.py from api_models/ and proven by its --check in Backend static checks, which Backend (Python 3.14) needs"
-
-[[size.generated]]
-path = "frontend/src/lib/words/en.ts"
-job = "Backend (Python 3.14)"
-item = "#2987"
-date = 2026-11-11
-reason = "written by design-catalogs from frontend/src/lib/catalogs/en.po and proven by its --check in Backend static checks, which Backend (Python 3.14) needs"
-
-[[size.generated]]
-path = "frontend/src/lib/words/de.ts"
-job = "Backend (Python 3.14)"
-item = "#3278"
-date = 2026-11-18
-reason = "written by design-catalogs from frontend/src/lib/catalogs/de.po and proven by its --check in Backend static checks, which Backend (Python 3.14) needs"
-
-[[size.generated]]
-path = "src/songmaker_cli/words.py"
-job = "Backend (Python 3.14)"
-item = "#3097"
-date = 2026-11-13
-reason = "written by design-catalogs from frontend/src/lib/catalogs/en.po and de.po and proven by its --check in Backend static checks, which Backend (Python 3.14) needs"
-
 [[root.allow]]
 entry = "vendor/"
 ends = "#3570"

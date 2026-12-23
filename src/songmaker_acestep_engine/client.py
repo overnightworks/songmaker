@@ -107,6 +107,11 @@ def _report_poll_progress(
     on_progress(progress)
 
 
+def names_gpu_memory_failure(detail: str) -> bool:
+    """Whether a failure's text says the graphics card's memory did not suffice."""
+    return any(marker in detail for marker in _GPU_MEMORY_FAILURE_MARKERS)
+
+
 def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
     """Classify the full cause before shortening its diagnostic message."""
     for item in entry.parse_result_items():
@@ -114,7 +119,7 @@ def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
         if detail:
             error_type = (
                 GpuOutOfMemoryError
-                if any(marker in detail for marker in _GPU_MEMORY_FAILURE_MARKERS)
+                if names_gpu_memory_failure(detail)
                 else GenerationFailedError
             )
             log.error(

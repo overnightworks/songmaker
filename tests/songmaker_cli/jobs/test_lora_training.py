@@ -9,7 +9,7 @@ audit) without a real ACE-Step subprocess.
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
@@ -25,6 +25,7 @@ from support.job_owner import an_owner
 from support.lora_training_world import (
     FakeWorker,
     fail_the_adapter_move_into_place,
+    give_the_voice_an_adapter,
     patch_worker_calls,
     queued_training_job,
 )
@@ -564,11 +565,187 @@ def test_worker_training_failure_keeps_a_training_specific_reason(
         assert job.error_message == message("voiceFailure.workerTrainingFailed")
 
 
-def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
-    async def raising_events(*args, **kwargs):
-        raise asyncio.CancelledError()
-        yield  # unreachable
+def _worker_answers_error(error_kind: str):
+    async def events(*_args, **_kwargs):
+        yield ("error", {"error": "the worker's account", "error_kind": error_kind})
 
+    return events
+
+
+_NO_MEMORY = ("voiceFailure.gpuOutOfMemory", {"model": "SFT"}, "gpu_out_of_memory")
+
+
+@pytest.mark.parametrize(
+    ("worker", "named"),
+    [
+        pytest.param(
+            {"events": _worker_answers_error("gpu_out_of_memory")},
+            _NO_MEMORY,
+            id="out-of-memory-in-the-training",
+        ),
+        pytest.param(
+            {"events": _worker_answers_error("samples_not_prepared")},
+            ("voiceFailure.samplesNotPrepared", {}, "samples_not_prepared"),
+            id="lost-recording",
+        ),
+        pytest.param(
+            {"load_model_refusal": (409, "Cannot fit 12.0GB within the 24.0GB budget")},
+            _NO_MEMORY,
+            id="no-room-for-the-model",
+        ),
+        pytest.param(
+            {"load_model_refusal": (502, "ACE-Step subprocess exited: CUDA out of memory")},
+            _NO_MEMORY,
+            id="out-of-memory-at-the-model-start",
+        ),
+        pytest.param(
+            {"load_model_refusal": (502, "ACE-Step subprocess exited: no such checkpoint")},
+            ("voiceFailure.modelNotStarted", {"model": "SFT"}, "model_not_started"),
+            id="model-not-started",
+        ),
+    ],
+)
+def test_a_training_failure_songmaker_can_name_is_said_on_the_voice_and_the_job(
+    seeded, db_factory, tmp_path, worker: dict, named: tuple[str, dict, str]
+) -> None:
+    key, gaps, error_type = named
+
+    with patch_worker_calls(str(tmp_path / "adapter"), **worker):
+        _run(
+            run_lora_training_job(
+                "job-1", seeded["lora_id"], seeded["user_id"],
+                db_factory=db_factory, audio_dir=seeded["audio_dir"],
+                redis=MagicMock(), owner=an_owner("o1"),
+            )
+        )
+
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        job = get_job(session, "job-1")
+        assert lora.status == LoraStatus.FAILED
+        assert job.status == JobStatus.FAILED
+        assert job.error_type == error_type
+        for said in (lora.error_message, job.error_message):
+            assert (said.key, dict(said.values)) == (key, gaps)
+
+
+async def _events_without_weights(*_args, **_kwargs):
+    yield ("done", {"result": {"mode": "sft", "adapter_dir": "", "num_samples": 3}})
+
+
+async def _events_of_a_cancelled_training(*_args, **_kwargs):
+    raise asyncio.CancelledError
+    yield  # unreachable
+
+
+@pytest.mark.parametrize(
+    ("worker", "breaks_the_swap", "key"),
+    [
+        pytest.param(
+            {"events": _worker_answers_error("gpu_out_of_memory")},
+            False,
+            "voiceFailure.gpuOutOfMemory",
+            id="out-of-memory",
+        ),
+        pytest.param(
+            {"load_model_refusal": (502, "no such checkpoint")},
+            False,
+            "voiceFailure.modelNotStarted",
+            id="model-not-started",
+        ),
+        pytest.param(
+            {"events": _events_of_a_cancelled_training},
+            False,
+            "voiceFailure.cancelled",
+            id="cancelled-or-timed-out",
+        ),
+        pytest.param({}, True, "jobFailure.unexpected", id="interrupted-adapter-swap"),
+    ],
+)
+def test_a_failed_retraining_leaves_the_voice_ready_with_its_old_model_and_says_why(
+    seeded, db_factory, monkeypatch, worker: dict, breaks_the_swap: bool, key: str
+) -> None:
+    final_dir = give_the_voice_an_adapter(db_factory, seeded)
+    temporary_dir = final_dir.with_name("training_tmp")
+    if breaks_the_swap:
+        fail_the_adapter_move_into_place(monkeypatch)
+
+    with patch_worker_calls(str(temporary_dir), **worker), suppress(asyncio.CancelledError):
+        _run(
+            run_lora_training_job(
+                "job-1", seeded["lora_id"], seeded["user_id"],
+                db_factory=db_factory, audio_dir=seeded["audio_dir"],
+                redis=MagicMock(), owner=an_owner("o1"),
+            )
+        )
+    reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
+
+    assert (final_dir / "adapter.txt").read_text() == "old"
+    assert not final_dir.with_name(f"{final_dir.name}.previous").exists()
+    assert not temporary_dir.exists()
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        job = get_job(session, "job-1")
+        assert lora.status == LoraStatus.READY
+        assert lora.model_mode == "turbo"
+        assert lora.error_message.key == key
+        assert job.status == JobStatus.FAILED
+        assert job.error_message == lora.error_message
+
+
+def test_a_retraining_that_hands_over_no_weights_keeps_the_old_adapter(
+    seeded, db_factory
+) -> None:
+    final_dir = give_the_voice_an_adapter(db_factory, seeded)
+    temporary_dir = final_dir.with_name("training_tmp")
+
+    async def events(*_args, **_kwargs):
+        temporary_dir.mkdir()
+        async for event in _events_without_weights():
+            yield event
+
+    with patch_worker_calls(str(temporary_dir), events=events):
+        _run(
+            run_lora_training_job(
+                "job-1", seeded["lora_id"], seeded["user_id"],
+                db_factory=db_factory, audio_dir=seeded["audio_dir"],
+                redis=MagicMock(), owner=an_owner("o1"),
+            )
+        )
+
+    assert (final_dir / "adapter.txt").read_text() == "old"
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        assert lora.status == LoraStatus.READY
+        assert lora.error_message is not None
+        assert get_job(session, "job-1").status == JobStatus.FAILED
+
+
+@pytest.mark.parametrize("swap_interrupted", [False, True], ids=["mid-training", "mid-swap"])
+def test_reconciliation_keeps_a_voice_that_sang_before_ready_and_says_the_retraining_failed(
+    seeded, db_factory, swap_interrupted: bool
+) -> None:
+    final_dir = give_the_voice_an_adapter(db_factory, seeded)
+    previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
+    if swap_interrupted:
+        final_dir.rename(previous_dir)
+    with db_factory() as session:
+        get_user_lora(session, seeded["lora_id"]).status = LoraStatus.TRAINING
+        get_job(session, "job-1").status = JobStatus.FAILED
+        session.commit()
+
+    assert reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store()) == 1
+
+    assert (final_dir / "adapter.txt").read_text() == "old"
+    assert not previous_dir.exists()
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        assert lora.status == LoraStatus.READY
+        assert lora.model_mode == "turbo"
+        assert lora.error_message == message("voiceFailure.crashed")
+
+
+def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
     @contextmanager
     def patches():
         submit = AsyncMock()
@@ -593,7 +770,7 @@ def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
             ),
             patch(
                 "songmaker_cli.jobs.lora_training.iterate_task_events",
-                raising_events,
+                _events_of_a_cancelled_training,
             ),
             patch("httpx.AsyncClient", return_value=submit),
         ):
@@ -840,46 +1017,6 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.READY
-
-
-def test_adoption_restores_the_previous_adapter_when_second_rename_fails(
-    seeded,
-    db_factory,
-    monkeypatch,
-) -> None:
-    lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
-    final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
-    previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
-    final_dir.mkdir(parents=True)
-    (final_dir / "adapter.txt").write_text("old")
-    temporary_dir = lora_root / "training_tmp"
-    fail_the_adapter_move_into_place(monkeypatch)
-
-    with patch_worker_calls(str(temporary_dir)):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
-
-    assert (final_dir / "adapter.txt").read_text() == "old"
-    assert not previous_dir.exists()
-    assert not temporary_dir.exists()
-    with db_factory() as session:
-        lora = get_user_lora(session, seeded["lora_id"])
-        job = get_job(session, "job-1")
-        assert lora.status == LoraStatus.READY
-        assert lora.error_message is None
-        assert job.status == JobStatus.FAILED
-        audits = [
-            audit.detail for audit in session.query(AuditLog).filter_by(resource_id=lora.id)
-        ]
-        assert audits == ["ready: retained previous adapter after failed replacement"]
 
 
 def test_deleted_lora_rejected(seeded, db_factory) -> None:

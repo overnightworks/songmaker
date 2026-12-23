@@ -433,6 +433,21 @@ describe('LoraDetail', () => {
 		);
 	});
 
+	it('shows why the retraining failed on a voice that stays ready with its old model', async () => {
+		const target = await render(
+			lora({
+				status: 'ready',
+				error_message: { key: 'voiceFailure.gpuOutOfMemory', values: { model: 'XL-TURBO' } }
+			})
+		);
+
+		const banner = target.querySelector('.banner.error');
+		expect(banner?.textContent).toContain(words['voiceDetail.trainingFailed']);
+		expect(banner?.textContent).toContain(
+			words['voiceFailure.gpuOutOfMemory']({ model: 'XL-TURBO' })
+		);
+	});
+
 	it('shows only the heading of a failed voice whose message key the page lacks and reports the key', async () => {
 		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const target = await render(

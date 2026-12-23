@@ -69,6 +69,7 @@ HeartbeatCallback = Callable[[], Awaitable[None] | None]
 WORKER_STREAM_WENT_SILENT = JOB_ERROR_WORKER_STREAM_SILENT
 WORKER_RESULT_TOO_LARGE = "Worker result is larger than the longest take allowed"
 WORKER_ERROR_GPU_OUT_OF_MEMORY: Final = "gpu_out_of_memory"
+WORKER_ERROR_SAMPLES_NOT_PREPARED: Final = "samples_not_prepared"
 NO_ONLINE_ACESTEP_WORKERS_DETAIL: Final = "No online ACE-Step workers"
 _TRAINING_CANCEL_TIMEOUT_SECONDS: Final = 5.0
 

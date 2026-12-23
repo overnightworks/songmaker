@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
+from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
@@ -18,6 +19,8 @@ from pydantic import BaseModel, ValidationError
 from redis.asyncio import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
+from songmaker_acestep_engine.client import names_gpu_memory_failure
+from songmaker_acestep_engine.constants import CAPTION_SUFFIX, LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import (
     all_loras_root,
     confined_under,
@@ -47,7 +50,6 @@ from songmaker_cli.db.queries.jobs import (
     update_job_status,
 )
 from songmaker_cli.db.queries.loras import (
-    get_user_lora_model_mode,
     list_active_user_loras,
     update_user_lora,
 )
@@ -56,12 +58,15 @@ from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS, STALE_JOB_T
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.lora_adapters import (
     AdapterSurvival,
-    PreviousAdapterRestoredError,
+    previous_adapter_dir,
+    previous_adapter_survived,
     replace_claim_adapter,
     surviving_adapter,
 )
 from songmaker_cli.messages import Message, message
 from songmaker_cli.scheduler import (
+    WORKER_ERROR_GPU_OUT_OF_MEMORY,
+    WORKER_ERROR_SAMPLES_NOT_PREPARED,
     AllWorkersHeld,
     DispatchOptions,
     NoCapacityError,
@@ -71,6 +76,7 @@ from songmaker_cli.scheduler import (
     iterate_task_events,
     pick_worker,
     worker_request_headers,
+    worker_response_cause,
 )
 from songmaker_cli.settings import LoraTrainingJobConfig
 from songmaker_cli.timestamps import utcnow
@@ -85,6 +91,7 @@ from ._runtime import (
     update_job,
     write_if_active,
 )
+from .generation_failure import GPU_OUT_OF_MEMORY
 from .generation_wait import WAIT_REASON_OF_HOLD
 
 if TYPE_CHECKING:
@@ -95,7 +102,7 @@ log = logging.getLogger(__name__)
 
 def sanitize_training_error(exc: Exception, job_id: str) -> Message:
     """Keep a worker failure truthful to the training task the musician started."""
-    if isinstance(exc, LoraTrainingModelModeError):
+    if isinstance(exc, NamedLoraTrainingError):
         return exc.failure
     return sanitize_error(exc, job_id, reported=message("voiceFailure.workerTrainingFailed"))
 
@@ -170,14 +177,45 @@ class CompletedLoraTrainingModeRecord(BaseModel):
     model_mode: str
 
 
-class LoraTrainingModelModeError(ValueError):
-    """A completed training job did not preserve the voice's model identity."""
+class NamedLoraTrainingError(Exception):
+    """A training failure songmaker can name: the voice's message and the job's error type."""
 
     error_type: str
 
     def __init__(self, failure: Message) -> None:
         super().__init__(failure.sentence())
         self.failure = failure
+
+
+class LoraTrainingOutOfMemoryError(NamedLoraTrainingError):
+    """The graphics card's memory does not carry a training of this model."""
+
+    error_type = GPU_OUT_OF_MEMORY
+
+    def __init__(self, target_mode: str) -> None:
+        super().__init__(message("voiceFailure.gpuOutOfMemory", model=target_mode.upper()))
+
+
+class LoraTrainingModelNotStartedError(NamedLoraTrainingError):
+    """The worker could not start the model to be trained."""
+
+    error_type = "model_not_started"
+
+    def __init__(self, target_mode: str) -> None:
+        super().__init__(message("voiceFailure.modelNotStarted", model=target_mode.upper()))
+
+
+class LoraSamplesNotPreparedError(NamedLoraTrainingError):
+    """Preprocessing lost a recording of the voice."""
+
+    error_type = "samples_not_prepared"
+
+    def __init__(self) -> None:
+        super().__init__(message("voiceFailure.samplesNotPrepared"))
+
+
+class LoraTrainingModelModeError(NamedLoraTrainingError, ValueError):
+    """A completed training job did not preserve the voice's model identity."""
 
 
 class UnsupportedLoraTrainingModelModeError(LoraTrainingModelModeError):
@@ -352,7 +390,7 @@ def materialize_dataset(
             os.symlink(src, dst_audio)
         except (OSError, NotImplementedError):
             shutil.copy2(src, dst_audio)
-        (dataset_dir / f"{base}.caption.txt").write_text(
+        (dataset_dir / f"{base}{CAPTION_SUFFIX}").write_text(
             sample.caption.strip() + "\n",
             encoding="utf-8",
         )
@@ -407,6 +445,7 @@ async def pick_and_call_worker(
     return await _read_lora_training_events(
         worker,
         task_id,
+        target_mode,
         on_progress,
         on_heartbeat,
     )
@@ -429,6 +468,15 @@ async def _load_lora_training_model(
             ),
             renew_task,
         )
+        if response.status_code in (HTTPStatus.CONFLICT, HTTPStatus.BAD_GATEWAY):
+            cause = worker_response_cause(response)
+            out_of_memory = (
+                response.status_code == HTTPStatus.CONFLICT or names_gpu_memory_failure(cause)
+            )
+            failure = (
+                LoraTrainingOutOfMemoryError if out_of_memory else LoraTrainingModelNotStartedError
+            )
+            raise failure(target_mode) from WorkerTaskFailed(cause)
         response.raise_for_status()
 
 
@@ -477,6 +525,7 @@ async def _recover_lora_submission(
 async def _read_lora_training_events(
     worker: WorkerHandle,
     task_id: str,
+    target_mode: str,
     on_progress: ProgressCallback,
     on_heartbeat: HeartbeatCallback,
 ) -> TrainLoraTaskResultDTO:
@@ -485,7 +534,7 @@ async def _read_lora_training_events(
         task_id,
         options=DispatchOptions(),
     ):
-        result = _handle_lora_training_event(event_type, data, on_progress)
+        result = _handle_lora_training_event(event_type, data, target_mode, on_progress)
         on_heartbeat()
         if result is not None:
             return result
@@ -495,6 +544,7 @@ async def _read_lora_training_events(
 def _handle_lora_training_event(
     event_type: str,
     data: dict,
+    target_mode: str,
     on_progress: ProgressCallback,
 ) -> TrainLoraTaskResultDTO | None:
     if event_type == "progress":
@@ -503,7 +553,12 @@ def _handle_lora_training_event(
     if event_type == "done":
         return _read_lora_training_result(data)
     if event_type == "error":
-        raise WorkerTaskFailed(data.get("error") or "train_lora failed")
+        cause = WorkerTaskFailed(data.get("error") or "train_lora failed")
+        if data.get("error_kind") == WORKER_ERROR_GPU_OUT_OF_MEMORY:
+            raise LoraTrainingOutOfMemoryError(target_mode) from cause
+        if data.get("error_kind") == WORKER_ERROR_SAMPLES_NOT_PREPARED:
+            raise LoraSamplesNotPreparedError from cause
+        raise cause
     return None
 
 
@@ -852,19 +907,22 @@ def cleanup_failed_lora(
     lora_id: str,
     user_id: str,
     error_message: Message,
+    adapter_survived: bool,
 ) -> None:
-    """Mark one LoRA FAILED and write its audit record in ``session``.
+    """Write one failed training to its LoRA and the audit log in ``session``.
 
-    The caller owns the transaction and decides when to commit.  This core
-    deliberately does not touch disk, so its failed status and audit become
-    durable before any slow or fallible filesystem cleanup begins.
+    A voice whose old adapter survived stays READY with it, else it is FAILED;
+    either keeps the failure's message.  The caller owns the transaction and
+    decides when to commit.  This core deliberately does not touch disk, so
+    status and audit become durable before any slow or fallible filesystem
+    cleanup begins.
     """
     update_user_lora(
         session,
         lora_id,
-        status=LoraStatus.FAILED,
+        status=LoraStatus.READY if adapter_survived else LoraStatus.FAILED,
         error_message=error_message,
-        completed_at=utcnow(),
+        completed_at=None if adapter_survived else utcnow(),
     )
     record_audit(
         session,
@@ -886,12 +944,14 @@ def cleanup_failed_lora_with_factory(
     job_id: str,
     error_type: str,
 ) -> None:
-    """Fail a LoRA training's voice and job under one lock of the job's row, then clean up.
+    """Write a failed training to its voice and job under one lock of the job's row, then clean up.
 
     A row that has ended lands no failure: the reconciliation of ended rows decides the voice.
-    Database failures propagate to the caller.  Filesystem failures are
-    logged with their traceback and followed by an orphan-work-dir audit;
-    sample audio is never removed.
+    Database failures propagate to the caller, and so does a filesystem failure
+    while an interrupted adapter swap is settled: neither voice nor job is
+    written then.  A failed removal of work directories after that is logged
+    with its traceback and followed by an orphan-work-dir audit; sample audio
+    is never removed.
     """
     def fail_voice_and_job(session: Session) -> None:
         cleanup_failed_lora(
@@ -899,6 +959,10 @@ def cleanup_failed_lora_with_factory(
             lora_id=lora_id,
             user_id=user_id,
             error_message=error_message,
+            adapter_survived=previous_adapter_survived(
+                session.get_one(UserLora, lora_id).storage_path,
+                _output_dir(audio_dir, user_id, lora_id),
+            ),
         )
         failed = JobStatusUpdate(
             JobStatus.FAILED, error_message=error_message, error_type=error_type,
@@ -974,7 +1038,6 @@ def reconcile_crashed_loras(
     """Reconcile terminal-job LoRAs per locked row; a store that cannot answer defers a voice."""
     reconciled = 0
     excluded_ids: set[str] = set()
-    error_message = message("voiceFailure.crashed")
 
     while True:
         lora_id: str | None = None
@@ -996,15 +1059,16 @@ def reconcile_crashed_loras(
                     lora_id,
                     lora.training_job_id,
                 )
+                final_dir = _output_dir(audio_dir, lora.user_id, lora.id)
                 survival = surviving_adapter(
                     store,
                     lora.storage_path,
-                    _output_dir(audio_dir, lora.user_id, lora.id),
+                    final_dir,
                     _tmp_training_dir(audio_dir, lora.user_id, lora.id),
                     training_recorded=completed_model_mode is not None,
                 )
                 _persist_crashed_lora_reconciliation(
-                    session, lora, completed_model_mode, survival, error_message,
+                    session, lora, completed_model_mode, survival, final_dir,
                 )
                 session.commit()
         except Exception:
@@ -1034,6 +1098,14 @@ def _next_reconcilable_lora(session: Session, excluded_ids: set[str]):
     return candidates[0] if candidates else None
 
 
+def _ended_training_failure(session: Session, training_job_id: str | None) -> Message:
+    """What ended a training that wrote no voice: its job's cancel, else a crash."""
+    job = None if training_job_id is None else get_job(session, training_job_id)
+    if job is not None and job.status == JobStatus.CANCELLED:
+        return message("voiceFailure.cancelled")
+    return message("voiceFailure.crashed")
+
+
 def _completed_model_mode_for_lora(
     audio_dir: Path,
     user_id: str,
@@ -1056,21 +1128,15 @@ def _mark_lora_ready(
     session: Session,
     lora_id: str,
     user_id: str,
-    model_mode: str | None,
+    model_mode: str,
     audit_detail: str,
-    *,
-    storage_path: str | None = None,
-    completed_at: datetime | None = None,
 ) -> None:
-    storage_rel = storage_path or str(
-        lora_relative_root(user_id, lora_id) / USER_LORA_OUTPUT_DIRNAME,
-    )
     update_user_lora(
         session,
         lora_id,
         status=LoraStatus.READY,
-        storage_path=storage_rel,
-        completed_at=completed_at,
+        storage_path=str(lora_relative_root(user_id, lora_id) / USER_LORA_OUTPUT_DIRNAME),
+        completed_at=utcnow(),
         model_mode=model_mode,
         clear_error=True,
     )
@@ -1089,34 +1155,25 @@ def _persist_crashed_lora_reconciliation(
     lora: UserLora,
     completed_model_mode: str | None,
     survival: AdapterSurvival,
-    error_message: Message,
+    final_dir: Path,
 ) -> None:
-    match survival:
-        case AdapterSurvival.NONE:
-            cleanup_failed_lora(
-                session=session,
-                lora_id=lora.id,
-                user_id=lora.user_id,
-                error_message=error_message,
-            )
-        case AdapterSurvival.OBJECT_KEPT:
-            _mark_lora_ready(
-                session,
-                lora.id,
-                lora.user_id,
-                None,
-                "ready: kept adapter object after interrupted training",
-                storage_path=lora.storage_path,
-            )
-        case AdapterSurvival.CLAIM_RECOVERED:
-            _mark_lora_ready(
-                session,
-                lora.id,
-                lora.user_id,
-                completed_model_mode,
-                "ready: recovered complete adapter after interrupted training",
-                completed_at=utcnow(),
-            )
+    if survival is AdapterSurvival.CLAIM_RECOVERED and completed_model_mode is not None:
+        _mark_lora_ready(
+            session,
+            lora.id,
+            lora.user_id,
+            completed_model_mode,
+            "ready: recovered complete adapter after interrupted training",
+        )
+        return
+    cleanup_failed_lora(
+        session=session,
+        lora_id=lora.id,
+        user_id=lora.user_id,
+        error_message=_ended_training_failure(session, lora.training_job_id),
+        adapter_survived=survival is not AdapterSurvival.NONE
+        and previous_adapter_survived(lora.storage_path, final_dir),
+    )
 
 
 async def run_lora_training_job(
@@ -1153,20 +1210,16 @@ async def run_lora_training_job(
     except asyncio.CancelledError:
         _handle_cancelled_lora_training(db_factory, audio_dir, job_id, lora_id, user_id)
         raise
-    except PreviousAdapterRestoredError as exc:
-        _keep_restored_lora_adapter(db_factory, audio_dir, exc, job_id, lora_id, user_id)
-    except LoraTrainingModelModeError as exc:
-        log.exception("lora_training_job.invalid_model_mode", extra={"job_id": job_id})
-        _fail_lora_training(db_factory, audio_dir, exc, exc.error_type, job_id, lora_id, user_id)
     except Exception as exc:
         if isinstance(exc, WorkerTaskFailed) and job_is_terminal(db_factory, job_id):
             # The worker reports a task cancelled with its job as failed.
             log_job_stopped_terminal(job_id)
             return
         log.exception("lora_training_job.failed", extra={"job_id": job_id})
-        _fail_lora_training(
-            db_factory, audio_dir, exc, "lora_training_error", job_id, lora_id, user_id,
-        )
+        error_type = "lora_training_error"
+        if isinstance(exc, NamedLoraTrainingError):
+            error_type = exc.error_type
+        _fail_lora_training(db_factory, audio_dir, exc, error_type, job_id, lora_id, user_id)
 
 
 async def _run_lora_training(
@@ -1350,9 +1403,8 @@ def _complete_lora_training(
             job_id,
             completed_model_mode,
         )
-        previous_model_mode = get_user_lora_model_mode(session, lora_id)
         final_dir = _output_dir(audio_dir, user_id, lora_id)
-        replace_claim_adapter(final_dir, tmp_output, previous_model_mode)
+        replace_claim_adapter(final_dir, tmp_output)
         _remove_replaced_lora_paths(dataset_dir, final_dir)
         _mark_lora_ready(
             session,
@@ -1360,7 +1412,6 @@ def _complete_lora_training(
             user_id,
             completed_model_mode,
             f"ready: samples={worker_result.num_samples}",
-            completed_at=utcnow(),
         )
         update_job_status(session, job_id, JobStatusUpdate(JobStatus.COMPLETED, progress=1.0))
         session.commit()
@@ -1383,13 +1434,13 @@ def validated_lora_adapter_handoff(
     adapter_src = confined_under(lora_owner_root(audio_dir, user_id), Path(reported))
     if adapter_src is None or adapter_src != tmp_output.resolve():
         raise RuntimeError(f"Worker reported unexpected training handoff path: {reported}")
-    if not adapter_src.is_dir():
-        raise RuntimeError(f"Worker reported adapter at {adapter_src} but it is not a directory")
+    if not (adapter_src / LOKR_WEIGHTS_FILENAME).is_file():
+        raise RuntimeError(f"Worker reported adapter at {adapter_src} without its weights")
     return adapter_src
 
 
 def _remove_replaced_lora_paths(dataset_dir: Path, final_dir: Path) -> None:
-    previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
+    previous_dir = previous_adapter_dir(final_dir)
     if previous_dir.exists():
         try:
             shutil.rmtree(previous_dir)
@@ -1419,35 +1470,6 @@ def _handle_cancelled_lora_training(
         job_id=job_id,
         error_type="timeout",
     )
-
-
-def _keep_restored_lora_adapter(
-    db_factory: sessionmaker[Session],
-    audio_dir: Path,
-    exc: PreviousAdapterRestoredError,
-    job_id: str,
-    lora_id: str,
-    user_id: str,
-) -> None:
-    log.exception("lora_training_job.kept_previous_adapter", extra={"job_id": job_id})
-    if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
-        _log_failed_lora_cleanup(db_factory, audio_dir)
-    def keep_previous_adapter(session: Session) -> None:
-        _mark_lora_ready(
-            session,
-            lora_id,
-            user_id,
-            exc.previous_model_mode,
-            "ready: retained previous adapter after failed replacement",
-        )
-        failed = JobStatusUpdate(
-            JobStatus.FAILED,
-            error_message=sanitize_training_error(exc, job_id),
-            error_type="lora_training_error",
-        )
-        update_job_status(session, job_id, failed)
-
-    write_if_active(db_factory, job_id, keep_previous_adapter)
 
 
 def _fail_lora_training(

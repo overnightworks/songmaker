@@ -28,7 +28,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
-from webauth.ports import MAX_ACCOUNT_LANGUAGE_CHARS, AccountKind
+from webauth.ports import MAX_ACCOUNT_LANGUAGE_CHARS, AccountKind, AccountTheme
 
 from songmaker_cli.constants import (
     AUTO_LENGTH_SECONDS,
@@ -538,6 +538,7 @@ class UserSession(Base):
     account_language: Mapped[str | None] = mapped_column(
         String(MAX_ACCOUNT_LANGUAGE_CHARS), nullable=True,
     )
+    stored_account_theme: Mapped[str | None] = mapped_column("account_theme", Text, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="sessions")
 
@@ -554,6 +555,11 @@ class UserSession(Base):
         if self.stored_id_token is None:
             return None
         return SecretStr(self.stored_id_token)
+
+    @property
+    def account_theme(self) -> AccountTheme | None:
+        """Light or dark; a stored text this version does not know is no choice."""
+        return AccountTheme.read(self.stored_account_theme)
 
 
 class RateLimitSetting(Base):

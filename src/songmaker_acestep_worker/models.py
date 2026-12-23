@@ -13,7 +13,7 @@ from songmaker_acestep_worker.task_inputs import AUDIO_SUFFIXES, InputRef, Input
 
 TaskKind = Literal["generate", "download", "train_lora"]
 TaskState = Literal["pending", "running", "done", "error"]
-TaskErrorKind = Literal["gpu_out_of_memory"]
+TaskErrorKind = Literal["gpu_out_of_memory", "samples_not_prepared"]
 EventType = Literal["progress", "done", "error"]
 
 

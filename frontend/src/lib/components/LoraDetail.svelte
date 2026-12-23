@@ -277,7 +277,7 @@
 		<p class="banner warn">{pageText('voiceDetail.deletedBanner')}</p>
 	{:else if lockedStatus && !trainingCancelled}
 		<p class="banner info">{pageText(ACTIVE_STATUS_KEYS[lockedStatus].banner)}</p>
-	{:else if lora.status === 'failed' && lora.error_message && !trainingCancelled}
+	{:else if lora.error_message && !trainingCancelled}
 		<p class="banner error">
 			<strong>{pageText('voiceDetail.trainingFailed')}</strong><br />
 			{messageText(lora.error_message)}

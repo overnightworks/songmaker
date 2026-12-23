@@ -108,7 +108,7 @@
 "create_app" = 67
 
 [function_lines."tests/songmaker_acestep_worker/test_wrapper_train_lora.py"]
-"test_default_train_lora_runner_dispatches" = 138
+"test_default_train_lora_runner_dispatches" = 132
 "test_default_train_lora_runner_fails_on_preprocess_error" = 61
 "test_train_lora_releases_handover_claim_after_setup_failure" = 61
 

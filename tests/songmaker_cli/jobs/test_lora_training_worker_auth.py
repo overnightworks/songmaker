@@ -16,6 +16,7 @@ from support.job_owner import an_owner
 from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import LoopbackServer
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
@@ -55,6 +56,7 @@ class LoraAuthPeer:
             self.adapter_dir = Path(payload["output_dir"])
             self.adapter_dir.mkdir(parents=True)
             (self.adapter_dir / "adapter_config.json").write_text("{}")
+            (self.adapter_dir / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
             return JSONResponse({"task_id": "training"})
         if path == "/tasks/training/stream":
             assert self.adapter_dir is not None
