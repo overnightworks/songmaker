@@ -25,6 +25,7 @@ an LRU cache of loaded models and exposes:
 | POST | `/tasks/train_lora` | Submit a LoRA training task, returns `{task_id}`; it names uploaded `samples`, or a `dataset_dir` and an `output_dir` on the shared volume (see LoRA training handoff) |
 | POST | `/download_model` | Download a model variant, returns `{task_id}` |
 | GET | `/tasks/{id}` | Current task snapshot |
+| POST | `/tasks/{id}/cancel` | Stop a running training; a finished one is left as it is (204), any other task kind answers 409, an unknown id 404 |
 | GET | `/tasks/{id}/stream` | SSE: `progress`/`done`/`error` events; a generate task's `progress` event also carries its `phase` (`writing`/`rendering`), and `progress` is the fraction within that phase |
 | GET | `/loaded_models` | Loaded models, pinned set and available modes (no in-tree caller; the heartbeat is published by the worker itself) |
 | GET | `/health` | Liveness (the only route without the internal token) |
@@ -99,6 +100,14 @@ mode again before the next take (or after one "not loaded" answer when its view
 was stale), and the new child passes the same LM check as any load. The price is
 one warm reload per training (under 30 seconds with a warm page cache). A kept
 (pinned) mode stays pinned but is not resident until that reload.
+
+A training Songmaker gives up after the handover is stopped the same way: the
+job's time limit, a person's cancel, a job the reaper ends, or a lost progress
+stream each call `POST /tasks/{id}/cancel`, and so does the music worker when
+it finds its job ended right after the handover. The training task carries the job's
+id (`task_id` in the request), so the web process can cancel a training whose
+submit answer only the music worker saw. Every registered worker is asked; one
+that cannot be reached is logged, and the job stays ended.
 
 A training succeeded only when the Fork left `output/final/lokr_weights.safetensors`
 and its last status does not begin with `❌`: the Fork reports a training it gave up
