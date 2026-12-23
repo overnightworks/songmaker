@@ -65,7 +65,7 @@ jobs:
       - name: No unreferenced backend symbols
         run: uv run --no-sync --frozen --no-build python scripts/check_dead_symbols.py
 
-      - name: CI and compose pin the same Postgres and Redis images
+      - name: CI, compose and package.json pin matching images
         run: uv run --no-sync --frozen --no-build python scripts/check_pinned_images_match.py
 
       - name: Test Postgres and Redis follow the platform's versions
