@@ -956,7 +956,6 @@ def reconcile_crashed_loras(
     """Reconcile terminal-job LoRAs per locked row; a store that cannot answer defers a voice."""
     reconciled = 0
     excluded_ids: set[str] = set()
-    error_message = message("voiceFailure.crashed")
 
     while True:
         lora_id: str | None = None
@@ -985,7 +984,7 @@ def reconcile_crashed_loras(
                     training_recorded=completed_model_mode is not None,
                 )
                 _persist_crashed_lora_reconciliation(
-                    session, lora, completed_model_mode, survival, final_dir, error_message,
+                    session, lora, completed_model_mode, survival, final_dir,
                 )
                 session.commit()
         except Exception:
@@ -1010,6 +1009,14 @@ def _next_reconcilable_lora(session: Session, excluded_ids: set[str]):
         excluded_ids=excluded_ids,
     )
     return candidates[0] if candidates else None
+
+
+def _ended_training_failure(session: Session, training_job_id: str | None) -> Message:
+    """What ended a training that wrote no voice: its job's cancel, else a crash."""
+    job = None if training_job_id is None else get_job(session, training_job_id)
+    if job is not None and job.status == JobStatus.CANCELLED:
+        return message("voiceFailure.cancelled")
+    return message("voiceFailure.crashed")
 
 
 def _completed_model_mode_for_lora(
@@ -1062,7 +1069,6 @@ def _persist_crashed_lora_reconciliation(
     completed_model_mode: str | None,
     survival: AdapterSurvival,
     final_dir: Path,
-    error_message: Message,
 ) -> None:
     if survival is AdapterSurvival.CLAIM_RECOVERED and completed_model_mode is not None:
         _mark_lora_ready(
@@ -1077,7 +1083,7 @@ def _persist_crashed_lora_reconciliation(
         session=session,
         lora_id=lora.id,
         user_id=lora.user_id,
-        error_message=error_message,
+        error_message=_ended_training_failure(session, lora.training_job_id),
         adapter_survived=survival is not AdapterSurvival.NONE
         and previous_adapter_survived(lora.storage_path, final_dir),
     )
