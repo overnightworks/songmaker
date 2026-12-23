@@ -7,7 +7,7 @@ import json
 import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Mapping
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -173,50 +173,20 @@ async def keep_owner_lease(
 ) -> AsyncIterator[JobOwner]:
     """Hold the lease of ``owner_id`` for the block, renewed every ``every``, and yield the owner.
 
-    A lease that cannot be started fails the entry. One that cannot be ended because Redis
-    is unreachable is left to lapse by itself, so a process always shuts down. When the lease
-    lapsed and started again, its generation changes: that counts as a start, because another
-    process may have failed the jobs this one still runs. It is logged and ``on_new_start``
-    runs.
+    A lease that cannot be started fails the entry. One that cannot be ended lapses by itself:
+    tandem logs that and raises nothing, so a process always shuts down. When the lease lapsed
+    and started again, its generation changes: that counts as a start, because another process
+    may have failed the jobs this one still runs. It is logged and ``on_new_start`` runs.
     """
-    ending = AsyncExitStack()
-    hold = await ending.enter_async_context(leases.kept(owner_id, every=every))
-    watching = asyncio.create_task(
-        _treat_a_new_generation_as_a_start(hold, owner_id, on_new_start, every),
-    )
-    try:
-        yield JobOwner(owner_id, hold)
-    finally:
-        watching.cancel()
+    async with leases.kept(owner_id, every=every) as hold:
+        watching = asyncio.create_task(
+            _treat_a_new_generation_as_a_start(hold, owner_id, on_new_start, every),
+        )
         try:
-            await ending.aclose()
-        except StoreError:
-            log.warning("owner_lease_end.failed", exc_info=True)
+            yield JobOwner(owner_id, hold)
         finally:
+            watching.cancel()
             await asyncio.gather(watching, return_exceptions=True)
-
-
-@asynccontextmanager
-async def keep_kind_lease(
-    leases: Leases,
-    holder: str,
-    *,
-    every: timedelta = timedelta(seconds=OWNER_LEASE_REFRESH_SECONDS),
-) -> AsyncIterator[None]:
-    """Hold the lease of ``holder`` in a worker-kind family for the block, renewed every ``every``.
-
-    A lease that cannot be started fails the entry; one that cannot be ended because Redis is
-    unreachable lapses by itself, so a process always shuts down.
-    """
-    ending = AsyncExitStack()
-    await ending.enter_async_context(leases.kept(holder, every=every))
-    try:
-        yield
-    finally:
-        try:
-            await ending.aclose()
-        except StoreError:
-            log.warning("holder_lease_end.failed", extra={"holder": holder}, exc_info=True)
 
 
 async def _treat_a_new_generation_as_a_start(
