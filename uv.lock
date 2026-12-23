@@ -1504,8 +1504,8 @@ provides-extras = ["catalogs", "po"]
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.21.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
+version = "1.24.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.24.0#259568d31b027db9be5c5a74c6e63178696478c0" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -2439,8 +2439,8 @@ requires-dist = [
     { name = "overnightworks-agents", marker = "extra == 'server'", git = "https://github.com/overnightworks/agents?tag=v0.111.0" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-server"], marker = "extra == 'agent'", git = "https://github.com/overnightworks/agents?tag=v0.111.0" },
     { name = "overnightworks-design", extras = ["catalogs"], marker = "extra == 'dev'", url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" },
-    { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
-    { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
+    { name = "overnightworks-logline", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
+    { name = "overnightworks-logline", marker = "extra == 'server'", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-tandem", marker = "extra == 'acestep-worker'", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
     { name = "overnightworks-tandem", marker = "extra == 'server'", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
     { name = "overnightworks-webauth", extras = ["postgres", "redis"], marker = "extra == 'server'", git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
