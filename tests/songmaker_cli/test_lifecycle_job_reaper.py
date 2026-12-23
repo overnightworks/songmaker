@@ -353,6 +353,73 @@ class TestLifecycleReaper:
             assert job.error_message == message("jobFailure.queuedFullQueueBound")
             assert job.error_type == "queued_full_queue_bound"
 
+    @pytest.mark.parametrize("liveness", [WorkerLiveness.ALIVE, WorkerLiveness.UNKNOWN])
+    def test_a_queued_training_is_not_reaped_while_another_one_runs(
+        self, ctx, liveness: WorkerLiveness,
+    ) -> None:
+        now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        thresholds = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING]
+        full_queue_bound = thresholds.full_queue_bound_seconds(get_settings().max_queue_depth)
+        _add_job(
+            ctx, job_id="waiting-training", job_type=JobType.LORA_TRAINING,
+            status=JobStatus.QUEUED,
+            started_at=now - timedelta(seconds=full_queue_bound + 1), heartbeat_at=now,
+        )
+        _add_job(
+            ctx, job_id="running-training", job_type=JobType.LORA_TRAINING,
+            status=JobStatus.RUNNING,
+            started_at=now - timedelta(seconds=full_queue_bound + 2), heartbeat_at=now,
+        )
+
+        recovered = reap_stale_jobs(
+            ctx, now=now, worker_liveness={JobType.LORA_TRAINING: liveness},
+        )
+
+        assert recovered == 0
+        assert _job_status(ctx, "waiting-training") == JobStatus.QUEUED
+
+    @pytest.mark.parametrize(
+        ("liveness", "bound"),
+        [
+            (WorkerLiveness.UNKNOWN, "queued_too_long"),
+            (WorkerLiveness.ALIVE, "queued_full_queue_bound"),
+        ],
+    )
+    def test_a_queued_trainings_wait_counts_from_the_end_of_the_last_one(
+        self, ctx, liveness: WorkerLiveness, bound: str,
+    ) -> None:
+        now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        thresholds = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING]
+        bound_seconds = {
+            "queued_too_long": thresholds.queued_seconds,
+            "queued_full_queue_bound": thresholds.full_queue_bound_seconds(
+                get_settings().max_queue_depth,
+            ),
+        }[bound]
+        _add_job(
+            ctx, job_id="waiting-training", job_type=JobType.LORA_TRAINING,
+            status=JobStatus.QUEUED,
+            started_at=now - timedelta(seconds=bound_seconds * 3), heartbeat_at=now,
+        )
+        _add_job(
+            ctx, job_id="ended-training", job_type=JobType.LORA_TRAINING,
+            status=JobStatus.COMPLETED,
+        )
+
+        def reap_after_the_last_training_ended(seconds_ago: int) -> int:
+            with ctx.db() as session:
+                ended = session.query(Job).filter_by(id="ended-training").one()
+                ended.completed_at = now - timedelta(seconds=seconds_ago)
+                session.commit()
+            return reap_stale_jobs(
+                ctx, now=now, worker_liveness={JobType.LORA_TRAINING: liveness},
+            )
+
+        assert reap_after_the_last_training_ended(bound_seconds - 1) == 0
+        assert reap_after_the_last_training_ended(bound_seconds + 1) == 1
+        with ctx.db() as session:
+            assert session.query(Job).filter_by(id="waiting-training").one().error_type == bound
+
     def test_restart_window_keeps_a_1101_second_queued_job_until_the_full_queue_bound(
         self, ctx,
     ) -> None:

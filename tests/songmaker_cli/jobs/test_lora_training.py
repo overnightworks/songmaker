@@ -32,6 +32,7 @@ from support.worker_http_peer import LoopbackServer
 from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
 from songmaker_acestep_worker.settings import WorkerSettings
+from songmaker_cli.acestep_state import GpuHoldCause
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import (
     MODEL_AVAILABLE_MODES,
@@ -42,6 +43,7 @@ from songmaker_cli.constants import (
 from songmaker_cli.db.models import AuditLog, Job
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.loras import get_user_lora, update_user_lora
+from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs.lora_training import (
     LoraProgressThrottle,
@@ -52,7 +54,7 @@ from songmaker_cli.jobs.lora_training import (
 )
 from songmaker_cli.lifecycle import reap_stale_jobs
 from songmaker_cli.messages import message
-from songmaker_cli.scheduler import WorkerProtocolError
+from songmaker_cli.scheduler import AllWorkersHeld, WorkerProtocolError
 from songmaker_cli.settings import Settings
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import WorkerLiveness
@@ -923,67 +925,101 @@ def test_no_capacity_marks_failed(seeded, db_factory) -> None:
         assert job.status == JobStatus.FAILED
 
 
-def test_held_lora_fails_after_the_queued_drain_threshold(seeded, db_factory) -> None:
-    from datetime import datetime, timedelta, timezone
-
-    from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS
-    from songmaker_cli.scheduler import AllWorkersHeld
-
+def _queued_since(db_factory, seconds_ago: float) -> None:
     with db_factory() as session:
-        job = get_job(session, "job-1")
-        job.started_at = datetime.now(timezone.utc) - timedelta(
-            seconds=STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds + 1,
-        )
+        get_job(session, "job-1").started_at = utcnow() - timedelta(seconds=seconds_ago)
         session.commit()
 
-    with patch(
-        "songmaker_cli.jobs.lora_training.reserve_lora_worker",
-        AsyncMock(side_effect=AllWorkersHeld("held")),
+
+def _run_seeded_training(seeded, db_factory) -> None:
+    _run(run_lora_training_job(
+        "job-1", seeded["lora_id"], seeded["user_id"],
+        db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
+        owner=an_owner("o1"),
+    ))
+
+
+_DRAIN_SECONDS = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
+
+
+@pytest.mark.parametrize(
+    ("worker_busy", "last_training_ended_seconds_ago", "expected_status"),
+    [
+        (False, None, JobStatus.FAILED),
+        (True, None, JobStatus.FAILED),
+        (False, _DRAIN_SECONDS + 1, JobStatus.FAILED),
+        (False, 1, JobStatus.QUEUED),
+    ],
+    ids=[
+        "a waiting generation",
+        "a worker busy generating",
+        "a training ended long ago",
+        "a training just ended",
+    ],
+)
+def test_a_wait_for_generations_is_bounded_from_the_last_training_end(
+    seeded, db_factory, worker_busy, last_training_ended_seconds_ago, expected_status,
+) -> None:
+    _queued_since(db_factory, _DRAIN_SECONDS * 20)
+    with db_factory() as session:
+        if not worker_busy:
+            session.add(Job(id="generation", type=JobType.GENERATE, status=JobStatus.QUEUED))
+        if last_training_ended_seconds_ago is not None:
+            session.add(Job(
+                id="earlier-training", type=JobType.LORA_TRAINING, status=JobStatus.COMPLETED,
+                completed_at=utcnow() - timedelta(seconds=last_training_ended_seconds_ago),
+            ))
+        session.commit()
+    worker_answer = MagicMock(status_code=409 if worker_busy else 200)
+    worker_answer.json.return_value = {"token": "hold-token"}
+    client = MagicMock(post=AsyncMock(return_value=worker_answer))
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=None)
+
+    with (
+        patch(
+            "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=FakeWorker()),
+        ),
+        patch("httpx.AsyncClient", return_value=client),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         job = get_job(session, "job-1")
-        assert job.status == JobStatus.FAILED
-        assert job.error_message == message("voiceFailure.drainTimeout")
         lora = get_user_lora(session, seeded["lora_id"])
-        assert lora.status == LoraStatus.FAILED
-        assert lora.error_message == message("voiceFailure.drainTimeout")
+        assert job.status == expected_status
+        if expected_status == JobStatus.FAILED:
+            assert job.error_message == message("voiceFailure.drainTimeout")
+            assert lora.error_message == message("voiceFailure.drainTimeout")
+        else:
+            assert job.queue_reason_message == message("jobWait.queuedGenerations")
+            assert lora.status == LoraStatus.QUEUED
 
 
-def test_held_lora_defers_without_running_or_materializing_a_dataset(seeded, db_factory) -> None:
-    from songmaker_cli.scheduler import AllWorkersHeld
+@pytest.mark.parametrize(
+    ("cause", "wait_reason"),
+    [
+        (GpuHoldCause.LIVE, "jobWait.voiceTraining"),
+        (GpuHoldCause.UNSETTLED, "jobWait.gpuStateUnsettled"),
+    ],
+    ids=["a training holds the card", "the card's hold is unsettled"],
+)
+def test_a_training_waits_behind_a_running_one_however_long_it_takes(
+    seeded, db_factory, cause, wait_reason,
+) -> None:
+    _queued_since(db_factory, TEST_SETTINGS.lora_training_job_timeout * 20)
 
     with patch(
-        "songmaker_cli.jobs.lora_training.reserve_lora_worker",
-        AsyncMock(side_effect=AllWorkersHeld("held")),
+        "songmaker_cli.jobs.lora_training.pick_worker",
+        AsyncMock(side_effect=AllWorkersHeld("held", cause)),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(),
-                target_mode="turbo", owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         job = get_job(session, "job-1")
         assert job.status == JobStatus.QUEUED
         assert job.run_after > utcnow()
-        assert job.queue_reason_message == message("jobWait.queuedGenerations")
+        assert job.queue_reason_message == message(wait_reason)
         assert get_user_lora(session, seeded["lora_id"]).status == LoraStatus.QUEUED
     dataset_dir = (
         seeded["audio_dir"]
@@ -1165,7 +1201,7 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
 
 def test_lora_worker_progress_requires_training_epochs() -> None:
     from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-    from songmaker_cli.scheduler import WorkerProtocolError
+    from songmaker_cli.scheduler import AllWorkersHeld, WorkerProtocolError
 
     async def exercise() -> None:
         renew_task = asyncio.create_task(asyncio.Event().wait())
@@ -1754,8 +1790,7 @@ def test_lora_reserve_checks_waiting_generations_after_selecting_the_worker(
     from songmaker_cli.db.models import Job
     from songmaker_cli.db.queries.jobs import count_generation_jobs_awaiting_the_gpu
     from songmaker_cli.job_types import JobFunction
-    from songmaker_cli.jobs.lora_training import reserve_lora_worker
-    from songmaker_cli.scheduler import AllWorkersHeld
+    from songmaker_cli.jobs.lora_training import GenerationsGoFirst, reserve_lora_worker
 
     with db_factory() as session:
         session.add(
@@ -1789,7 +1824,7 @@ def test_lora_reserve_checks_waiting_generations_after_selecting_the_worker(
         patch("songmaker_cli.jobs.lora_training.pick_worker", pick),
         patch("songmaker_cli.jobs.lora_training.count_generation_jobs_awaiting_the_gpu", count),
     ):
-        with pytest.raises(AllWorkersHeld):
+        with pytest.raises(GenerationsGoFirst):
             _run(reservation)
 
 

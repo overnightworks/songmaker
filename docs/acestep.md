@@ -76,6 +76,11 @@ ordering is enforced by `validate_job_timeout_orders` in `src/songmaker_cli/sett
 Both model loads take minutes and keep the job alive: during `/load_model` the
 job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which
 has its own limit and is not retried, the worker keeps sending progress events.
+
+A queued training waits as long as another one holds the card. It yields to
+generations, and fails once they have kept the card from it for 1100 seconds;
+that bound, like the reaper's full-queue bound, counts from the later of its own
+queueing and the last training's end.
 In the shared-volume form only the exported adapter is copied back through the
 shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
 the LoRA ready. The worker removes its workspace after success, failure, or

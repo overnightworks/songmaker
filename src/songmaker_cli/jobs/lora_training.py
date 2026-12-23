@@ -41,6 +41,7 @@ from songmaker_cli.db.queries.jobs import (
     count_generation_jobs_awaiting_the_gpu,
     get_job,
     lock_active_job,
+    lora_training_waits_since,
     update_job_status,
 )
 from songmaker_cli.db.queries.loras import (
@@ -73,6 +74,7 @@ from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwner
 
 from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, write_if_active
+from .generation_wait import WAIT_REASON_OF_HOLD
 
 if TYPE_CHECKING:
     from songmaker_cli.object_store import ObjectStore
@@ -177,6 +179,10 @@ class LoraTrainingModelModeMismatchError(LoraTrainingModelModeError):
     """The worker completed a different training mode than was requested."""
 
     error_type = "lora_mode_mismatch"
+
+
+class GenerationsGoFirst(RuntimeError):
+    """No training holds the card, but a generation has it or waits for it."""
 
 
 @dataclass
@@ -660,14 +666,14 @@ async def reserve_lora_worker(
     with db_factory() as session:
         picked = await pick_worker(session, redis, target_mode)
         if count_generation_jobs_awaiting_the_gpu(session) > 0:
-            raise AllWorkersHeld("A generation is waiting before LoRA training")
+            raise GenerationsGoFirst("A generation is waiting before LoRA training")
     async with httpx.AsyncClient(timeout=_LORA_SUBMIT_TIMEOUT_SECONDS) as client:
         response = await client.post(
             f"{picked.base_url}/gpu_hold/reserve",
             headers=worker_request_headers(),
         )
         if response.status_code == 409:
-            raise AllWorkersHeld("ACE-Step worker is busy or held")
+            raise GenerationsGoFirst("ACE-Step worker is busy or held")
         response.raise_for_status()
     return WorkerHandle(base_url=picked.base_url, id=picked.id), response.json()["token"]
 
@@ -1105,7 +1111,11 @@ async def _run_lora_training(
             redis=redis,
             db_factory=db_factory,
         )
-    except AllWorkersHeld:
+    except AllWorkersHeld as held:
+        # Every online worker is held for a training: waiting behind it has no limit.
+        defer_job(db_factory, job_id, WAIT_REASON_OF_HOLD[held.cause])
+        return
+    except GenerationsGoFirst:
         _defer_lora_training_for_generation(audio_dir, db_factory, job_id, lora_id, user_id)
         return
     submitted = await _submit_lora_training_job(
@@ -1196,7 +1206,7 @@ def _lora_queue_wait_seconds(
         job = get_job(session, job_id)
         if job is None:
             return None
-        return (utcnow() - job.started_at).total_seconds()
+        return (utcnow() - lora_training_waits_since(session, job)).total_seconds()
 
 
 async def _submit_lora_training_job(
