@@ -594,7 +594,7 @@ describe('WorkerPoolPanel load row', () => {
 			heartbeat: true,
 			expected: words['workerPool.modelsOffline']
 		}
-	])('S19-1 S19-2 shows an honest $name list above its load row', async (scenario) => {
+	])('shows an honest $name list above its load row', async (scenario) => {
 		const pool = onlineWorkerPool();
 		const worker = pool.workers[0];
 		if (!worker.state) throw new Error('Expected heartbeat');
@@ -619,7 +619,7 @@ describe('WorkerPoolPanel load row', () => {
 	});
 
 	it.each(['idle', 'loading', 'offline', 'training', 'queued', 'full GPU'])(
-		'S19-3 permits Load only with a selection and no loading/offline state: %s',
+		'permits Load only with a selection and no loading/offline state: %s',
 		async (stateName) => {
 			const pool = onlineWorkerPool();
 			const worker = pool.workers[0];
@@ -647,7 +647,7 @@ describe('WorkerPoolPanel load row', () => {
 	);
 
 	it.each([false, true])(
-		'S19-3 sends one load to its worker and recovers after refusal=%s',
+		'sends one load to its worker and recovers after refusal=%s',
 		async (refused) => {
 			const target = await renderWorkerPool(workerPool(true));
 			let finish!: (response: Response) => void;
@@ -723,7 +723,7 @@ describe('WorkerPoolPanel load row', () => {
 
 describe('WorkerPoolPanel restart confirmation', () => {
 	it.each(['Cancel', 'Escape', 'Back'])(
-		'S18-1 S18-2 cancels with %s, restores focus and reopens without sending',
+		'cancels with %s, restores focus and reopens without sending',
 		async (method) => {
 			const target = await renderWorkerPool(onlineWorkerPool());
 			const requests: string[] = [];
@@ -766,7 +766,7 @@ describe('WorkerPoolPanel restart confirmation', () => {
 	);
 
 	it.each([false, true])(
-		'S18-1 S18-2 S18-3 targets the selected worker once and recovers after refusal=%s',
+		'targets the selected worker once and recovers after refusal=%s',
 		async (refused) => {
 			const pool = onlineWorkerPool();
 			const second = structuredClone(pool.workers[0]);
@@ -822,7 +822,7 @@ describe('WorkerPoolPanel restart confirmation', () => {
 	);
 
 	it.each(['offline', 'removed', 'forbidden', 'unmounted'])(
-		'S18-2 S18-5 respects a worker becoming %s while confirmation is open',
+		'respects a worker becoming %s while confirmation is open',
 		async (change) => {
 			vi.useFakeTimers();
 			const target = await renderWorkerPool(onlineWorkerPool());
@@ -867,7 +867,7 @@ describe('WorkerPoolPanel last error', () => {
 		{ name: 'invalid timestamp', error: 'GPU failed', timestamp: 'invalid' },
 		{ name: 'no error', error: null, timestamp: '2026-10-18T10:02:00Z' },
 		{ name: 'old heartbeat', error: undefined, timestamp: undefined }
-	])('S18-4 S18-5 displays $name honestly as text', async ({ error, timestamp }) => {
+	])('displays $name honestly as text', async ({ error, timestamp }) => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date('2026-10-18T10:05:00Z'));
 		const pool = onlineWorkerPool();
@@ -897,23 +897,20 @@ describe('WorkerPoolPanel last error', () => {
 		} else expect(box?.querySelector('time')).toBeNull();
 	});
 
-	it.each([true, false])(
-		'S18-7 hides offline VRAM with a heartbeat, measured=%s',
-		async (measured) => {
-			vi.useFakeTimers();
-			const pool = workerPool(measured);
-			pool.workers[0].status = 'offline';
-			const target = await renderWorkerPool(pool);
-			const row = target.querySelector('[aria-label="VRAM"]');
-			expect(row).toHaveTextContent(words['workerPool.vramUnknown']);
-			expect(row).toHaveTextContent(words['workerPool.vramOffline']);
-			expect(row).not.toHaveTextContent('GB');
-			expect(row).not.toHaveTextContent(words['workerPool.vramNoHeartbeat'].split(' —')[0]);
-			expect(row?.querySelector('.bar span')).toBeNull();
-			poolResponse.workers[0].status = 'online';
-			await vi.advanceTimersByTimeAsync(3000);
-			expect(row).toHaveTextContent('12.4 / 24.0 GB');
-			expect(row).not.toHaveTextContent(words['workerPool.vramUnknown']);
-		}
-	);
+	it.each([true, false])('hides offline VRAM with a heartbeat, measured=%s', async (measured) => {
+		vi.useFakeTimers();
+		const pool = workerPool(measured);
+		pool.workers[0].status = 'offline';
+		const target = await renderWorkerPool(pool);
+		const row = target.querySelector('[aria-label="VRAM"]');
+		expect(row).toHaveTextContent(words['workerPool.vramUnknown']);
+		expect(row).toHaveTextContent(words['workerPool.vramOffline']);
+		expect(row).not.toHaveTextContent('GB');
+		expect(row).not.toHaveTextContent(words['workerPool.vramNoHeartbeat'].split(' —')[0]);
+		expect(row?.querySelector('.bar span')).toBeNull();
+		poolResponse.workers[0].status = 'online';
+		await vi.advanceTimersByTimeAsync(3000);
+		expect(row).toHaveTextContent('12.4 / 24.0 GB');
+		expect(row).not.toHaveTextContent(words['workerPool.vramUnknown']);
+	});
 });
