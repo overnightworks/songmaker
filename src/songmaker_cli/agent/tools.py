@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 from agents.tools import (
@@ -33,7 +33,7 @@ _REFUSED: Final = ToolOutcome("The tool call was refused.", is_error=True)
 class CallingTurn:
     """The turn whose tool calls are running: the session that asked for it and its chat job."""
 
-    session_id: str
+    session_key: str = field(repr=False)
     job_id: str
 
 
@@ -94,7 +94,7 @@ def _execute(
             return _REFUSED
         outcome = execute_cowriter_tool(
             session, user, name, arguments,
-            session_id=None if turn is None else turn.session_id,
+            session_key=None if turn is None else turn.session_key,
             turn_job_id=None if turn is None else turn.job_id,
         )
     return outcome

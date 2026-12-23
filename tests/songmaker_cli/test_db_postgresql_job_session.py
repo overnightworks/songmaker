@@ -47,7 +47,7 @@ def test_a_reaper_that_loses_its_race_leaves_the_competitors_row_and_session(
         session.flush()
         asking_session_id = a_session_id()
         store_session(session, "reaper-user", asking_session_id, expires_at=now + timedelta(days=1))
-        job = create_job(session, JobType.COVER, session_id=reference_of(asking_session_id))
+        job = create_job(session, JobType.COVER, session_key=reference_of(asking_session_id))
         update_job_status(session, job.id, JobStatusUpdate(JobStatus.RUNNING))
         job.heartbeat_at = now - timedelta(hours=1)
         session.commit()
@@ -69,7 +69,7 @@ def test_a_reaper_that_loses_its_race_leaves_the_competitors_row_and_session(
         job = session.get(Job, job_id)
         assert job.status == JobStatus.RUNNING
         assert job.heartbeat_at > now - timedelta(minutes=1)
-        assert job.session_id == reference_of(asking_session_id)
+        assert job.session_key == reference_of(asking_session_id)
 
 
 def test_an_ended_session_is_refused_on_postgresql_without_a_job_or_log_trace(
@@ -87,7 +87,7 @@ def test_an_ended_session_is_refused_on_postgresql_without_a_job_or_log_trace(
     with pg_factory() as session:
         with pytest.raises(CoverSuggestionSessionEndedError) as refusal:
             request_cover_suggestions(
-                session, "pg-album", asker, session_id=reference_of(ended_session_id),
+                session, "pg-album", asker, session_key=reference_of(ended_session_id),
             )
         session.rollback()
 
@@ -128,16 +128,16 @@ def test_a_logout_cannot_delete_the_session_before_the_job_that_references_it_is
     with pg_factory() as admitting:
         job = request_cover_suggestions(
             admitting, "pg-album", make_authenticated_user("asker"),
-            session_id=reference_of(asking_id),
+            session_key=reference_of(asking_id),
         )
         admitting.commit()
         job_id = job.id
 
     with pg_factory() as session:
-        assert session.get(Job, job_id).session_id == reference_of(asking_id)
+        assert session.get(Job, job_id).session_key == reference_of(asking_id)
         end_session(session, reference_of(asking_id))
         session.commit()
-        assert session.get(Job, job_id).session_id is None
+        assert session.get(Job, job_id).session_key is None
 
 
 def test_a_session_renews_while_a_cover_admission_is_still_uncommitted(pg_factory) -> None:
@@ -147,7 +147,7 @@ def test_a_session_renews_while_a_cover_admission_is_still_uncommitted(pg_factor
     with pg_factory() as admitting:
         request_cover_suggestions(
             admitting, "pg-album", make_authenticated_user("asker"),
-            session_id=reference_of(asking_id),
+            session_key=reference_of(asking_id),
         )
         with pg_factory() as renewing:
             renewing.execute(text("SET LOCAL lock_timeout = '300ms'"))

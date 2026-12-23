@@ -68,7 +68,7 @@ def running_cover(accounting_factory, tmp_path):
     with accounting_factory() as session:
         session.add(Job(
             id="cover", type=JobType.COVER, status=JobStatus.RUNNING,
-            album_id="album", user_id="owner", session_id=reference_of(stack.session_id),
+            album_id="album", user_id="owner", session_key=reference_of(stack.session_id),
             started_at=STARTED,
         ))
         session.commit()

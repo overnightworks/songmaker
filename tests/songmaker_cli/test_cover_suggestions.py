@@ -116,9 +116,9 @@ def test_cover_suggestion_request_owner_rejects_missing_and_foreign_albums(
     with factory() as session:
         alice = make_authenticated_user("alice")
         with pytest.raises(CoverSuggestionAlbumNotFoundError):
-            request_cover_suggestions(session, "missing", alice, session_id="any-session")
+            request_cover_suggestions(session, "missing", alice, session_key="any-session")
         with pytest.raises(CoverSuggestionAlbumNotFoundError):
-            request_cover_suggestions(session, "bob-album", alice, session_id="any-session")
+            request_cover_suggestions(session, "bob-album", alice, session_key="any-session")
 
 
 def _add_two_pending_suggestions(factory, audio_dir: Path) -> list[str]:
@@ -142,11 +142,11 @@ def test_cover_suggestion_request_owner_creates_one_job_and_keeps_pending_sugges
         owner = album_owner(session)
         session_id = _add_live_session(session, owner.id)
         job = request_cover_suggestions(
-            session, "alice-album", owner, session_id=reference_of(session_id),
+            session, "alice-album", owner, session_key=reference_of(session_id),
         )
 
         assert job.type == JobType.COVER
-        assert job.session_id == reference_of(session_id)
+        assert job.session_key == reference_of(session_id)
         assert job.album_id == "alice-album"
         assert sorted(
             suggestion.id for suggestion in session.query(AlbumCoverSuggestion)
@@ -163,7 +163,7 @@ def test_cover_suggestion_request_owner_rejects_an_active_job(
     with factory() as session:
         owner = album_owner(session)
         with pytest.raises(CoverSuggestionAlreadyRunningError):
-            request_cover_suggestions(session, "alice-album", owner, session_id="any-session")
+            request_cover_suggestions(session, "alice-album", owner, session_key="any-session")
 
 
 def test_an_eleventh_cover_suggestion_of_a_day_starts_a_job(cover_album_app) -> None:
@@ -225,7 +225,7 @@ def test_a_suggestion_from_a_browser_session_records_that_session_and_never_show
     assert seeded_session_id not in response.text
     assert reference_of(seeded_session_id) not in response.text
     with factory() as session:
-        asked_from = session.get(Job, response.json()["id"]).session_id
+        asked_from = session.get(Job, response.json()["id"]).session_key
     assert asked_from == reference_of(seeded_session_id)
 
 
