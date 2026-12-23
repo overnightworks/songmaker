@@ -268,21 +268,19 @@ def _seed_voice_with(db_factory, tmp_path: Path, recordings: int) -> None:
 def test_the_recordings_of_a_voice_are_counted_without_holding_up_the_event_loop(
     readiness_file: Path, pg_factory,
 ) -> None:
-    worker = _make_worker(readiness_file, db_factory=pg_factory)
     loop_ran_meanwhile = threading.Event()
 
-    def count_that_needs_a_running_loop(_session, _lora_id) -> int:
+    def session_that_needs_a_running_loop():
         assert loop_ran_meanwhile.wait(RUN_WITHIN_SECONDS), "the count blocked the event loop"
-        return 1
+        return pg_factory()
+
+    worker = _make_worker(readiness_file, db_factory=session_that_needs_a_running_loop)
 
     async def claim() -> None:
         asyncio.get_running_loop().call_soon(loop_ran_meanwhile.set)
         await worker.run_claimed(_claimed(A_SEEDED_TRAINING))
 
-    with (
-        patch.object(mw_mod, "count_user_lora_samples", count_that_needs_a_running_loop),
-        patch(WORK[JobType.LORA_TRAINING], new_callable=AsyncMock) as work,
-    ):
+    with patch(WORK[JobType.LORA_TRAINING], new_callable=AsyncMock) as work:
         _run(claim())
 
     work.assert_awaited_once()
