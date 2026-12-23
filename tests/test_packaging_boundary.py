@@ -721,13 +721,11 @@ def _mounted_secrets(stack: dict, service_name: str) -> dict[str, Path]:
     }
 
 
-def _stack_with_written_secrets(
-    compose_files: tuple[str, ...], directory: Path,
-) -> tuple[dict, str]:
-    """The stack rendered over the secrets written into ``directory``, and what writing printed."""
+def _stack_with_written_secrets(compose_files: tuple[str, ...], directory: Path) -> dict:
+    """The stack rendered over the secrets written into ``directory``."""
     written = write_throwaway_secrets(directory)
     variables = tuple(tuple(line.split("=", 1)) for line in written.stdout.splitlines())
-    return rendered_test_stack(compose_files, variables), written.stdout + written.stderr
+    return rendered_test_stack(compose_files, variables)
 
 
 def _loaded_redis_users_file(stack: dict) -> Path:
@@ -739,7 +737,7 @@ def _loaded_redis_users_file(stack: dict) -> Path:
 def test_a_test_stacks_redis_loads_the_rules_with_passwords_and_no_anonymous_user(
     compose_files: tuple[str, ...], tmp_path: Path,
 ) -> None:
-    stack, printed = _stack_with_written_secrets(compose_files, tmp_path)
+    stack = _stack_with_written_secrets(compose_files, tmp_path)
 
     users = rules_by_user(_loaded_redis_users_file(stack))
 
@@ -748,6 +746,16 @@ def test_a_test_stacks_redis_loads_the_rules_with_passwords_and_no_anonymous_use
     passwords = [rules[-1].removeprefix(">") for rules in users.values()]
     assert all(rules[-1].startswith(">") for rules in users.values())
     assert all(passwords) and len(set(passwords)) == len(passwords)
+
+
+def test_the_throwaway_secrets_writer_prints_no_password(tmp_path: Path) -> None:
+    written = write_throwaway_secrets(tmp_path)
+
+    users = rules_by_user(tmp_path / "redis-users.acl")
+
+    passwords = [rules[-1].removeprefix(">") for name, rules in users.items() if name != "default"]
+    assert passwords
+    printed = written.stdout + written.stderr
     assert not [password for password in passwords if password in printed]
 
 
@@ -755,7 +763,7 @@ def test_a_test_stacks_redis_loads_the_rules_with_passwords_and_no_anonymous_use
 def test_a_test_stack_service_holds_only_the_password_of_the_redis_user_it_names(
     compose_files: tuple[str, ...], tmp_path: Path,
 ) -> None:
-    stack, _printed = _stack_with_written_secrets(compose_files, tmp_path)
+    stack = _stack_with_written_secrets(compose_files, tmp_path)
     users_file = _loaded_redis_users_file(stack)
     passwords = {name: rules[-1].removeprefix(">") for name, rules in
                  rules_by_user(users_file).items() if name != "default"}
