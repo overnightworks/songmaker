@@ -195,8 +195,10 @@ async function answerRetrain(question: Locator, answer: string): Promise<void> {
 	await expect(question).toBeHidden();
 }
 
-async function attachScreenshot(name: string, target: Locator | Page): Promise<void> {
-	await test.info().attach(name, { body: await target.screenshot(), contentType: 'image/png' });
+// A viewport capture: capturing a tall element resizes the desktop viewport, which remounts the page.
+async function keepScreenshot(name: string, focus: Locator): Promise<void> {
+	await focus.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	await focus.page().screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 
 async function readVoiceModels(
@@ -274,19 +276,20 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		await expect(model).toHaveValue('');
 		await expect(voice.getByText(words['voiceDetail.modelConsequence'])).toBeVisible();
 		await expect(trainButton).toBeDisabled();
-		await attachScreenshot('voice-nothing-chosen', voice);
+		await keepScreenshot('voice-nothing-chosen', trainButton);
 		const switchedOff = (await readVoiceModels(request)).find((offered) => !offered.is_active);
 		if (!switchedOff) throw new Error('The stack has no model that is switched off');
 		const offLine = words['voiceDetail.modelOff']({ model: switchedOff.id.toUpperCase() });
 		await model.selectOption(switchedOff.id);
 		await expect(voice.getByText(offLine)).toBeVisible();
 		await expect(trainButton).toBeEnabled();
-		await attachScreenshot('voice-switched-off-model', voice);
+		await keepScreenshot('voice-switched-off-model', trainButton);
 		await model.selectOption('sft');
 		await expect(voice.getByText(offLine)).toBeHidden();
 		await trainButton.click();
 		await expect(model).toBeDisabled();
 		await expect(model).toHaveValue('sft');
+		await keepScreenshot('voice-training-locked', model);
 		await expect(voice.getByText(words['voiceDetail.waiting'], { exact: true })).toBeVisible({
 			timeout: 15_000
 		});
@@ -325,7 +328,7 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		await expect(otherModel).toContainText(
 			words['voiceDetail.retrainOtherModel']({ model: 'XL-TURBO', previous: 'TURBO' })
 		);
-		await attachScreenshot('voice-retrain-question', page);
+		await keepScreenshot('voice-retrain-question', otherModel);
 		await answerRetrain(otherModel, words['voiceDetail.trainAgain']);
 		await expect(foreignVoiceCard.locator('.model-mode')).toHaveText('xl-turbo', {
 			timeout: 40_000
@@ -381,7 +384,7 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		await expect(modelSelect(retrainedCard)).toHaveValue('xl-base');
 		await expect(modelSelect(retrainedCard)).toBeEnabled();
 		await expect(retrainedCard.locator('.model-mode')).toHaveText('sft');
-		await attachScreenshot('voice-failed-retraining', retrainedCard);
+		await keepScreenshot('voice-failed-retraining', modelSelect(retrainedCard));
 		await expect(
 			retrainedCard.getByText(words['voicesPage.statusReady'], { exact: true })
 		).toBeVisible();
