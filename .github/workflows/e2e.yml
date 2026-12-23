@@ -41,21 +41,9 @@ jobs:
 
       - name: Write the throwaway secret files
         run: |
-          # Throwaway values for an ephemeral, single-run CI stack — never
-          # reused, never real secrets.
-          secrets_dir="$RUNNER_TEMP/songmaker-secrets"
-          mkdir -p "$secrets_dir"
-          echo e2e-ci-postgres-password > "$secrets_dir/postgres-password"
-          echo e2e-ci-session-secret-do-not-reuse-anywhere-else > "$secrets_dir/session-secret"
-          echo e2e-ci-internal-token > "$secrets_dir/internal-token"
-          echo e2e-ci-monitoring-token > "$secrets_dir/monitoring-token"
-          echo "SONGMAKER_SECRETS_DIR=$secrets_dir" >> "$GITHUB_ENV"
-          secret_file="$RUNNER_TEMP/keycloak-client-secret"
-          echo e2e-ci-client-secret > "$secret_file"
-          echo "KEYCLOAK_CLIENT_SECRET_FILE=$secret_file" >> "$GITHUB_ENV"
-          gateway_key_file="$RUNNER_TEMP/gateway-key"
-          echo e2e-ci-gateway-key > "$gateway_key_file"
-          echo "GATEWAY_KEY_FILE=$gateway_key_file" >> "$GITHUB_ENV"
+          # Read into a variable first: a failing script must fail this step.
+          secrets_env="$(scripts/write_throwaway_secrets.sh "$RUNNER_TEMP/songmaker-secrets")"
+          echo "$secrets_env" >> "$GITHUB_ENV"
 
       - name: Reset stack
         run: docker compose $COMPOSE_FILES down -v

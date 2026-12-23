@@ -107,7 +107,7 @@ def _test_stacks() -> dict[str, tuple[str, ...]]:
 
 
 TEST_STACKS = _test_stacks()
-# The files e2e.yml's "Write the throwaway secret files" step writes at run time.
+# Stand-ins for the paths scripts/write_throwaway_secrets.sh prints in e2e.yml.
 E2E_WORKFLOW_SECRET_PATHS = {
     "SONGMAKER_SECRETS_DIR": "/scratch/songmaker-secrets",
     "KEYCLOAK_CLIENT_SECRET_FILE": "/scratch/keycloak-client-secret",
