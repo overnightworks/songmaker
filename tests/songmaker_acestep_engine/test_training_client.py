@@ -212,7 +212,7 @@ def test_the_second_model_load_gets_as_long_as_a_start_and_is_not_retried() -> N
     with patch(
         "songmaker_acestep_engine.training_client.open_http",
         side_effect=TimeoutError("timed out"),
-    ) as opened, patch("songmaker_acestep_engine.training_client.time.sleep"):
+    ) as opened:
         with pytest.raises(TrainingRequestError):
             client.initialize_model("xl-turbo")
 
