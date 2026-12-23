@@ -751,9 +751,7 @@ def test_a_test_stacks_redis_loads_the_rules_with_passwords_and_no_anonymous_use
 def test_the_throwaway_secrets_writer_prints_no_password(tmp_path: Path) -> None:
     written = write_throwaway_secrets(tmp_path)
 
-    users = rules_by_user(tmp_path / "redis-users.acl")
-
-    passwords = [rules[-1].removeprefix(">") for name, rules in users.items() if name != "default"]
+    passwords = [file.read_text().strip() for file in tmp_path.glob("*-password")]
     assert passwords
     printed = written.stdout + written.stderr
     assert not [password for password in passwords if password in printed]
