@@ -1,8 +1,0 @@
-claim_id = "b5af6d7f22b442fcb53857b95835580a"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "df216f09ed035ffba3a85c8771766a7be3b1a7a1"
-branch = "claude/issue-3886-the-gpu-worker-s-redis-rights-are-an-exa"
-scope = [".aco/ahead-of-caller.toml", "docker/redis/users.acl", "docs/acestep.md", "quality/baseline.toml", "src/songmaker_acestep_worker/heartbeat.py", "src/songmaker_cli/acestep_state.py", "tests/songmaker_acestep_worker/test_heartbeat.py", "tests/songmaker_acestep_worker/test_redis_acl.py", "tests/songmaker_acestep_worker/test_wrapper_training_hold.py", "tests/songmaker_cli/test_acestep_state.py", "tests/songmaker_cli/test_acestep_state_redis.py", "tests/support/redis_server.py", "tests/support/web_app.py", "tests/support/wrapper_deps.py"]
-opened_commit = "7eac1c8006c414d6aeb75a8ed143c024db9fcc71"
-whole_reason = "The prefix, the rules that name it and the test that proves both change together."
