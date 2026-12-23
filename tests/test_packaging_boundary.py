@@ -14,7 +14,8 @@ import sys
 import tomllib
 from dataclasses import dataclass
 from importlib.metadata import packages_distributions
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 import pytest
 from packaging.requirements import Requirement
@@ -22,10 +23,13 @@ from packaging.utils import canonicalize_name
 from support.compose_config import (
     TEST_STACKS,
     read_compose_file,
+    rendered_test_stack,
     rendered_test_stack_services,
     run_compose_config,
+    write_throwaway_secrets,
 )
 from support.dockerfile_stages import dockerfile_instructions, final_stage_instructions
+from support.redis_users import rules_by_user
 from support.repository_root import REPOSITORY_ROOT
 
 SOURCE_ROOT = REPOSITORY_ROOT / "src"
@@ -703,3 +707,85 @@ def test_the_web_host_check_admits_the_names_the_stack_calls_it_by(
     admitted = set(web["environment"]["ALLOWED_HOSTS"].split(","))
     assert {"localhost", "127.0.0.1", "songmaker-web"} <= admitted
     assert operator_hosts is None or operator_hosts in admitted
+
+
+REDIS_PASSWORD_MOUNT = "/run/secrets/redis_password"
+
+
+def _mounted_secrets(stack: dict, service_name: str) -> dict[str, Path]:
+    """The host file of each secret a rendered service mounts, by its path in the container."""
+    return {
+        str(PurePosixPath("/run/secrets") / mount.get("target", mount["source"])):
+            Path(stack["secrets"][mount["source"]]["file"])
+        for mount in stack["services"][service_name].get("secrets", [])
+    }
+
+
+def _stack_with_written_secrets(compose_files: tuple[str, ...], directory: Path) -> dict:
+    """The stack rendered over the secrets written into ``directory``."""
+    written = write_throwaway_secrets(directory)
+    variables = tuple(tuple(line.split("=", 1)) for line in written.stdout.splitlines())
+    return rendered_test_stack(compose_files, variables)
+
+
+def _loaded_redis_users_file(stack: dict) -> Path:
+    command = stack["services"]["redis"]["command"]
+    return _mounted_secrets(stack, "redis")[command[command.index("--aclfile") + 1]]
+
+
+@pytest.mark.parametrize("compose_files", TEST_STACKS.values(), ids=TEST_STACKS.keys())
+def test_a_test_stacks_redis_loads_the_rules_with_passwords_and_no_anonymous_user(
+    compose_files: tuple[str, ...], tmp_path: Path,
+) -> None:
+    stack = _stack_with_written_secrets(compose_files, tmp_path)
+
+    users = rules_by_user(_loaded_redis_users_file(stack))
+
+    assert users.pop("default") == ["off"]
+    assert {name: rules[:-1] for name, rules in users.items()} == rules_by_user()
+    passwords = [rules[-1].removeprefix(">") for rules in users.values()]
+    assert all(rules[-1].startswith(">") for rules in users.values())
+    assert all(passwords)
+    assert len(set(passwords)) == len(passwords)
+
+
+def test_the_throwaway_secrets_writer_prints_no_password(tmp_path: Path) -> None:
+    written = write_throwaway_secrets(tmp_path)
+
+    passwords = [file.read_text().strip() for file in tmp_path.glob("*-password")]
+    assert passwords
+    printed = written.stdout + written.stderr
+    assert not [password for password in passwords if password in printed]
+
+
+@pytest.mark.parametrize("compose_files", TEST_STACKS.values(), ids=TEST_STACKS.keys())
+def test_a_test_stack_service_holds_only_the_password_of_the_redis_user_it_names(
+    compose_files: tuple[str, ...], tmp_path: Path,
+) -> None:
+    stack = _stack_with_written_secrets(compose_files, tmp_path)
+    users_file = _loaded_redis_users_file(stack)
+    passwords = {name: rules[-1].removeprefix(">") for name, rules in
+                 rules_by_user(users_file).items() if name != "default"}
+    clients = 0
+
+    for service_name, service in stack["services"].items():
+        if service_name == "redis":
+            continue
+        mounted = _mounted_secrets(stack, service_name)
+        redis_secrets = {
+            target: file.read_text().strip()
+            for target, file in mounted.items()
+            if file == users_file or file.read_text().strip() in passwords.values()
+        }
+        environment = service.get("environment", {})
+        if "REDIS_URL" not in environment:
+            assert redis_secrets == {}, service_name
+            continue
+        clients += 1
+        address = urlsplit(environment["REDIS_URL"])
+        # The GPU workers, which run a model's code, are the services without the database.
+        user = "app" if "DATABASE_URL" in environment else "gpu-worker"
+        assert (address.username, address.password) == (user, None), service_name
+        assert redis_secrets == {REDIS_PASSWORD_MOUNT: passwords[user]}, service_name
+
+    assert clients

@@ -255,7 +255,10 @@ request budget per shell.
   (`stubIdentityProvider`), and a real login is proven live, not in CI. The
   stack's `OIDC_ISSUER` names an issuer that never answers and its client secret
   is a throwaway file (`KEYCLOAK_CLIENT_SECRET_FILE`), as is the gateway key
-  (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The spec's numbers live in `frontend/e2e/README.md`.
+  (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The stack's Redis
+  refuses anonymous clients, with a throwaway users file and passwords for `app`
+  and `gpu-worker`; the live Redis is open. The spec's numbers live in
+  `frontend/e2e/README.md`.
 - **Sign-in routes run against webauth's fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
   drives `/auth/start`, `/auth/callback` and `/logout` (webauth's routes) through the real
   relying party; only the token request and the key set come from `webauth.testing.FakeIssuer`,
@@ -317,7 +320,8 @@ scripts/voices_e2e_probe.sh
 ```
 
 The fake worker uses the same internal worker registration, Redis heartbeat,
-GPU-hold, task-SSE, and adapter-result contracts as the ACE-Step worker. It
+GPU-hold, task-SSE, and adapter-result contracts as the ACE-Step worker, and
+signs in to Redis as `gpu-worker` like it. It
 only replaces model training and generation output; worker, job, and database
 handling remain in the application. The two S5 occupancy jobs target one
 dedicated song/version whose existing prompt exactly equals
