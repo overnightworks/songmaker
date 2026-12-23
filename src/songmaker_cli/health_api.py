@@ -324,8 +324,6 @@ def require_monitoring_token(
     openapi_extra=exclude_route(Exclusion.NOT_A_PERSONS_ACTION),
 )
 async def metrics_endpoint(request: Request) -> PlainTextResponse:
-    http_metrics = request.app.state.http_metrics
-
     ctx: AppContext = request.app.state.ctx
     with ctx.db() as session:
         jobs_by_type = job_counts_by_type_and_status(session)
@@ -366,7 +364,7 @@ async def metrics_endpoint(request: Request) -> PlainTextResponse:
             vram_total_gb[w.id] = state["vram_total_gb"]
 
     body = format_prometheus(PrometheusMetrics(
-        http_snapshot=http_metrics.snapshot(),
+        http_snapshot=request.app.state.http_metrics.snapshot(),
         jobs_by_type=jobs_by_type,
         last_job_failure_epoch_seconds=(
             last_job_failure.timestamp() if last_job_failure

@@ -18,6 +18,7 @@ from support.migration_chain import (
     job_count,
     rows_in,
     seeded_then_upgraded,
+    stored_rows,
 )
 from support.reference_link_migration import execute, seed_users
 from support.web_app import hold_session_cookies, make_test_app
@@ -51,12 +52,9 @@ def _an_expired_session_of_u1() -> dict[str, object]:
 
 
 def _store_as_the_previous_version(engine: Engine, row: dict[str, object]) -> None:
-    execute(
-        engine,
-        f"INSERT INTO user_sessions ({', '.join(row)}) "  # noqa: S608
-        f"VALUES ({', '.join(f':{column}' for column in row)})",
-        **row,
-    )
+    previous = sa.table("user_sessions", *map(sa.column, row))
+    with engine.begin() as connection:
+        connection.execute(sa.insert(previous), row)
 
 
 def _upgraded_with(database, *rows: dict[str, object], job_of: dict | None = None) -> Engine:
@@ -71,12 +69,6 @@ def _upgraded_with(database, *rows: dict[str, object], job_of: dict | None = Non
             execute(engine, "UPDATE jobs SET session_id = :id", id=job_of["id"])
 
     return seeded_then_upgraded(database, PREVIOUS_REVISION, REVISION, seed)
-
-
-def _rows(engine: Engine, table: str) -> list[dict[str, object]]:
-    with engine.connect() as connection:
-        found = connection.execute(sa.text(f"SELECT * FROM {table}"))  # noqa: S608
-        return [dict(row._mapping) for row in found]
 
 
 def _browser_of(engine: Engine, tmp_path, session_id: str):
@@ -105,7 +97,7 @@ def test_a_session_from_before_is_found_under_its_stored_key_and_its_cookie_is_a
 
     session_id, account_id = before.pop("id"), before.pop("user_id")
     assert len(session_id) == 43
-    assert _rows(engine, "sessions") == [
+    assert stored_rows(engine, "sessions") == [
         {"id_hash": stored_key(session_id), "account_id": account_id, **before},
     ]
     assert _browser_of(engine, tmp_path, session_id).get("/api/auth/me").status_code == 200
@@ -204,7 +196,7 @@ def test_the_start_sweeps_the_migrated_session_past_its_lifetime_and_keeps_the_l
     with browser:
         pass
 
-    assert [row["id_hash"] for row in _rows(engine, "sessions")] == [stored_key(live["id"])]
+    assert [row["id_hash"] for row in stored_rows(engine, "sessions")] == [stored_key(live["id"])]
 
 
 def test_a_worker_of_the_previous_version_finishes_its_job_across_the_move(
@@ -235,5 +227,5 @@ def test_a_worker_of_the_previous_version_finishes_its_job_across_the_move(
         )
         worker.commit()
 
-    [job] = _rows(engine, "jobs")
+    [job] = stored_rows(engine, "jobs")
     assert (job["status"], job["session_id"]) == ("completed", None)
