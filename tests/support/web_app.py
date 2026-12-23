@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from support.issuer_slot import IssuerSlot
 from support.job_owner import an_owner
 from support.object_store import an_object_store
-from tandem.testing import aged_epoch, settle_epoch
+from support.redis_server import aged_epochs
+from tandem.testing import settle_epoch
 from webauth.config import installed_web_auth_config
 from webauth.ports import AuthenticatedUser
 from webauth.testing import SignedInSession, signed_in_session
@@ -78,8 +79,8 @@ class SettledFakeAsyncRedis(fakeredis.FakeAsyncRedis):
         self.server = fakeredis.FakeServer()
         super().__init__(server=self.server)
         self.store = _KeyView(self.server)
-        epoch_key, epoch_ms = aged_epoch(key_prefix=REDIS_KEY_PREFIX)
-        self.store[epoch_key] = str(epoch_ms)
+        for epoch_key, epoch_ms in aged_epochs().items():
+            self.store[epoch_key] = str(epoch_ms)
 
     def another_process(self) -> fakeredis.FakeAsyncRedis:
         return fakeredis.FakeAsyncRedis(server=self.server)

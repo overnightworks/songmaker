@@ -12,7 +12,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 from support.log_fields import logged_field_values
-from support.web_app import SettledFakeAsyncRedis, settle_owner_leases
+from support.redis_server import aged_epochs
+from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import TransportFailure, WorkerReply, WorkerScenario
 
 from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
@@ -204,7 +205,7 @@ def test_pick_worker_defers_instead_of_failing_while_a_redis_restart_may_have_lo
     async def pick_before_and_after_the_span() -> str:
         with pytest.raises(AllWorkersHeld):
             await pick_worker(db_session, redis, "sft")
-        await settle_owner_leases(redis)
+        await redis.mset(aged_epochs())
         return (await pick_worker(db_session, redis, "sft")).id
 
     assert _run(pick_before_and_after_the_span()) == "w1"

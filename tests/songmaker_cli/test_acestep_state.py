@@ -10,9 +10,9 @@ import fakeredis
 import fakeredis.aioredis
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
+from support.redis_server import aged_epochs
 from support.refused_download import attempt_download_that_must_not_run
 from support.wrapper_deps import settled_fake_redis
-from tandem.testing import aged_epoch
 
 from songmaker_acestep_worker.heartbeat import release_gpu_hold, renew_gpu_hold, reserve_gpu_hold
 from songmaker_cli.acestep_state import (
@@ -37,7 +37,6 @@ from songmaker_cli.acestep_state import (
     worker_is_online,
     worker_state_key,
 )
-from songmaker_cli.constants import REDIS_KEY_PREFIX
 
 pytestmark = pytest.mark.integration
 
@@ -62,7 +61,7 @@ def redis(server):
 @pytest.fixture
 def settled_redis(redis, event_loop):
     """A Redis that has run longer than any lock lasts, as a process finds it in operation."""
-    event_loop.run_until_complete(redis.set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX)))
+    event_loop.run_until_complete(redis.mset(aged_epochs()))
     return redis
 
 
@@ -303,7 +302,7 @@ def test_a_hold_and_an_admission_wait_out_a_redis_restart_without_failing(
         GpuHoldCause.UNSETTLED, GpuHoldCause.UNSETTLED, None, 0,
     )
 
-    event_loop.run_until_complete(settled_redis.set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX)))
+    event_loop.run_until_complete(settled_redis.mset(aged_epochs()))
 
     assert event_loop.run_until_complete(admit_generation(settled_redis, "w1", "job-1")) is None
 
@@ -468,7 +467,7 @@ def test_a_download_waits_out_a_redis_restart_instead_of_failing(
     async def settle_while_waiting(_seconds: float) -> None:
         nonlocal waits
         waits += 1
-        await settled_redis.set(*aged_epoch(key_prefix=REDIS_KEY_PREFIX))
+        await settled_redis.mset(aged_epochs())
         await real_sleep(0)
 
     async def scenario() -> str | None:
