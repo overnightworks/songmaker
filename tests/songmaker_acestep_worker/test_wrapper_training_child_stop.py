@@ -203,6 +203,11 @@ async def _within(awaitable: Awaitable[_T]) -> _T:
     return await asyncio.wait_for(awaitable, timeout=_HANG_GUARD_SECONDS)
 
 
+async def _run_pending_tasks() -> None:
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
 def _alive(handle: SubprocessHandle) -> bool:
     return handle.process.poll() is None
 
@@ -316,21 +321,25 @@ def test_cancel_request_does_not_disturb_a_training_that_ended(
         await worker.deps.cache.load("sft")
         ended = asyncio.Event()
         clearing = asyncio.Event()
+        cleared = asyncio.Event()
 
         async def training_still_clearing_up(store: TaskStore, task_id: str, **_: object) -> None:
             await runner(store, task_id)
             ended.set()
             await clearing.wait()
+            cleared.set()
 
         owner = await worker.start_training(training_still_clearing_up)
         await _within(ended.wait())
         before = await worker.deps.task_store.get(worker.task_id)
         async with worker.app_client() as client:
             answer = await client.post(f"/tasks/{worker.task_id}/cancel")
+        await _run_pending_tasks()
         clearing.set()
         await _within(owner)
 
         assert answer.status_code == 204
+        assert cleared.is_set()
         after = await worker.deps.task_store.get(worker.task_id)
         assert after == before
         assert after is not None
@@ -541,8 +550,7 @@ def test_take_during_the_stop_never_reaches_the_old_child(make_worker, hold_laps
         async with worker.app_client() as client:
             take = asyncio.create_task(client.post("/generate", json=_GENERATE_BODY))
             if hold_lapses:
-                for _ in range(20):
-                    await asyncio.sleep(0)
+                await _run_pending_tasks()
                 assert not take.done()
                 holder["proceed"].set()
                 response = await _within(take)
