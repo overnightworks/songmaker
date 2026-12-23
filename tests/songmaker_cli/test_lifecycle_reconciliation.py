@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from support.job_owner import an_owner, create_job_of_owner
-from support.object_store import an_unreachable_object_store
+from support.object_store import an_unreachable_object_store, write_object
 from support.web_app import (
     make_fake_async_redis,
     settle_owner_leases,
@@ -95,7 +95,7 @@ def test_a_voice_whose_adapter_is_a_stored_object_stays_ready_with_that_adapter(
     ctx, object_store,
 ) -> None:
     storage_path = _create_stuck_lora_naming_an_adapter_object(ctx, "L-object")
-    object_store.put_bytes(
+    write_object(
         stored_file_key(storage_path), b"adapter", content_type="application/octet-stream",
     )
 

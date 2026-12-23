@@ -61,7 +61,7 @@ services:
       - SETUID
       - SETGID
 
-  # The object store the web keeps queue-stream snapshots in: Garage at platform's image pin
+  # The object store the web reads takes and covers from before the audio volume: Garage at platform's image pin
   # (infrastructure/objectstore), single node, on tmpfs. The RPC secret and admin token are
   # test-only values of a store only this stack's network reaches.
   garage:

@@ -1,4 +1,4 @@
-"""Public share views: the album, song, take and playlist pages and their queue streams."""
+"""Public share views: the album, song, take and playlist pages."""
 
 from __future__ import annotations
 
@@ -8,10 +8,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-import songmaker_cli.constants as _consts
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
 from songmaker_cli.api_models import (
-    QueueStreamManifestResponse,
     SharedAlbumResponse,
     SharedGenerationResponse,
     SharedPlaylistEntryResponse,
@@ -30,7 +28,6 @@ from songmaker_cli.api_models.songs import (
     share_pick_media,
 )
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
-from songmaker_cli.audio_paths import AudioFileNotFoundError
 from songmaker_cli.covers import (
     ALBUM_COVERS,
     PLAYLIST_COVERS,
@@ -45,34 +42,15 @@ from songmaker_cli.db.queries.sharing import (
     presented_take,
 )
 from songmaker_cli.db.queries.songs import get_song_by_slug
-from songmaker_cli.queue_streams import (
-    QueueStreamSource,
-    SnapshotScope,
-    build_queue_stream_snapshot,
-    ensure_sources_detachable,
-    public_queue_stream_manifest,
-    track_source_from_generation,
-)
 from songmaker_cli.shared_access import (
     NOT_FOUND_DETAIL,
-    check_rate_limit,
     check_shared_rate_limit,
     entry_album,
-    get_shared_limiter,
     shared_audio_url_for_take,
 )
-from songmaker_cli.stored_files import cover_file_exists, raise_audio_file_http_error
+from songmaker_cli.stored_files import cover_file_exists
 
 router = APIRouter()
-
-
-def check_shared_stream_rate_limit(request: Request) -> None:
-    check_rate_limit(
-        request,
-        get_shared_limiter(request, stream=True),
-        limit=_consts.SHARING_STREAM_RATE_LIMIT,
-        window_seconds=_consts.SHARING_STREAM_RATE_WINDOW_SECONDS,
-    )
 
 
 def _shared_audio_url(
@@ -124,70 +102,6 @@ def get_shared_album(
         ))
     response = SharedAlbumResponse.from_orm(album, songs=song_items, cover=cover)
     return JSONResponse(response.model_dump())
-
-
-def _public_queue_stream(
-    ctx: AppContext,
-    db: Session,
-    sources: list[QueueStreamSource],
-    scope: SnapshotScope,
-    slug: str,
-) -> QueueStreamManifestResponse:
-    ensure_sources_detachable(sources)
-    db.close()
-
-    try:
-        snapshot = build_queue_stream_snapshot(
-            ctx,
-            sources,
-            scope=scope,
-            scope_id=slug,
-            stream_url="",
-        )
-    except AudioFileNotFoundError as exc:
-        raise_audio_file_http_error(exc, public=True)
-    snapshot.stream_url = f"/shared/queue-streams/{snapshot.snapshot_id}/audio"
-    return public_queue_stream_manifest(snapshot)
-
-
-@router.post(
-    "/shared/{slug}/stream",
-    responses={
-        404: {"description": "Shared album not found"},
-        503: {"description": "The object store cannot be reached"},
-    },
-    openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
-)
-def get_shared_album_stream(
-    slug: str,
-    request: Request,
-    db: Session = Depends(get_db_session),
-    ctx: AppContext = Depends(get_app_context),
-) -> QueueStreamManifestResponse:
-    check_shared_rate_limit(request)
-    check_shared_stream_rate_limit(request)
-    album = get_album_by_slug(db, slug)
-    if not album:
-        raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
-    sources = []
-    songs = sorted(album.songs, key=lambda s: s.track_number)
-    for index, song in enumerate(songs):
-        gen = presented_take(song.generations)
-        if not gen:
-            continue
-        audio_url = _shared_audio_url(f"/shared/{slug}/audio", gen)
-        if audio_url is None:
-            continue
-        sources.append(
-            track_source_from_generation(
-                gen,
-                key=f"{song.id}:{gen.id}:{index}",
-                index=len(sources),
-                entry_id=None,
-                audio_url=audio_url,
-            )
-        )
-    return _public_queue_stream(ctx, db, sources, "shared-album", slug)
 
 
 @router.get(
@@ -336,42 +250,3 @@ def _shared_playlist_album_covers(ctx: AppContext, entries, slug: str) -> list:
         if len(album_covers) == 4:
             break
     return album_covers
-
-
-@router.post(
-    "/shared/playlist/{slug}/stream",
-    responses={
-        404: {"description": "Shared playlist not found"},
-        503: {"description": "The object store cannot be reached"},
-    },
-    openapi_extra=exclude_route(Exclusion.PUBLIC_VIEW),
-)
-def get_shared_playlist_stream(
-    slug: str,
-    request: Request,
-    db: Session = Depends(get_db_session),
-    ctx: AppContext = Depends(get_app_context),
-) -> QueueStreamManifestResponse:
-    check_shared_rate_limit(request)
-    check_shared_stream_rate_limit(request)
-    playlist = get_playlist_by_slug(db, slug)
-    if not playlist:
-        raise HTTPException(404, NOT_FOUND_DETAIL)  # unread: share
-    sources = []
-    for entry in presented_playlist_entries(playlist):
-        gen = entry.generation
-        audio_url = _shared_audio_url(
-            f"/shared/playlist/{slug}/audio", gen,
-        )
-        if audio_url is None:
-            continue
-        sources.append(
-            track_source_from_generation(
-                gen,
-                key=entry.id,
-                index=len(sources),
-                entry_id=entry.id,
-                audio_url=audio_url,
-            )
-        )
-    return _public_queue_stream(ctx, db, sources, "shared-playlist", slug)

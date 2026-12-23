@@ -501,23 +501,11 @@ def test_head_on_a_share_address_is_refused(gate_world: GateWorld, address: str)
 
 
 @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
-@pytest.mark.parametrize("address", SHARED_ADDRESSES)
+@pytest.mark.parametrize("address", [*SHARED_ADDRESSES, *SHARED_MANIFEST_ADDRESSES])
 def test_a_write_on_a_share_address_is_refused(
     gate_world: GateWorld, address: str, method: str,
 ) -> None:
     assert gate_world.client().request(method, address, headers=FETCH).status_code == 401
-
-
-@pytest.mark.parametrize("address", SHARED_MANIFEST_ADDRESSES)
-def test_the_two_manifest_routes_of_a_share_open_for_post_alone(
-    gate_world: GateWorld, address: str,
-) -> None:
-    client = gate_world.client()
-
-    posted = client.post(address, headers=FETCH)
-    deleted = client.delete(address, headers=FETCH)
-
-    assert (posted.status_code, deleted.status_code) == (404, 401)
 
 
 # -- G, H, I: readiness, monitoring and worker registration ------------------------------

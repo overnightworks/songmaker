@@ -23,6 +23,7 @@ from support.object_store import (
     a_store_that_refuses_keys_inside_an_answered_delete,
     an_unreachable_object_store,
     call_within_the_stalled_bound,
+    write_object,
 )
 from support.web_app import make_test_app, seed_user, sign_in_as, web_client
 
@@ -105,12 +106,12 @@ class World:
         claim_file.parent.mkdir(parents=True, exist_ok=True)
         claim_file.write_bytes(CLAIM_BYTES)
 
-    def hold_take_files(self, store: ObjectStore, places: tuple[str, ...]) -> None:
+    def hold_take_files(self, places: tuple[str, ...]) -> None:
         for name in TAKE_FILE_NAMES:
             if CLAIM in places:
                 self.put_claim_file(name)
             if BUCKET in places:
-                store.put_bytes(
+                write_object(
                     stored_file_key(f"{OWNER_ID}/{name}"), BUCKET_BYTES, content_type=AUDIO_TYPE,
                 )
 
@@ -154,8 +155,8 @@ def world_of(tmp_path: Path, pg_factory):
     return build
 
 
-def _put_bucket_object(store: ObjectStore) -> None:
-    store.put_bytes(stored_file_key(STORED_PATH), BUCKET_BYTES, content_type=AUDIO_TYPE)
+def _put_bucket_object() -> None:
+    write_object(stored_file_key(STORED_PATH), BUCKET_BYTES, content_type=AUDIO_TYPE)
 
 
 @pytest.mark.parametrize("route", ROUTES)
@@ -164,7 +165,7 @@ def test_a_take_whose_object_exists_is_served_from_the_bucket(
 ) -> None:
     world = world_of(object_store)
     world.put_claim_file()
-    _put_bucket_object(object_store)
+    _put_bucket_object()
     client, url = world.listener_to(route)
 
     response = client.get(url)
@@ -180,7 +181,7 @@ def test_a_range_of_a_take_in_the_bucket_is_answered_206_and_a_range_beyond_it_4
     route: TakeRoute, world_of, object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    _put_bucket_object(object_store)
+    _put_bucket_object()
     client, url = world.listener_to(route)
 
     partial = client.get(url, headers={"Range": "bytes=2-5"})
@@ -342,7 +343,7 @@ def test_a_song_joins_a_playlist_when_its_take_is_held_in_either_place(
     places: tuple[str, ...], is_playable: bool, world_of, object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    world.hold_take_files(object_store, places)
+    world.hold_take_files(places)
 
     response = world.owner.post("/api/playlists/pl2/entries/song", json={"song_id": "s1"})
 
@@ -354,7 +355,7 @@ def test_an_album_adds_the_takes_held_in_either_place_to_a_playlist(
     places: tuple[str, ...], is_playable: bool, world_of, object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    world.hold_take_files(object_store, places)
+    world.hold_take_files(places)
 
     response = world.owner.post("/api/playlists/pl2/entries/album", json={"album_id": "album"})
 
@@ -405,7 +406,7 @@ def test_deleting_a_take_removes_its_files_from_every_place_that_holds_them(
     object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    world.hold_take_files(object_store, places)
+    world.hold_take_files(places)
     world.age_take_into_final_deletion()
 
     response = delete(world.owner)
@@ -419,7 +420,7 @@ def test_the_retention_preview_deletes_no_file_in_either_place(
     world_of, object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    world.hold_take_files(object_store, (CLAIM, BUCKET))
+    world.hold_take_files((CLAIM, BUCKET))
     world.age_take_into_final_deletion()
 
     preview = world.owner.get("/api/admin/generation-retention/preview")
@@ -433,7 +434,7 @@ def test_a_retention_run_without_a_store_removes_the_claim_files_only(
     world_of, object_store: ObjectStore,
 ) -> None:
     world = world_of(object_store)
-    world.hold_take_files(object_store, (CLAIM, BUCKET))
+    world.hold_take_files((CLAIM, BUCKET))
     world.age_take_into_final_deletion()
 
     report = run_generation_retention(world.factory, world.audio_dir, store=None)
@@ -486,7 +487,7 @@ def test_a_store_that_refuses_the_delete_leaves_the_claim_clean_and_every_orphan
     keys = [stored_file_key(f"{OWNER_ID}/{name}") for name in TAKE_FILE_NAMES]
     with refusing_store(monkeypatch, keys) as store:
         world = world_of(store)
-        world.hold_take_files(store, (CLAIM,))
+        world.hold_take_files((CLAIM,))
         world.age_take_into_final_deletion()
 
         with caplog.at_level(logging.WARNING):
@@ -502,7 +503,7 @@ def test_a_stored_path_that_is_not_canonical_deletes_no_object_and_is_logged(
     object_store: ObjectStore, caplog: pytest.LogCaptureFixture,
 ) -> None:
     kept_key = stored_file_key(STORED_PATH)
-    object_store.put_bytes(kept_key, BUCKET_BYTES, content_type=AUDIO_TYPE)
+    write_object(kept_key, BUCKET_BYTES, content_type=AUDIO_TYPE)
     blocked_path = f"{OWNER_ID}/../{OWNER_ID}/g1.mp3"
 
     with caplog.at_level(logging.WARNING):
