@@ -1,0 +1,7 @@
+claim_id = "55c0ced951ee4560868ed153304830c4"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "f4304fca668a9d3f6287188829917755d425ff69"
+branch = "claude/issue-2135-the-frontend-s-engines-narrow-to-node-26"
+scope = ["frontend/package.json"]
+opened_commit = "c8d2f179a9b066479878da338807c0f76f9d86cc"
