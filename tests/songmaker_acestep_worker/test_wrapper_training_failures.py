@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,10 @@ from songmaker_acestep_engine.training_client import (
     ScanDatasetResult,
     TrainingStatus,
 )
-from songmaker_acestep_worker.lora_training import default_train_lora_runner
+from songmaker_acestep_worker.lora_training import (
+    TRAINING_STALL_LIMIT_SECONDS,
+    default_train_lora_runner,
+)
 from songmaker_acestep_worker.models import TrainLoraRequest
 from songmaker_acestep_worker.task_store import TaskSnapshot, TaskStore
 from songmaker_acestep_worker.wrapper import create_app
@@ -47,7 +51,11 @@ def _request(
 
 
 def _run_runner(
-    tmp_path: Path, train_body: Callable[..., dict[str, object]], **overrides: Any
+    tmp_path: Path,
+    train_body: Callable[..., dict[str, object]],
+    *,
+    clock: Callable[[], float] = time.monotonic,
+    **overrides: Any,
 ) -> tuple[TaskSnapshot, Path]:
     async def scenario() -> tuple[TaskSnapshot, Path]:
         task_store = TaskStore()
@@ -57,6 +65,7 @@ def _run_runner(
                 task_store,
                 task_id,
                 request=_request(tmp_path, train_body),
+                clock=clock,
                 **training_runner_environment(tmp_path),
             )
         snapshot = await task_store.get(task_id)
@@ -71,6 +80,100 @@ def _failing(message: str) -> Callable[..., Any]:
         raise RuntimeError(message)
 
     return fail
+
+
+class _ForkClock:
+    """A fake clock that moves on each time the fork answers a progress poll."""
+
+    def __init__(self, seconds_per_poll: float) -> None:
+        self.now = 0.0
+        self.seconds_per_poll = seconds_per_poll
+        self.polls = 0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def poll(self) -> int:
+        self.now += self.seconds_per_poll
+        self.polls += 1
+        return self.polls
+
+
+_POLLS_UNTIL_THE_FORK_FINISHES = 8
+
+
+def _preprocessing_polls(clock: _ForkClock, *, advances: bool) -> Callable[[str], PreprocessStatus]:
+    def poll_preprocess(_task_id: str) -> PreprocessStatus:
+        poll = clock.poll()
+        return PreprocessStatus(
+            task_id="pre",
+            status="completed" if poll == _POLLS_UNTIL_THE_FORK_FINISHES else "running",
+            current=poll if advances else 1,
+            total=_POLLS_UNTIL_THE_FORK_FINISHES,
+        )
+
+    return poll_preprocess
+
+
+def _training_polls(
+    clock: _ForkClock, position: Callable[[int], tuple[int, int]],
+) -> Callable[[], TrainingStatus]:
+    def poll_training() -> TrainingStatus:
+        poll = clock.poll()
+        epoch, step = position(poll)
+        return TrainingStatus(
+            is_training=poll < _POLLS_UNTIL_THE_FORK_FINISHES,
+            current_epoch=epoch,
+            current_step=step,
+        )
+
+    return poll_training
+
+
+@pytest.mark.parametrize(
+    "stalled_fork",
+    [
+        lambda clock: {"poll_preprocess": _preprocessing_polls(clock, advances=False)},
+        lambda clock: {"poll_training": _training_polls(clock, lambda _poll: (1, 5))},
+    ],
+    ids=["preprocessing", "training"],
+)
+def test_a_training_without_progress_fails_before_the_fork_ends_it(
+    tmp_path: Path, train_body, stalled_fork,
+) -> None:
+    clock = _ForkClock(TRAINING_STALL_LIMIT_SECONDS / 2)
+    stops: list[float] = []
+
+    snapshot, workspace = _run_runner(
+        tmp_path, train_body, clock=clock,
+        stop_training=lambda: stops.append(clock.now), **stalled_fork(clock),
+    )
+
+    assert snapshot.state == "error"
+    assert "no progress" in (snapshot.error or "")
+    assert clock.polls < _POLLS_UNTIL_THE_FORK_FINISHES
+    assert stops
+    assert not workspace.exists()
+
+
+@pytest.mark.parametrize(
+    "slow_fork",
+    [
+        lambda clock: {"poll_preprocess": _preprocessing_polls(clock, advances=True)},
+        lambda clock: {"poll_training": _training_polls(clock, lambda poll: (poll, 0))},
+        lambda clock: {"poll_training": _training_polls(clock, lambda poll: (1, poll))},
+    ],
+    ids=["a recording at a time", "an epoch at a time", "a step at a time"],
+)
+def test_a_slow_training_that_keeps_advancing_is_not_cut(
+    tmp_path: Path, train_body, slow_fork,
+) -> None:
+    clock = _ForkClock(TRAINING_STALL_LIMIT_SECONDS - 1)
+
+    snapshot, _workspace = _run_runner(tmp_path, train_body, clock=clock, **slow_fork(clock))
+
+    assert snapshot.state == "done", snapshot.error
+    assert clock.polls >= _POLLS_UNTIL_THE_FORK_FINISHES
 
 
 def test_a_held_worker_refuses_a_second_reservation(tmp_path: Path, train_scenario) -> None:

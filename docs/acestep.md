@@ -76,6 +76,8 @@ ordering is enforced by `validate_job_timeout_orders` in `src/songmaker_cli/sett
 Both model loads take minutes and keep the job alive: during `/load_model` the
 job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which
 has its own limit and is not retried, the worker keeps sending progress events.
+The worker fails a training that prepares no further recording and trains no
+further step or epoch for 30 minutes, without waiting for the job's time limit.
 
 A queued training waits as long as another one holds the card. It yields to
 generations, and fails once they have kept the card from it for 1100 seconds;
