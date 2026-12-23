@@ -1119,9 +1119,9 @@ async def run_lora_training_job(
         raise
     except Exception as exc:
         log.exception("lora_training_job.failed", extra={"job_id": job_id})
-        error_type = (
-            exc.error_type if isinstance(exc, NamedLoraTrainingError) else "lora_training_error"
-        )
+        error_type = "lora_training_error"
+        if isinstance(exc, NamedLoraTrainingError):
+            error_type = exc.error_type
         _fail_lora_training(db_factory, audio_dir, exc, error_type, job_id, lora_id, user_id)
 
 
