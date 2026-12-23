@@ -10,6 +10,8 @@
 # GPU probe and the Voices stack name the profile. The default services fit an
 # ubuntu-24.04 runner. A test stack nobody tore down must stay down after a
 # reboot, so no service sets a restart policy.
+#
+# `profiles: [webkit]` is the browser server of the end-to-end run's WebKit leg.
 
 # Bare args take the value from compose's environment and are omitted when unset.
 x-web-image-build: &web-image-build
@@ -354,6 +356,35 @@ services:
       - songmaker_internal_token
     volumes:
       - audiofiles:/app/data/audio
+
+  # Playwright's image carries WebKit and its system libraries. The tests stay on
+  # the host and connect to this server, which serves the Playwright they installed.
+  playwright-webkit:
+    profiles: ["webkit"]
+    image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+    # Loopback only, as songmaker-web. The browser reaches the app through the
+    # connected tests (PW_TEST_CONNECT_EXPOSE_NETWORK), at the address they name.
+    ports:
+      - "127.0.0.1:3000:3000"
+    user: pwuser
+    working_dir: /home/pwuser
+    init: true
+    command: ["node", "/work/node_modules/@playwright/test/cli.js", "run-server", "--host", "0.0.0.0", "--port", "3000"]
+    volumes:
+      - type: bind
+        source: ./frontend/node_modules
+        target: /work/node_modules
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/3000"]
+      interval: 1s
+      retries: 30
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 
 # Every file below is a throwaway the caller writes: CI writes them under
 # RUNNER_TEMP, a probe in a scratch directory.

@@ -31,7 +31,7 @@ jobs:
         project: [desktop, mobile]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
         include:
-          # The webkit project lists one test, which its first shard holds; no other leg installs WebKit.
+          # The webkit project lists one test, which its first shard holds; no other leg starts the WebKit server.
           - project: webkit
             shard: 1
     steps:
@@ -156,13 +156,19 @@ jobs:
         timeout-minutes: 5
         run: pnpm exec playwright install chromium
 
-      # The apt fetch of the libraries gets a longer limit than the Chromium download.
-      - name: Install Playwright WebKit
+      # why: WebKit needs system libraries the runner image lacks, and the package mirror
+      # can hang: Playwright's own image carries both, and only the browser runs in it.
+      # The step, image pull included, takes under half a minute, so past 5 min it is a hang.
+      - name: Start the Playwright WebKit server
         if: ${{ matrix.project == 'webkit' }}
-        working-directory: frontend
-        timeout-minutes: 10
-        # runtime-install: the runner image carries no WebKit system libraries, and only this leg needs them
-        run: pnpm exec playwright install --with-deps webkit
+        timeout-minutes: 5
+        run: |
+          docker compose $COMPOSE_FILES --profile webkit up -d --wait playwright-webkit
+          {
+            echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3000/"
+            # The browser's requests to localhost leave through the tests on the runner.
+            echo "PW_TEST_CONNECT_EXPOSE_NETWORK=<loopback>"
+          } >> "$GITHUB_ENV"
 
       - name: Library flows (${{ matrix.project }}, shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
         working-directory: frontend
@@ -228,7 +234,7 @@ jobs:
 
       - name: Dump compose logs
         if: failure() || hashFiles('frontend/test-results/**/trace.zip') != ''
-        run: docker compose $COMPOSE_FILES logs --no-color > compose-logs.txt
+        run: docker compose $COMPOSE_FILES --profile webkit logs --no-color > compose-logs.txt
 
       - name: Upload compose logs
         if: failure() || hashFiles('frontend/test-results/**/trace.zip') != ''
@@ -241,7 +247,7 @@ jobs:
 
       - name: Tear down stack
         if: always()
-        run: docker compose $COMPOSE_FILES down -v
+        run: docker compose $COMPOSE_FILES --profile webkit down -v
 
   # The browser suite's one job: it stays one name however the matrix above is cut.
   # It runs when a leg fails, is cancelled or is skipped, so it reports the legs'
