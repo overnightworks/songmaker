@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
-from songmaker_cli.constants import LoraStatus
+from songmaker_cli.constants import USER_LORA_OUTPUT_DIRNAME, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
 from songmaker_cli.job_types import JobType
 from songmaker_cli.jobs import lora_training
@@ -68,6 +70,24 @@ def seed_queued_lora(db_factory: sessionmaker[Session], tmp_path: Path) -> dict:
     }
 
 
+def give_the_voice_an_adapter(
+    db_factory: sessionmaker[Session], seeded: dict, *, model_mode: str = "turbo",
+) -> Path:
+    """Make the seeded voice one that sang before and is now training again; returns its adapter."""
+    relative = (
+        Path(USER_LORAS_DIRNAME) / seeded["user_id"] / seeded["lora_id"] / USER_LORA_OUTPUT_DIRNAME
+    )
+    final_dir = seeded["audio_dir"] / relative
+    final_dir.mkdir(parents=True)
+    (final_dir / "adapter.txt").write_text("old")
+    with db_factory() as session:
+        lora = session.get(UserLora, seeded["lora_id"])
+        lora.storage_path = str(relative)
+        lora.model_mode = model_mode
+        session.commit()
+    return final_dir
+
+
 class FakeWorker:
     id = "w0"
     base_url = "http://fake"
@@ -90,33 +110,58 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
     )
 
 
+def _training_http_client(
+    submitted_requests: list | None,
+    load_model_refusal: tuple[int, str] | None,
+    while_loading: Callable[[], Awaitable[None]] | None,
+) -> AsyncMock:
+    """The HTTP client of a worker that admits a training, or refuses its ``/load_model``."""
+    submit = AsyncMock()
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.json = MagicMock(return_value={"task_id": "t-1"})
+
+    async def post(*args, **kwargs):
+        if submitted_requests is not None:
+            submitted_requests.append((args[0], kwargs.get("json")))
+        if while_loading is not None and args[0].endswith("/load_model"):
+            await while_loading()
+        if load_model_refusal is not None and args[0].endswith("/load_model"):
+            status, detail = load_model_refusal
+            return httpx.Response(
+                status, json={"detail": detail}, request=httpx.Request("POST", args[0]),
+            )
+        if args[0].endswith("/gpu_hold/reserve"):
+            response.json = MagicMock(return_value={"token": "hold-token"})
+        elif args[0].endswith("/tasks/train_lora"):
+            response.json = MagicMock(return_value={"task_id": "t-1"})
+        return response
+
+    submit.post = AsyncMock(side_effect=post)
+    submit.__aenter__ = AsyncMock(return_value=submit)
+    submit.__aexit__ = AsyncMock(return_value=None)
+    return submit
+
+
 def patch_worker_calls(
-    adapter_dir: str, *, events=None, submitted_requests=None, while_loading=None,
+    adapter_dir: str,
+    *,
+    events=None,
+    submitted_requests=None,
+    load_model_refusal: tuple[int, str] | None = None,
+    while_loading=None,
 ):
-    """Return context-manager patches for worker-side HTTP + SSE stubs."""
+    """Return context-manager patches for worker-side HTTP + SSE stubs.
+
+    ``load_model_refusal`` is the status and detail the worker answers ``/load_model`` with.
+    """
     events = events or fake_events_ok
 
     @contextmanager
     def _cm():
-        submit = AsyncMock()
-        response = MagicMock()
-        response.raise_for_status = MagicMock()
-        response.json = MagicMock(return_value={"task_id": "t-1"})
-
-        async def post(*args, **kwargs):
-            if submitted_requests is not None:
-                submitted_requests.append((args[0], kwargs.get("json")))
-            if while_loading is not None and args[0].endswith("/load_model"):
-                await while_loading()
-            if args[0].endswith("/gpu_hold/reserve"):
-                response.json = MagicMock(return_value={"token": "hold-token"})
-            elif args[0].endswith("/tasks/train_lora"):
-                response.json = MagicMock(return_value={"task_id": "t-1"})
-            return response
-
-        submit.post = AsyncMock(side_effect=post)
-        submit.__aenter__ = AsyncMock(return_value=submit)
-        submit.__aexit__ = AsyncMock(return_value=None)
+        submit = _training_http_client(
+            submitted_requests, load_model_refusal, while_loading,
+        )
 
         async def async_events(*_a, **_kw):
             async for ev_type, data in events(*_a, **_kw):
@@ -127,6 +172,7 @@ def patch_worker_calls(
                     if not Path(adapter_dir).exists():
                         Path(adapter_dir).mkdir(parents=True)
                         (Path(adapter_dir) / "adapter_config.json").write_text("{}")
+                        (Path(adapter_dir) / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
                 yield ev_type, data
 
         with (
@@ -148,21 +194,16 @@ def patch_worker_calls(
     return _cm()
 
 
-class FailedMoveIntoPlace:
-    """The adapter swap of a training, whose second rename fails; ``renames_done`` counts them."""
-
-    renames_done = 0
-
-
-def fail_the_adapter_move_into_place(monkeypatch) -> FailedMoveIntoPlace:
-    move = FailedMoveIntoPlace()
+def fail_the_adapter_move_into_place(monkeypatch) -> None:
+    """Fail the second rename of a training's adapter swap."""
+    renames = 0
     original_rename = lora_training.os.rename
 
     def rename_that_fails_the_second_time(source, destination) -> None:
-        move.renames_done += 1
-        if move.renames_done == 2:
+        nonlocal renames
+        renames += 1
+        if renames == 2:
             raise OSError("the move into place failed")
         original_rename(source, destination)
 
     monkeypatch.setattr(lora_training.os, "rename", rename_that_fails_the_second_time)
-    return move

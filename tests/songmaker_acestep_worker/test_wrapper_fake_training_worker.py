@@ -157,7 +157,7 @@ def test_fake_worker_emits_epoch_progress_and_an_adapter_result(
     assert all(data["train_epochs"] == 4 for data in progress)
     done = next(data for event_type, data in events if event_type == "done")
     assert done["result"]["adapter_dir"] == str(output_dir)
-    assert (output_dir / "adapter_model.safetensors").is_file()
+    assert (output_dir / "lokr_weights.safetensors").is_file()
 
 
 def test_fake_worker_returns_the_adapter_of_uploaded_samples_as_a_result_file(
