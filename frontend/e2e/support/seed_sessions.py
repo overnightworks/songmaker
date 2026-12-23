@@ -36,7 +36,7 @@ from webauth.cookies import session_cookie
 from webauth.ports import AccountKind
 
 from songmaker_cli.app_context import AppContext, build_web_auth_config
-from songmaker_cli.auth_stores import DatabaseSessionRecordStore, DatabaseSubjectUserStore
+from songmaker_cli.auth_stores import DatabaseSignInTransaction
 from songmaker_cli.db.engine import connect_db, resolve_database_url
 from songmaker_cli.db.queries.auth import get_user_by_username
 from songmaker_cli.object_store import object_store_of
@@ -45,6 +45,7 @@ from songmaker_cli.settings import get_settings
 
 if TYPE_CHECKING:
     from redis.asyncio import Redis as AsyncRedis
+    from webauth.ports import SignInStores
 
 REQUEST_ENVIRONMENT_VARIABLE = "SEED_SESSIONS_REQUEST"
 DEFAULT_ROLE = "user"
@@ -66,16 +67,18 @@ def _auth_config(session_factory, async_redis: AsyncRedis) -> WebAuthConfig:
     return build_web_auth_config(context, settings)
 
 
-def _seed(session, config: WebAuthConfig, entry: dict[str, str]) -> dict[str, str]:
-    accounts = DatabaseSubjectUserStore(session)
-    user = get_user_by_username(session, entry["username"]) or accounts.create_for_subject(
+def _seed(stores: SignInStores, config: WebAuthConfig, entry: dict[str, str]) -> dict[str, str]:
+    user = get_user_by_username(
+        stores.accounts.session, entry["username"],
+    ) or stores.accounts.create_for_subject(
         str(uuid.uuid4()), entry["username"], entry.get("role", DEFAULT_ROLE),
         AccountKind.PERSON,
     )
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    record = DatabaseSessionRecordStore(session).create(
+    session_id = secrets.token_urlsafe(32)
+    stores.sessions.create(
         user.id,
-        session_id=secrets.token_urlsafe(32),
+        session_id=session_id,
         now=now,
         expires_at=now + timedelta(seconds=config.session_lifetime.idle_seconds),
         refresh_token=None,
@@ -83,7 +86,7 @@ def _seed(session, config: WebAuthConfig, entry: dict[str, str]) -> dict[str, st
         account_language=None,
         account_theme=None,
     )
-    cookie = session_cookie(record.id, config)
+    cookie = session_cookie(session_id, config)
     return {
         "user_id": user.id,
         "username": user.username,
@@ -101,9 +104,8 @@ def main() -> int:
     async_redis = create_async_redis(redis_url)
     try:
         config = _auth_config(session_factory, async_redis)
-        with session_factory() as session:
-            seeded = [_seed(session, config, entry) for entry in request.get("seed", [])]
-            session.commit()
+        with DatabaseSignInTransaction(session_factory)() as stores:
+            seeded = [_seed(stores, config, entry) for entry in request.get("seed", [])]
     finally:
         asyncio.run(async_redis.aclose())
     print(json.dumps(seeded))
