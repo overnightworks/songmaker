@@ -52,7 +52,9 @@ describe('LibraryQueueFeedback', () => {
 		expect(document.activeElement).toBe(summary);
 		summary.click();
 		expect(details.open).toBe(true);
-		expect(details.textContent).toContain(words['nowPlaying.libraryQueueMissingFile']({ count: 2 }));
+		expect(details.textContent).toContain(
+			words['nowPlaying.libraryQueueMissingFile']({ count: 2 })
+		);
 		expect(details.textContent).toContain(words['nowPlaying.libraryQueueUnreadable']({ count: 1 }));
 		expect(details.textContent).toContain(words['nowPlaying.libraryQueueMoreNotChecked']);
 		expect(details.textContent).toContain(words['nowPlaying.libraryQueueMoreNotLoaded']);
