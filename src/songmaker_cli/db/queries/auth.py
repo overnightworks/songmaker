@@ -20,7 +20,7 @@ from songmaker_cli.timestamps import utcnow
 
 if TYPE_CHECKING:
     from pydantic import SecretStr
-    from webauth.ports import AccountKind
+    from webauth.ports import AccountKind, AccountTheme
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +98,7 @@ def create_session(
     refresh_token: SecretStr | None = None,
     id_token: SecretStr | None = None,
     account_language: str | None = None,
+    account_theme: AccountTheme | None = None,
     *,
     session_id: str,
 ) -> UserSession:
@@ -108,6 +109,7 @@ def create_session(
         stored_refresh_token=None if refresh_token is None else refresh_token.get_secret_value(),
         stored_id_token=None if id_token is None else id_token.get_secret_value(),
         account_language=account_language,
+        stored_account_theme=account_theme,
     )
     session.add(user_session)
     session.flush()
@@ -162,6 +164,18 @@ def replace_session_refresh_token(
     return rowcount == 1
 
 
+def replace_session_account_theme(
+    session: Session,
+    session_id: str,
+    account_theme: AccountTheme | None,
+) -> bool:
+    """Store the theme on an existing row; a deleted session stays deleted."""
+    rowcount = session.query(UserSession).filter_by(id=session_id).update({
+        UserSession.stored_account_theme: account_theme,
+    })
+    return rowcount == 1
+
+
 def delete_session(session: Session, session_id: str) -> None:
     user_session = session.query(UserSession).filter_by(id=session_id).first()
     if user_session:
@@ -183,8 +197,8 @@ def delete_user_sessions(session: Session, user_id: str) -> int:
 
 def session_summary_rows(
     session: Session, user_id: str
-) -> list[Row[tuple[datetime, datetime, str | None, bool, bool]]]:
-    """The user's sessions, oldest first: the two instants, the language and which tokens are held.
+) -> list[Row[tuple[datetime, datetime, str | None, str | None, bool, bool]]]:
+    """The user's sessions, oldest first: instants, language, theme and which tokens are held.
 
     The token columns are read only as ``IS NOT NULL``, so no token value leaves the database.
     """
@@ -194,6 +208,7 @@ def session_summary_rows(
                 UserSession.created_at,
                 UserSession.expires_at,
                 UserSession.account_language,
+                UserSession.stored_account_theme.label("account_theme"),
                 UserSession.stored_refresh_token.is_not(None).label("holds_refresh_token"),
                 UserSession.stored_id_token.is_not(None).label("holds_id_token"),
             )
