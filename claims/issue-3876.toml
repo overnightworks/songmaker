@@ -1,8 +1,0 @@
-claim_id = "72d53344dfc04a2eb27d50dbd3c4ba53"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "5d20615dd2c266c9d4b9c85725255a41ce603ab3"
-branch = "dependabot/github_actions/quality-26f99466df"
-scope = [".github/dependabot.yml", ".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "frontend/pnpm-lock.yaml", "frontend/src/lib/components/WorkerPoolPanel.test.ts"]
-opened_commit = "54b47a671a02a1689ae413f892d18b4e0a9d3709"
-whole_reason = "The pin, the rows it brings and the advisory row that keeps its gate red move together."
