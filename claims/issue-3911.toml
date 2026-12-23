@@ -1,0 +1,8 @@
+claim_id = "9f445b8fbd194136a3ff6b387f0c8731"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "aadfe16453c3d9b568ee20051f1ce0df10443b07"
+branch = "claude/issue-3911-the-webkit-test-no-longer-depends-on-the"
+scope = [".github/dependabot.yml", ".github/workflows/e2e.yml", "docs/testing.md", "frontend/playwright.config.ts", "quality/baseline.toml", "scripts/check_pinned_images_match.py", "tests/scripts", "tests/workflows"]
+opened_commit = "de0a81120774cdad55073525543887acdea5c67d"
+whole_reason = "One leg's browser and the check that keeps its version in step."
