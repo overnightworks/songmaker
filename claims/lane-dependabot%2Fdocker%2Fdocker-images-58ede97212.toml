@@ -1,8 +1,0 @@
-claim_id = "f6a69fdcfa66446b9b57b92b01e922da"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "f688d5dfb042b1a6a847b49d74001e8513d878ba"
-branch = "dependabot/docker/docker-images-58ede97212"
-scope = ["Dockerfile", "docker/acestep-worker.Dockerfile", "docker/music-worker.Dockerfile", "docker/scoring-worker.Dockerfile"]
-opened_commit = "6c7266381b2116909098dec8bd1ca1b5781de95b"
-whole_reason = "One tool version, pinned in four images, moves together."
