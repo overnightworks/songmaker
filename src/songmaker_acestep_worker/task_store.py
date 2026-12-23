@@ -47,6 +47,7 @@ class _Task:
     terminal_at: datetime | None = None
     # Never part of the snapshot: only the store knows where a result lives.
     result_file: Path | None = None
+    cancel_requested: asyncio.Event = field(default_factory=asyncio.Event)
     subscribers: list[asyncio.Queue[WorkerTaskEvent]] = field(default_factory=list)
 
     def snapshot(self) -> TaskSnapshot:
@@ -107,10 +108,11 @@ class TaskStore:
         self,
         kind: TaskKind,
         *,
+        task_id: str | None = None,
         train_epochs: int | None = None,
         phase: AceStepPhase | None = None,
     ) -> str:
-        task_id = f"{kind[:3]}-{uuid4().hex[:12]}"
+        task_id = task_id or f"{kind[:3]}-{uuid4().hex[:12]}"
         async with self._lock:
             self._tasks[task_id] = _Task(
                 task_id=task_id,
@@ -120,6 +122,16 @@ class TaskStore:
                 train_epochs=train_epochs,
             )
         return task_id
+
+    async def request_cancel(self, task_id: str) -> None:
+        """Ask the run of an unfinished task to stop; a finished task stays as it is."""
+        async with self._lock:
+            task = self._tasks.get(task_id)
+            if task is not None and task.state not in _TERMINAL_STATES:
+                task.cancel_requested.set()
+
+    def cancel_requested(self, task_id: str) -> asyncio.Event:
+        return self._tasks[task_id].cancel_requested
 
     async def mark_running(self, task_id: str) -> None:
         await self._update(task_id, state="running")

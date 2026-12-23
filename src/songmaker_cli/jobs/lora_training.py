@@ -7,7 +7,7 @@ import logging
 import os
 import shutil
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -71,6 +71,7 @@ from songmaker_cli.scheduler import (
     NoCapacityError,
     WorkerProtocolError,
     WorkerTaskFailed,
+    cancel_worker_training,
     iterate_task_events,
     pick_worker,
     worker_request_headers,
@@ -80,7 +81,15 @@ from songmaker_cli.settings import LoraTrainingJobConfig
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwner
 
-from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, write_if_active
+from ._runtime import (
+    defer_job,
+    job_is_terminal,
+    log_job_stopped_terminal,
+    sanitize_error,
+    touch_heartbeat,
+    update_job,
+    write_if_active,
+)
 from .generation_failure import GPU_OUT_OF_MEMORY
 from .generation_wait import WAIT_REASON_OF_HOLD
 
@@ -399,6 +408,7 @@ async def pick_and_call_worker(
     hold_token: str,
     renew_task: asyncio.Task[None],
     handover: _LoraHoldHandover | None = None,
+    on_handover: Callable[[], Awaitable[None]] | None = None,
     on_progress: ProgressCallback,
     on_heartbeat: HeartbeatCallback,
 ) -> TrainLoraTaskResultDTO:
@@ -429,6 +439,8 @@ async def pick_and_call_worker(
     finally:
         await _cancel_child_task(renew_task, suppress_failure=handover.complete)
 
+    if on_handover is not None:
+        await on_handover()
     return await _read_lora_training_events(
         worker,
         task_id,
@@ -763,7 +775,6 @@ async def _prepare_and_submit_lora(
 ) -> tuple[TrainLoraTaskResultDTO, Path, Path] | None:
     renew_task: asyncio.Task[None] | None = None
     handover = _LoraHoldHandover()
-
     on_heartbeat = partial(touch_heartbeat, db_factory, job_id)
     try:
         renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
@@ -792,22 +803,23 @@ async def _prepare_and_submit_lora(
         if tmp_output.exists():
             shutil.rmtree(tmp_output)
 
-        progress = LoraProgressThrottle(db_factory, job_id, lora_id)
-
         request_payload = {
             "mode": target_mode,
             "dataset_dir": str(dataset_dir),
             "output_dir": str(tmp_output),
+            "task_id": job_id,
             **training_config.payload(),
         }
-        worker_result = await pick_and_call_worker(
-            target_mode=target_mode,
+        worker_result = await _train_on_the_worker(
+            db_factory=db_factory,
+            job_id=job_id,
+            lora_id=lora_id,
             request_payload=request_payload,
+            target_mode=target_mode,
             worker=worker,
             hold_token=hold_token,
             renew_task=renew_task,
             handover=handover,
-            on_progress=progress.report,
             on_heartbeat=on_heartbeat,
         )
         return worker_result, dataset_dir, tmp_output
@@ -816,6 +828,49 @@ async def _prepare_and_submit_lora(
             await release_lora_hold(worker, hold_token, best_effort=True)
         if renew_task is not None:
             await _cancel_child_task(renew_task, suppress_failure=True)
+
+
+async def _train_on_the_worker(
+    *,
+    db_factory: sessionmaker[Session],
+    job_id: str,
+    lora_id: str,
+    request_payload: dict,
+    target_mode: str,
+    worker: WorkerHandle,
+    hold_token: str,
+    renew_task: asyncio.Task[None],
+    handover: _LoraHoldHandover,
+    on_heartbeat: HeartbeatCallback,
+) -> TrainLoraTaskResultDTO:
+    """Run the training on the worker; one songmaker gives up after the handover is cancelled."""
+    progress = LoraProgressThrottle(db_factory, job_id, lora_id)
+
+    async def cancel() -> None:
+        await asyncio.to_thread(cancel_worker_training, db_factory, job_id)
+
+    async def cancel_if_the_job_has_ended() -> None:
+        # A job ended before the worker had its task found nothing there to cancel.
+        if job_is_terminal(db_factory, job_id):
+            await cancel()
+
+    try:
+        return await pick_and_call_worker(
+            target_mode=target_mode,
+            request_payload=request_payload,
+            worker=worker,
+            hold_token=hold_token,
+            renew_task=renew_task,
+            handover=handover,
+            on_handover=cancel_if_the_job_has_ended,
+            on_progress=progress.report,
+            on_heartbeat=on_heartbeat,
+        )
+    except BaseException:
+        # Whatever ends the wait, the time limit included, the worker would train on.
+        if handover.complete:
+            await cancel()
+        raise
 
 
 def cleanup_failed_lora_paths(
@@ -984,6 +1039,7 @@ def reconcile_crashed_loras(
     while True:
         lora_id: str | None = None
         user_id: str | None = None
+        training_job_id: str | None = None
         survival = AdapterSurvival.NONE
         completed_model_mode: str | None = None
         try:
@@ -993,6 +1049,7 @@ def reconcile_crashed_loras(
                     return reconciled
                 lora_id = lora.id
                 user_id = lora.user_id
+                training_job_id = lora.training_job_id
                 completed_model_mode = _completed_model_mode_for_lora(
                     audio_dir,
                     user_id,
@@ -1019,6 +1076,9 @@ def reconcile_crashed_loras(
             excluded_ids.add(lora_id)
             continue
 
+        # Whoever ended this job, the reaper above all, may have left its training running.
+        if training_job_id is not None:
+            cancel_worker_training(db_factory, training_job_id)
         reconciled += 1
         if survival is not AdapterSurvival.NONE and completed_model_mode is not None:
             clear_completed_training_model_mode(audio_dir, user_id, lora_id)
@@ -1148,6 +1208,10 @@ async def run_lora_training_job(
         _handle_cancelled_lora_training(db_factory, audio_dir, job_id, lora_id, user_id)
         raise
     except Exception as exc:
+        if isinstance(exc, WorkerTaskFailed) and job_is_terminal(db_factory, job_id):
+            # The worker reports a task cancelled with its job as failed.
+            log_job_stopped_terminal(job_id)
+            return
         log.exception("lora_training_job.failed", extra={"job_id": job_id})
         error_type = "lora_training_error"
         if isinstance(exc, NamedLoraTrainingError):

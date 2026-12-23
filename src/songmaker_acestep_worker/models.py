@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -186,6 +187,9 @@ class TrainLoraRequest(BaseModel):
     output_dir: str | None = None
     samples: list[TrainingSample] = Field(default_factory=list)
     hold_token: str
+    # The id of the training's task when the caller has to cancel it without the answer to
+    # this request; a UUID, because the id names the training's workspace directory.
+    task_id: UUID | None = None
     lokr_linear_dim: int
     lokr_linear_alpha: int
     lokr_factor: int

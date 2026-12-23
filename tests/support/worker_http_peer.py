@@ -190,6 +190,7 @@ class GenerationWorkerPeer:
         )
         self.generation_tasks: set[asyncio.Task] = set()
         self.generation_started = asyncio.Event()
+        self.stream_requested = asyncio.Event()
         original_runner = self.deps.generate_runner
 
         async def run_generation(*args, **kwargs):
@@ -216,6 +217,7 @@ class GenerationWorkerPeer:
         kind = {"/load_model": "load", "/generate": "submit"}.get(path)
         if path.endswith("/stream"):
             kind = "stream"
+            self.stream_requested.set()
         if kind is None:
             await self.worker_app(scope, receive, send)
             return

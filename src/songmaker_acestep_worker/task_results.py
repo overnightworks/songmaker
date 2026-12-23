@@ -16,6 +16,7 @@ from starlette.types import Receive, Scope, Send
 from songmaker_acestep_worker.task_store import ResultDiscard, TaskStore
 
 _CHUNK_BYTES: Final = 64 * 1024
+TASK_MISSING_DESCRIPTION: Final = "Task does not exist"
 
 
 def write_result_file(
@@ -110,7 +111,7 @@ def register_result_routes(router: APIRouter, task_store: TaskStore) -> None:
         methods=["DELETE"],
         status_code=204,
         responses={
-            404: {"description": "Task does not exist"},
+            404: {"description": TASK_MISSING_DESCRIPTION},
             500: {"description": "Result file could not be removed"},
         },
     )

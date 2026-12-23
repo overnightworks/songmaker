@@ -14,7 +14,8 @@ from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import USER_LORA_OUTPUT_DIRNAME, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
-from songmaker_cli.job_types import JobType
+from songmaker_cli.db.queries.loras import get_user_lora
+from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs import lora_training
 
 
@@ -68,6 +69,17 @@ def seed_queued_lora(db_factory: sessionmaker[Session], tmp_path: Path) -> dict:
         "lora_id": lora_id,
         "sample_ids": sample_ids,
     }
+
+
+def queued_training_job(seeded: dict, db_factory: sessionmaker[Session]) -> str:
+    """A queued job for the seeded voice, under an id of the form the application gives one."""
+    with db_factory() as session:
+        job = Job(type=JobType.LORA_TRAINING, status=JobStatus.QUEUED, user_id=seeded["user_id"])
+        session.add(job)
+        session.flush()
+        get_user_lora(session, seeded["lora_id"]).training_job_id = job.id
+        session.commit()
+        return job.id
 
 
 def give_the_voice_an_adapter(
