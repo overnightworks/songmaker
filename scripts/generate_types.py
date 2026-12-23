@@ -33,14 +33,20 @@ EXPORTED_SOURCE = "api_models exports"
 INTERNAL_ROUTE_PREFIX = "/api/internal/"
 INTERFACE_PATTERN = re.compile(r"^export interface (\w+)", re.MULTILINE)
 
+# why: the page words a message, so its type is the union of keys and gaps the catalog loader generates,
+# read through the page's reader of those words, the one path lib/api may import it by.
+LOADER_MESSAGE_MODEL = ("songmaker_cli.messages", "Message")
+LOADER_MESSAGE_IMPORT = "import type { Message } from '#lib/utils/page-words.ts';"
+
 HEADER = """\
 /**
  * Auto-generated from the FastAPI API contract.
  * Do NOT edit manually — run: python scripts/generate_types.py
  *
  * Hierarchy: Song → Version (content) → Generation (MP3 output)
- */
+ */"""
 
+PAGINATED_RESPONSE = """\
 export interface PaginatedResponse<T> {
 \titems: T[];
 \ttotal: number;
@@ -178,10 +184,6 @@ MODEL_HOME_EXEMPTIONS = (
     ModelHomeExemption(
         packages=frozenset({"songmaker_cli.generation_params", "songmaker_cli.whisper_cues"}),
         reason="persistence-owned value objects that api_models re-exports (docs/architecture.md)",
-    ),
-    ModelHomeExemption(
-        packages=frozenset({"songmaker_cli.messages"}),
-        reason="a leaf below api_models that every server message shares and api_models re-exports",
     ),
 )
 
@@ -427,6 +429,10 @@ def _api_models(
     )
 
 
+def _is_loader_message(model: type[BaseModel]) -> bool:
+    return (model.__module__, model.__name__) == LOADER_MESSAGE_MODEL
+
+
 def _ts_name(model: type[BaseModel]) -> str:
     return TS_MODEL_NAMES.get(model.__name__, model.__name__)
 
@@ -554,12 +560,15 @@ def generate(
     exported_models = tuple(
         model for model in discovered_models.exported_models if not _is_generic_model(model)
     )
+    all_models = (*route_models, *exported_models)
     emitted_models = sorted(
-        (*route_models, *exported_models),
+        (model for model in all_models if not _is_loader_message(model)),
         key=lambda model: (_ts_name(model), model.__module__, model.__name__),
     )
     blocks = [
         HEADER,
+        *([LOADER_MESSAGE_IMPORT] if any(map(_is_loader_message, all_models)) else []),
+        PAGINATED_RESPONSE,
         *(f"export type {name} = {definition};" for name, definition in TYPE_ALIASES.items()),
         _build_track_scores_interface(),
     ]

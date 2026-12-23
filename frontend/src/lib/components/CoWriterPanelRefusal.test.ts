@@ -1,4 +1,5 @@
 import { mount, tick, unmount } from 'svelte';
+import { messageFromWire } from '#lib/test-utils/wire-message.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/fetch.ts';
 import { words } from '#lib/words/en.ts';
@@ -54,10 +55,16 @@ describe('CoWriterPanel refused turn', () => {
 		streamCoWriterTurn.mockReturnValue(
 			(async function* () {
 				yield* [];
-				throw new ApiError(422, 'Sentence of the server', '/api/chat/turn', null, '', null, null, {
-					key,
-					values: {}
-				});
+				throw new ApiError(
+					422,
+					'Sentence of the server',
+					'/api/chat/turn',
+					null,
+					'',
+					null,
+					null,
+					messageFromWire(key)
+				);
 			})()
 		);
 		const target = document.createElement('div');

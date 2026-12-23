@@ -1,4 +1,5 @@
 import { mount, tick, unmount } from 'svelte';
+import { messageFromWire } from '#lib/test-utils/wire-message.ts';
 import GenerateButton from '#lib/components/editor/GenerateButton.svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -511,7 +512,7 @@ describe('generate action presentation', () => {
 		activeJobs.set([
 			{
 				songId: 's1',
-				job: { ...queuedJob, queue_reason_message: { key: 'jobWait.retired', values: {} } }
+				job: { ...queuedJob, queue_reason_message: messageFromWire('jobWait.retired') }
 			}
 		]);
 		expect(get(generateAction)).toMatchObject({ kind: 'queued', reason: null });

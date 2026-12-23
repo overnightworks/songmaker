@@ -87,7 +87,7 @@
 	const trainingCancelled = $derived(displayedTrainingJob?.status === 'cancelled');
 	const waitingForWorker = $derived(
 		displayedTrainingJob?.status === 'queued' &&
-			(displayedTrainingJob.queue_reason_message || displayedTrainingJob.queue_position !== null)
+			(!!displayedTrainingJob.queue_reason_message || displayedTrainingJob.queue_position !== null)
 	);
 	const epochProgress = $derived.by(() => {
 		const job = displayedTrainingJob;

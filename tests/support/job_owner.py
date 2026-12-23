@@ -35,6 +35,12 @@ def create_job_of_owner(session, job_type: str, owner: JobOwner | str, **fields)
     return create_job(session, job_type, owner=owner, **fields)
 
 
+def stored_status(factory, job_id: str) -> str:
+    """The status the job's row holds."""
+    with factory() as session:
+        return get_job(session, job_id).status
+
+
 def stored_payload(factory, job_id: str):
     """The arguments the job's row holds: what a worker runs the job with."""
     with factory() as session:

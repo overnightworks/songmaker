@@ -6,6 +6,7 @@ import {
 	makeSong,
 	makeAuthUser
 } from '#lib/test-utils/factories.ts';
+import type { Message } from '#lib/words/index.ts';
 import { pinRawDraw } from '#lib/test-utils/non-secret-random.ts';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installMediaSession } from '#lib/services/mediaSession-test-fixtures.ts';
@@ -167,8 +168,8 @@ const playlistDefaults = {
 	created_at: ''
 } satisfies Partial<PlaylistDetailItem>;
 
-const poolQueueRefusal = (key: string, values: Record<string, string> = {}) =>
-	new ApiError(422, '', '/api/library/pool-queue', null, '', null, null, { key, values });
+const poolQueueRefusal = (refusal: Message) =>
+	new ApiError(422, '', '/api/library/pool-queue', null, '', null, null, refusal);
 
 function makePoolTake(overrides: Partial<LibraryPoolTakeItem> = {}): LibraryPoolTakeItem {
 	return {
@@ -1601,7 +1602,7 @@ describe('rebuilding a library queue from the playing take', () => {
 
 	it('unplayable start take is not labeled as an empty pool', async () => {
 		vi.mocked(fetchLibraryPoolQueue).mockRejectedValueOnce(
-			poolQueueRefusal('libraryQueueRefusal.startUnplayable')
+			poolQueueRefusal({ key: 'libraryQueueRefusal.startUnplayable', values: {} })
 		);
 
 		await rebuildLibraryQueueFrom(
@@ -2989,7 +2990,7 @@ describe('library take pool', () => {
 		setLibraryTakePool('mix');
 		libraryQueueSkipped.set([{ song_id: 'stale', generation_id: 'stale', reason: 'missing_file' }]);
 		vi.mocked(fetchLibraryPoolQueue).mockRejectedValueOnce(
-			poolQueueRefusal('libraryQueueRefusal.emptyPool', { pool: 'mix' })
+			poolQueueRefusal({ key: 'libraryQueueRefusal.emptyPool', values: { pool: 'mix' } })
 		);
 
 		await playIdleStart();

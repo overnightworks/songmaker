@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
 import { words } from '../src/lib/words/en';
+import type { Message } from '../src/lib/words/index';
 
 import {
 	deleteVoiceProofData,
@@ -30,7 +31,7 @@ interface VoiceState {
 	storage_path: string | null;
 	training_job_id: string | null;
 	error: string | null;
-	error_message: { key: string; values: Record<string, string> } | null;
+	error_message: Message | null;
 }
 
 interface CreatedVoice {

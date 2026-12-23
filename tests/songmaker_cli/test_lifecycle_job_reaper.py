@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 import sqlalchemy as sa
 from redis.exceptions import ConnectionError as RedisConnectionError
+from support.job_owner import stored_status
 from support.loop_ticks import ScriptedTickLock, run_ticks_observing_status
 from tandem import Roster
 
@@ -76,11 +77,6 @@ def _add_job(
         session.commit()
 
 
-def _job_status(ctx: AppContext, job_id: str) -> str:
-    with ctx.db() as session:
-        return session.query(Job).filter_by(id=job_id).first().status
-
-
 @pytest.fixture
 def admitted_jobs(ctx) -> None:
     """A worker whose queue depth holds a job the reaper fails, one it fails not, and one already
@@ -121,7 +117,7 @@ def test_the_reaper_recovers_the_jobs_while_the_queue_depth_cannot_be_read(
     ctx.redis = _UnreachableRedis()
 
     assert reap_stale_jobs(ctx, worker_liveness={}) == 1
-    assert _job_status(ctx, "stale") == JobStatus.FAILED
+    assert stored_status(ctx.db, "stale") == JobStatus.FAILED
 
 
 class TestLifecycleReaper:
@@ -210,7 +206,7 @@ class TestLifecycleReaper:
         recovered = reap_stale_jobs(ctx, now=now)
 
         assert recovered == 0
-        assert _job_status(ctx, "chat-2") == JobStatus.RUNNING
+        assert stored_status(ctx.db, "chat-2") == JobStatus.RUNNING
 
     def test_reaps_other_job_types_from_the_same_table(self, ctx) -> None:
         now = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -225,7 +221,7 @@ class TestLifecycleReaper:
         recovered = reap_stale_jobs(ctx, now=now)
 
         assert recovered == 1
-        assert _job_status(ctx, "gen-1") == JobStatus.FAILED
+        assert stored_status(ctx.db, "gen-1") == JobStatus.FAILED
 
     @pytest.mark.parametrize("job_type", (
         JobType.GENERATE, JobType.LOAD_MODEL_ON_WORKER,
@@ -281,7 +277,7 @@ class TestLifecycleReaper:
             rosters={WorkerLivenessSignal.SCORING: Roster(holders=frozenset(), settled=True)},
         )
 
-        assert _job_status(ctx, "queued-score") == expected_status
+        assert stored_status(ctx.db, "queued-score") == expected_status
 
     @pytest.mark.parametrize("job_type", tuple(JobType))
     def test_unknown_queued_age_guard_applies_for_every_job_type(
@@ -339,7 +335,7 @@ class TestLifecycleReaper:
         )
 
         assert recovered == 0
-        assert _job_status(ctx, f"{job_type}-alive") == JobStatus.QUEUED
+        assert stored_status(ctx.db, f"{job_type}-alive") == JobStatus.QUEUED
 
         with ctx.db() as session:
             job = session.query(Job).filter_by(id=f"{job_type}-alive").one()
@@ -377,7 +373,7 @@ class TestLifecycleReaper:
         )
 
         assert recovered == 0
-        assert _job_status(ctx, "waiting-training") == JobStatus.QUEUED
+        assert stored_status(ctx.db, "waiting-training") == JobStatus.QUEUED
 
     @pytest.mark.parametrize(
         ("liveness", "bound"),
@@ -460,7 +456,7 @@ class TestLifecycleReaper:
         )
 
         assert reap_stale_jobs(ctx, now=now, worker_liveness=liveness) == 0
-        assert _job_status(ctx, "restart-window-generate") == JobStatus.QUEUED
+        assert stored_status(ctx.db, "restart-window-generate") == JobStatus.QUEUED
 
     def test_queued_chat_ignores_an_injected_dead_worker_before_its_age_guard(self, ctx) -> None:
         now = datetime(2030, 1, 1, tzinfo=timezone.utc)
@@ -476,7 +472,7 @@ class TestLifecycleReaper:
         )
 
         assert recovered == 0
-        assert _job_status(ctx, "chat-queued-dead") == JobStatus.QUEUED
+        assert stored_status(ctx.db, "chat-queued-dead") == JobStatus.QUEUED
 
 
 def test_reaper_policy_failure_is_recorded_for_health(ctx, monkeypatch) -> None:
@@ -582,7 +578,7 @@ class TestLoraTrainingThreshold:
         recovered = reap_stale_jobs(ctx, now=now)
 
         assert recovered == 1
-        assert _job_status(ctx, "lora-1") == JobStatus.FAILED
+        assert stored_status(ctx.db, "lora-1") == JobStatus.FAILED
 
     def test_leaves_a_recently_heartbeating_job_running(self, ctx) -> None:
         """A long-running but alive job (recent heartbeat) must survive —
@@ -600,7 +596,7 @@ class TestLoraTrainingThreshold:
         recovered = reap_stale_jobs(ctx, now=now)
 
         assert recovered == 0
-        assert _job_status(ctx, "lora-2") == JobStatus.RUNNING
+        assert stored_status(ctx.db, "lora-2") == JobStatus.RUNNING
 
 
 def test_reaper_tick_reaps_chat_and_resolves_the_lora_reconciliation_loop(ctx) -> None:
@@ -634,8 +630,8 @@ def test_reaper_tick_reaps_chat_and_resolves_the_lora_reconciliation_loop(ctx) -
 
     assert recovered_jobs == 2
     assert reconciled_loras == 1
-    assert _job_status(ctx, "chat-3") == JobStatus.FAILED
-    assert _job_status(ctx, "lora-3") == JobStatus.FAILED
+    assert stored_status(ctx.db, "chat-3") == JobStatus.FAILED
+    assert stored_status(ctx.db, "lora-3") == JobStatus.FAILED
     with ctx.db() as s:
         assert get_user_lora(s, "L-tick", include_deleted_rows=True).status == LoraStatus.FAILED
 
@@ -666,7 +662,7 @@ def test_reaper_tick_leaves_a_stalled_cover_without_suggestion_and_staging_direc
 
     run_stale_job_reaper_tick(ctx, now=now)
 
-    assert _job_status(ctx, "cover-job") == JobStatus.FAILED
+    assert stored_status(ctx.db, "cover-job") == JobStatus.FAILED
     with ctx.db() as session:
         assert session.query(AlbumCoverSuggestion).count() == 0
     assert not png.exists()

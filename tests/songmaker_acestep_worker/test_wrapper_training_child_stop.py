@@ -203,6 +203,11 @@ async def _within(awaitable: Awaitable[_T]) -> _T:
     return await asyncio.wait_for(awaitable, timeout=_HANG_GUARD_SECONDS)
 
 
+async def _run_pending_tasks() -> None:
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
 def _alive(handle: SubprocessHandle) -> bool:
     return handle.process.poll() is None
 
@@ -248,6 +253,115 @@ def test_cancelled_training_stops_the_child_before_the_hold_is_released(make_wor
         snapshot = await worker.deps.task_store.get(worker.task_id)
         assert snapshot is not None
         assert snapshot.state == "running"
+
+    asyncio.run(scenario())
+
+
+def test_cancel_request_stops_the_training_and_a_generation_is_admitted(make_worker) -> None:
+    async def scenario() -> None:
+        worker = make_worker()
+        await worker.deps.cache.load("sft")
+        started = asyncio.Event()
+
+        async def training(store: TaskStore, task_id: str, **_: object) -> None:
+            try:
+                started.set()
+                await _training_runs_until_cancelled(store, task_id)
+            except asyncio.CancelledError:
+                await store.fail(task_id, "cancelled")
+                raise
+
+        owner = await worker.start_training(training)
+        await _within(started.wait())
+        async with worker.app_client() as client:
+            answer = await client.post(f"/tasks/{worker.task_id}/cancel")
+            await _within(owner)
+            assert (await client.post("/load_model", json={"mode": "sft"})).status_code == 200
+            admitted = await client.post("/generate", json=_GENERATE_BODY)
+
+        assert (answer.status_code, admitted.status_code) == (204, 200)
+        assert worker.hold_existed_when_child_stopped == [True]
+        assert not _alive(worker.children[0])
+        assert not await worker.hold_exists()
+        snapshot = await worker.deps.task_store.get(worker.task_id)
+        assert snapshot is not None
+        assert (snapshot.state, snapshot.error) == ("error", "cancelled")
+        await worker.deps.cache.evict_all()
+
+    asyncio.run(scenario())
+
+
+def test_cancel_request_before_the_training_runs_still_releases_everything(make_worker) -> None:
+    async def scenario() -> None:
+        worker = make_worker()
+        await worker.deps.cache.load("sft")
+        owner = await worker.start_training(_training_runs_until_cancelled)
+        await worker.deps.task_store.request_cancel(worker.task_id)
+        await _within(owner)
+
+        await worker.assert_everything_released()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("runner", "state"),
+    [
+        pytest.param(_training_succeeds, "done", id="succeeded"),
+        pytest.param(_training_fails, "error", id="failed"),
+    ],
+)
+def test_cancel_request_does_not_disturb_a_training_that_ended(
+    make_worker, runner: TrainingRunner, state: str
+) -> None:
+    async def scenario() -> None:
+        worker = make_worker()
+        await worker.deps.cache.load("sft")
+        ended = asyncio.Event()
+        clearing = asyncio.Event()
+        cleared = asyncio.Event()
+
+        async def training_still_clearing_up(store: TaskStore, task_id: str, **_: object) -> None:
+            await runner(store, task_id)
+            ended.set()
+            await clearing.wait()
+            cleared.set()
+
+        owner = await worker.start_training(training_still_clearing_up)
+        await _within(ended.wait())
+        before = await worker.deps.task_store.get(worker.task_id)
+        async with worker.app_client() as client:
+            answer = await client.post(f"/tasks/{worker.task_id}/cancel")
+        await _run_pending_tasks()
+        clearing.set()
+        await _within(owner)
+
+        assert answer.status_code == 204
+        assert cleared.is_set()
+        after = await worker.deps.task_store.get(worker.task_id)
+        assert after == before
+        assert after is not None
+        assert after.state == state
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("task", "status"),
+    [
+        pytest.param("generate", 409, id="a-generation"),
+        pytest.param("download", 409, id="a-download"),
+        pytest.param(None, 404, id="an-unknown-task"),
+    ],
+)
+def test_cancel_request_takes_only_a_training(make_worker, task, status: int) -> None:
+    async def scenario() -> None:
+        worker = make_worker()
+        store = worker.deps.task_store
+        task_id = "no-such-task" if task is None else await store.create(task)
+        async with worker.app_client() as client:
+            answer = await client.post(f"/tasks/{task_id}/cancel")
+        assert answer.status_code == status
 
     asyncio.run(scenario())
 
@@ -434,8 +548,7 @@ def test_take_during_the_stop_never_reaches_the_old_child(make_worker, hold_laps
         async with worker.app_client() as client:
             take = asyncio.create_task(client.post("/generate", json=_GENERATE_BODY))
             if hold_lapses:
-                for _ in range(20):
-                    await asyncio.sleep(0)
+                await _run_pending_tasks()
                 assert not take.done()
                 holder["proceed"].set()
                 response = await _within(take)
