@@ -76,7 +76,15 @@ from songmaker_cli.settings import LoraTrainingJobConfig
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import JobOwner
 
-from ._runtime import defer_job, sanitize_error, touch_heartbeat, update_job, write_if_active
+from ._runtime import (
+    defer_job,
+    job_is_terminal,
+    log_job_stopped_terminal,
+    sanitize_error,
+    touch_heartbeat,
+    update_job,
+    write_if_active,
+)
 from .generation_wait import WAIT_REASON_OF_HOLD
 
 if TYPE_CHECKING:
@@ -1151,6 +1159,10 @@ async def run_lora_training_job(
         log.exception("lora_training_job.invalid_model_mode", extra={"job_id": job_id})
         _fail_lora_training(db_factory, audio_dir, exc, exc.error_type, job_id, lora_id, user_id)
     except Exception as exc:
+        if isinstance(exc, WorkerTaskFailed) and job_is_terminal(db_factory, job_id):
+            # The worker reports a task cancelled with its job as failed.
+            log_job_stopped_terminal(job_id)
+            return
         log.exception("lora_training_job.failed", extra={"job_id": job_id})
         _fail_lora_training(
             db_factory, audio_dir, exc, "lora_training_error", job_id, lora_id, user_id,
