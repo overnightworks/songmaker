@@ -241,13 +241,14 @@ def test_the_gpu_worker_is_refused_reading_and_writing_the_apps_keys(
     assert keys
 
     async def scenario(redis: Redis) -> None:
+        forge = Script(redis, "return redis.call('SET', ARGV[1], 'forged')")
         for key in keys:
             with pytest.raises(NoPermissionError):
                 await redis.get(key)
             with pytest.raises(NoPermissionError):
                 await redis.set(key, "forged")
             with pytest.raises(StoreError):
-                await Script(redis, "return redis.call('SET', ARGV[1], 'forged')").run([], [key])
+                await forge.run([], [key])
 
     _run_as(user, create_redis, scenario)
 
@@ -262,12 +263,12 @@ def test_the_gpu_worker_is_refused_a_wake(
     user = user_of("gpu-worker")
 
     async def scenario(redis: Redis) -> None:
+        channel, address = app_wake_channel(redis), wake_channel(REDIS_KEY_PREFIX)
+        forge = Script(redis, "return redis.call('PUBLISH', ARGV[1], 'forged')")
         with pytest.raises(StoreError):
-            await app_wake_channel(redis).publish(JobQueue.MUSIC)
+            await channel.publish(JobQueue.MUSIC)
         with pytest.raises(StoreError):
-            await Script(redis, "return redis.call('PUBLISH', ARGV[1], 'forged')").run(
-                [], [wake_channel(REDIS_KEY_PREFIX)],
-            )
+            await forge.run([], [address])
 
     _run_as(user, create_redis, scenario)
 
