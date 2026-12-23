@@ -1,0 +1,8 @@
+claim_id = "6c31be4c76b84a2b9ee2e8f59e89c45b"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "99d8bc978c8508a168f7420bf22e111f01db5f2e"
+branch = "claude/issue-3873-a-voice-of-every-model-can-be-stored-and"
+scope = ["docker/docker-compose.test.yml", "docs/acestep.md", "docs/architecture.md", "quality/baseline.toml", "src/songmaker_acestep_engine/training_client.py", "src/songmaker_acestep_worker/lora_training.py", "src/songmaker_cli/constants.py", "src/songmaker_cli/db", "src/songmaker_cli/job_timing.py", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/music_worker.py", "src/songmaker_cli/settings.py", "tests/conftest.py", "tests/songmaker_acestep_engine", "tests/songmaker_acestep_worker", "tests/songmaker_cli", "tests/support"]
+opened_commit = "18a09173683302388d64724234c6c3b97b9b5448"
+whole_reason = "A stored XL voice whose training is cut by an earlier limit would be a promise nobody keeps; the list, the rule and the limits change together."
