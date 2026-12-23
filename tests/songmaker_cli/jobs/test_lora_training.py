@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -397,6 +398,16 @@ def test_a_model_load_of_several_minutes_does_not_get_the_training_reaped(
     async def pass_time(seconds: float) -> None:
         fake_clock.advance(seconds)
         await real_sleep(0)
+
+    full_queue_bound = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].full_queue_bound_seconds(
+        TEST_SETTINGS.max_queue_depth,
+    )
+    with db_factory() as session:
+        session.add(Job(
+            id="queued-behind", type=JobType.LORA_TRAINING, status=JobStatus.QUEUED,
+            started_at=fake_clock.now - timedelta(seconds=full_queue_bound + 1),
+        ))
+        session.commit()
 
     async def load_the_model() -> None:
         while fake_clock.now < load_ends_at:
@@ -942,32 +953,68 @@ def _run_seeded_training(seeded, db_factory) -> None:
 _DRAIN_SECONDS = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
 
 
+def _another_training(
+    status: JobStatus, *, held_the_card: bool, ended_seconds_ago: float | None = None,
+) -> dict:
+    """The columns of a second training's row."""
+    return {
+        "status": status,
+        "train_epochs": TEST_LORA_TRAINING_CONFIG.train_epochs if held_the_card else None,
+        "completed_at": (
+            None if ended_seconds_ago is None
+            else utcnow() - timedelta(seconds=ended_seconds_ago)
+        ),
+    }
+
+
 @pytest.mark.parametrize(
-    ("worker_busy", "last_training_ended_seconds_ago", "expected_status"),
+    ("worker_busy", "another_training", "expected_status"),
     [
         (False, None, JobStatus.FAILED),
         (True, None, JobStatus.FAILED),
-        (False, _DRAIN_SECONDS + 1, JobStatus.FAILED),
-        (False, 1, JobStatus.QUEUED),
+        (
+            False,
+            partial(
+                _another_training, JobStatus.COMPLETED,
+                held_the_card=True, ended_seconds_ago=_DRAIN_SECONDS + 1,
+            ),
+            JobStatus.FAILED,
+        ),
+        (
+            False,
+            partial(
+                _another_training, JobStatus.COMPLETED,
+                held_the_card=True, ended_seconds_ago=1,
+            ),
+            JobStatus.QUEUED,
+        ),
+        (
+            False,
+            partial(
+                _another_training, JobStatus.CANCELLED,
+                held_the_card=False, ended_seconds_ago=1,
+            ),
+            JobStatus.FAILED,
+        ),
     ],
     ids=[
         "a waiting generation",
         "a worker busy generating",
         "a training ended long ago",
         "a training just ended",
+        "a training cancelled while it waited",
     ],
 )
 def test_a_wait_for_generations_is_bounded_from_the_last_training_end(
-    seeded, db_factory, worker_busy, last_training_ended_seconds_ago, expected_status,
+    seeded, db_factory, worker_busy, another_training, expected_status,
 ) -> None:
     _queued_since(db_factory, _DRAIN_SECONDS * 20)
     with db_factory() as session:
         if not worker_busy:
             session.add(Job(id="generation", type=JobType.GENERATE, status=JobStatus.QUEUED))
-        if last_training_ended_seconds_ago is not None:
+        if another_training is not None:
             session.add(Job(
-                id="earlier-training", type=JobType.LORA_TRAINING, status=JobStatus.COMPLETED,
-                completed_at=utcnow() - timedelta(seconds=last_training_ended_seconds_ago),
+                id="other-training", type=JobType.LORA_TRAINING, **another_training(),
             ))
         session.commit()
     worker_answer = MagicMock(status_code=409 if worker_busy else 200)

@@ -699,7 +699,10 @@ async def _prepare_and_submit_lora(
     on_heartbeat = partial(touch_heartbeat, db_factory, job_id)
     try:
         renew_task = await start_lora_hold_renewal(worker, hold_token, on_heartbeat)
-        if not update_job(db_factory, job_id, JobStatus.RUNNING, owner=owner):
+        if not update_job(
+            db_factory, job_id, JobStatus.RUNNING, owner=owner,
+            train_epochs=training_config.train_epochs,
+        ):
             return None
         dataset_dir = await race_with_renewal(
             asyncio.to_thread(

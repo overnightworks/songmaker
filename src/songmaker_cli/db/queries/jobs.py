@@ -8,7 +8,7 @@ from dataclasses import KW_ONLY, dataclass, fields
 from datetime import datetime, timedelta
 from typing import Final
 
-from sqlalchemy import and_, func, not_, or_, update
+from sqlalchemy import ColumnElement, and_, func, not_, or_, update
 from sqlalchemy.orm import Session
 from tandem import Liveness
 
@@ -438,14 +438,21 @@ def lora_training_waits_since(session: Session, job: Job) -> datetime:
     """Since when a queued voice training has waited for something other than a training.
 
     A training waits as long as another one runs, so its wait is bounded from the end of the
-    last one.
+    last one that held the card. A row names its epochs once its training holds the card, so a
+    training that ended while it still waited restarts no other wait.
     """
     last_ended = (
         session.query(func.max(Job.completed_at))
-        .filter(Job.type == JobType.LORA_TRAINING, Job.id != job.id)
+        .filter(*_other_trainings_that_held_the_card(job))
         .scalar()
     )
     return job.started_at if last_ended is None else max(job.started_at, last_ended)
+
+
+def _other_trainings_that_held_the_card(job: Job) -> tuple[ColumnElement[bool], ...]:
+    return (
+        Job.type == JobType.LORA_TRAINING, Job.id != job.id, Job.train_epochs.is_not(None),
+    )
 
 
 def _queue_wait_start(session: Session, job: Job) -> datetime | None:
@@ -453,7 +460,7 @@ def _queue_wait_start(session: Session, job: Job) -> datetime | None:
     if job.type != JobType.LORA_TRAINING:
         return job.started_at
     running = session.query(Job).filter(
-        Job.type == JobType.LORA_TRAINING, Job.status == JobStatus.RUNNING,
+        *_other_trainings_that_held_the_card(job), Job.status == JobStatus.RUNNING,
     )
     if session.query(running.exists()).scalar():
         return None

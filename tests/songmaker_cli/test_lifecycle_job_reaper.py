@@ -58,7 +58,7 @@ def _dead_process_time(now: datetime, threshold_seconds: int) -> datetime:
 def _add_job(
     ctx: AppContext, *, job_id: str, job_type: str, status: str,
     started_at: datetime | None = None, heartbeat_at: datetime | None = None,
-    queue_reason_message: Message | None = None,
+    queue_reason_message: Message | None = None, train_epochs: int | None = None,
 ) -> None:
     with ctx.db() as session:
         kwargs = {}
@@ -69,7 +69,8 @@ def _add_job(
         session.add(
             Job(
                 id=job_id, type=job_type, status=status,
-                queue_reason_message=queue_reason_message, **kwargs,
+                queue_reason_message=queue_reason_message, train_epochs=train_epochs,
+                **kwargs,
             )
         )
         session.commit()
@@ -367,7 +368,7 @@ class TestLifecycleReaper:
         )
         _add_job(
             ctx, job_id="running-training", job_type=JobType.LORA_TRAINING,
-            status=JobStatus.RUNNING,
+            status=JobStatus.RUNNING, train_epochs=500,
             started_at=now - timedelta(seconds=full_queue_bound + 2), heartbeat_at=now,
         )
 
@@ -403,7 +404,7 @@ class TestLifecycleReaper:
         )
         _add_job(
             ctx, job_id="ended-training", job_type=JobType.LORA_TRAINING,
-            status=JobStatus.COMPLETED,
+            status=JobStatus.COMPLETED, train_epochs=500,
         )
 
         def reap_after_the_last_training_ended(seconds_ago: int) -> int:
@@ -419,6 +420,23 @@ class TestLifecycleReaper:
         assert reap_after_the_last_training_ended(bound_seconds + 1) == 1
         with ctx.db() as session:
             assert session.query(Job).filter_by(id="waiting-training").one().error_type == bound
+
+    def test_trainings_queued_past_the_bound_do_not_restart_each_others_wait(
+        self, ctx,
+    ) -> None:
+        now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        bound_seconds = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
+        for job_id in ("first-training", "second-training"):
+            _add_job(
+                ctx, job_id=job_id, job_type=JobType.LORA_TRAINING, status=JobStatus.QUEUED,
+                started_at=now - timedelta(seconds=bound_seconds + 1), heartbeat_at=now,
+            )
+
+        recovered = reap_stale_jobs(
+            ctx, now=now, worker_liveness={JobType.LORA_TRAINING: WorkerLiveness.UNKNOWN},
+        )
+
+        assert recovered == 2
 
     def test_restart_window_keeps_a_1101_second_queued_job_until_the_full_queue_bound(
         self, ctx,
