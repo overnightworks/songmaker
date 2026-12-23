@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import type { Message } from '#lib/words/index.ts';
 import { FakeJobEventSource } from '#lib/test-utils/event-sources.ts';
 import {
 	GENERATE_TAKE_ARRIVAL_WAIT_MS,
@@ -9,12 +10,12 @@ import { words } from '#lib/words/en.ts';
 
 const VRAM_CAUSE =
 	'Music generation failed: Insufficient free VRAM: need ~2.0 GB, only 1.3 GB available';
-const VRAM_FAILURE = { key: 'jobFailure.workerReported', values: { cause: VRAM_CAUSE } };
+const VRAM_FAILURE: Message = { key: 'jobFailure.workerReported', values: { cause: VRAM_CAUSE } };
 const VRAM_LINE = words['jobFailure.workerReported']({ cause: VRAM_CAUSE });
-const UNAVAILABLE_FAILURE = { key: 'jobFailure.generationUnavailable', values: {} };
+const UNAVAILABLE_FAILURE: Message = { key: 'jobFailure.generationUnavailable', values: {} };
 const unavailableJob = (error_type: string | null = 'generation_unavailable'): JobStatus =>
 	makeJob({ status: 'failed', error_message: UNAVAILABLE_FAILURE, error_type });
-const GENERATION_FAILED = { key: 'jobFailure.generationFailed', values: {} };
+const GENERATION_FAILED: Message = { key: 'jobFailure.generationFailed', values: {} };
 
 const mockRequestSongRefresh = vi.fn();
 
@@ -62,7 +63,7 @@ import {
 const SAFE_RECONNECT_ADVANCE_MS = SSE_RECONNECT_MAX_DELAY_MS * (1 + SSE_RECONNECT_JITTER_RATIO);
 
 function makeJob(overrides: Partial<JobStatus> = {}): JobStatus {
-	return {
+	const defaults: JobStatus = {
 		id: 'j1',
 		type: 'generate',
 		status: 'queued',
@@ -72,9 +73,9 @@ function makeJob(overrides: Partial<JobStatus> = {}): JobStatus {
 		error_message: null,
 		error_type: null,
 		started_at: null,
-		completed_at: null,
-		...overrides
+		completed_at: null
 	};
+	return { ...defaults, ...overrides };
 }
 
 function latestSource(): FakeJobEventSource {

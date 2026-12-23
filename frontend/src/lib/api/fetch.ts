@@ -1,8 +1,8 @@
-import type { JobItem, Message } from './types';
+import type { JobItem } from './types';
 import { SIGN_IN_NEXT_PARAM, SIGN_IN_START_PATH } from '#lib/constants/auth.ts';
 import { RATE_LIMITED_STATUS, SERVER_ERROR_STATUS_FLOOR } from '#lib/constants/http.ts';
 import { HOME_ROUTE_PATH } from '#lib/routes/addresses.ts';
-import { pageText, messageText } from '#lib/utils/page-words.ts';
+import { pageText, messageText, type Message } from '#lib/utils/page-words.ts';
 
 const API_TIMEOUT_MS = 30_000;
 
@@ -142,7 +142,8 @@ function refusalField(body: object): Message | null {
 	if (typeof key !== 'string' || typeof values !== 'object' || values === null) return null;
 	const entries = Object.entries(values);
 	if (!entries.every(([, value]) => typeof value === 'string')) return null;
-	return { key, values: Object.fromEntries(entries) as Record<string, string> };
+	// The key is not checked against the page's words: a key they do not know is reported where it is read.
+	return { key, values: Object.fromEntries(entries) } as Message;
 }
 
 async function readErrorBody(response: Pick<Response, 'json'>): Promise<ErrorBody> {

@@ -45,6 +45,7 @@ from support.cowriter_gateway import (
 from support.image_files import image_bytes
 from support.issuer_slot import Person
 from support.log_fields import logged_field_values
+from support.stored_sessions import change_session, end_session, reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 from support.xmp_packet import read_digital_source_type
 from tandem import StoreError
@@ -58,10 +59,10 @@ from songmaker_cli.db.models import (
     Job,
     Song,
     User,
-    UserSession,
     Version,
 )
 from songmaker_cli.job_types import JobStatus
+from songmaker_cli.lifecycle import cleanup_sessions
 from songmaker_cli.oidc_client import normalised_oidc_issuer
 
 pytestmark = pytest.mark.integration
@@ -162,7 +163,7 @@ def test_a_member_gets_one_suggestion_drawn_by_the_picture_agent(world):
 
     job = world.job(job_id)
     assert job.status == JobStatus.COMPLETED
-    assert job.session_id is None
+    assert job.session_key is None
     [suggestion] = world.suggestions()
     published_path = world.audio_dir / suggestion.png_path
     with Image.open(published_path) as published:
@@ -236,24 +237,23 @@ def _remove_from_the_api_group(world: CoverWorld, _job_id: str) -> None:
 
 def _log_out(world: CoverWorld, _job_id: str) -> None:
     with world.factory() as session:
-        session.query(UserSession).filter_by(id=world.stack.session_id).delete()
+        end_session(session, reference_of(world.stack.session_id))
         session.commit()
 
 
 def _let_the_session_expire(world: CoverWorld, _job_id: str) -> None:
-    from songmaker_cli.db.queries.auth import delete_expired_sessions
-
     with world.factory() as session:
-        row = session.get(UserSession, world.stack.session_id)
-        row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        change_session(
+            session, reference_of(world.stack.session_id),
+            expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+        )
         session.commit()
-        delete_expired_sessions(session)
-        session.commit()
+    cleanup_sessions(world.client.app.state.ctx)
 
 
 def _forget_the_session_as_before_the_deploy(world: CoverWorld, job_id: str) -> None:
     with world.factory() as session:
-        session.get(Job, job_id).session_id = None
+        session.get(Job, job_id).session_key = None
         session.commit()
 
 
@@ -287,7 +287,7 @@ def test_a_job_refused_at_its_start_ends_before_any_request(world, change, probl
 
     job = world.job(job_id)
     assert (job.status, job.error_type) == (JobStatus.FAILED, problem.value)
-    assert job.session_id is None
+    assert job.session_key is None
     assert world.picture_requests() == []
     assert world.suggestions() == []
 
@@ -706,7 +706,10 @@ def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, ext
             world.client.get(f"/api/jobs/{job_id}").text,
             world.client.get(SUGGEST).text,
         ]
-        held = [key, world.stack.session_id, *_issued_access_tokens(world)]
+        held = [
+            key, world.stack.session_id, reference_of(world.stack.session_id),
+            *_issued_access_tokens(world),
+        ]
         outcomes.append((held, fingerprint, seen))
     (tmp_path / "refused").mkdir()
     refused = build_world(
@@ -714,7 +717,8 @@ def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, ext
     )
     refusal = refused.suggest().text
     refused_key = refused.stack.config.gateway.key_file.read_text().strip()
-    outcomes.append(([refused_key, refused.stack.session_id], None, [refusal]))
+    refused_sessions = [refused.stack.session_id, reference_of(refused.stack.session_id)]
+    outcomes.append(([refused_key, *refused_sessions], None, [refusal]))
 
     for held, fingerprint, seen in outcomes:
         canaries = [*held, A_REFRESH_TOKEN]
@@ -743,16 +747,17 @@ def test_the_co_writers_cover_runs_as_the_turns_session_and_completes(world):
     frames = _turn_that_asks_for_a_cover(world)
     with world.factory() as session:
         job = session.query(Job).filter_by(type="cover").one()
-        job_id, asked_from = job.id, job.session_id
+        job_id, asked_from = job.id, job.session_key
 
     world.run_next()
 
-    assert asked_from == world.stack.session_id
+    assert asked_from == reference_of(world.stack.session_id)
     assert world.job(job_id).status == JobStatus.COMPLETED
     [request] = world.picture_requests()
     fingerprint = json.loads(request.content)["user"]
     key = world.stack.config.gateway.key_file.read_text().strip()
-    for canary in (key, world.stack.session_id, fingerprint):
+    session_id = world.stack.session_id
+    for canary in (key, session_id, reference_of(session_id), fingerprint):
         assert canary not in frames
 
 

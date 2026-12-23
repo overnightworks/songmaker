@@ -248,10 +248,10 @@ def execute_cowriter_tool(
     name: str,
     arguments: dict[str, Any],
     *,
-    session_id: str | None,
+    session_key: str | None,
     turn_job_id: str | None = None,
 ) -> ToolOutcome:
-    """Run one tool; ``session_id`` is the asking session, handed only to a tool that needs it.
+    """Run one tool; ``session_key`` is the asking session's, handed only to a tool that needs it.
 
     An edit made for a turn commits only while the turn's chat job is still active: the job row
     is locked until the commit, so a cancel committed first refuses the edit and a later one
@@ -265,7 +265,7 @@ def execute_cowriter_tool(
         return ToolOutcome(refusal, True)
     try:
         if tool.needs_asking_session:
-            result = tool.handler(session, user, **arguments, session_id=session_id)
+            result = tool.handler(session, user, **arguments, session_key=session_key)
         else:
             result = tool.handler(session, user, **arguments)
         if tool.write:

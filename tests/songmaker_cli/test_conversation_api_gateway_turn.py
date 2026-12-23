@@ -36,6 +36,7 @@ from support.cowriter_gateway import (
 )
 from support.log_fields import logged_field_values
 from support.realm import AI_GROUP
+from support.stored_sessions import end_session, reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 from webauth.testing import SignedInSession
 
@@ -48,7 +49,6 @@ from songmaker_cli.db.models import (
     Job,
     Song,
     User,
-    UserSession,
     Version,
 )
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, update_job_status
@@ -612,7 +612,8 @@ def test_a_turn_read_to_its_end_holds_exactly_one_terminal_outcome_last(world, a
     if not answers:
         world.stack.app.state.agent_backend = None
     caller = TurnCaller(
-        world.client.app, world.stack.session_id, make_authenticated_user(USER_ID),
+        world.client.app, reference_of(world.stack.session_id),
+        make_authenticated_user(USER_ID),
     )
 
     async def read_to_the_end():
@@ -679,7 +680,7 @@ def test_the_cover_a_turn_asks_for_belongs_to_the_session_of_that_turn(world):
     _drive_a_turn_in(world, world.stack.session)
 
     [job] = _cover_jobs(world)
-    assert job.session_id == world.stack.session_id
+    assert job.session_key == reference_of(world.stack.session_id)
 
 
 def test_a_turns_cover_keeps_its_session_when_another_session_of_the_person_ends(world):
@@ -690,13 +691,13 @@ def test_a_turns_cover_keeps_its_session_when_another_session_of_the_person_ends
 
     def delete(session_id: str) -> None:
         with world.factory() as session:
-            session.query(UserSession).filter_by(id=session_id).delete()
+            end_session(session, reference_of(session_id))
             session.commit()
 
     delete(other_session.session_id)
-    assert _cover_jobs(world)[0].session_id == world.stack.session_id
+    assert _cover_jobs(world)[0].session_key == reference_of(world.stack.session_id)
     delete(world.stack.session_id)
-    assert _cover_jobs(world)[0].session_id is None
+    assert _cover_jobs(world)[0].session_key is None
 
 
 class _ContextWhoseCancelsAreLost:

@@ -5,6 +5,8 @@
  * Hierarchy: Song → Version (content) → Generation (MP3 output)
  */
 
+import type { Message } from '#lib/utils/page-words.ts';
+
 export interface PaginatedResponse<T> {
 	items: T[];
 	total: number;
@@ -485,11 +487,6 @@ export interface MemoryScopeItem {
 
 export interface MemoryUpdateRequest {
 	body: string;
-}
-
-export interface Message {
-	key: string;
-	values: Record<string, string>;
 }
 
 export interface ModelCapabilities {

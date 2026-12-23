@@ -62,7 +62,7 @@
 "build_deps" = 65
 
 [function_lines."src/songmaker_acestep_worker/wrapper.py"]
-"_register_protected_routes" = 76
+"_register_protected_routes" = 65
 
 [function_lines."src/songmaker_cli/db/migrations/versions/2a5ce2401805_initial_schema_baseline.py"]
 "upgrade" = 173

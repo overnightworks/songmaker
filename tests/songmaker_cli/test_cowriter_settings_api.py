@@ -8,6 +8,7 @@ import pytest
 from support.admin_client import build_admin_client
 from support.cowriter_gateway import attach_cowriter_gateway
 from support.setting_rows import store_setting_row
+from support.stored_sessions import reference_of
 from support.web_app import (
     hold_session_cookies,
     make_authenticated_user,
@@ -209,7 +210,7 @@ def test_create_song_tool_hits_canonical_function(admin_client):
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, user, "create_song",
-            {"album_id": "alb1", "title": "FromCatalog", "lyrics": "a"}, session_id=None,
+            {"album_id": "alb1", "title": "FromCatalog", "lyrics": "a"}, session_key=None,
         )
         via_catalog = outcome.content
         assert outcome.is_error is False
@@ -235,7 +236,7 @@ def test_rename_song_tool_via_shared_session_pulls_slug_along(admin_client):
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, user, "rename_song",
-            {"song_id": "s1", "title": "Renamed Track"}, session_id=None,
+            {"song_id": "s1", "title": "Renamed Track"}, session_key=None,
         )
         assert outcome.is_error is False
     with factory() as session:
@@ -264,7 +265,7 @@ def test_shared_cowriter_tool_executor_creates_an_immutable_song_version(admin_c
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, user, "update_song_lyrics",
-            {"song_id": "s1", "lyrics": "new lyrics"}, session_id=None,
+            {"song_id": "s1", "lyrics": "new lyrics"}, session_key=None,
         )
 
     assert outcome.is_error is False
@@ -285,7 +286,7 @@ def test_suggest_album_cover_tool_hits_the_canonical_admission_owner(admin_clien
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, user, "suggest_album_cover", {"album_id": "alb1"},
-            session_id=stack.session_id,
+            session_key=reference_of(stack.session_id),
         )
         assert outcome.is_error is False
         assert '"status": "queued"' in outcome.content

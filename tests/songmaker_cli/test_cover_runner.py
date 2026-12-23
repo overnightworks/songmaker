@@ -18,6 +18,7 @@ from support.cowriter_gateway import (
     raises,
 )
 from support.image_files import png_bytes
+from support.stored_sessions import reference_of
 from support.web_app import (
     make_app_context,
     make_authenticated_user,
@@ -74,7 +75,7 @@ def _queue(factory, stack: CowriterStack, job_id: str = "job") -> str:
     with factory() as session:
         session.add(Job(
             id=job_id, type=JobType.COVER, user_id=OWNER, album_id="album",
-            session_id=stack.session_id, run_after=utcnow(),
+            session_key=reference_of(stack.session_id), run_after=utcnow(),
         ))
         session.commit()
     return job_id
@@ -200,7 +201,7 @@ def test_recovering_a_dead_owner_fails_its_cover_and_leaves_the_queue_for_the_ru
     with factory() as session:
         interrupted = session.get(Job, running_job_id)
         assert (interrupted.status, interrupted.error_type) == (JobStatus.FAILED, "server_restart")
-        assert interrupted.session_id is None
+        assert interrupted.session_key is None
         assert session.get(Job, "queued").status == JobStatus.QUEUED
 
     assert asyncio.run(cover_runner.run_next_cover_job(app))

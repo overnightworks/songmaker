@@ -30,6 +30,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import BinaryIO, Final
+from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -70,6 +71,7 @@ WORKER_RESULT_TOO_LARGE = "Worker result is larger than the longest take allowed
 WORKER_ERROR_GPU_OUT_OF_MEMORY: Final = "gpu_out_of_memory"
 WORKER_ERROR_SAMPLES_NOT_PREPARED: Final = "samples_not_prepared"
 NO_ONLINE_ACESTEP_WORKERS_DETAIL: Final = "No online ACE-Step workers"
+_TRAINING_CANCEL_TIMEOUT_SECONDS: Final = 5.0
 
 
 class NoCapacityError(RuntimeError):
@@ -152,6 +154,10 @@ class FetchedGeneration(GenerationTaskResultDTO):
     audio_path: str
 
 
+def worker_base_url(host: str, port: int) -> str:
+    return f"http://{host}:{port}"  # NOSONAR(S5332) Compose network only.
+
+
 @dataclass
 class PickedWorker:
     """One job's view of a worker: its heartbeat at admission plus the loads this job made."""
@@ -164,7 +170,7 @@ class PickedWorker:
 
     @property
     def base_url(self) -> str:
-        return f"http://{self.host}:{self.port}"  # NOSONAR(S5332) Compose network only.
+        return worker_base_url(self.host, self.port)
 
     def record_loaded(self, mode: str) -> None:
         if mode not in self.loaded_modes:
@@ -258,6 +264,35 @@ async def pick_any_online_worker(
 
 def worker_request_headers() -> dict[str, str]:
     return {INTERNAL_TOKEN_HEADER: get_settings().songmaker_internal_token.get_secret_value()}
+
+
+def cancel_worker_training(db_factory: sessionmaker[Session], job_id: str) -> None:
+    """Stop the training of a job songmaker has given up, on the worker that runs it.
+
+    The worker names a training's task by its job, so every registered worker is asked and one
+    without that task answers 404. A worker that cannot be reached is logged, never raised: the
+    job is given up whether or not its card can be freed.
+    """
+    with db_factory() as session:
+        worker_urls = {
+            worker.id: worker_base_url(worker.host, worker.port)
+            for worker in list_worker_identities(session)
+        }
+    task_segment = quote(job_id, safe="")
+    with httpx.Client(timeout=_TRAINING_CANCEL_TIMEOUT_SECONDS) as client:
+        for worker_id, url in worker_urls.items():
+            try:
+                response = client.post(
+                    f"{url}/tasks/{task_segment}/cancel", headers=worker_request_headers(),
+                )
+                if response.status_code != 404:
+                    response.raise_for_status()
+            except httpx.HTTPError:
+                log.warning(
+                    "training_cancel.failed",
+                    extra={"worker_id": worker_id, "job_id": job_id},
+                    exc_info=True,
+                )
 
 
 async def _maybe_invoke(callback: Callable | None, *args) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from importlib.resources import files
 
 import pytest
@@ -14,12 +15,14 @@ from fastapi import FastAPI
 from support.admin_client import build_admin_client
 from support.cowriter_gateway import agent_config, attach_cowriter_gateway, closed_port_origin
 from support.realm import LOGIN_GROUP
+from support.stored_sessions import a_session_id, reference_of
 from support.web_app import make_authenticated_user, make_router_ctx
 
 from songmaker_cli.agent.backend import TurnCaller, compose_agent_backend, cover_admission
 from songmaker_cli.agent.settings import AgentSettings
-from songmaker_cli.agent.tools import cowriter_hand_tools, cowriter_tool_declarations
+from songmaker_cli.agent.tools import CallingTurn, cowriter_hand_tools, cowriter_tool_declarations
 from songmaker_cli.api_models import AgentProblem
+from songmaker_cli.cover_runner import CoverStart
 from songmaker_cli.cowriter.tools import COWRITER_TOOLS
 from songmaker_cli.db.models import User
 from songmaker_cli.settings import RealmSettings, Settings
@@ -135,7 +138,9 @@ def test_the_group_a_caller_is_checked_against_is_the_realm_ai_group(
     turn = _problem_frame(client.post("/api/chat/turn", json={"message": "hello"}))
     admission = asyncio.run(
         cover_admission(
-            TurnCaller(client.app, stack.session_id, make_authenticated_user("u-test")),
+            TurnCaller(
+                client.app, reference_of(stack.session_id), make_authenticated_user("u-test"),
+            ),
         ),
     )
 
@@ -160,3 +165,17 @@ def test_a_hand_tool_for_an_unknown_person_is_refused_and_acts_for_nobody(pg_fac
     outcome = asyncio.run(list_albums.handler(Principal(iss="issuer.test", sub="nobody"), {}))
 
     assert outcome.is_error is True
+
+
+@pytest.mark.parametrize(
+    "carrying",
+    [
+        pytest.param(lambda key: TurnCaller(FastAPI(), key, None), id="turn-caller"),
+        pytest.param(lambda key: CallingTurn(key, "job"), id="calling-turn"),
+        pytest.param(lambda key: CoverStart("album", "data", None, key), id="cover-start"),
+    ],
+)
+def test_the_asking_sessions_key_is_not_in_the_repr(carrying: Callable[[str], object]) -> None:
+    key = reference_of(a_session_id())
+
+    assert key not in repr(carrying(key))

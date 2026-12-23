@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session
-from support.session_ids import a_session_id
+from support.stored_sessions import a_session_id, reference_of, store_session
 from webauth.ports import AuthenticatedUser
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
@@ -34,7 +34,6 @@ from songmaker_cli.db.models import (
     UserSongWork,
     Version,
 )
-from songmaker_cli.db.queries.auth import create_session
 
 pytestmark = pytest.mark.integration
 
@@ -239,7 +238,7 @@ def test_cowriter_get_generation_keeps_integer_score_in_json(db_session: Session
     owner = _seed_take(db_session, _batch_scores())
     outcome = execute_cowriter_tool(
         db_session, owner, "get_generation", {"generation_id": "gen1"},
-        session_id=None,
+        session_key=None,
     )
     assert not outcome.is_error
     shown = json.loads(outcome.content)["scores"]["lyrical_coherence"]
@@ -423,7 +422,7 @@ def _co_writer_title_write(db_session: Session, tool_name: str, target: str, tit
     owner_id, _, album_id, song_id, _ = _seed_owned_song(db_session)
     arguments = {target: {"album_id": album_id, "song_id": song_id}[target], "title": title}
     return execute_cowriter_tool(
-        db_session, _owner(db_session, owner_id), tool_name, arguments, session_id=None,
+        db_session, _owner(db_session, owner_id), tool_name, arguments, session_key=None,
     )
 
 
@@ -554,11 +553,14 @@ def test_co_writer_writes_leave_their_audit_row(
     db_session.get(Generation, "gen1").whisper_text = "sung words"
     db_session.commit()
 
+    asking_id = a_session_id()
     expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
-    asking = create_session(db_session, owner.id, expires_at, session_id=a_session_id())
+    store_session(db_session, owner.id, asking_id, expires_at=expires_at)
     db_session.commit()
 
-    outcome = execute_cowriter_tool(db_session, owner, tool_name, arguments, session_id=asking.id)
+    outcome = execute_cowriter_tool(
+        db_session, owner, tool_name, arguments, session_key=reference_of(asking_id),
+    )
 
     assert not outcome.is_error
     db_session.expire_all()

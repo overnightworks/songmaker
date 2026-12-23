@@ -12,7 +12,7 @@ import pytest
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from support.session_ids import a_session_id
+from support.stored_sessions import a_session_id
 from webauth.ports import (
     AccountEvent,
     AccountEventKind,

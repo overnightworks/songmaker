@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from support.cover_album_world import album_owner, declared_suggest_refusal, seed_cover_albums
-from support.cowriter_gateway import attach_cowriter_gateway
+from support.cowriter_gateway import attach_cowriter_gateway, held_session_id
 from support.image_files import png_bytes
-from support.session_ids import a_session_id
+from support.stored_sessions import a_session_id, reference_of, store_session
 from support.web_app import (
     make_authenticated_user,
     make_router_app,
@@ -40,7 +40,7 @@ from songmaker_cli.cover_suggestions import (
     request_cover_suggestions,
 )
 from songmaker_cli.covers import COVER_DIRNAME
-from songmaker_cli.db.models import Album, AlbumCoverSuggestion, AuditLog, Job, User, UserSession
+from songmaker_cli.db.models import Album, AlbumCoverSuggestion, AuditLog, Job, User
 from songmaker_cli.db.queries.albums import get_album
 from songmaker_cli.job_types import JobStatus, JobType
 
@@ -69,13 +69,10 @@ def _add_cover_job(
 
 
 def _add_live_session(session, user_id: str) -> str:
-    asking = UserSession(
-        id=a_session_id(), user_id=user_id,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-    )
-    session.add(asking)
-    session.flush()
-    return asking.id
+    session_id = a_session_id()
+    expires_at = datetime.now(timezone.utc) + timedelta(days=1)
+    store_session(session, user_id, session_id, expires_at=expires_at)
+    return session_id
 
 
 def _add_suggestion(
@@ -119,9 +116,9 @@ def test_cover_suggestion_request_owner_rejects_missing_and_foreign_albums(
     with factory() as session:
         alice = make_authenticated_user("alice")
         with pytest.raises(CoverSuggestionAlbumNotFoundError):
-            request_cover_suggestions(session, "missing", alice, session_id="any-session")
+            request_cover_suggestions(session, "missing", alice, session_key="any-session")
         with pytest.raises(CoverSuggestionAlbumNotFoundError):
-            request_cover_suggestions(session, "bob-album", alice, session_id="any-session")
+            request_cover_suggestions(session, "bob-album", alice, session_key="any-session")
 
 
 def _add_two_pending_suggestions(factory, audio_dir: Path) -> list[str]:
@@ -144,10 +141,12 @@ def test_cover_suggestion_request_owner_creates_one_job_and_keeps_pending_sugges
     with factory() as session:
         owner = album_owner(session)
         session_id = _add_live_session(session, owner.id)
-        job = request_cover_suggestions(session, "alice-album", owner, session_id=session_id)
+        job = request_cover_suggestions(
+            session, "alice-album", owner, session_key=reference_of(session_id),
+        )
 
         assert job.type == JobType.COVER
-        assert job.session_id == session_id
+        assert job.session_key == reference_of(session_id)
         assert job.album_id == "alice-album"
         assert sorted(
             suggestion.id for suggestion in session.query(AlbumCoverSuggestion)
@@ -164,7 +163,7 @@ def test_cover_suggestion_request_owner_rejects_an_active_job(
     with factory() as session:
         owner = album_owner(session)
         with pytest.raises(CoverSuggestionAlreadyRunningError):
-            request_cover_suggestions(session, "alice-album", owner, session_id="any-session")
+            request_cover_suggestions(session, "alice-album", owner, session_key="any-session")
 
 
 def test_an_eleventh_cover_suggestion_of_a_day_starts_a_job(cover_album_app) -> None:
@@ -218,15 +217,16 @@ def test_a_suggestion_from_a_browser_session_records_that_session_and_never_show
     cover_album_app: tuple[TestClient, object],
 ) -> None:
     client, factory = cover_album_app
-    with factory() as session:
-        [seeded_session_id] = [row.id for row in session.query(UserSession)]
+    seeded_session_id = held_session_id(client)
 
     response = client.post("/api/albums/alice-album/cover-suggestions")
 
     assert response.status_code == 200
     assert seeded_session_id not in response.text
+    assert reference_of(seeded_session_id) not in response.text
     with factory() as session:
-        assert session.get(Job, response.json()["id"]).session_id == seeded_session_id
+        asked_from = session.get(Job, response.json()["id"]).session_key
+    assert asked_from == reference_of(seeded_session_id)
 
 
 def test_suggest_with_a_hal_token_is_refused_and_creates_no_job(

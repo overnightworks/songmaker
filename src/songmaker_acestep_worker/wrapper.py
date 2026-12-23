@@ -82,7 +82,11 @@ from songmaker_acestep_worker.task_inputs import (
     InputPool,
     register_input_routes,
 )
-from songmaker_acestep_worker.task_results import register_result_routes, write_result_file
+from songmaker_acestep_worker.task_results import (
+    TASK_MISSING_DESCRIPTION,
+    register_result_routes,
+    write_result_file,
+)
 from songmaker_acestep_worker.task_store import TaskStore
 
 log = logging.getLogger(__name__)
@@ -153,13 +157,16 @@ async def create_gpu_hold_handover_task(
     token: str,
     *,
     train_epochs: int,
+    task_id: str | None = None,
 ) -> str | None:
     async with deps.gpu_hold_handover_lock:
         if token in deps.gpu_hold_handover_tokens:
             return None
         if not await gpu_hold_matches(deps.redis, deps.worker_id, token):
             return None
-        task_id = await deps.task_store.create("train_lora", train_epochs=train_epochs)
+        task_id = await deps.task_store.create(
+            "train_lora", task_id=task_id, train_epochs=train_epochs,
+        )
         deps.gpu_hold_handover_tokens.add(token)
         deps.gpu_hold_handover_tasks[token] = task_id
         return task_id
@@ -351,6 +358,14 @@ class _WorkerRoutes:
         )
         return TaskCreatedResponse(task_id=resources.task_id)
 
+    async def cancel_task(self, task_id: str) -> None:
+        snapshot = await self._deps.task_store.get(task_id)
+        if snapshot is None:
+            raise HTTPException(status_code=404, detail=f"Unknown task: {task_id}")
+        if snapshot.kind != "train_lora":
+            raise HTTPException(status_code=409, detail="Only a training can be cancelled")
+        await self._deps.task_store.request_cancel(task_id)
+
     async def download_model(self, req: DownloadModelRequest) -> TaskCreatedResponse:
         task_id = await start_download(
             self._deps.task_store,
@@ -487,6 +502,7 @@ async def _claim_training_handover(deps: WorkerDeps, request: TrainLoraRequest) 
         deps,
         request.hold_token,
         train_epochs=request.train_epochs,
+        task_id=None if request.task_id is None else str(request.task_id),
     )
     if task_id is None:
         raise HTTPException(
@@ -532,7 +548,11 @@ async def run_train_lora_with_cleanup(
         ),
     )
     try:
-        await _await_training_or_renewal(training_task, resources.renew_task)
+        await _await_training_renewal_or_cancel(
+            training_task,
+            resources.renew_task,
+            deps.task_store.cancel_requested(resources.task_id),
+        )
     finally:
         try:
             await _cancel_training_task(training_task)
@@ -554,18 +574,25 @@ async def _run_train_lora_then_release_samples(
         deps.input_pool.release_samples(samples)
 
 
-async def _await_training_or_renewal(
+async def _await_training_renewal_or_cancel(
     training_task: asyncio.Task[None],
     renew_task: asyncio.Task[None],
+    cancel_requested: asyncio.Event,
 ) -> None:
-    done, _ = await asyncio.wait(
-        {training_task, renew_task},
-        return_when=asyncio.FIRST_COMPLETED,
-    )
+    """Return with the training still running only on a requested cancel; the caller stops it."""
+    cancel_wait = asyncio.create_task(cancel_requested.wait())
+    try:
+        done, _ = await asyncio.wait(
+            {training_task, renew_task, cancel_wait},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+    finally:
+        cancel_wait.cancel()
     if renew_task in done:
         await _cancel_training_task(training_task)
         await renew_task
-    await training_task
+    if training_task.done():
+        await training_task
 
 
 async def _cancel_training_task(training_task: asyncio.Task[None]) -> None:
@@ -674,17 +701,31 @@ def _register_protected_routes(router: APIRouter, routes: _WorkerRoutes) -> None
         },
     )
     router.add_api_route("/download_model", routes.download_model, methods=["POST"])
+    _register_task_routes(router, routes)
+
+
+def _register_task_routes(router: APIRouter, routes: _WorkerRoutes) -> None:
     router.add_api_route(
         "/tasks/{task_id}",
         routes.get_task,
         methods=["GET"],
-        responses={404: {"description": "Task does not exist"}},
+        responses={404: {"description": TASK_MISSING_DESCRIPTION}},
     )
     router.add_api_route(
         "/tasks/{task_id}/stream",
         routes.stream_task,
         methods=["GET"],
-        responses={404: {"description": "Task does not exist"}},
+        responses={404: {"description": TASK_MISSING_DESCRIPTION}},
+    )
+    router.add_api_route(
+        "/tasks/{task_id}/cancel",
+        routes.cancel_task,
+        methods=["POST"],
+        status_code=204,
+        responses={
+            404: {"description": TASK_MISSING_DESCRIPTION},
+            409: {"description": "Task is not a training"},
+        },
     )
 
 

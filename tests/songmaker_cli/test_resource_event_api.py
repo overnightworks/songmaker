@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event as sqlalchemy_event
 from support.log_fields import logged_field_values
 from support.resource_event_world import _authenticated_clients, _collect, _create_event, _parse_sse
+from support.stored_sessions import end_session, stored_sessions
 from support.web_app import web_client
 
 import songmaker_cli.middleware.resource_stream_deadline as deadline_middleware
@@ -25,7 +26,7 @@ from songmaker_cli.constants import (
     RESOURCE_EVENT_STREAM_PATH,
     ResourceEventKind,
 )
-from songmaker_cli.db.models import Job, ResourceEvent, ResourceEventCursor, UserSession
+from songmaker_cli.db.models import Job, ResourceEvent, ResourceEventCursor
 from songmaker_cli.db.queries.resource_events import (
     list_resource_events_after,
 )
@@ -625,7 +626,8 @@ def test_each_reconnect_reauthenticates_an_ended_session(
     _install_finite_route_stream(monkeypatch)
     assert clients["alice"].get("/api/resource-events/stream").status_code == 200
     with factory() as session:
-        session.query(UserSession).filter_by(user_id=users["alice"]).delete()
+        for stored in stored_sessions(session, users["alice"]):
+            end_session(session, stored.key)
         session.commit()
     assert clients["alice"].get("/api/resource-events/stream").status_code == 401
 
