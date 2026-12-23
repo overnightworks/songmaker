@@ -680,7 +680,7 @@ def test_the_cover_a_turn_asks_for_belongs_to_the_session_of_that_turn(world):
     _drive_a_turn_in(world, world.stack.session)
 
     [job] = _cover_jobs(world)
-    assert job.session_id == reference_of(world.stack.session_id)
+    assert job.session_key == reference_of(world.stack.session_id)
 
 
 def test_a_turns_cover_keeps_its_session_when_another_session_of_the_person_ends(world):
@@ -695,9 +695,9 @@ def test_a_turns_cover_keeps_its_session_when_another_session_of_the_person_ends
             session.commit()
 
     delete(other_session.session_id)
-    assert _cover_jobs(world)[0].session_id == reference_of(world.stack.session_id)
+    assert _cover_jobs(world)[0].session_key == reference_of(world.stack.session_id)
     delete(world.stack.session_id)
-    assert _cover_jobs(world)[0].session_id is None
+    assert _cover_jobs(world)[0].session_key is None
 
 
 class _ContextWhoseCancelsAreLost:

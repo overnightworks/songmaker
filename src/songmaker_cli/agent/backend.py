@@ -18,7 +18,7 @@ import functools
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib.resources import files
 from typing import TYPE_CHECKING, Final, assert_never
 
@@ -86,7 +86,7 @@ class TurnCaller:
     """Whose turn it is and what the turn needs from the web app: its realm and its database."""
 
     app: FastAPI
-    session_id: str
+    session_key: str = field(repr=False)
     user: AuthenticatedUser
 
 
@@ -260,7 +260,7 @@ def _read_groups(caller: TurnCaller) -> frozenset[str]:
     app = caller.app
     found = current_groups(
         app.state.web_auth.relying_party,
-        caller.session_id,
+        caller.session_key,
         session_transaction=DatabaseSessionTransaction(app.state.ctx.db),
         config=installed_web_auth_config(app),
     )

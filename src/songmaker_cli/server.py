@@ -67,6 +67,7 @@ from songmaker_cli.health_api import compute_script_hashes
 from songmaker_cli.health_types import BackgroundLoopName, BackgroundLoopRegistry
 from songmaker_cli.lifecycle import (
     cleanup_expired_resource_events,
+    cleanup_sessions,
     fail_jobs_of_dead_owners,
     owner_gone_reaper_loop,
     owner_lapse_loop,
@@ -168,14 +169,11 @@ def start_background_loops(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    from songmaker_cli.db.queries.auth import delete_expired_sessions
     ctx: AppContext = app.state.ctx
     registry = ctx.background_loops
-    with ctx.db() as session:
-        deleted = delete_expired_sessions(session)
-        if deleted:
-            log.info("startup_sessions.cleaned", extra={"deleted_count": deleted})
-        session.commit()
+    deleted = cleanup_sessions(ctx)
+    if deleted:
+        log.info("startup_sessions.cleaned", extra={"deleted_count": deleted})
 
     await fail_jobs_of_dead_owners(ctx)
     await asyncio.to_thread(reconcile_reaped_cover_jobs, ctx.db, ctx.audio_dir)

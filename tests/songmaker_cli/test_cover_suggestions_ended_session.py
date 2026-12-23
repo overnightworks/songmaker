@@ -34,7 +34,7 @@ def test_cover_suggestion_request_owner_refuses_an_ended_session_without_job_or_
         owner = album_owner(session)
         with pytest.raises(CoverSuggestionSessionEndedError) as refusal:
             request_cover_suggestions(
-                session, "alice-album", owner, session_id=reference_of(_ENDED_SESSION_ID),
+                session, "alice-album", owner, session_key=reference_of(_ENDED_SESSION_ID),
             )
         session.rollback()
 
@@ -84,7 +84,7 @@ def test_the_co_writer_tool_reports_an_ended_session_as_a_tool_error(
     with factory() as session:
         outcome = execute_cowriter_tool(
             session, album_owner(session), "suggest_album_cover",
-            {"album_id": "alice-album"}, session_id=reference_of(_ENDED_SESSION_ID),
+            {"album_id": "alice-album"}, session_key=reference_of(_ENDED_SESSION_ID),
         )
 
     assert outcome.is_error is True
