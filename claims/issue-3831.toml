@@ -1,8 +1,0 @@
-claim_id = "efe43ad796c04124a761c1ac51b72833"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "07927260f687190c0a8f5889a83e94c4a60f54de"
-branch = "claude/issue-3831-take-design-v0-51-0"
-scope = ["frontend/e2e/language-render.spec.ts", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/catalogs", "frontend/src/lib/components/EditableTitle.svelte", "frontend/src/lib/components/PlayerBar.svelte", "frontend/src/lib/components/WorkerPoolPanel.svelte", "frontend/src/lib/components/share/SharedCollection.svelte", "frontend/src/lib/words", "pyproject.toml", "scripts/dead-exports.allow", "src/songmaker_cli/words.py", "uv.lock"]
-opened_commit = "902c4785600aec52a9a2ae3cfbaacfa117ae928b"
-whole_reason = "One kit pin move: the pins, their lockfiles and the render-language test that the new finding changes go together."
