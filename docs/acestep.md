@@ -264,13 +264,14 @@ After a Redis restart, and on the very first use, `acquire` returns None and a l
 
 A download job whose lock is lost (it lapsed, or Redis restarted) stops and fails as `download_lock_lost`, leaving the lock and label to the new holder. The transfer it started on the ACE-Step worker cannot be cancelled and runs to its end; the worker answers the new holder's request for the mode with that running task, so a second transfer of the mode never runs beside it.
 
-**Useful debug commands** (the test stack; on the platform run the same `redis-cli` calls in the Redis pod):
+**Useful debug commands** (the test stack, from the shell that booted it, with `SONGMAKER_SECRETS_DIR` set). Its Redis refuses anonymous clients, so `redis-cli` signs in as `app`, which may not run `KEYS`; the password travels in the environment, never on a command line. The live Redis is open: on the platform run the same `redis-cli` calls in the Redis pod without `--user app`.
 
 ```bash
-docker compose --project-directory . -f docker/docker-compose.test.yml exec redis redis-cli KEYS 'songmaker:acestep:*'
-docker compose --project-directory . -f docker/docker-compose.test.yml exec redis redis-cli GET 'songmaker:acestep:worker:acestep-worker-0'
-docker compose --project-directory . -f docker/docker-compose.test.yml exec redis redis-cli TTL 'songmaker:acestep:worker:acestep-worker-0'
-docker compose --project-directory . -f docker/docker-compose.test.yml exec redis redis-cli GET 'songmaker:acestep:download:xl-base'
+export REDISCLI_AUTH="$(cat "$SONGMAKER_SECRETS_DIR/redis-app-password")"
+docker compose --project-directory . -f docker/docker-compose.test.yml exec -e REDISCLI_AUTH redis redis-cli --user app --scan --pattern 'songmaker:acestep:*'
+docker compose --project-directory . -f docker/docker-compose.test.yml exec -e REDISCLI_AUTH redis redis-cli --user app GET 'songmaker:acestep:worker:acestep-worker-0'
+docker compose --project-directory . -f docker/docker-compose.test.yml exec -e REDISCLI_AUTH redis redis-cli --user app TTL 'songmaker:acestep:worker:acestep-worker-0'
+docker compose --project-directory . -f docker/docker-compose.test.yml exec -e REDISCLI_AUTH redis redis-cli --user app GET 'songmaker:acestep:download:xl-base'
 ```
 
 If a download appears stuck, check the `download:{mode}` key. It is only the label of the download lock (the job_id of the holder); deleting it releases nothing, and it reads only while the lock is held. The lock runs out within 15 seconds of a holder that stopped extending it, so a download whose holder crashed can be started again after that; its label then reads as no download.
@@ -379,9 +380,9 @@ On this Docker 29 host, the legacy `--gpus all` / Compose `deploy.resources.rese
 
 **"Worker won't register"** — `/health` returns 503. Check container logs for `worker_registration_attempt.failed`; its traceback names the cause. Verify the control plane URL is reachable from inside the worker container with `docker compose --project-directory . -f docker/docker-compose.test.yml exec songmaker-acestep-worker-0 curl -v http://songmaker-web:8080/health`. Verify the worker and the web container mount the same `internal-token` file content (a rotated file reaches them only after a recreate). The retry loop never gives up — fix the root cause and the next backoff tick will succeed.
 
-**"Jobs fail with an init error"** — a child without its LM no longer stays up serving that error: the worker exits with code 75 and retries the failed load when the platform restarts it (see [Restart procedure](#restart-procedure)). If takes keep failing, the LM cannot initialise (VRAM held by another process, a missing LM checkpoint): read `acestep_reason` in `GET /health/details` first (`lm_init_failed` means this loop), then check the key with `redis-cli GET 'songmaker:acestep:lm-failure:{worker_id}'`, the restart count above and the container log's last lines, fix the cause, and the next restart comes online by itself.
+**"Jobs fail with an init error"** — a child without its LM no longer stays up serving that error: the worker exits with code 75 and retries the failed load when the platform restarts it (see [Restart procedure](#restart-procedure)). If takes keep failing, the LM cannot initialise (VRAM held by another process, a missing LM checkpoint): read `acestep_reason` in `GET /health/details` first (`lm_init_failed` means this loop), then check the key `songmaker:acestep:lm-failure:{worker_id}` with a `GET` as in the debug commands above, the restart count above and the container log's last lines, fix the cause, and the next restart comes online by itself.
 
-**"Download stalls"** — check the download label: `docker compose --project-directory . -f docker/docker-compose.test.yml exec redis redis-cli GET 'songmaker:acestep:download:{mode}'`. Cross-reference the value (a job_id) with the job's status in the admin UI. A label reads only while the lock is held, and the lock runs out within 15 seconds of a holder that stopped extending it, so nothing needs deleting by hand; a label without a live lock means nothing.
+**"Download stalls"** — check the download label with a `GET` of `songmaker:acestep:download:{mode}` as in the debug commands above. Cross-reference the value (a job_id) with the job's status in the admin UI. A label reads only while the lock is held, and the lock runs out within 15 seconds of a holder that stopped extending it, so nothing needs deleting by hand; a label without a live lock means nothing.
 
 **"Load fails with CapacityError"** — two distinct messages, both actionable. If the worker has models loaded, the message names the loaded/pinned/in-use sets and how much VRAM is already in use (measured or, without a reader, estimated from declared sizes); if the in-use set is non-empty, wait for those generations to finish; if it's all pinned, unpin one explicitly. If the worker has **nothing** loaded and still can't fit the request, the message says so explicitly — VRAM outside this cache's tracking (a stray process, an unreleased subprocess) is holding the GPU; check `nvidia-smi` on the worker host before retrying. The Worker Pool card's per-mode buttons make the first case directly actionable; the second needs a host-level check.
 

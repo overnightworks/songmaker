@@ -27,8 +27,10 @@ services:
         condition: service_healthy
     secrets:
       - songmaker_internal_token
+      - source: redis_gpu_worker_password
+        target: redis_password
     environment:
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://gpu-worker@redis:6379/0
       SONGMAKER_INTERNAL_TOKEN_FILE: /run/secrets/songmaker_internal_token
       CONTROL_PLANE_URL: http://songmaker-web:8080
       AUDIO_DIR: /app/data/audio

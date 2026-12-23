@@ -215,7 +215,7 @@ test, or a describe whose every test belongs to one shell, carries
 `ONLY_IN_SHELL.desktop` or `ONLY_IN_SHELL.mobile` from
 `frontend/e2e/helpers.ts`, and the other shell's project leaves it out.
 
-A third project, `webkit`, runs only `offline-route-load.spec.ts`, in its own job leg with WebKit installed: WebKit keeps the failed fetch of a preloaded route chunk as its answer, so a section opened offline stays on the error page after reconnect unless the error page fetches the chunks again, which neither Chromium project can show. The other specs stay in Chromium, where the 8-shard matrix runs them.
+A third project, `webkit`, runs only `offline-route-load.spec.ts`, in its own job leg: WebKit keeps the failed fetch of a preloaded route chunk as its answer, so a section opened offline stays on the error page after reconnect unless the error page fetches the chunks again, which neither Chromium project can show. The other specs stay in Chromium, where the 8-shard matrix runs them. That leg installs no browser: it starts the `playwright-webkit` service of the test stack, Playwright's own image with WebKit and its system libraries, and the tests on the runner connect to its server (`PW_TEST_CONNECT_WS_ENDPOINT`) and carry the browser's loopback requests to the app (`PW_TEST_CONNECT_EXPOSE_NETWORK`), so reports and coverage are written on the runner as in every leg. The image's version follows `@playwright/test`: `scripts/check_pinned_images_match.py` fails when they differ, and the tag and digest in `docker/docker-compose.test.yml` move in the pull request that moves the package.
 
 What a flow proves that a unit test cannot: the album pick really plays (the
 transport offers Pause, not Retry), Now Playing opens on the judged take, a
@@ -255,7 +255,10 @@ request budget per shell.
   (`stubIdentityProvider`), and a real login is proven live, not in CI. The
   stack's `OIDC_ISSUER` names an issuer that never answers and its client secret
   is a throwaway file (`KEYCLOAK_CLIENT_SECRET_FILE`), as is the gateway key
-  (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The spec's numbers live in `frontend/e2e/README.md`.
+  (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The stack's Redis
+  refuses anonymous clients, with a throwaway users file and passwords for `app`
+  and `gpu-worker`; the live Redis is open. The spec's numbers live in
+  `frontend/e2e/README.md`.
 - **Sign-in routes run against webauth's fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
   drives `/auth/start`, `/auth/callback` and `/logout` (webauth's routes) through the real
   relying party; only the token request and the key set come from `webauth.testing.FakeIssuer`,
@@ -317,7 +320,8 @@ scripts/voices_e2e_probe.sh
 ```
 
 The fake worker uses the same internal worker registration, Redis heartbeat,
-GPU-hold, task-SSE, and adapter-result contracts as the ACE-Step worker. It
+GPU-hold, task-SSE, and adapter-result contracts as the ACE-Step worker, and
+signs in to Redis as `gpu-worker` like it. It
 only replaces model training and generation output; worker, job, and database
 handling remain in the application. The two S5 occupancy jobs target one
 dedicated song/version whose existing prompt exactly equals

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import textwrap
 import urllib.error
+from collections.abc import Callable
 from pathlib import Path
 
 import check_pinned_images_match as checker
@@ -15,6 +17,8 @@ DRIFTED_POSTGRES_PIN = "postgres:16.16-alpine@sha256:" + "b" * 64
 DRIFTED_REDIS_PIN = "redis:7.4.13-alpine@sha256:" + "d" * 64
 GARAGE_PIN = "dxflrs/garage:v2.5.0@sha256:" + "1" * 64
 DRIFTED_GARAGE_PIN = "dxflrs/garage:v2.6.0@sha256:" + "2" * 64
+PLAYWRIGHT_VERSION = "1.64.1"
+PLAYWRIGHT_PIN = f"mcr.microsoft.com/playwright:v{PLAYWRIGHT_VERSION}-noble@sha256:" + "3" * 64
 
 
 def _write_compose(
@@ -22,9 +26,15 @@ def _write_compose(
     postgres_image: str | None,
     redis_image: str | None,
     garage_image: str | None = GARAGE_PIN,
+    playwright_image: str | None = PLAYWRIGHT_PIN,
 ) -> Path:
     path = directory / "docker-compose.test.yml"
-    images = {"redis": redis_image, "postgres": postgres_image, "garage": garage_image}
+    images = {
+        "redis": redis_image,
+        "postgres": postgres_image,
+        "garage": garage_image,
+        "playwright-webkit": playwright_image,
+    }
     path.write_text(
         "services:\n"
         + "".join(
@@ -58,11 +68,22 @@ def _write_workflow(directory: Path, postgres_image: str, redis_image: str) -> P
     return path
 
 
+def _check(
+    compose: Path,
+    workflow: Path,
+    platform_fetch: Callable[[str], str] | None = None,
+    playwright_version: str = PLAYWRIGHT_VERSION,
+) -> int:
+    package = compose.parent / "package.json"
+    package.write_text(json.dumps({"devDependencies": {"@playwright/test": playwright_version}}))
+    return checker.run(compose, workflow, package, platform_fetch)
+
+
 def test_equal_pins_pass(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
 
-    assert checker.run(compose, workflow) == 0
+    assert _check(compose, workflow) == 0
     assert capsys.readouterr().err == ""
 
 
@@ -94,9 +115,46 @@ def test_drifting_pins_fail_and_name_both_values(
     compose = _write_compose(tmp_path, *compose_images)
     workflow = _write_workflow(tmp_path, *workflow_images)
 
-    assert checker.run(compose, workflow) == 1
+    assert _check(compose, workflow) == 1
     message = capsys.readouterr().err
     assert all(image in message for image in {*compose_images} ^ {*workflow_images})
+
+
+@pytest.mark.parametrize(
+    ("image", "package_version"),
+    [
+        pytest.param(PLAYWRIGHT_PIN, "1.64.2", id="package_moved_without_the_image"),
+        pytest.param(
+            PLAYWRIGHT_PIN.replace("v1.64.1", "v1.65.0"),
+            PLAYWRIGHT_VERSION,
+            id="image_moved_without_the_package",
+        ),
+    ],
+)
+def test_a_browser_image_of_another_version_than_the_package_fails_and_names_both_places(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    image: str,
+    package_version: str,
+) -> None:
+    compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN, playwright_image=image)
+    workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
+
+    assert _check(compose, workflow, playwright_version=package_version) == 1
+    message = capsys.readouterr().err
+    assert all(
+        part in message for part in (compose.name, image, "package.json", package_version)
+    )
+
+
+def test_a_compose_file_without_the_browser_server_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN, playwright_image=None)
+    workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
+
+    assert _check(compose, workflow) == 1
+    assert "no 'playwright-webkit' service image" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -117,7 +175,7 @@ def test_missing_ci_service_fails(
         f"    services:\n      {declared}:\n        image: {declared_image}\n"
     )
 
-    assert checker.run(compose, workflow) == 1
+    assert _check(compose, workflow) == 1
     assert f"'{missing}'" in capsys.readouterr().err
 
 
@@ -146,7 +204,7 @@ def test_platform_leg_passes_when_tags_match_whatever_the_digest(tmp_path: Path)
         POSTGRES_PIN.replace("a" * 64, "e" * 64), REDIS_PIN.replace("c" * 64, "f" * 64)
     )
 
-    assert checker.run(compose, workflow, manifests.__getitem__) == 0
+    assert _check(compose, workflow, manifests.__getitem__) == 0
 
 
 @pytest.mark.parametrize(
@@ -189,7 +247,7 @@ def test_platform_leg_fails_when_the_platform_runs_another_tag(
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
     manifests = _platform_manifests(*platform_images)
 
-    assert checker.run(compose, workflow, manifests.__getitem__) == 1
+    assert _check(compose, workflow, manifests.__getitem__) == 1
     assert f"{drifted_service} differs from the platform" in capsys.readouterr().err
 
 
@@ -199,7 +257,7 @@ def test_platform_leg_fails_when_the_manifest_names_no_image(
     compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
 
-    assert checker.run(compose, workflow, lambda _path: "kind: Namespace\n") == 1
+    assert _check(compose, workflow, lambda _path: "kind: Namespace\n") == 1
     assert "no 'postgres' image" in capsys.readouterr().err
 
 
@@ -223,7 +281,7 @@ def test_platform_leg_fails_with_one_message_when_the_compose_file_lacks_a_servi
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
     manifests = _platform_manifests(POSTGRES_PIN, REDIS_PIN)
 
-    assert checker.run(compose, workflow, manifests.__getitem__) == 1
+    assert _check(compose, workflow, manifests.__getitem__) == 1
     assert capsys.readouterr().err.count(f"no '{omitted_service}' service image") == 1
 
 
@@ -244,7 +302,7 @@ def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
     def unreachable(_path: str) -> str:
         raise failure
 
-    assert checker.run(compose, workflow, unreachable) == 1
+    assert _check(compose, workflow, unreachable) == 1
     messages = capsys.readouterr().err.splitlines()
     assert len(messages) == len(checker.PLATFORM_MANIFESTS)
     assert all("name resolution failed" in message for message in messages)
