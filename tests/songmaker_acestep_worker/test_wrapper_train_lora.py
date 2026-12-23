@@ -7,7 +7,6 @@ assert event ordering."""
 from __future__ import annotations
 
 import asyncio
-import shutil
 import threading
 from pathlib import Path
 

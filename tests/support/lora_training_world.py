@@ -110,6 +110,35 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
     )
 
 
+def _training_http_client(
+    submitted_requests: list | None, load_model_refusal: tuple[int, str] | None,
+) -> AsyncMock:
+    """The HTTP client of a worker that admits a training, or refuses its ``/load_model``."""
+    submit = AsyncMock()
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.json = MagicMock(return_value={"task_id": "t-1"})
+
+    async def post(*args, **kwargs):
+        if submitted_requests is not None:
+            submitted_requests.append((args[0], kwargs.get("json")))
+        if load_model_refusal is not None and args[0].endswith("/load_model"):
+            status, detail = load_model_refusal
+            return httpx.Response(
+                status, json={"detail": detail}, request=httpx.Request("POST", args[0]),
+            )
+        if args[0].endswith("/gpu_hold/reserve"):
+            response.json = MagicMock(return_value={"token": "hold-token"})
+        elif args[0].endswith("/tasks/train_lora"):
+            response.json = MagicMock(return_value={"task_id": "t-1"})
+        return response
+
+    submit.post = AsyncMock(side_effect=post)
+    submit.__aenter__ = AsyncMock(return_value=submit)
+    submit.__aexit__ = AsyncMock(return_value=None)
+    return submit
+
+
 def patch_worker_calls(
     adapter_dir: str,
     *,
@@ -125,28 +154,7 @@ def patch_worker_calls(
 
     @contextmanager
     def _cm():
-        submit = AsyncMock()
-        response = MagicMock()
-        response.raise_for_status = MagicMock()
-        response.json = MagicMock(return_value={"task_id": "t-1"})
-
-        async def post(*args, **kwargs):
-            if submitted_requests is not None:
-                submitted_requests.append((args[0], kwargs.get("json")))
-            if load_model_refusal is not None and args[0].endswith("/load_model"):
-                status, detail = load_model_refusal
-                return httpx.Response(
-                    status, json={"detail": detail}, request=httpx.Request("POST", args[0]),
-                )
-            if args[0].endswith("/gpu_hold/reserve"):
-                response.json = MagicMock(return_value={"token": "hold-token"})
-            elif args[0].endswith("/tasks/train_lora"):
-                response.json = MagicMock(return_value={"task_id": "t-1"})
-            return response
-
-        submit.post = AsyncMock(side_effect=post)
-        submit.__aenter__ = AsyncMock(return_value=submit)
-        submit.__aexit__ = AsyncMock(return_value=None)
+        submit = _training_http_client(submitted_requests, load_model_refusal)
 
         async def async_events(*_a, **_kw):
             async for ev_type, data in events(*_a, **_kw):
