@@ -103,8 +103,9 @@ dev = [
     "imageio-ffmpeg>=0.8,<1",
     # Reads the workflow and Compose files the tests and image-pin check assert on.
     "pyyaml>=6.0,<7",
-    # Brings the catalog generator `design-catalogs`; installed in CI and local checks only,
-    # never in an image.
+    # Brings the catalog generator `design-catalogs`; the git tag pin builds the package from source,
+    # installed in CI and local checks only, never in an image. Dependabot's uv job cannot read a
+    # release asset address, so the pin is not the release wheel.
     "overnightworks-design[catalogs]",
 ]
 
@@ -153,7 +154,7 @@ overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", ta
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.111.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.22.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
-overnightworks-design = { url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.54.1" }
 
 # ---------------------------------------------------------------
 # Tool configuration
