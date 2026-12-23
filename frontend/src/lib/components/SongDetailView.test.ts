@@ -38,6 +38,7 @@ import {
 	setDraftLyrics,
 	setDraftPrompt
 } from '#lib/stores/editor.ts';
+import { historyComesToRest } from '#lib/history/historyController.ts';
 import { activeJobs, generationFailures } from '#lib/stores/jobs.ts';
 import {
 	detailTab,
@@ -1176,14 +1177,15 @@ describe('song header album rail', () => {
 		songList.set(songs);
 		selectedSongId.set('s1');
 		const cleanup = initNavigation();
-		selectSong('s1');
+		await selectSong('s1');
 		navigateToSongTab('takes');
+		await historyComesToRest();
 		const before = { length: historyLength(), index: historyEntry().index };
 		const target = await renderView();
 		const next = neighborButton(target, 'songHeader.next');
 		if (!next) throw new Error('Expected next');
 		next.click();
-		await tick();
+		await historyComesToRest();
 		expect({ length: historyLength(), index: historyEntry().index }).toEqual(before);
 		expect(get(selectedSongId)).toBe('s-last');
 		expect(get(detailTab)).toBe('takes');
