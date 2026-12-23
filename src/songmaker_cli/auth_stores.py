@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from webauth.ports import (
     AccountEventKind,
+    AccountTheme,
     AuditSink,
     SessionRecordStore,
     SessionSummary,
@@ -36,6 +37,7 @@ from songmaker_cli.db.queries.auth import (
     prune_overflow_sessions,
     record_audit,
     renew_session,
+    replace_session_account_theme,
     replace_session_refresh_token,
     session_summary_rows,
     set_user_kind,
@@ -117,10 +119,11 @@ class DatabaseSessionRecordStore(SessionRecordStore):
         refresh_token: SecretStr | None,
         id_token: SecretStr | None,
         account_language: str | None,
+        account_theme: AccountTheme | None,
     ) -> UserSession:
         record = create_session(
             self.session, user_id, expires_at, refresh_token, id_token, account_language,
-            session_id=session_id,
+            account_theme, session_id=session_id,
         )
         record.created_at = now
         self.session.flush()
@@ -134,6 +137,9 @@ class DatabaseSessionRecordStore(SessionRecordStore):
 
     def replace_refresh_token(self, session_id: str, *, refresh_token: SecretStr) -> bool:
         return replace_session_refresh_token(self.session, session_id, refresh_token)
+
+    def replace_account_theme(self, session_id: str, *, account_theme: AccountTheme | None) -> bool:
+        return replace_session_account_theme(self.session, session_id, account_theme)
 
     def delete(self, session_id: str) -> None:
         delete_session(self.session, session_id)
@@ -150,6 +156,7 @@ class DatabaseSessionRecordStore(SessionRecordStore):
                 started_at=row.created_at,
                 expires_at=row.expires_at,
                 account_language=row.account_language,
+                account_theme=AccountTheme.read(row.account_theme),
                 holds_refresh_token=row.holds_refresh_token,
                 holds_id_token=row.holds_id_token,
             )

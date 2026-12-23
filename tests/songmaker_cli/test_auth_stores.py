@@ -17,6 +17,7 @@ from webauth.ports import (
     AccountEvent,
     AccountEventKind,
     AccountKind,
+    AccountTheme,
     AuditSink,
     SessionRecordStore,
     StoreUnavailableError,
@@ -164,7 +165,7 @@ def test_a_session_is_stored_with_the_instants_it_is_given(accounts, sessions) -
 
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=created, expires_at=expires,
-        refresh_token=None, id_token=None, account_language=None,
+        refresh_token=None, id_token=None, account_language=None, account_theme=None,
     )
     loaded = sessions.load(record.id)
 
@@ -177,7 +178,7 @@ def test_a_session_without_a_refresh_token_answers_none(accounts, sessions) -> N
     accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None,
+        refresh_token=None, id_token=None, account_language=None, account_theme=None,
     )
 
     assert sessions.load(record.id).refresh_token is None
@@ -189,7 +190,7 @@ def test_a_stored_refresh_token_is_returned_secret_and_kept_out_of_the_repr(
     accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=SecretStr("rt-one"), id_token=None, account_language=None,
+        refresh_token=SecretStr("rt-one"), id_token=None, account_language=None, account_theme=None,
     )
     session.commit()
     session.expire_all()
@@ -212,6 +213,7 @@ def test_a_failed_session_insert_raises_without_the_refresh_token_in_the_traceba
             sessions.create(
                 "no-such-account", session_id=a_session_id(), now=opened_at, expires_at=expires_at,
                 refresh_token=refresh_token, id_token=None, account_language=None,
+                account_theme=None,
             )
 
     formatted = "".join(traceback.format_exception(failure.value))
@@ -222,7 +224,7 @@ def test_replacing_a_refresh_token_updates_only_an_existing_session(accounts, se
     accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=SecretStr("rt-one"), id_token=None, account_language=None,
+        refresh_token=SecretStr("rt-one"), id_token=None, account_language=None, account_theme=None,
     )
 
     assert sessions.replace_refresh_token(record.id, refresh_token=SecretStr("rt-two")) is True
@@ -239,7 +241,7 @@ def test_a_session_without_an_id_token_answers_none(accounts, sessions) -> None:
     accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None,
+        refresh_token=None, id_token=None, account_language=None, account_theme=None,
     )
 
     assert sessions.load(record.id).id_token is None
@@ -254,7 +256,7 @@ def test_a_stored_id_token_is_returned_whole_secret_and_kept_out_of_the_repr(
     fake_token = "fake-id-token-" + "x" * (length - 14)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(), refresh_token=None,
-        id_token=SecretStr(fake_token), account_language=None,
+        id_token=SecretStr(fake_token), account_language=None, account_theme=None,
     )
     session.commit()
     session.expire_all()
@@ -272,12 +274,28 @@ def test_a_session_returns_the_account_language_it_was_created_with(
     accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(), refresh_token=None,
-        id_token=None, account_language=account_language,
+        id_token=None, account_language=account_language, account_theme=None,
     )
     session.commit()
     session.expire_all()
 
     assert sessions.load(record.id).account_language == account_language
+
+
+def test_a_stored_theme_this_version_does_not_know_reads_as_no_choice(
+    accounts, sessions, session,
+) -> None:
+    accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
+    record = sessions.create(
+        _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
+        refresh_token=None, id_token=None, account_language=None, account_theme=AccountTheme.DARK,
+    )
+    session.execute(text("UPDATE user_sessions SET account_theme = 'sepia'"))
+    session.expire_all()
+
+    (summary,) = sessions.summaries_for_user(_SUBJECT)
+
+    assert (sessions.load(record.id).account_theme, summary.account_theme) == (None, None)
 
 
 def test_renewal_and_refresh_rotation_leave_the_id_token_unchanged(accounts, sessions) -> None:
@@ -286,7 +304,7 @@ def test_renewal_and_refresh_rotation_leave_the_id_token_unchanged(accounts, ses
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(1),
         refresh_token=SecretStr("rt-one"), id_token=SecretStr("fake-id-token"),
-        account_language=None,
+        account_language=None, account_theme=None,
     )
 
     sessions.touch(record.id, expires_at=_later(5))
@@ -309,7 +327,7 @@ def test_a_failed_session_insert_raises_without_the_id_token_in_the_traceback(
             sessions.create(
                 "no-such-account", session_id=a_session_id(), now=creation_time,
                 expires_at=expires_at, refresh_token=None, id_token=id_token,
-                account_language=None,
+                account_language=None, account_theme=None,
             )
 
     assert "fake-id-token-in-a-failed-insert" not in "".join(
@@ -325,7 +343,7 @@ def test_touching_a_session_writes_the_given_expiry(accounts, sessions) -> None:
     accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
     record = sessions.create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(1),
-        refresh_token=None, id_token=None, account_language=None,
+        refresh_token=None, id_token=None, account_language=None, account_theme=None,
     )
     renewed = _later(5)
 
@@ -342,7 +360,7 @@ def test_touch_does_not_recreate_an_absent_session(accounts, sessions, removal: 
     if removal != "missing":
         session_id = sessions.create(
             _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-            refresh_token=None, id_token=None, account_language=None,
+            refresh_token=None, id_token=None, account_language=None, account_theme=None,
         ).id
         if removal == "deleted":
             sessions.delete(session_id)
@@ -362,7 +380,7 @@ def test_deleting_a_users_sessions_removes_all_of_them(accounts, sessions, sessi
     for _ in range(2):
         sessions.create(
             _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-            refresh_token=None, id_token=None, account_language=None,
+            refresh_token=None, id_token=None, account_language=None, account_theme=None,
         )
 
     assert sessions.delete_for_user(_SUBJECT) == 2
@@ -377,7 +395,7 @@ def test_pruning_keeps_only_the_newest_sessions(accounts, sessions, keep_newest:
         sessions.create(
             _SUBJECT, session_id=a_session_id(), now=base + timedelta(seconds=index),
             expires_at=_later(),
-            refresh_token=None, id_token=None, account_language=None,
+            refresh_token=None, id_token=None, account_language=None, account_theme=None,
         ).id
         for index in range(3)
     ]
@@ -469,7 +487,7 @@ def test_a_kind_change_becomes_an_update_line_naming_both_kinds(audit, session) 
         pytest.param(
             lambda s: DatabaseSessionRecordStore(s).create(
                 _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-                refresh_token=None, id_token=None, account_language=None,
+                refresh_token=None, id_token=None, account_language=None, account_theme=None,
             ),
             id="creating a session",
         ),
@@ -497,7 +515,7 @@ def test_no_store_write_survives_the_endpoints_rollback(session, write) -> None:
     )
     DatabaseSessionRecordStore(session).create(
         _SUBJECT, session_id=a_session_id(), now=_later(0), expires_at=_later(),
-        refresh_token=None, id_token=None, account_language=None,
+        refresh_token=None, id_token=None, account_language=None, account_theme=None,
     )
     session.commit()
     before = _StoredRows.of(session)
@@ -599,7 +617,7 @@ def _store_two_sessions(pg_factory) -> tuple[str, str]:
         for session_id in (first, second):
             DatabaseSessionRecordStore(setup).create(
                 _SUBJECT, session_id=session_id, now=_later(0), expires_at=_later(),
-                refresh_token=None, id_token=None, account_language=None,
+                refresh_token=None, id_token=None, account_language=None, account_theme=None,
             )
         setup.commit()
     return first, second

@@ -150,7 +150,7 @@ explicit = true
 torch = { index = "pytorch-cpu" }
 torchaudio = { index = "pytorch-cpu" }
 torchcodec = { index = "pytorch-cpu" }
-overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.60.0" }
+overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.62.0" }
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.111.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.22.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }

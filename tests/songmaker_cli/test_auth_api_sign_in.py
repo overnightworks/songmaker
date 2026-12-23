@@ -707,6 +707,26 @@ def test_a_sign_in_keeps_the_id_token_in_the_session_row_and_sets_only_the_sessi
     )}
 
 
+@pytest.mark.parametrize(
+    ("claimed", "stored"),
+    [
+        pytest.param({"theme": "dark"}, "dark", id="the claim is kept"),
+        pytest.param({"theme": "light"}, "light", id="either choice is kept"),
+        pytest.param({}, None, id="without the claim the session has no choice"),
+    ],
+)
+def test_a_sign_in_keeps_the_theme_of_the_id_token_in_the_session_row(
+    oidc_world: World, claimed: dict[str, object], stored: str | None,
+) -> None:
+    person = _member()
+
+    response = oidc_world.callback(person, oidc_world.start(), claims=person.claims | claimed)
+
+    assert response.status_code == 303
+    with oidc_world.factory() as session:
+        assert session.query(UserSession).one().account_theme == stored
+
+
 def test_the_id_token_is_in_no_log_and_no_url_of_the_sign_in_and_the_sign_out(
     oidc_world: World, caplog,
 ) -> None:

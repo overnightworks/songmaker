@@ -81,6 +81,7 @@ def _seed(session, config: WebAuthConfig, entry: dict[str, str]) -> dict[str, st
         refresh_token=None,
         id_token=SecretStr(f"e2e-id-token-{user.username}"),
         account_language=None,
+        account_theme=None,
     )
     cookie = session_cookie(record.id, config)
     return {

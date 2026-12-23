@@ -1132,9 +1132,9 @@ through the `webauth.ports` protocols, implemented in
 `songmaker_cli/auth_stores.py` over `db/queries/auth.py`:
 `DatabaseSubjectUserStore` (an account is keyed by the Keycloak subject;
 `create_for_subject`, exact `get`, `set_role`), `DatabaseSessionRecordStore`
-(`create(user_id, now=, expires_at=, refresh_token=, id_token=, account_language=)`, `touch(expires_at=)` and
-`replace_refresh_token`, which each return whether exactly one existing row was
-updated; a missing row is refused, never recreated; `load` takes no row lock)
+(`create(user_id, now=, expires_at=, refresh_token=, id_token=, account_language=, account_theme=)`,
+`touch(expires_at=)`, `replace_refresh_token` and `replace_account_theme`, which each return whether
+exactly one existing row was updated; a missing row is refused, never recreated; `load` takes no row lock)
 and `DatabaseAuditSink`, which maps the library's account events (creation, role
 change) to audit rows without a person. No store commits: the endpoint owns its
 business transaction. `current_user` (`auth_dependencies.get_current_user`) opens its own short
