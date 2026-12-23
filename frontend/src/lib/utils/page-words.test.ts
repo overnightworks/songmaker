@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { messageFromWire } from '#lib/test-utils/wire-message.ts';
 import { pageParts, pageText, messageText } from '#lib/utils/page-words.ts';
 import { words } from '#lib/words/en.ts';
 import { languages, loadWords, sourceLanguage } from '#lib/words/index.ts';
@@ -51,7 +52,7 @@ describe('messageText', () => {
 
 	it('reports the key the page has no words for', () => {
 		const report = vi.spyOn(console, 'error').mockImplementation(() => {});
-		expect(messageText({ key: 'jobWait.retired', values: {} })).toBeNull();
+		expect(messageText(messageFromWire('jobWait.retired'))).toBeNull();
 		expect(report).toHaveBeenCalledWith(expect.stringContaining('jobWait.retired'));
 		report.mockRestore();
 	});
@@ -62,7 +63,7 @@ describe('messageText', () => {
 		{ key: '__proto__', why: 'the name is the prototype, not an entry' },
 		{ key: 'newPlace.heading', why: 'the entry is a marked sentence, not text' }
 	])('gives null when $why', ({ key }) => {
-		expect(messageText({ key, values: { library: 'Library' } })).toBeNull();
+		expect(messageText(messageFromWire(key))).toBeNull();
 	});
 });
 

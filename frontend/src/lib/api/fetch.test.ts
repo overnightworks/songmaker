@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { Message } from '#lib/words/index.ts';
+import { messageFromWire } from '#lib/test-utils/wire-message.ts';
 
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
@@ -211,9 +213,9 @@ describe('apiFetch error detail', () => {
 });
 
 describe('a refusal that names a catalog key', () => {
-	const archived = { key: 'takeRefusal.archived', values: {} };
+	const archived: Message = { key: 'takeRefusal.archived', values: {} };
 
-	function refused(refusal: { key: string; values: Record<string, string> } | null) {
+	function refused(refusal: Message | null) {
 		return new ApiError(409, 'Sentence of the server', '/api/x', null, '', null, null, refusal);
 	}
 
@@ -246,7 +248,7 @@ describe('a refusal that names a catalog key', () => {
 	});
 
 	it("is shown with the refusal's values in the gaps", () => {
-		const refusal = { key: 'modelRefusal.unavailable', values: { model: 'turbo' } };
+		const refusal: Message = { key: 'modelRefusal.unavailable', values: { model: 'turbo' } };
 
 		expect(describeFailure(refused(refusal), 'Fallback')).toBe(
 			words['modelRefusal.unavailable']({ model: 'turbo' })
@@ -257,7 +259,7 @@ describe('a refusal that names a catalog key', () => {
 		const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		onTestFinished(() => logged.mockRestore());
 
-		expect(describeFailure(refused({ key: 'takeRefusal.gone', values: {} }), 'Fallback')).toBe(
+		expect(describeFailure(refused(messageFromWire('takeRefusal.gone')), 'Fallback')).toBe(
 			'Fallback'
 		);
 
