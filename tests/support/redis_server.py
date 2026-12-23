@@ -10,14 +10,13 @@ import re
 import secrets
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from pydantic import SecretStr
 from redis import Redis
 from redis.exceptions import AuthenticationError
-from support.repository_root import REPOSITORY_ROOT
+from support.redis_users import rules_by_user
 from tandem.testing import aged_epoch
 
 from songmaker_cli.acestep_state import GPU_HOLD_KEY_PREFIX
@@ -27,7 +26,6 @@ REDIS_SERVER_VARIABLE = "TEST_REDIS_URL"
 WITHOUT_XDIST = "master"
 XDIST_WORKER = re.compile(r"gw(\d+)")
 CONNECT_TIMEOUT_SECONDS = 5
-RULES_FILE = REPOSITORY_ROOT / "docker" / "redis" / "users.acl"
 
 
 def configured_redis_url(environment: Mapping[str, str]) -> str:
@@ -90,12 +88,6 @@ def lose_everything(redis_url: str) -> None:
     """What a Redis restart does to the keys."""
     with Redis.from_url(redis_url) as server:
         server.flushdb()
-
-
-def rules_by_user(users_file: Path = RULES_FILE) -> dict[str, list[str]]:
-    """The rules of each line of a users file, by default ``docker/redis/users.acl``."""
-    lines = (line.split() for line in users_file.read_text().splitlines())
-    return {name: rules for _keyword, name, *rules in lines}
 
 
 @dataclass(frozen=True)
