@@ -1,8 +1,0 @@
-claim_id = "ad29ae5b215f4c3c84eb9f3fbfc53828"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "99e9ad62b8c45a6c02f18d6eb0c960518ef3c52f"
-branch = "claude/issue-3889-dependabot-reads-songmaker-s-python-pack"
-scope = ["docs/security.md", "frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "uv.lock"]
-opened_commit = "cb524c8a350f96e9e9f6d0ccc9e9b8fef9e191e4"
-whole_reason = "One version move of one package: both pins, their lockfiles and the one sentence that names its form."
