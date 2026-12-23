@@ -534,6 +534,8 @@
 			flex-direction: column;
 			align-items: stretch;
 			min-height: 100%;
+			margin-inline: calc(-1 * var(--settings-content-padding));
+			padding-inline: var(--settings-content-padding);
 		}
 
 		.page > .upload-area {

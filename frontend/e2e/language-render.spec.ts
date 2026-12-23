@@ -33,10 +33,6 @@ const allowedOverflows = [
 	{
 		selector: 'button.rail-collapse',
 		reason: "the collapse tab hangs over the rail's right edge, on the page beside the rail"
-	},
-	{
-		selector: '.page > .upload-area',
-		reason: "the phone's upload bar reaches through the settings padding to the screen's edges"
 	}
 ];
 
