@@ -596,37 +596,6 @@ export interface PresetUpdateRequest {
 	is_default?: boolean | null;
 }
 
-export interface QueueStreamManifest {
-	snapshot_id: string;
-	stream_url: string;
-	expires_at: string;
-	total_duration: number;
-	tracks: QueueStreamTrackItem[];
-	windowed: boolean;
-	skipped: LibraryPoolSkipItem[];
-	skipped_complete: boolean;
-}
-
-export interface QueueStreamTrackItem {
-	key: string;
-	index: number;
-	entry_id: string | null;
-	generation_id: string;
-	song_id: string;
-	song_title: string;
-	artist: string;
-	album_title: string;
-	lyrics: string | null;
-	generation_number: number;
-	mp3_path: string;
-	audio_url: string;
-	seed: number | null;
-	model_mode: string;
-	duration: number;
-	start_offset: number;
-	end_offset: number;
-}
-
 export interface RateLimitItem {
 	setting_key: string;
 	value: number;
