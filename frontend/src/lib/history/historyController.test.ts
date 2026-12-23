@@ -789,6 +789,25 @@ describe('route convergence after a landing', () => {
 		expect(standingHistoryEntry()).toEqual(albumB);
 	});
 
+	// The router may load a route the moment the write behind it has landed: the
+	// mount over that write is the router's by then, so the older one writes
+	// nothing.
+	it('an older mount that loads as soon as a write lands leaves that entry alone', async () => {
+		const olderRouteLoaded = holdRouteLoads();
+		const olderMounted = navigateTo(location.href, { replace: true, reset: false, state: {} });
+		const newerRouteLoaded = holdRouteLoads();
+
+		const dialog = pushEntry(location.href, {}, 'confirm-dialog');
+		const newerMounted = remountOverStandingEntry(location.href, {});
+		olderRouteLoaded();
+		await olderMounted;
+
+		expect(standingHistoryEntry()).toEqual(dialog);
+		newerRouteLoaded();
+		await newerMounted;
+		expect(standingHistoryEntry()).toEqual(dialog);
+	});
+
 	function navigationTo(pathname: string): NavigationTarget {
 		return { url: new URL(pathname, location.href), params: {}, route: { id: null }, scroll: null };
 	}
