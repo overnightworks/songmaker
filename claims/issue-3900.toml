@@ -1,8 +1,0 @@
-claim_id = "c2a7e45f2dd74d65b02ca7c36d628456"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "b35457264a0254498bad7f9774814a0912ff5913"
-branch = "claude/issue-3900-the-tests-reach-session-rows-through-one"
-scope = ["frontend/e2e/support/seed_sessions.py", "quality/baseline.toml", "tests"]
-opened_commit = "9113288ff256ace2ff5b3c65b8406f80d71b35de"
-whole_reason = "One support module replaces the same direct access in every test module; a half move would leave two ways."
