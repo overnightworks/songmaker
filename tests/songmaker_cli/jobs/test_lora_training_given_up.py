@@ -17,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from support.job_owner import an_owner, stored_status
+from support.lora_training_world import queued_training_job
 from support.web_app import make_app_context, make_authenticated_user, make_router_app, web_client
 from support.worker_http_peer import (
     GenerationWorkerPeer,
@@ -31,10 +32,8 @@ from songmaker_acestep_worker.downloads import background_tasks
 from songmaker_acestep_worker.model_cache import LoadedModel
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.db.models import Job
-from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.db.queries.workers import register_worker
-from songmaker_cli.job_types import JobStatus, JobType
+from songmaker_cli.job_types import JobStatus
 from songmaker_cli.jobs.lora_training import run_lora_training_job
 from songmaker_cli.lifecycle import run_stale_job_reaper_tick
 from songmaker_cli.scheduler import cancel_worker_training
@@ -42,17 +41,6 @@ from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import utcnow
 
 pytestmark = pytest.mark.integration
-
-
-def _queued_training(seeded: dict, db_factory: sessionmaker) -> str:
-    """A queued job for the seeded voice, under an id of the form the application gives one."""
-    with db_factory() as session:
-        job = Job(type=JobType.LORA_TRAINING, status=JobStatus.QUEUED, user_id=seeded["user_id"])
-        session.add(job)
-        session.flush()
-        get_user_lora(session, seeded["lora_id"]).training_job_id = job.id
-        session.commit()
-        return job.id
 
 
 def _web(seeded: dict, db_factory: sessionmaker, tmp_path: Path) -> tuple[AppContext, TestClient]:
@@ -198,7 +186,7 @@ def test_a_training_songmaker_gives_up_stops_and_a_generation_is_admitted(
     give_up: Callable[[_HandedOverTraining, sessionmaker], Awaitable[None]],
     scenario: WorkerScenario,
 ) -> None:
-    job_id = _queued_training(seeded, pg_factory)
+    job_id = queued_training_job(seeded, pg_factory)
     ctx, client = _web(seeded, pg_factory, tmp_path)
 
     async def proof() -> None:
@@ -214,7 +202,7 @@ def test_a_training_songmaker_gives_up_stops_and_a_generation_is_admitted(
 def test_a_job_cancelled_while_its_model_loads_leaves_no_training_running(
     seeded, pg_factory, tmp_path, generation_worker_peer,
 ) -> None:
-    job_id = _queued_training(seeded, pg_factory)
+    job_id = queued_training_job(seeded, pg_factory)
     ctx, client = _web(seeded, pg_factory, tmp_path)
 
     async def proof() -> None:
@@ -242,7 +230,7 @@ def test_a_job_cancelled_while_its_model_loads_leaves_no_training_running(
 def test_a_person_cancel_counts_when_the_worker_cannot_be_reached(
     seeded, pg_factory, tmp_path, caplog: pytest.LogCaptureFixture,
 ) -> None:
-    job_id = _queued_training(seeded, pg_factory)
+    job_id = queued_training_job(seeded, pg_factory)
     with pg_factory() as session:
         register_worker(
             session, worker_id="unreachable-worker", host="127.0.0.1", port=1,
@@ -264,7 +252,7 @@ def test_a_person_cancel_counts_when_the_worker_cannot_be_reached(
 def test_a_person_cancel_holds_no_database_connection_while_the_worker_is_asked(
     seeded, pg_factory, tmp_path,
 ) -> None:
-    job_id = _queued_training(seeded, pg_factory)
+    job_id = queued_training_job(seeded, pg_factory)
     ctx, client = _web(seeded, pg_factory, tmp_path)
     engine = ctx.db.kw["bind"]
     held_while_asked: list[int] = []

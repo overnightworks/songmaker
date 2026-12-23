@@ -373,7 +373,7 @@ class TestLifecycleReaper:
         )
 
         assert recovered == 0
-        assert _job_status(ctx, "waiting-training") == JobStatus.QUEUED
+        assert stored_status(ctx.db, "waiting-training") == JobStatus.QUEUED
 
     @pytest.mark.parametrize(
         ("liveness", "bound"),

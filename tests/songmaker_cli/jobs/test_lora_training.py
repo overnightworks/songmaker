@@ -26,6 +26,7 @@ from support.lora_training_world import (
     FakeWorker,
     fail_the_adapter_move_into_place,
     patch_worker_calls,
+    queued_training_job,
 )
 from support.object_store import an_object_store
 from support.web_app import SettledFakeAsyncRedis
@@ -135,7 +136,7 @@ def test_lora_progress_throttles_until_interval_or_epoch_or_start_changes(
 
 async def _train_on_a_fake_worker(
     seeded, db_factory, tmp_path: Path, internal_token: str, *,
-    card_held: bool = False, **job_options,
+    card_held: bool = False, job_id: str = "job-1", **job_options,
 ) -> None:
     """Run the seeded training job against the fake ACE-Step worker on a real socket."""
     settings = FakeTrainingWorkerSettings(
@@ -156,7 +157,7 @@ async def _train_on_a_fake_worker(
             "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=worker),
         ):
             await run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
+                job_id, seeded["lora_id"], seeded["user_id"],
                 db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
                 owner=an_owner("o1"), **job_options,
             )
@@ -171,14 +172,15 @@ def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
     with db_factory() as session:
         update_user_lora(session, seeded["lora_id"], model_mode=model_mode)
         session.commit()
+    job_id = queued_training_job(seeded, db_factory)
 
     _run(_train_on_a_fake_worker(
-        seeded, db_factory, tmp_path, internal_token, target_mode=model_mode,
+        seeded, db_factory, tmp_path, internal_token, job_id=job_id, target_mode=model_mode,
     ))
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
-        assert get_job(session, "job-1").status == JobStatus.COMPLETED
+        assert get_job(session, job_id).status == JobStatus.COMPLETED
         assert lora.status == LoraStatus.READY
         assert lora.model_mode == model_mode
         assert any((seeded["audio_dir"] / lora.storage_path).iterdir())
