@@ -944,6 +944,8 @@ def cleanup_failed_lora_with_factory(
     """Write a failed training to its voice and job under one lock of the job's row, then clean up.
 
     A row that has ended lands no failure: the reconciliation of ended rows decides the voice.
+    A training that failed only after its adapter was in place leaves the voice ready with that
+    adapter under its model's name.
     Database failures propagate to the caller, and so does a filesystem failure
     while an interrupted adapter swap is settled: neither voice nor job is
     written then.  A failed removal of work directories after that is logged
@@ -951,16 +953,26 @@ def cleanup_failed_lora_with_factory(
     is never removed.
     """
     def fail_voice_and_job(session: Session) -> None:
-        cleanup_failed_lora(
-            session=session,
-            lora_id=lora_id,
-            user_id=user_id,
-            error_message=error_message,
-            adapter_survived=previous_adapter_survived(
-                session.get_one(UserLora, lora_id).storage_path,
-                _output_dir(audio_dir, user_id, lora_id),
-            ),
-        )
+        landed_model_mode = _landed_model_mode(audio_dir, user_id, lora_id, job_id)
+        if landed_model_mode is not None:
+            _mark_lora_ready(
+                session,
+                lora_id,
+                user_id,
+                landed_model_mode,
+                "ready: adapter was in place when the training failed",
+            )
+        else:
+            cleanup_failed_lora(
+                session=session,
+                lora_id=lora_id,
+                user_id=user_id,
+                error_message=error_message,
+                adapter_survived=previous_adapter_survived(
+                    session.get_one(UserLora, lora_id).storage_path,
+                    _output_dir(audio_dir, user_id, lora_id),
+                ),
+            )
         failed = JobStatusUpdate(
             JobStatus.FAILED, error_message=error_message, error_type=error_type,
         )
@@ -1119,6 +1131,19 @@ def _completed_model_mode_for_lora(
         extra={"job_id": completed_mode_record.job_id},
     )
     return None
+
+
+def _landed_model_mode(
+    audio_dir: Path,
+    user_id: str,
+    lora_id: str,
+    job_id: str,
+) -> str | None:
+    """The model of the adapter ``job_id`` moved into the voice's claim, if it got that far."""
+    model_mode = _completed_model_mode_for_lora(audio_dir, user_id, lora_id, job_id)
+    if _tmp_training_dir(audio_dir, user_id, lora_id).exists():
+        return None
+    return model_mode
 
 
 def _mark_lora_ready(

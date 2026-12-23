@@ -14,7 +14,7 @@ from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 
 
 def test_profiles_cover_every_available_mode() -> None:
-    assert set(ACESTEP_PROFILES.keys()) == MODEL_AVAILABLE_MODES
+    assert set(ACESTEP_PROFILES.keys()) == set(MODEL_AVAILABLE_MODES)
 
 
 def test_profile_objects_are_frozen() -> None:

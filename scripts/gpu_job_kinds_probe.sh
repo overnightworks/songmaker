@@ -258,7 +258,7 @@ drive() {
         api_json POST "/api/loras/$voice/samples/from-generation" \
             "$(jq -nc --arg id "$take_id" '{generation_id: $id}')" > /dev/null
     done
-    api POST "/api/loras/$voice/train" > /dev/null
+    api_json POST "/api/loras/$voice/train" "$(jq -nc --arg model "$model" '{model: $model}')" > /dev/null
     lora_deadline=$((SECONDS + LORA_TIMEOUT_SECONDS))
     while ((SECONDS < lora_deadline)); do
         lora="$(api GET "/api/loras/$voice")"

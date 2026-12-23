@@ -334,5 +334,5 @@ def test_acestep_worker_size_dicts_cover_available_modes() -> None:
     from songmaker_acestep_worker.__main__ import DEFAULT_MODEL_SIZES_GB
     from songmaker_acestep_worker.downloads import ESTIMATED_MODEL_SIZE_BYTES
 
-    assert set(ESTIMATED_MODEL_SIZE_BYTES.keys()) == MODEL_AVAILABLE_MODES
-    assert set(DEFAULT_MODEL_SIZES_GB.keys()) == MODEL_AVAILABLE_MODES
+    assert set(ESTIMATED_MODEL_SIZE_BYTES.keys()) == set(MODEL_AVAILABLE_MODES)
+    assert set(DEFAULT_MODEL_SIZES_GB.keys()) == set(MODEL_AVAILABLE_MODES)

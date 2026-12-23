@@ -22,7 +22,7 @@ class GenerationDefaultsRequest(RootModel[dict[str, GenerationParams]]):
     @classmethod
     def _validate_keys(cls, values: object) -> object:
         if isinstance(values, dict):
-            invalid = set(values.keys()) - VALID_MODEL_MODES
+            invalid = set(values.keys()).difference(VALID_MODEL_MODES)
             if invalid:
                 msg = f"Unknown model modes: {sorted(invalid)}. Valid: {sorted(VALID_MODEL_MODES)}"
                 raise ValueError(msg)

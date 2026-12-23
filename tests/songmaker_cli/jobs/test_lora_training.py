@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from sqlalchemy.exc import OperationalError
 from support.fake_training_worker import (
     FakeTrainingWorkerSettings,
     create_fake_training_worker_app,
@@ -28,6 +29,7 @@ from support.lora_training_world import (
     give_the_voice_an_adapter,
     patch_worker_calls,
     queued_training_job,
+    refuse_the_completion_write,
 )
 from support.object_store import an_object_store
 from support.web_app import SettledFakeAsyncRedis
@@ -719,6 +721,42 @@ def test_a_retraining_that_hands_over_no_weights_keeps_the_old_adapter(
         assert lora.status == LoraStatus.READY
         assert lora.error_message is not None
         assert get_job(session, "job-1").status == JobStatus.FAILED
+
+
+@pytest.mark.parametrize(
+    "stays_away", [False, True], ids=["back-for-the-failure", "away-until-reconciled"],
+)
+def test_a_retrained_voice_whose_last_database_write_fails_names_its_new_adapters_model(
+    seeded, db_factory, monkeypatch, stays_away: bool
+) -> None:
+    final_dir = give_the_voice_an_adapter(db_factory, seeded)
+
+    with (
+        monkeypatch.context() as database,
+        patch_worker_calls(str(final_dir.with_name("training_tmp"))),
+        suppress(OperationalError),
+    ):
+        refuse_the_completion_write(database, stays_away=stays_away)
+        _run(
+            run_lora_training_job(
+                "job-1", seeded["lora_id"], seeded["user_id"],
+                db_factory=db_factory, audio_dir=seeded["audio_dir"],
+                redis=MagicMock(), owner=an_owner("o1"),
+            )
+        )
+    if stays_away:
+        with db_factory() as session:
+            get_job(session, "job-1").status = JobStatus.FAILED
+            session.commit()
+    reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
+
+    assert (final_dir / "adapter_config.json").exists()
+    assert not (final_dir / "adapter.txt").exists()
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        assert lora.status == LoraStatus.READY
+        assert lora.model_mode == "sft"
+        assert lora.error_message is None
 
 
 @pytest.mark.parametrize("swap_interrupted", [False, True], ids=["mid-training", "mid-swap"])

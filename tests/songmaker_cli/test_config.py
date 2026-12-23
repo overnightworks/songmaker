@@ -312,6 +312,6 @@ def test_builtin_defaults_keys_match_available_modes() -> None:
         MODEL_NAME_TO_MODE,
     )
 
-    assert set(BUILTIN_DEFAULTS.keys()) == MODEL_AVAILABLE_MODES
-    assert set(ACESTEP_PROFILES.keys()) == MODEL_AVAILABLE_MODES
-    assert set(MODEL_NAME_TO_MODE.values()) <= MODEL_AVAILABLE_MODES
+    assert set(BUILTIN_DEFAULTS.keys()) == set(MODEL_AVAILABLE_MODES)
+    assert set(ACESTEP_PROFILES.keys()) == set(MODEL_AVAILABLE_MODES)
+    assert set(MODEL_NAME_TO_MODE.values()) <= set(MODEL_AVAILABLE_MODES)

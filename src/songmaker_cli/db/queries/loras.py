@@ -14,6 +14,7 @@ from songmaker_cli.constants import (
     LoraStatus,
 )
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
+from songmaker_cli.job_payloads import LoraTrainingPayload
 from songmaker_cli.job_types import JOB_TERMINAL_STATUSES
 from songmaker_cli.messages import Message
 from songmaker_cli.timestamps import utcnow
@@ -63,6 +64,19 @@ def list_user_loras_for_user(
     if not include_deleted:
         query = query.filter(UserLora.deleted_at.is_(None))
     return query.order_by(UserLora.created_at.desc()).all()
+
+
+def training_job_models(session: Session, loras: list[UserLora]) -> dict[str, str]:
+    """The model each voice's last training job was asked for, by voice id, in one query."""
+    voice_of_job = {lora.training_job_id: lora.id for lora in loras if lora.training_job_id}
+    if not voice_of_job:
+        return {}
+    rows = session.execute(select(Job.id, Job.payload).where(Job.id.in_(voice_of_job)))
+    return {
+        voice_of_job[job_id]: payload.target_mode
+        for job_id, payload in rows
+        if isinstance(payload, LoraTrainingPayload)
+    }
 
 
 def list_user_loras_for_admin(session: Session) -> list[tuple[UserLora, str]]:

@@ -20,7 +20,6 @@ from support.web_app import (
 
 from songmaker_cli.acestep_state import worker_state_key
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.constants import MODEL_DEFAULT_MODE
 from songmaker_cli.db.models import Album, AvailableModel, Generation, Song, User, Version
 from songmaker_cli.db.queries.loras import add_user_lora_sample, create_user_lora
 from songmaker_cli.db.queries.workers import register_worker
@@ -132,10 +131,10 @@ def test_training_a_voice_stores_its_arguments(client_and_ctx) -> None:
         session.commit()
         lora_id = lora.id
 
-    response = client.post(f"/api/loras/{lora_id}/train")
+    response = client.post(f"/api/loras/{lora_id}/train", json={"model": "xl-turbo"})
 
     assert stored_payload(ctx.db, response.json()["training_job_id"]) == LoraTrainingPayload(
-        lora_id=lora_id, user_id=USER_A, target_mode=MODEL_DEFAULT_MODE,
+        lora_id=lora_id, user_id=USER_A, target_mode="xl-turbo",
     )
 
 

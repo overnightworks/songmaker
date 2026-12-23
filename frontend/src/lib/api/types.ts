@@ -982,6 +982,7 @@ export interface UserLoraItem {
 	slug: string;
 	status: 'draft' | 'queued' | 'preprocessing' | 'training' | 'exporting' | 'ready' | 'failed';
 	model_mode: string;
+	training_model?: string | null;
 	storage_path?: string | null;
 	tensor_path?: string | null;
 	training_job_id?: string | null;
@@ -995,6 +996,7 @@ export interface UserLoraItem {
 
 export interface UserLoraListResponse {
 	loras: UserLoraItem[];
+	models: AvailableModel[];
 }
 
 export interface UserLoraSampleFromGenerationRequest {
@@ -1016,6 +1018,10 @@ export interface UserLoraSamplePatchRequest {
 	caption?: string | null;
 	lyrics?: string | null;
 	position?: number | null;
+}
+
+export interface UserLoraTrainRequest {
+	model: string;
 }
 
 export interface VersionGenerationParams {
