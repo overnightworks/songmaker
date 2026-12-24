@@ -51,7 +51,6 @@ from songmaker_cli.jobs.generation import load_song_meta
 from songmaker_cli.messages import Message, message
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware
 from songmaker_cli.request_policies import API_CACHE_CONTROL
-from songmaker_cli.words import SOURCE_LANGUAGE, text
 
 pytestmark = pytest.mark.integration
 
@@ -1965,16 +1964,11 @@ def test_s6_unavailable_generation_is_persisted(
 
     assert response.status_code == 503
     body = response.json()
-    assert body == {
-        "detail": expected_detail,
-        "message": body["message"],
-        "error_type": expected_type,
-        "job_id": body["job_id"],
-    }
-    assert text(SOURCE_LANGUAGE, body["message"]["key"], **body["message"]["values"]) == (
-        expected_detail
+    assert response.text == (
+        '{"detail":"Generating isn\'t available right now.",'
+        '"message":{"key":"jobFailure.generationUnavailable","values":{}},'
+        f'"error_type":"generation_unavailable","job_id":"{body["job_id"]}"}}'
     )
-    assert list(body)[0] == "detail"
     with client.app.state.ctx.db() as session:
         job = session.get(Job, body["job_id"])
         assert job is not None

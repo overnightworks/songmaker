@@ -63,10 +63,10 @@ def test_a_refusal_answers_its_sentence_and_its_key(client: TestClient) -> None:
     response = client.get("/probe/archived")
 
     assert response.status_code == 409
-    assert response.json() == {
-        "detail": text(SOURCE_LANGUAGE, "takeRefusal.archived"),
-        "message": {"key": "takeRefusal.archived", "values": {}},
-    }
+    assert response.text == (
+        '{"detail":"Restore this take first.",'
+        '"message":{"key":"takeRefusal.archived","values":{}}}'
+    )
 
 
 def test_a_refusal_carries_its_gap_values_as_plain_text(client: TestClient) -> None:

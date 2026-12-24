@@ -438,11 +438,17 @@ def test_an_event_the_turn_does_not_know_fails_the_turn_and_stores_no_answer(wor
     world.stack.behaves(foreign_event)
 
     with caplog.at_level(logging.ERROR):
-        events = world.turn()
+        response = world.client.post("/api/chat/turn", json={"message": "hey"})
 
-    assert _types(events)[-1] == "error"
-    assert _frame(events, "error")["status"] == 500
+    assert response.text == (
+        'data: {"type": "error", "status": 500, "message": "Chat request failed"}\n\n'
+    )
     assert world.stored_roles() == ["user"]
+    with world.factory() as session:
+        stored = session.execute(
+            text("SELECT error_message::text FROM jobs WHERE type = 'chat'")
+        ).scalar_one()
+    assert stored == '{"key": "chatFailure.requestFailed", "values": {}}'
 
 
 _FINGERPRINT = re.compile(r"fp-[0-9a-f]{64}")
