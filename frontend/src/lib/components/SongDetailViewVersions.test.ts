@@ -544,7 +544,7 @@ describe.each([false, true])('SongDetailView loading a version, phone layout %s'
 		});
 	}
 
-	it.each([
+	const TAKES_HELD_BACK = [
 		{
 			takes: 'are still loading',
 			rowSays: words['takesList.loading'],
@@ -582,15 +582,28 @@ describe.each([false, true])('SongDetailView loading a version, phone layout %s'
 				};
 			}
 		}
-	])(
+	];
+
+	function versionRowTakes(): string[] {
+		return Array.from(
+			versionsSheet()?.querySelectorAll('.version-takes') ?? [],
+			(el) => el.textContent ?? ''
+		);
+	}
+
+	async function openVersionsWithTakesHeldBack(holdBack: () => () => void): Promise<() => void> {
+		const arrive = holdBack();
+		songList.set([song({ ...editableSongDefaults(), generation_count: 1, generations: [] })]);
+		const target = await renderView();
+		await vi.waitFor(() => expect(get(versions)).toHaveLength(2));
+		await toggleVersionsChip(target);
+		return arrive;
+	}
+
+	it.each(TAKES_HELD_BACK)(
 		'no version can be deleted while the takes $takes; the open sheet counts them once they are there',
 		async ({ rowSays, holdBack }) => {
-			const arrive = holdBack();
-			songList.set([song({ ...editableSongDefaults(), generation_count: 1, generations: [] })]);
-			const target = await renderView();
-			await vi.waitFor(() => expect(get(versions)).toHaveLength(2));
-			versionChip(target).click();
-			await tick();
+			const arrive = await openVersionsWithTakesHeldBack(holdBack);
 			const deleteV1 = () => {
 				const button = versionsSheet()?.querySelector<HTMLButtonElement>(
 					`button[aria-label="${words['versions.deleteName']({ number: '1' })}"]`
@@ -598,14 +611,8 @@ describe.each([false, true])('SongDetailView loading a version, phone layout %s'
 				if (!button) throw new Error('Expected the delete on the v1 row');
 				return button;
 			};
-			const rowTakes = () =>
-				Array.from(
-					versionsSheet()?.querySelectorAll('.version-takes') ?? [],
-					(el) => el.textContent ?? ''
-				);
-
-			await vi.waitFor(() => expect(rowTakes()[1]).toContain(rowSays));
-			expect(rowTakes().join()).not.toContain(words['versions.noTakes']);
+			await vi.waitFor(() => expect(versionRowTakes()[1]).toContain(rowSays));
+			expect(versionRowTakes().join()).not.toContain(words['versions.noTakes']);
 			expect(deleteV1().getAttribute('aria-disabled')).toBe('true');
 			deleteV1().focus();
 			deleteV1().click();
@@ -614,7 +621,7 @@ describe.each([false, true])('SongDetailView loading a version, phone layout %s'
 
 			arrive();
 
-			await vi.waitFor(() => expect(rowTakes()[1]).toContain(words['versions.takes'](1)));
+			await vi.waitFor(() => expect(versionRowTakes()[1]).toContain(words['versions.takes'](1)));
 			expect(deleteV1().getAttribute('aria-disabled')).toBe('false');
 			expect(document.activeElement).toBe(deleteV1());
 			deleteV1().click();
@@ -625,6 +632,23 @@ describe.each([false, true])('SongDetailView loading a version, phone layout %s'
 				words['versions.deleteTitleTakes'](1, { number: '1' }),
 				words['versions.deletePick'](1)
 			]);
+		}
+	);
+
+	it.each(TAKES_HELD_BACK)(
+		'a version still loads as the draft while the takes $takes',
+		async ({ rowSays, holdBack }) => {
+			const arrive = await openVersionsWithTakesHeldBack(holdBack);
+			await vi.waitFor(() => expect(versionRowTakes()[1]).toContain(rowSays));
+
+			versionRowButton(1).click();
+			await settleRender();
+
+			expect(get(editLyrics)).toBe('first draft');
+			expect(versionsSheet()).toBeNull();
+			// A request left open would be joined by the next test's load of this song.
+			arrive();
+			await settleRender();
 		}
 	);
 
