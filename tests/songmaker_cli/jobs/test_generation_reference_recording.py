@@ -37,8 +37,8 @@ from songmaker_cli.db.models import (
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, get_job, update_job_status
 from songmaker_cli.db.queries.songs import update_song
 from songmaker_cli.jobs._runtime import ReferenceDeletedDuringTake
-from songmaker_cli.messages import message
 from songmaker_cli.scheduler import WorkerGpuOutOfMemory, WorkerTaskFailed
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -239,14 +239,14 @@ def test_a_job_whose_version_links_another_users_row_fails_before_dispatch(
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert (job.status, job.error_type, job.error_message) == (
-            "failed", "setup_error", message("jobFailure.referenceAudioNotFound"),
+            "failed", "setup_error", message["jobFailure.referenceAudioNotFound"](),
         )
     assert _recorded_references(seeded_db) == []
 
 
 # ── a reference deleted while a take generates ─────────────────────
 
-DELETED_DURING_TAKE = message("jobFailure.referenceDeletedDuringTake")
+DELETED_DURING_TAKE = message["jobFailure.referenceDeletedDuringTake"]()
 
 
 def _delete_reference(seeded_db, reference_id: str, *, takes: tuple[str, ...] = ()) -> None:
@@ -345,7 +345,7 @@ def test_a_gpu_memory_failure_still_wins_over_a_later_take_failure(
 
     status, error, error_type = job_outcome(seeded_db)
     assert (status, error_type) == ("failed", "gpu_out_of_memory")
-    assert error == message("jobFailure.gpuOutOfMemory")
+    assert error == message["jobFailure.gpuOutOfMemory"]()
 
 
 def test_a_reference_gone_after_an_earlier_take_was_saved_and_deleted_fails_the_job(
@@ -400,7 +400,7 @@ def test_a_take_number_conflict_fails_the_job_as_unexpected_and_saves_no_take(
         _run_job(seeded_db, tmp_path)
 
     status, error, _ = job_outcome(seeded_db)
-    assert (status, error) == ("failed", message("jobFailure.unexpected"))
+    assert (status, error) == ("failed", message["jobFailure.unexpected"]())
     assert saved_takes(seeded_db) == []
 
 

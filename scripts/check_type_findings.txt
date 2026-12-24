@@ -131,7 +131,6 @@ src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | 
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | None" has no attribute "user_lora"
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | None" has no attribute "user_lora_id"
 src/songmaker_cli/lora_api.py :: union-attr :: Item "None" of "UserLoraSample | None" has no attribute "user_lora_id"
-src/songmaker_cli/messages.py :: arg-type :: Argument 3 to "text" has incompatible type "**Mapping[str, str]"; expected "int | None"
 src/songmaker_cli/playlist_api.py :: arg-type :: Argument 2 to "can_access_album" has incompatible type "AuthenticatedUser"; expected "Actor"
 src/songmaker_cli/playlist_api.py :: arg-type :: Argument 2 to "public_share_url" has incompatible type "str | None"; expected "str"
 src/songmaker_cli/playlist_api.py :: union-attr :: Item "None" of "Playlist | None" has no attribute "entries"

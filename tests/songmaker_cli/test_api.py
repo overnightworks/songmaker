@@ -48,9 +48,9 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.job_types import JobStatus, WorkerLivenessSignal
 from songmaker_cli.jobs.generation import load_song_meta
-from songmaker_cli.messages import Message, message
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware
 from songmaker_cli.request_policies import API_CACHE_CONTROL
+from songmaker_cli.words import SOURCE_LANGUAGE, Message, message, message_text
 
 pytestmark = pytest.mark.integration
 
@@ -1355,8 +1355,8 @@ def test_last_failed_generation_null_when_no_failed_job(client, error_type, has_
 @pytest.mark.parametrize("status", ["failed", "partial"], ids=["failed", "partial-oom"])
 def test_last_failed_generation_returns_latest_failed_job(client, status) -> None:
     """S9-B: Reload preserves the typed failure, completion and musician line."""
-    failure = message("jobFailure.gpuOutOfMemory")
-    expected_sentence = failure.sentence()
+    failure = message["jobFailure.gpuOutOfMemory"]()
+    expected_sentence = message_text(SOURCE_LANGUAGE, failure)
     if status == "partial":
         expected_sentence = "1/2 completed, 1 failed: " + expected_sentence
     completed_at = datetime(2025, 1, 1, tzinfo=timezone.utc)
@@ -1391,7 +1391,7 @@ def test_last_failed_generation_returns_latest_failed_job(client, status) -> Non
     assert body["status"] == status
     assert body["type"] == "generate"
     assert body["error"] == expected_sentence
-    assert body["error_message"] == failure.model_dump()
+    assert body["error_message"] == failure
     assert body["error_type"] == "gpu_out_of_memory"
     assert datetime.fromisoformat(body["completed_at"]).replace(tzinfo=timezone.utc) == completed_at
 
@@ -1408,14 +1408,14 @@ def test_last_failed_generation_returns_the_most_recent_of_several(
         )
         session.add(Job(
             id="job-older", type="generate", status="failed", song_id="s1",
-            error_message=message("jobFailure.workerReported", cause="older failure"),
+            error_message=message["jobFailure.workerReported"](cause="older failure"),
             started_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
             completed_at=datetime(2025, 7, 1, tzinfo=timezone.utc),
         ))
         session.add(Job(
             id="job-newer", type="generate", status=status, song_id="s1",
             error_type="gpu_out_of_memory",
-            error_message=message("jobFailure.workerReported", cause="newer failure"),
+            error_message=message["jobFailure.workerReported"](cause="newer failure"),
             started_at=datetime(2025, 6, 1, tzinfo=timezone.utc),
             completed_at=datetime(2025, 6, 1, tzinfo=timezone.utc),
         ))
@@ -1444,7 +1444,7 @@ def test_last_failed_generation_suppressed_by_a_newer_attempt_of_any_outcome(
         session.add(Job(
             id="job-failed", type="generate", status="partial", song_id="s1",
             error_type="gpu_out_of_memory",
-            error_message=message("jobFailure.workerReported", cause="stale failure"),
+            error_message=message["jobFailure.workerReported"](cause="stale failure"),
             started_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
             completed_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
         ))
@@ -1482,7 +1482,7 @@ def test_last_failed_generation_recoverable_after_repaint(client: TestClient) ->
         job = session.query(Job).filter_by(id=job_id).one()
         assert job.song_id == "s1"
         job.status = "failed"
-        job.error_message = message("jobFailure.workerReported", cause="repaint failed")
+        job.error_message = message["jobFailure.workerReported"](cause="repaint failed")
         job.completed_at = datetime.now(timezone.utc)
         session.commit()
 
@@ -1513,7 +1513,7 @@ def test_last_failed_generation_recoverable_after_cover(client: TestClient) -> N
         job = session.query(Job).filter_by(id=job_id).one()
         assert job.song_id == "s1"
         job.status = "failed"
-        job.error_message = message("jobFailure.workerReported", cause="cover failed")
+        job.error_message = message["jobFailure.workerReported"](cause="cover failed")
         job.completed_at = datetime.now(timezone.utc)
         session.commit()
 
@@ -1974,7 +1974,7 @@ def test_s6_unavailable_generation_is_persisted(
         assert job is not None
         assert job.song_id == "s1"
         assert job.status == JobStatus.FAILED
-        assert job.error_message == Message.model_validate(body["message"])
+        assert job.error_message == body["message"]
         assert job.error_type == expected_type
         assert job.completed_at is not None
         completed_at = job.completed_at.isoformat()
@@ -2491,7 +2491,7 @@ def test_cancel_wins_over_progress_and_finalize(client: TestClient) -> None:
             update_job_status(session, job_id, JobStatusUpdate("completed", progress=1.0))
             is False
         )
-        late = JobStatusUpdate("failed", error_message=message("jobFailure.internal"))
+        late = JobStatusUpdate("failed", error_message=message["jobFailure.internal"]())
         assert update_job_status(session, job_id, late) is False
         session.commit()
 
@@ -2632,8 +2632,8 @@ def test_stream_job_sends_updates(client: TestClient) -> None:
     [
         (
             "queued",
-            {"queue_reason_message": message("jobWait.voiceTraining")},
-            {"queue_reason_message": message("jobWait.queuedGenerations")},
+            {"queue_reason_message": message["jobWait.voiceTraining"]()},
+            {"queue_reason_message": message["jobWait.queuedGenerations"]()},
         ),
         ("running", {"phase": "loading_model"}, {"phase": "writing"}),
         (
@@ -2743,7 +2743,7 @@ def test_stream_job_closes_on_terminal_status(client: TestClient) -> None:
     ctx: AppContext = client.app.state.ctx
     with ctx.db() as session:
         job = create_job(session, "generate", user_id=_DEFAULT_USER_ID)
-        failure = message("jobFailure.workerReported", cause="test error")
+        failure = message["jobFailure.workerReported"](cause="test error")
         update_job_status(session, job.id, JobStatusUpdate("failed", error_message=failure))
         session.commit()
         job_id = job.id
@@ -2758,7 +2758,7 @@ def test_stream_job_closes_on_terminal_status(client: TestClient) -> None:
     assert len(events) == 1
     assert events[0]["status"] == "failed"
     assert events[0]["error"] == "test error"
-    assert events[0]["error_message"] == failure.model_dump()
+    assert events[0]["error_message"] == failure
 
 
 def test_stream_job_not_found(client: TestClient) -> None:
@@ -3495,25 +3495,29 @@ def test_the_composition_call_refuses_a_request_body_over_the_limit(
 # ── Error sanitization ──────────────────────────────────────────────
 
 
+def _sentence(failure: Message) -> str:
+    return message_text(SOURCE_LANGUAGE, failure)
+
+
 def test_sanitize_error_known_type() -> None:
     from songmaker_cli.jobs import sanitize_error
 
-    assert sanitize_error(ConnectionError("x"), "j1").sentence() == "ACE-Step server not reachable"
-    assert sanitize_error(TimeoutError("x"), "j1").sentence() == "Generation timed out"
-    assert sanitize_error(RuntimeError("x"), "j1").sentence() == "Internal error during processing"
+    assert _sentence(sanitize_error(ConnectionError("x"), "j1")) == "ACE-Step server not reachable"
+    assert _sentence(sanitize_error(TimeoutError("x"), "j1")) == "Generation timed out"
+    assert _sentence(sanitize_error(RuntimeError("x"), "j1")) == "Internal error during processing"
 
 
 def test_sanitize_error_unknown_type() -> None:
     from songmaker_cli.jobs import sanitize_error
 
-    assert sanitize_error(KeyError("x"), "j1").sentence() == "An unexpected error occurred"
+    assert _sentence(sanitize_error(KeyError("x"), "j1")) == "An unexpected error occurred"
 
 
 def test_sanitize_error_generation_setup() -> None:
     from songmaker_cli.jobs import GenerationSetupError, sanitize_error
 
-    setup = sanitize_error(GenerationSetupError(message("jobFailure.songNotFound")), "j1")
-    assert setup.sentence() == "Song not found"
+    setup = sanitize_error(GenerationSetupError(message["jobFailure.songNotFound"]()), "j1")
+    assert message_text(SOURCE_LANGUAGE, setup) == "Song not found"
 
 
 # ── Pagination ────────────────────────────────────────────────────
@@ -3871,7 +3875,7 @@ def stored_musician_job(client):
                 progress=0.5,
                 take_index=1,
                 take_count=2,
-                error_message=message("jobFailure.generationFailed"),
+                error_message=message["jobFailure.generationFailed"](),
                 error_type="generation_error",
                 started_at=datetime.now(timezone.utc),
                 completed_at=datetime.now(timezone.utc),
@@ -3926,7 +3930,7 @@ def test_s8_running_failure_survives_progress(client, stored_musician_job, trans
         tracker.report(GenerationPhase.WRITING, 0.5)
     elif transition == "saving":
         tracker.start_saving_take()
-    failure = message("jobFailure.gpuOutOfMemory")
+    failure = message["jobFailure.gpuOutOfMemory"]()
     with factory() as session:
         job = session.get(Job, stored_musician_job)
         stored_error = (job.error_message, job.error_type)
@@ -3948,7 +3952,7 @@ def test_s8_running_failure_survives_progress(client, stored_musician_job, trans
     response = asyncio.run(asyncio.wait_for(read(), timeout=5))
     response_error = (response["error"], response["error_message"], response["error_type"])
     assert response_error == (
-        failure.sentence(), failure.model_dump(), "gpu_out_of_memory",
+        message_text(SOURCE_LANGUAGE, failure), failure, "gpu_out_of_memory",
     )
     assert (response["status"], response["take_index"]) == ("running", 2)
 
@@ -3956,7 +3960,7 @@ def test_s8_running_failure_survives_progress(client, stored_musician_job, trans
 def _reported(fields: dict[str, str]) -> dict[str, object]:
     """The job columns of a failure a worker reported, with its error type."""
     return {
-        "error_message": message("jobFailure.workerReported", cause=fields["cause"]),
+        "error_message": message["jobFailure.workerReported"](cause=fields["cause"]),
         "error_type": fields["error_type"],
     }
 
@@ -3965,7 +3969,7 @@ def _reported_frame(fields: dict[str, str]) -> dict[str, object]:
     """The stream frame fields a reported failure is read as."""
     reported = _reported(fields)
     return {
-        "error_message": reported["error_message"].model_dump(),
+        "error_message": reported["error_message"],
         "error_type": fields["error_type"],
     }
 
@@ -4211,7 +4215,7 @@ def test_get_job_stream_job_last_failed_generation_carry_the_stored_message(
     if read_path == "reload" and status == "partial":
         assert result is None
     else:
-        sentence = message("jobFailure.generationFailed").sentence()
+        sentence = message_text(SOURCE_LANGUAGE, message["jobFailure.generationFailed"]())
         prefix = "1/2 completed, 1 failed: " if status == "partial" else ""
         assert result["error"] == prefix + sentence
         assert result["error_message"] == {"key": "jobFailure.generationFailed", "values": {}}
@@ -4257,7 +4261,7 @@ def test_cancel_preserves_status_contract_for_stored_errors(client, stored_music
         job = session.get(Job, stored_musician_job)
         assert job.status == ("cancelled" if active else status)
         assert job.error_message == (
-            None if active else message("jobFailure.generationFailed")
+            None if active else message["jobFailure.generationFailed"]()
         )
         assert job.error_type == (None if active else "generation_error")
 
@@ -4288,7 +4292,7 @@ def test_get_job_preserves_queue_position_with_its_failure(client, stored_musici
     with client.app.state.ctx.db() as session:
         job = session.get(Job, stored_musician_job)
         job.status = "queued"
-        job.queue_reason_message = message("jobWait.queuedGenerations")
+        job.queue_reason_message = message["jobWait.queuedGenerations"]()
         session.add(
             Job(
                 id="ahead",
@@ -4301,6 +4305,6 @@ def test_get_job_preserves_queue_position_with_its_failure(client, stored_musici
         session.commit()
     response = client.get(f"/api/jobs/{stored_musician_job}")
     assert response.status_code == 200
-    assert response.json()["error"] == message("jobFailure.generationFailed").sentence()
+    assert response.json()["error"] == _sentence(message["jobFailure.generationFailed"]())
     assert response.json()["queue_position"] == 2
     assert response.json()["queue_reason"] == "Waiting for queued generations on this GPU."

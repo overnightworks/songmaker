@@ -56,7 +56,7 @@ class QueueUnderTest:
         with factory() as session:
             jobs = [session.get(Job, job_id) for job_id in job_ids]
             return all(
-                job.status == JobStatus.FAILED and job.error_message.key == self.failure_key
+                job.status == JobStatus.FAILED and job.error_message["key"] == self.failure_key
                 for job in jobs
             )
 

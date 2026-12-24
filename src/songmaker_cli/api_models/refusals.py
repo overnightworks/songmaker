@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from songmaker_cli.messages import Message
+from songmaker_cli.words import Message
 
 
 class RefusalResponse(BaseModel):

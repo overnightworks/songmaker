@@ -68,6 +68,7 @@ from songmaker_cli.db.models import (
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.lifecycle import cleanup_sessions
 from songmaker_cli.oidc_client import normalised_oidc_issuer
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text
 
 pytestmark = pytest.mark.integration
 
@@ -803,8 +804,9 @@ def test_no_key_session_or_fingerprint_reaches_any_surface(tmp_path, caplog, ext
         [request] = world.picture_requests()
         fingerprint = json.loads(request.content)["user"]
         key = world.stack.config.gateway.key_file.read_text().strip()
+        failure = world.job(job_id).error_message
         seen = [
-            world.job(job_id).error_message.sentence() if world.job(job_id).error_message else "",
+            message_text(SOURCE_LANGUAGE, failure) if failure else "",
             world.client.get(f"/api/jobs/{job_id}").text,
             world.client.get(SUGGEST).text,
         ]

@@ -24,9 +24,9 @@ from songmaker_cli.job_types import (
     JobStatus,
     JobType,
 )
-from songmaker_cli.messages import Message, message
 from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import aware_timestamp, utcnow
+from songmaker_cli.words import Message, message
 from songmaker_cli.worker_liveness import (
     JobOwner,
     JobOwnerStamp,
@@ -430,7 +430,7 @@ class JobVerdict:
 
 
 JOB_ERROR_SERVER_RESTARTED: Final = JobVerdict(
-    error_message=message("jobFailure.serverRestarted"), error_type="server_restart",
+    error_message=message["jobFailure.serverRestarted"](), error_type="server_restart",
 )
 
 
@@ -465,7 +465,7 @@ def _queued_verdict(
         liveness = WorkerLiveness.UNKNOWN
     if liveness is WorkerLiveness.DEAD:
         return JobVerdict(
-            error_message=message("jobFailure.noWorkerAlive"),
+            error_message=message["jobFailure.noWorkerAlive"](),
             error_type="no_worker_alive",
         )
     if waiting_since is None:
@@ -478,14 +478,14 @@ def _queued_verdict(
         )
         if waiting_since < full_queue_cutoff:
             return JobVerdict(
-                error_message=message("jobFailure.queuedFullQueueBound"),
+                error_message=message["jobFailure.queuedFullQueueBound"](),
                 error_type="queued_full_queue_bound",
             )
         return None
     age_cutoff = now - timedelta(seconds=thresholds.queued_seconds)
     if waiting_since < age_cutoff:
         return JobVerdict(
-            error_message=message("jobFailure.queuedTooLong"),
+            error_message=message["jobFailure.queuedTooLong"](),
             error_type="queued_too_long",
         )
     return None
@@ -698,7 +698,7 @@ def _stale_job_verdict(
     cutoff = now - timedelta(seconds=thresholds.heartbeat_seconds)
     if not _is_heartbeat_stale(job, cutoff):
         return None
-    return JobVerdict(message("jobFailure.tookTooLong"), "heartbeat_lost")
+    return JobVerdict(message["jobFailure.tookTooLong"](), "heartbeat_lost")
 
 
 def job_counts_by_type_and_status(session: Session) -> dict[str, dict[str, int]]:

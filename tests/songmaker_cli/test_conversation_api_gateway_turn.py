@@ -54,7 +54,7 @@ from songmaker_cli.db.models import (
 )
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, update_job_status
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -276,7 +276,7 @@ def test_a_turn_whose_job_ended_while_the_reply_was_held_adds_no_answer(world):
                 job.id,
                 JobStatusUpdate(
                     JobStatus.FAILED,
-                    error_message=message("jobFailure.workerReported", cause="heartbeat stopped"),
+                    error_message=message["jobFailure.workerReported"](cause="heartbeat stopped"),
                 ),
             )
             session.commit()

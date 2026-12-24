@@ -132,12 +132,15 @@ boundary, and over seeded files at every path that used to be exempt.
 
 ### Refusal keys check
 
-`scripts/check_refusal_keys.py` walks `src/songmaker_cli` for every `Refusal(...)` call and
-every call of the generated `songmaker_cli.words.text` or of `songmaker_cli.messages.message`
-(SQLAlchemy's `text` is not counted). A call must name a string-literal key that is a plain
-entry of `words.py`, and pass exactly the sentence's gaps as keywords with no `**` spread. A `Refusal` call also needs an
-int literal status and a key of the form `<resource>Refusal.<reason>`, and may add `headers=`
-for response headers, so a sentence names no gap `headers`.
+`scripts/check_refusal_keys.py` walks `src/songmaker_cli` for what the types of the generated
+`songmaker_cli.words` leave open; its docstring gives the reason of each rule. A `Refusal(...)`
+call names a string-literal key of the form `<resource>Refusal.<reason>` that is a plain entry of
+`words.py`, takes an int literal status, passes exactly the sentence's gaps as keywords with no
+`**` spread, and may add `headers=` for response headers, so a sentence names no gap `headers`. A
+call of `words.text` passes a plain literal key and exactly its gaps (SQLAlchemy's `text` is not
+counted). Every use of `words.message` is `message["<literal key>"](...)` without `**`.
+`message_of`, `Message(...)` and a dict literal with exactly `key` and `values` are findings,
+except in `db/message_column.py` and the migrations.
 
 The same check walks every `HTTPException(...)` call (by name or attribute), the raw answer
 that carries an English `detail` only. Each carries a `# unread: <tag>` comment on one of its
@@ -149,9 +152,9 @@ fetches), `sse` (EventSource streams), `machine` (health and internal answers), 
 words from the catalog). The summary line prints the count per tag. A raw answer a person
 reads is raised as a `Refusal` instead.
 
-A `message(...)` key is a stored one, since a database row may hold it after its writer has
+A `message[...]` key is a stored one, since a database row may hold it after its writer has
 changed. `scripts/stored_message_keys.txt` lists every stored key, and the same check holds it:
-every key a `message(...)` call or a migration's `STORED_MESSAGE_KEYS` table (sentence to key)
+every key a `message[...]` call or a migration's `STORED_MESSAGE_KEYS` table (sentence to key)
 can store is in the set, except a migration key that `scripts/retired_stored_message_keys.txt`
 lists for a later migration (one line per retired key: the revision of the migration that retires
 it, a space, the key; a malformed line, a repeated key or an unknown revision is red); every key

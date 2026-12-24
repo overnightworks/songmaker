@@ -15,11 +15,11 @@ from songmaker_cli.db.queries.generations import (
     set_generation_transcript,
 )
 from songmaker_cli.job_types import JobStatus
-from songmaker_cli.messages import message
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.models import SongScores
 from songmaker_cli.scoring.pipeline import PipelineConfig
 from songmaker_cli.settings import get_settings
+from songmaker_cli.words import message
 from songmaker_cli.worker_liveness import JobOwner
 
 from ._runtime import (
@@ -76,7 +76,7 @@ def run_scoring_job(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
-                error_message=message("jobFailure.scoringAudioMissing"),
+                error_message=message["jobFailure.scoringAudioMissing"](),
                 error_type="setup_error",
             )
             log.error("scoring_mp3.missing", extra={"job_id": job_id})
@@ -164,7 +164,7 @@ def load_scoring_input(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
-                error_message=message("jobFailure.scoringGenerationMissing"),
+                error_message=message["jobFailure.scoringGenerationMissing"](),
                 error_type="setup_error",
             )
             return None

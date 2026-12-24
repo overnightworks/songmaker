@@ -16,8 +16,8 @@ from songmaker_cli.constants import (
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
 from songmaker_cli.job_payloads import LoraTrainingPayload
 from songmaker_cli.job_types import JOB_TERMINAL_STATUSES
-from songmaker_cli.messages import Message
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import Message
 
 
 def lora_slug_taken(session: Session, user_id: str, slug: str) -> bool:

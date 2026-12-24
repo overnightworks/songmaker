@@ -10,7 +10,7 @@ import seed_e2e_job_states
 import seed_e2e_song_takes
 
 from songmaker_cli.db.models import Album, Generation, User
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -237,7 +237,7 @@ def test_failed_command_stores_the_given_worker_sentence_as_the_cause_on_the_job
 
     assert job is not None
     assert (job.status, job.error_message) == (
-        JobStatus.FAILED, message("jobFailure.workerReported", cause="CUDA out of memory"),
+        JobStatus.FAILED, message["jobFailure.workerReported"](cause="CUDA out of memory"),
     )
 
 
@@ -257,7 +257,7 @@ def test_failed_command_stores_the_generation_failed_message_for_a_generate_fail
     job = get_job(session, running.id)
 
     assert job is not None
-    assert job.error_message == message("jobFailure.generationFailed")
+    assert job.error_message == message["jobFailure.generationFailed"]()
 
 
 @pytest.fixture

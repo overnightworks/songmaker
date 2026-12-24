@@ -168,7 +168,6 @@ from songmaker_cli.generation_params import (
     RepaintTaskParams,
     StoredGenerationParams,
 )
-from songmaker_cli.messages import Message
 from songmaker_cli.whisper_cues import (
     WhisperCue,
     WhisperWordCue,
@@ -292,7 +291,6 @@ __all__ = [
     "LibraryTakePool",
     "LoadedModelDetail",
     "LoadModelOnWorkerRequest",
-    "Message",
     "ModelAvailability",
     "OwnPlayableTakeListResponse",
     "OwnPlayableTakeResponse",

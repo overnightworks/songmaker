@@ -123,7 +123,6 @@ layers =
     acestep_state
     (job_queue)
     constants
-    (messages)
     (job_payloads)
     (acestep_capabilities) | (audio_files) | (audio_paths) | (env_override) | (errors) | (generation_params) | (invariants) | (job_types) | (theme_types) | (timestamp_proofs) | (timestamps) | (whisper_cues) | (words)
 ignore_imports =
@@ -191,7 +190,6 @@ source_modules =
     songmaker_cli.job_payloads
     songmaker_cli.job_timing
     songmaker_cli.job_types
-    songmaker_cli.messages
     songmaker_cli.parser
     songmaker_cli.theme_types
     songmaker_cli.timestamps
@@ -237,6 +235,7 @@ source_modules =
     songmaker_cli.api_models.fields
     songmaker_cli.api_models.jobs
     songmaker_cli.api_models.refusals
+    songmaker_cli.api_models.stored_sentence
     songmaker_cli.api_models.take_evidence
     songmaker_cli.audio_files
     songmaker_cli.audio_paths
@@ -254,7 +253,6 @@ source_modules =
     songmaker_cli.jobs.generation_request
     songmaker_cli.job_timing
     songmaker_cli.job_types
-    songmaker_cli.messages
     songmaker_cli.middleware.resource_stream_deadline
     songmaker_cli.parser
     songmaker_cli.scoring.audiobox_aesthetics

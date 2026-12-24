@@ -85,8 +85,8 @@ from songmaker_cli.db.queries.songs import (
 from songmaker_cli.db.queries.versions import delete_version
 from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType
-from songmaker_cli.messages import message
 from songmaker_cli.timestamps import aware_timestamp
+from songmaker_cli.words import message
 from songmaker_cli.worker_liveness import JobOwnerStamp, WorkerLiveness
 
 pytestmark = pytest.mark.integration
@@ -775,7 +775,7 @@ def test_update_job_status_stamps_completed_at_for_every_terminal_status(
 
     completed_at = fetched.completed_at
     update_job_status(seeded_session, job.id, JobStatusUpdate("completed", progress=1.0))
-    late = JobStatusUpdate("failed", error_message=message("jobFailure.internal"))
+    late = JobStatusUpdate("failed", error_message=message["jobFailure.internal"]())
     update_job_status(seeded_session, job.id, late)
     seeded_session.commit()
     seeded_session.expire_all()
@@ -1718,7 +1718,7 @@ def test_reaper_marks_an_unknown_workers_old_queued_job_as_too_old(db_session: S
     after = get_job(db_session, j_queued.id)
     assert after.status == "failed"
     assert after.error_type == "queued_too_long"
-    assert after.error_message == message("jobFailure.queuedTooLong")
+    assert after.error_message == message["jobFailure.queuedTooLong"]()
 
 
 def test_reaper_uses_the_supplied_resolved_queue_depth_for_an_alive_worker(
@@ -1864,8 +1864,8 @@ def test_reaper_distinguishes_queued_vs_running(
     running_after = get_job(db_session, j_running.id)
     assert queued_after.error_type == "queued_too_long"
     assert running_after.error_type == "heartbeat_lost"
-    assert queued_after.error_message == message("jobFailure.queuedTooLong")
-    assert running_after.error_message == message("jobFailure.tookTooLong")
+    assert queued_after.error_message == message["jobFailure.queuedTooLong"]()
+    assert running_after.error_message == message["jobFailure.tookTooLong"]()
 
 
 # ── user-filtered stale job reaper ─────────────────────────────────

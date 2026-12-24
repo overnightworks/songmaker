@@ -1,36 +1,44 @@
-"""CI check that every server refusal names a plain catalog key with exactly its gaps, and that
-every raw `HTTPException` is one no person reads.
+"""CI check of what the types leave open about catalog keys: a refusal names a plain key with
+exactly its gaps, every stored key is listed, and a raw `HTTPException` is one no person reads.
 
 Run from the project root:
 
     python scripts/check_refusal_keys.py
 
-It walks `src/songmaker_cli` for every `Refusal(...)` call and every call of
-`songmaker_cli.words.text` and `songmaker_cli.messages.message` (by import, or as the
-`words.text` and `messages.message` attributes; SQLAlchemy's `text` is another function and
-is not counted). It reads the entries of the generated
-`words.py` and requires, for each call:
+It walks `src/songmaker_cli` and reads the entries of the generated `words.py`.
 
-* the key is a string literal that is a plain entry of the source language, not a plural
-  family;
-* the keywords are exactly the sentence's gaps, with no `**` spread.
+* `Refusal(...)` takes an int literal status and a string-literal key that is a plain entry of the
+  source language of the form `<resource>Refusal.<reason>`, and names exactly the sentence's gaps,
+  with no `**` spread. It may add the keyword `headers=` for response headers, which is no gap, so
+  a sentence may not name a gap `headers`. Why: its signature takes any `**gaps: str` whatever the
+  key and any status, a plural family is a key like any other to the types, and a wrong gap would
+  raise only when the refusal does.
+* A call of `songmaker_cli.words.text` takes a plain literal key and exactly its gaps, with no
+  `**` spread. Why: `text` takes any `**gaps: str` for every key. SQLAlchemy's `text` is another
+  function and is not counted.
+* Every use of `songmaker_cli.words.message` is `message["<literal key>"](...)` without `**`, so a
+  module that imports it binds that name to nothing else. Why: the list of stored keys is read
+  from the source, and the types let through a key held in a `Final` name or in a parameter typed
+  as a literal, a `**` spread of a dict, and `message` handed on or read with `.get`.
+* `message_of`, `Message(...)` and a dict literal with exactly the keys `key` and `values` are
+  findings. Why: each builds a token past the list of stored keys, and the types hold no gap of a
+  token built so to its key. `db/message_column.py` writes the stored shape of a token it has
+  checked, and a migration writes the rows of its own revision.
 
-A `Refusal` call also needs an int literal status and a key of the form
-`<resource>Refusal.<reason>`. It may add the keyword `headers=` for response headers, which is
-no gap, so a sentence may not name a gap `headers`.
+The types prove the key and the gaps of a `message[...]` call only in a function with
+annotations. In one without, a wrong or marked key or a wrong gap raises when it runs.
 
 Every `HTTPException(...)` call (by name or attribute) carries a `# unread: <tag>` comment on one
 of its lines, the tag naming why no person reads its English answer. An unmarked call, an
-unknown tag and a marker with no such call on its lines fail.
+unknown tag and a marker with no such call on its lines fail. No type tells who reads an answer.
 
-`words.py` (generated), `messages.py` and `refusals.py` (which forward the key of their caller
-to `text` and `message`) are not walked.
+`words.py` (generated) and `refusals.py` (which forwards the key of its caller) are not walked.
 
-A `message(...)` key is a stored one: a row of the database may hold it long after the code that
-wrote it has changed. `scripts/stored_message_keys.txt` (`--stored-keys`) lists every stored key,
-one per line, and the check holds three rules over it:
+A `message[...]` key is a stored one: a row of the database may hold it long after the code that
+wrote it has changed, and no type knows the rows. `scripts/stored_message_keys.txt`
+(`--stored-keys`) lists every stored key, one per line, and the check holds three rules over it:
 
-* (a) every key a `message(...)` call or a migration's `STORED_MESSAGE_KEYS` table (sentence to
+* (a) every key a `message[...]` call or a migration's `STORED_MESSAGE_KEYS` table (sentence to
   key) can store is in the set; a key that `scripts/retired_stored_message_keys.txt`
   (`--retired-keys`) lists for a later migration of the chain is left out of the earlier
   migration's table;
@@ -56,7 +64,7 @@ import subprocess
 import sys
 import tokenize
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Formatter
@@ -65,18 +73,19 @@ from typing import Final
 DEFAULT_SOURCE: Final = "src/songmaker_cli"
 WORDS_FILE: Final = "words.py"
 REFUSALS_FILE: Final = "refusals.py"
-MESSAGES_FILE: Final = "messages.py"
+COLUMN_FILE: Final = "db/message_column.py"
 PACKAGE_MODULE: Final = "songmaker_cli"
 # An absolute executable path; env finds the tool on PATH like every other CI step.
 ENV_EXECUTABLE: Final = "/usr/bin/env"
 WORDS_NAME: Final = "words"
 TEXT_NAME: Final = "text"
-MESSAGES_NAME: Final = "messages"
 MESSAGE_NAME: Final = "message"
+MESSAGE_OF_NAME: Final = "message_of"
+MESSAGE_TYPE_NAME: Final = "Message"
+TOKEN_FIELDS: Final = frozenset({"key", "values"})
 REFUSAL_NAME: Final = "Refusal"
 REFUSAL_KEY_PATTERN: Final = re.compile(r"^[a-z][A-Za-z0-9]*Refusal\.[a-z][A-Za-z0-9]*$")
 KEY_INDEX_OF_TEXT: Final = 1
-KEY_INDEX_OF_MESSAGE: Final = 0
 KEY_INDEX_OF_REFUSAL: Final = 1
 STORED_KEYS_FILE: Final = Path(__file__).with_name("stored_message_keys.txt")
 RETIRED_KEYS_FILE: Final = Path(__file__).with_name("retired_stored_message_keys.txt")
@@ -111,7 +120,7 @@ class Violation:
 
 @dataclass(frozen=True)
 class MessageKey:
-    """The literal key of one `message(...)` call."""
+    """The literal key of one `message[...]` call."""
 
     path: str
     line: int
@@ -158,19 +167,29 @@ class FunctionBindings:
     functions: frozenset[str]
     modules: frozenset[str]
 
-    def is_call(self, call: ast.Call) -> bool:
-        if isinstance(call.func, ast.Name):
-            return call.func.id in self.functions
-        if isinstance(call.func, ast.Attribute) and call.func.attr == self.function:
-            return _dotted(call.func.value) in self.modules
+    def is_reference(self, node: ast.expr) -> bool:
+        if isinstance(node, ast.Name):
+            return isinstance(node.ctx, ast.Load) and node.id in self.functions
+        if isinstance(node, ast.Attribute) and node.attr == self.function:
+            return _dotted(node.value) in self.modules
         return False
+
+    def is_call(self, call: ast.Call) -> bool:
+        return self.is_reference(call.func)
+
+
+def _imported_module(node: ast.ImportFrom) -> str | None:
+    """The module a `from` import names; a relative one names a module of the package."""
+    if not node.level:
+        return node.module
+    return f"{PACKAGE_MODULE}.{node.module}" if node.module else PACKAGE_MODULE
 
 
 def _from_import_names(tree: ast.Module, module: str, name: str) -> set[str]:
     return {
         alias.asname or alias.name
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == module
+        if isinstance(node, ast.ImportFrom) and _imported_module(node) == module
         for alias in node.names
         if alias.name == name
     }
@@ -288,30 +307,75 @@ def _listed(value: str | None) -> list[str]:
 
 
 def _key_problem(
-    call: ast.Call,
-    text_bindings: FunctionBindings,
-    message_bindings: FunctionBindings,
-    plain: dict[str, frozenset[str]],
+    call: ast.Call, text_bindings: FunctionBindings, plain: dict[str, frozenset[str]]
 ) -> tuple[bool, str | None]:
-    """Whether the call is a refusal, text or message call, and the problem with its key."""
+    """Whether the call is a refusal or text call, and the problem with its key."""
     if _is_refusal_call(call):
         return True, call_problem(call, KEY_INDEX_OF_REFUSAL, plain, is_refusal=True)
     if text_bindings.is_call(call):
         return True, call_problem(call, KEY_INDEX_OF_TEXT, plain, is_refusal=False)
-    if message_bindings.is_call(call):
-        return True, call_problem(call, KEY_INDEX_OF_MESSAGE, plain, is_refusal=False)
     return False, None
 
 
-def check_file(path: Path, shown: str, plain: dict[str, frozenset[str]]) -> FileScan:
+def _literal_message_calls(tree: ast.Module, bindings: FunctionBindings) -> dict[ast.expr, str]:
+    """Each use of `message` that calls a literal key with named gaps, with that key."""
+    return {
+        node.func.value: node.func.slice.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Subscript)
+        and bindings.is_reference(node.func.value)
+        and isinstance(node.func.slice, ast.Constant)
+        and isinstance(node.func.slice.value, str)
+        and all(keyword.arg is not None for keyword in node.keywords)
+    }
+
+
+def _is_token_literal(node: ast.Dict) -> bool:
+    keys = {key.value for key in node.keys if isinstance(key, ast.Constant)}
+    return len(node.keys) == len(TOKEN_FIELDS) and keys == TOKEN_FIELDS
+
+
+def _built_tokens(tree: ast.Module) -> Iterator[tuple[int, str]]:
+    """Each place that gets a token without `message[...]`, with its line."""
+    message_of = function_bindings(tree, WORDS_NAME, MESSAGE_OF_NAME)
+    message_type = function_bindings(tree, WORDS_NAME, MESSAGE_TYPE_NAME)
+    words_module = f"{PACKAGE_MODULE}.{WORDS_NAME}"
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.ImportFrom)
+            and _imported_module(node) == words_module
+            and any(alias.name == MESSAGE_OF_NAME for alias in node.names)
+        ) or (isinstance(node, ast.Attribute) and message_of.is_reference(node)):
+            yield node.lineno, f"{MESSAGE_OF_NAME} takes a key the list of stored keys cannot see"
+        elif isinstance(node, ast.Call) and message_type.is_call(node):
+            yield node.lineno, f"{MESSAGE_TYPE_NAME}(...) builds a token nothing checks"
+        elif isinstance(node, ast.Dict) and _is_token_literal(node):
+            yield node.lineno, "a dict of exactly 'key' and 'values' is a token nothing checks"
+
+
+def check_file(
+    path: Path, shown: str, plain: dict[str, frozenset[str]], *, may_build_tokens: bool
+) -> FileScan:
     source = path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=shown)
     text_bindings = function_bindings(tree, WORDS_NAME, TEXT_NAME)
-    message_bindings = function_bindings(tree, MESSAGES_NAME, MESSAGE_NAME)
+    message_bindings = function_bindings(tree, WORDS_NAME, MESSAGE_NAME)
+    literal_message_calls = _literal_message_calls(tree, message_bindings)
     markers = _unread_markers(source)
     scan = FileScan()
+    if not may_build_tokens:
+        scan.violations.extend(Violation(shown, line, text) for line, text in _built_tokens(tree))
     raw_lines: set[int] = set()
     for node in ast.walk(tree):
+        if isinstance(node, ast.expr) and message_bindings.is_reference(node):
+            scan.checked += 1
+            key = literal_message_calls.get(node)
+            if key is None:
+                problem = 'every use of message is message["<literal key>"](...) without **'
+                scan.violations.append(Violation(shown, node.lineno, problem))
+            else:
+                scan.message_keys.append(MessageKey(shown, node.lineno, key))
         if not isinstance(node, ast.Call):
             continue
         if _is_http_exception_call(node):
@@ -320,15 +384,12 @@ def check_file(path: Path, shown: str, plain: dict[str, frozenset[str]]) -> File
             scan.unread.update(_listed(tag))
             scan.violations.extend(Violation(shown, node.lineno, text) for text in _listed(problem))
             continue
-        is_checked, problem = _key_problem(node, text_bindings, message_bindings, plain)
+        is_checked, problem = _key_problem(node, text_bindings, plain)
         if not is_checked:
             continue
         scan.checked += 1
         if problem is not None:
             scan.violations.append(Violation(shown, node.lineno, problem))
-        key = _literal_key(node, KEY_INDEX_OF_MESSAGE)
-        if message_bindings.is_call(node) and key is not None:
-            scan.message_keys.append(MessageKey(shown, node.lineno, key))
     scan.violations.extend(
         Violation(shown, line, f"'# unread: {tag}' marks no raw {HTTP_EXCEPTION_NAME} call")
         for line, tag in markers.items()
@@ -451,7 +512,9 @@ def _unlisted_problems(
     """Rule (a): a key a writer or a migration can store, and the set lacks."""
     by_revision = {migration.revision: migration for migration in migrations}
     problems = [
-        Violation(key.path, key.line, f"{key.key!r} is stored by message() but not in {file_shown}")
+        Violation(
+            key.path, key.line, f"{key.key!r} is stored by message[...] but not in {file_shown}"
+        )
         for key in keys
         if key.key not in stored
     ]
@@ -555,10 +618,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {words_file} does not exist", file=sys.stderr)
         return 2
     plain = load_plain_gaps(words_file)
+    migrations_directory = source / MIGRATIONS_DIRECTORY
     scans = [
-        check_file(path, str(path), plain)
+        check_file(
+            path, str(path), plain,
+            may_build_tokens=path == source / COLUMN_FILE or path.parent == migrations_directory,
+        )
         for path in sorted(source.rglob("*.py"))
-        if path not in (words_file, source / REFUSALS_FILE, source / MESSAGES_FILE)
+        if path not in (words_file, source / REFUSALS_FILE)
     ]
     violations = [violation for scan in scans for violation in scan.violations]
     unread: Counter[str] = Counter()
@@ -572,7 +639,6 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"error: {retired_file.name}: {error}", file=sys.stderr)
         return 2
-    migrations_directory = source / MIGRATIONS_DIRECTORY
     migrations = migrations_in(migrations_directory)
     violations += _unknown_revision_problems(retired, migrations, retired_file.name)
     violations += _unlisted_problems(

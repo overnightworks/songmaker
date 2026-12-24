@@ -87,7 +87,7 @@ from songmaker_cli.scheduler import NO_ONLINE_ACESTEP_WORKERS_DETAIL, NoCapacity
 from songmaker_cli.stored_files import delete_take_files, take_file_chunks
 from songmaker_cli.take_evidence import check_take, stored_stem, take_file_suffix
 from songmaker_cli.timestamps import utcnow
-from songmaker_cli.words import SOURCE_LANGUAGE, text
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text, text
 from songmaker_cli.worker_liveness import WorkerLiveness, read_kind_roster, worker_kind_liveness
 
 log = logging.getLogger(__name__)
@@ -687,7 +687,7 @@ def _commit_job_or_fail_it(
     )
     session.commit()
     response = GenerationUnavailableResponse(
-        detail=failure.message.sentence(),
+        detail=message_text(SOURCE_LANGUAGE, failure.message),
         message=failure.message,
         error_type=failure.error_type,
         job_id=job.id,

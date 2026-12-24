@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field
 
 from songmaker_cli.api_models import BulkDeleteResponse
 from songmaker_cli.generation_params import BaseGenerationParams
-from songmaker_cli.messages import Message
 from songmaker_cli.whisper_cues import WhisperCue
+from songmaker_cli.words import Message
 
 pytestmark = pytest.mark.integration
 

@@ -29,6 +29,7 @@ from songmaker_cli.reference_audio import (
     delete_announced_references,
     reconcile_reference_remnants,
 )
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text
 
 pytestmark = pytest.mark.integration
 
@@ -161,7 +162,7 @@ def test_a_take_waiting_for_the_run_fails_with_the_deleted_message(world) -> Non
     )
 
     assert answers["first"] == AnnouncedDeletionReport(deleted=1)
-    assert answers["second"] == REFERENCE_DELETED_DURING_TAKE.sentence()
+    assert answers["second"] == message_text(SOURCE_LANGUAGE, REFERENCE_DELETED_DURING_TAKE)
     assert world.reference_rows() == 0
     assert world.take_rows() == 0
     assert not world.stored_file.exists()

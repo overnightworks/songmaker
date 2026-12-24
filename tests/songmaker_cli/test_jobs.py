@@ -55,7 +55,6 @@ from songmaker_cli.jobs.generation import (
     finalize_generation_job,
     make_generation_progress_callback,
 )
-from songmaker_cli.messages import message
 from songmaker_cli.scheduler import WorkerTaskFailed
 from songmaker_cli.scoring.models import (
     EmotionalDynamicsScore,
@@ -65,6 +64,7 @@ from songmaker_cli.scoring.models import (
     TextAccuracyScore,
 )
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -198,7 +198,7 @@ def test_generation_hold_defers_before_building_temporary_context(
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == "queued"
-        assert job.queue_reason_message == message("jobWait.voiceTraining")
+        assert job.queue_reason_message == message["jobWait.voiceTraining"]()
         assert job.run_after > utcnow()
 
 
@@ -296,7 +296,7 @@ def test_generation_runs_after_a_hold_release_reentry(seeded_db, tmp_path: Path)
             )
         )
         with seeded_db() as session:
-            assert get_job(session, "j1").queue_reason_message == message("jobWait.voiceTraining")
+            assert get_job(session, "j1").queue_reason_message == message["jobWait.voiceTraining"]()
         run_async(
             run_generation_job(
                 "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
@@ -338,7 +338,7 @@ def test_generation_reenters_after_an_actual_redis_hold_release(seeded_db, tmp_p
             with seeded_db() as session:
                 queued = get_job(session, "j1")
                 assert queued.status == "queued"
-                assert queued.queue_reason_message == message("jobWait.voiceTraining")
+                assert queued.queue_reason_message == message["jobWait.voiceTraining"]()
 
             assert await release_gpu_hold(redis, "w1", hold_token)
             await run_generation_job(
@@ -384,7 +384,7 @@ def test_generation_defers_when_lua_admit_loses_a_hold_race_before_running(
         with seeded_db() as session:
             job = get_job(session, "j1")
             assert job.status == "queued"
-            assert job.queue_reason_message == message("jobWait.voiceTraining")
+            assert job.queue_reason_message == message["jobWait.voiceTraining"]()
 
     run_async(exercise())
 
@@ -637,7 +637,7 @@ def test_generation_job_song_not_found(seeded_db, tmp_path: Path) -> None:
 
     with seeded_db() as session:
         job = get_job(session, "j1")
-        assert (job.status, job.error_message) == ("failed", message("jobFailure.songNotFound"))
+        assert (job.status, job.error_message) == ("failed", message["jobFailure.songNotFound"]())
         assert session.query(ResourceEvent).count() == 0
 
 
@@ -665,7 +665,8 @@ def test_generation_job_version_not_found(seeded_db, tmp_path: Path) -> None:
 
     with seeded_db() as session:
         job = get_job(session, "j1")
-        assert (job.status, job.error_message) == ("failed", message("jobFailure.versionNotFound"))
+        assert job.status == "failed"
+        assert job.error_message == message["jobFailure.versionNotFound"]()
 
 
 async def _run_peer_generation(factory, peer, count):
@@ -688,7 +689,7 @@ def test_generation_job_no_capacity(seeded_db, generation_worker_peer) -> None:
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.generationUnavailable")
+        assert job.error_message == message["jobFailure.generationUnavailable"]()
         assert job.error_type == "generation_unavailable"
         assert session.query(Generation).count() == 0
 
@@ -745,7 +746,7 @@ def test_generation_job_selects_musician_line(
         job = get_job(session, "j1")
         assert job.status == ("partial" if completed else "failed")
         assert job.error_type == "generation_error"
-        assert job.error_message == message("jobFailure.generationFailed")
+        assert job.error_message == message["jobFailure.generationFailed"]()
         assert job.completed_takes == (1 if completed else None)
         generations = session.query(Generation).all()
         assert len(generations) == completed
@@ -800,7 +801,7 @@ def test_generation_job_sanitizes_auto_load_response(
         job = get_job(session, "j1")
         assert job.status == "failed"
         assert job.error_type == "generation_unavailable"
-        assert job.error_message == message("jobFailure.generationUnavailable")
+        assert job.error_message == message["jobFailure.generationUnavailable"]()
     assert "j1" in logged_field_values(caplog, "job_id")
     assert cause in caplog.text
 
@@ -826,7 +827,7 @@ def test_s5_generation_job_worker_disappears_before_request(
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.generationUnavailable")
+        assert job.error_message == message["jobFailure.generationUnavailable"]()
         assert job.error_type == "generation_unavailable"
         assert session.query(Generation).count() == 0
     assert "j1" in logged_field_values(caplog, "job_id")
@@ -869,7 +870,7 @@ def test_s5_generation_job_reload_unavailable(
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == ("partial" if completed else "failed")
-        assert job.error_message == message("jobFailure.generationUnavailable")
+        assert job.error_message == message["jobFailure.generationUnavailable"]()
         assert job.completed_takes == (1 if completed else None)
         assert job.error_type == "generation_unavailable"
         generations = session.query(Generation).all()
@@ -935,7 +936,7 @@ def test_s8_take_outcomes(
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == status
-        assert job.error_message == message("jobFailure.gpuOutOfMemory")
+        assert job.error_message == message["jobFailure.gpuOutOfMemory"]()
         assert job.completed_takes == (completed or None)
         assert job.error_type == "gpu_out_of_memory"
         generations = session.query(Generation).filter_by(song_id="s1").all()
@@ -968,7 +969,7 @@ def test_generation_job_exception(seeded_db, tmp_path: Path) -> None:
     with seeded_db() as session:
         job = get_job(session, "j1")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.internal")
+        assert job.error_message == message["jobFailure.internal"]()
         assert session.query(Generation).count() == 0
         assert session.query(ResourceEvent).count() == 0
         assert session.query(Job).filter_by(type="score", song_id="s1").count() == 0
@@ -2108,7 +2109,7 @@ def test_scoring_job_generation_not_found(seeded_db, tmp_path: Path) -> None:
     with seeded_db() as session:
         job = get_job(session, "j2")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.scoringGenerationMissing")
+        assert job.error_message == message["jobFailure.scoringGenerationMissing"]()
 
 
 def test_scoring_job_mp3_not_found(seeded_db, tmp_path: Path) -> None:
@@ -2131,7 +2132,7 @@ def test_scoring_job_mp3_not_found(seeded_db, tmp_path: Path) -> None:
     with seeded_db() as session:
         job = get_job(session, "j2")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.scoringAudioMissing")
+        assert job.error_message == message["jobFailure.scoringAudioMissing"]()
 
 
 def test_scoring_job_queued_cancel_prevents_execution(seeded_db, tmp_path: Path) -> None:
@@ -2282,7 +2283,7 @@ def test_scoring_job_exception(seeded_db, tmp_path: Path) -> None:
     with seeded_db() as session:
         job = get_job(session, "j2")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.internal")
+        assert job.error_message == message["jobFailure.internal"]()
 
 
 # ── Job metrics queries ──────────────────────────────────────────
@@ -2422,7 +2423,7 @@ def test_load_model_on_worker_unknown_worker(seeded_db) -> None:
     with seeded_db() as session:
         job = get_job(session, "job1")
         assert job.status == "failed"
-        assert job.error_message == message("jobFailure.internal")
+        assert job.error_message == message["jobFailure.internal"]()
         assert job.error_type == "worker_missing"
 
 
@@ -2476,7 +2477,7 @@ def test_load_model_on_worker_returns_5xx(seeded_db, response_format: str) -> No
         job = get_job(session, "w1-job")
         assert job.status == "failed"
         assert job.error_type == "worker_error"
-        assert job.error_message == message("jobFailure.workerReported", cause=worker_response)
+        assert job.error_message == message["jobFailure.workerReported"](cause=worker_response)
 
 
 def test_load_model_on_worker_5xx_logs_response_body_with_job_id(seeded_db, caplog) -> None:
@@ -2502,7 +2503,7 @@ def test_load_model_on_worker_5xx_logs_response_body_with_job_id(seeded_db, capl
     assert long_tail in caplog.text
     with seeded_db() as session:
         job = get_job(session, "w1-job")
-        assert job.error_message == message("jobFailure.workerReported", cause=long_tail)
+        assert job.error_message == message["jobFailure.workerReported"](cause=long_tail)
         assert job.error_type == "worker_error"
 
 
@@ -2622,7 +2623,7 @@ def test_download_model_on_worker_returns_5xx(seeded_db, response_format: str) -
         job = get_job(session, "dl4")
         assert job.status == "failed"
         assert job.error_type == "worker_error"
-        assert job.error_message == message("jobFailure.workerReported", cause=cause)
+        assert job.error_message == message["jobFailure.workerReported"](cause=cause)
 
 
 def test_download_model_on_worker_happy_path(seeded_db, internal_token: str) -> None:
@@ -2714,7 +2715,7 @@ def test_download_model_on_worker_sse_error(seeded_db) -> None:
         job = get_job(session, "dl6")
         assert job.status == "failed"
         assert job.error_type == "download_error"
-        assert job.error_message.values == {"cause": "HF 401 unauthorized"}
+        assert job.error_message["values"] == {"cause": "HF 401 unauthorized"}
     assert consume_calls["count"] == 3
 
 
@@ -2823,7 +2824,7 @@ def test_download_model_on_worker_aborts_when_another_job_holds_the_download(see
         job = get_job(session, "dl10")
         assert job.status == "failed"
         assert job.error_type == "duplicate_download"
-        assert job.error_message == message("jobFailure.internal")
+        assert job.error_message == message["jobFailure.internal"]()
     assert redis.store[download_key("sft")] == "previous-job"
 
 

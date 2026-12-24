@@ -35,7 +35,7 @@ INTERFACE_PATTERN = re.compile(r"^export interface (\w+)", re.MULTILINE)
 
 # why: the page words a message, so its type is the union of keys and gaps the catalog loader generates,
 # read through the page's reader of those words, the one path lib/api may import it by.
-LOADER_MESSAGE_MODEL = ("songmaker_cli.messages", "Message")
+LOADER_MESSAGE_TYPE = ("songmaker_cli.words", "Message")
 LOADER_MESSAGE_IMPORT = "import type { Message } from '#lib/utils/page-words.ts';"
 
 HEADER = """\
@@ -429,8 +429,15 @@ def _api_models(
     )
 
 
-def _is_loader_message(model: type[BaseModel]) -> bool:
-    return (model.__module__, model.__name__) == LOADER_MESSAGE_MODEL
+def _is_loader_message(annotation: Any) -> bool:
+    return (
+        isinstance(annotation, type)
+        and (annotation.__module__, annotation.__name__) == LOADER_MESSAGE_TYPE
+    )
+
+
+def _names_loader_message(annotation: Any) -> bool:
+    return _is_loader_message(annotation) or any(map(_names_loader_message, get_args(annotation)))
 
 
 def _ts_name(model: type[BaseModel]) -> str:
@@ -506,6 +513,8 @@ def _plain_type_to_ts(annotation: Any) -> str:
         return TS_PRIMITIVE_TYPES[annotation]
     if _is_model(annotation):
         return _ts_name(annotation)
+    if _is_loader_message(annotation):
+        return annotation.__name__
     if isinstance(annotation, type) and issubclass(annotation, Enum):
         return " | ".join(repr(member.value) for member in annotation)
     raise TypeScriptTypeError(f"unsupported Python annotation: {annotation!r}")
@@ -562,12 +571,16 @@ def generate(
     )
     all_models = (*route_models, *exported_models)
     emitted_models = sorted(
-        (model for model in all_models if not _is_loader_message(model)),
-        key=lambda model: (_ts_name(model), model.__module__, model.__name__),
+        all_models, key=lambda model: (_ts_name(model), model.__module__, model.__name__),
+    )
+    imports_message = any(
+        _names_loader_message(field.annotation)
+        for model in emitted_models
+        for field in model.model_fields.values()
     )
     blocks = [
         HEADER,
-        *([LOADER_MESSAGE_IMPORT] if any(map(_is_loader_message, all_models)) else []),
+        *([LOADER_MESSAGE_IMPORT] if imports_message else []),
         PAGINATED_RESPONSE,
         *(f"export type {name} = {definition};" for name, definition in TYPE_ALIASES.items()),
         _build_track_scores_interface(),

@@ -27,7 +27,8 @@ WORDS = {
 REFUSAL_IMPORT = "from songmaker_cli.refusals import Refusal\n"
 WORDS_IMPORT = "from songmaker_cli.words import text\n"
 WORDS_MODULE_IMPORT = "from songmaker_cli import words\n"
-MESSAGE_IMPORT = "from songmaker_cli.messages import message\n"
+MESSAGE_IMPORT = "from songmaker_cli.words import message\n"
+MESSAGE_TYPE_IMPORT = "from songmaker_cli.words import Message\n"
 
 
 STORED_KEYS = ("takeRefusal.archived", "modelRefusal.unavailable")
@@ -48,11 +49,13 @@ def _scan(
     retired: dict[str, str] | None = None,
     retired_text: str | None = None,
     extra_arguments: tuple[str, ...] = (),
+    module: str = "route.py",
 ) -> tuple[int, str]:
     package = tmp_path / "songmaker_cli"
     package.mkdir(exist_ok=True)
     (package / "words.py").write_text(WORDS_MODULE, encoding="utf-8")
-    (package / "route.py").write_text(source, encoding="utf-8")
+    (package / module).parent.mkdir(parents=True, exist_ok=True)
+    (package / module).write_text(source, encoding="utf-8")
     versions = package / MIGRATIONS
     versions.mkdir(parents=True, exist_ok=True)
     for name, content in (migrations or {}).items():
@@ -84,9 +87,9 @@ def _scan(
         "from songmaker_cli import words\n" + 'words.text("en", "takeRefusal.archived")\n',
         "import songmaker_cli.words as w\n" + 'w.text("en", "takeRefusal.archived")\n',
         "import songmaker_cli.words\n" + 'songmaker_cli.words.text("en", "takeRefusal.archived")\n',
-        MESSAGE_IMPORT + 'message("takeRefusal.archived")\n',
-        MESSAGE_IMPORT + 'message("modelRefusal.unavailable", model=name)\n',
-        "from songmaker_cli import messages\n" + 'messages.message("takeRefusal.archived")\n',
+        MESSAGE_IMPORT + 'message["takeRefusal.archived"]()\n',
+        MESSAGE_IMPORT + 'message["modelRefusal.unavailable"](model=name)\n',
+        WORDS_MODULE_IMPORT + 'words.message["takeRefusal.archived"]()\n',
     ],
     ids=[
         "refusal",
@@ -101,7 +104,7 @@ def _scan(
         "text-on-dotted-module",
         "message-by-import",
         "message-with-gap",
-        "message-on-messages-module",
+        "message-on-words-module",
     ],
 )
 def test_a_call_with_a_plain_key_and_its_gaps_passes(
@@ -142,11 +145,6 @@ def test_a_call_with_a_plain_key_and_its_gaps_passes(
         (WORDS_IMPORT + 'text("en", key)\n', "not a string literal"),
         (WORDS_IMPORT + 'text("en", "modelRefusal.unavailable")\n', "missing ['model']"),
         (WORDS_MODULE_IMPORT + 'words.text("en", "songCount", count=2)\n', "plain entry"),
-        (MESSAGE_IMPORT + "message(key)\n", "not a string literal"),
-        (MESSAGE_IMPORT + 'message("takeRefusal.gone")\n', "not a plain entry"),
-        (MESSAGE_IMPORT + 'message("modelRefusal.unavailable")\n', "missing ['model']"),
-        (MESSAGE_IMPORT + 'message("takeRefusal.archived", count=2)\n', "unexpected ['count']"),
-        (MESSAGE_IMPORT + 'message("modelRefusal.unavailable", **gaps)\n', "** spread"),
     ],
     ids=[
         "unknown-key",
@@ -166,11 +164,6 @@ def test_a_call_with_a_plain_key_and_its_gaps_passes(
         "text-non-literal-key",
         "text-missing-gap",
         "text-plural-family-key",
-        "message-non-literal-key",
-        "message-unknown-key",
-        "message-missing-gap",
-        "message-extra-gap",
-        "message-gap-spread",
     ],
 )
 def test_a_call_breaking_the_contract_is_reported_with_its_line(
@@ -181,6 +174,79 @@ def test_a_call_breaking_the_contract_is_reported_with_its_line(
     assert code == 1
     assert "route.py:2:" in output
     assert problem in output
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        MESSAGE_IMPORT + "message[key]()\n",
+        MESSAGE_IMPORT + "message[FINAL_KEY]()\n",
+        WORDS_MODULE_IMPORT + "words.message[key]()\n",
+        MESSAGE_IMPORT + 'message("takeRefusal.archived")\n',
+        MESSAGE_IMPORT + "build = message\n",
+        MESSAGE_IMPORT + 'build = message.get("takeRefusal.archived")\n',
+        MESSAGE_IMPORT + 'tokens = map(message["takeRefusal.archived"], rows)\n',
+        MESSAGE_IMPORT + 'message["modelRefusal.unavailable"](**gaps)\n',
+    ],
+    ids=[
+        "key-as-a-parameter",
+        "key-as-a-final-name",
+        "key-as-a-parameter-on-the-words-module",
+        "called-without-a-subscript",
+        "bound-to-another-name",
+        "read-with-get",
+        "constructor-passed-on",
+        "gap-spread",
+    ],
+)
+def test_a_use_of_message_other_than_a_call_of_a_literal_key_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str
+) -> None:
+    code, output = _scan(tmp_path, capsys, source)
+
+    assert code == 1
+    assert "route.py:2:" in output
+    assert 'message["<literal key>"](...)' in output
+
+
+@pytest.mark.parametrize(
+    ("source", "problem"),
+    [
+        ("x = 1\nfrom songmaker_cli.words import message_of\n", "message_of"),
+        (WORDS_MODULE_IMPORT + "build = words.message_of\n", "message_of"),
+        ("x = 1\nfrom ..words import message_of\n", "message_of"),
+        (MESSAGE_TYPE_IMPORT + "token = Message(key=key, values={})\n", "Message(...)"),
+        (WORDS_MODULE_IMPORT + "token = words.Message(key=key, values={})\n", "Message(...)"),
+        ('x = 1\ntoken = {"key": key, "values": {}}\n', "dict of exactly 'key' and 'values'"),
+    ],
+    ids=[
+        "message-of-imported",
+        "message-of-on-the-words-module",
+        "message-of-imported-relatively",
+        "message-type-called",
+        "message-type-called-on-the-words-module",
+        "token-as-a-dict-literal",
+    ],
+)
+def test_a_token_built_past_the_constructors_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, problem: str
+) -> None:
+    code, output = _scan(tmp_path, capsys, source)
+
+    assert code == 1
+    assert "route.py:2:" in output
+    assert problem in output
+
+
+@pytest.mark.parametrize("module", ["db/message_column.py", f"{MIGRATIONS}/a1.py"])
+def test_the_column_and_the_migrations_may_build_a_token_themselves(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], module: str
+) -> None:
+    source = 'token = {"key": key, "values": {}}\n'
+
+    code, output = _scan(tmp_path, capsys, source, module=module)
+
+    assert code == 0, output
 
 
 def test_sqlalchemy_text_is_not_a_catalog_call(
@@ -306,12 +372,12 @@ def test_a_message_key_missing_from_the_stored_set_is_reported_with_its_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, output = _scan(
-        tmp_path, capsys, MESSAGE_IMPORT + 'message("takeRefusal.archived")\n', stored=()
+        tmp_path, capsys, MESSAGE_IMPORT + 'message["takeRefusal.archived"]()\n', stored=()
     )
 
     assert code == 1
     assert "route.py:2:" in output
-    assert "'takeRefusal.archived' is stored by message() but not in stored.txt" in output
+    assert "'takeRefusal.archived' is stored by message[...] but not in stored.txt" in output
 
 
 def test_a_migration_key_missing_from_the_stored_set_is_reported(
@@ -382,12 +448,12 @@ def test_a_writer_key_a_migration_retires_is_still_reported(
     migrations = {"a1": _migration_source("a1", None)}
 
     code, output = _scan(
-        tmp_path, capsys, MESSAGE_IMPORT + 'message("takeRefusal.archived")\n',
+        tmp_path, capsys, MESSAGE_IMPORT + 'message["takeRefusal.archived"]()\n',
         stored=(), migrations=migrations, retired={"takeRefusal.archived": "a1"},
     )
 
     assert code == 1
-    assert "'takeRefusal.archived' is stored by message()" in output
+    assert "'takeRefusal.archived' is stored by message[...]" in output
 
 
 @pytest.mark.parametrize(

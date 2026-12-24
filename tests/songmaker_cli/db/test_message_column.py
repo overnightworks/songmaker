@@ -15,7 +15,7 @@ from songmaker_cli.api_models.loras import UserLoraResponse
 from songmaker_cli.db.models import Job, UserLora
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, get_job, update_job_status
 from songmaker_cli.job_types import JobStatus
-from songmaker_cli.messages import Message, message
+from songmaker_cli.words import Message, message
 
 pytestmark = pytest.mark.integration
 
@@ -68,11 +68,11 @@ def _stored_as_sql_null(session, job_id: str) -> bool:
     ("wait", "stored"),
     [
         pytest.param(
-            message("jobWait.voiceTraining"),
+            message["jobWait.voiceTraining"](),
             '{"key": "jobWait.voiceTraining", "values": {}}', id="no-gap",
         ),
         pytest.param(
-            message("chatFailure.problem", problem="busy", detail="later"),
+            message["chatFailure.problem"](problem="busy", detail="later"),
             '{"key": "chatFailure.problem", "values": {"problem": "busy", "detail": "later"}}',
             id="gaps-in-their-order",
         ),
@@ -85,7 +85,7 @@ def test_a_message_is_stored_as_the_json_the_release_before_reads(pg_factory, wa
 
 
 def test_a_message_is_stored_and_read_back_equal(pg_factory):
-    wait = message("jobWait.voiceTraining")
+    wait = message["jobWait.voiceTraining"]()
     with pg_factory() as session:
         _add_queued_job(session, "j1", wait)
         session.commit()
@@ -136,7 +136,7 @@ def test_a_status_update_of_a_job_holding_an_unknown_key_clears_the_wait(pg_fact
 def test_no_message_is_sql_null_when_added_without_one_and_when_cleared(pg_factory):
     with pg_factory() as session:
         _add_queued_job(session, "without", None)
-        _add_queued_job(session, "cleared", message("jobWait.voiceTraining"))
+        _add_queued_job(session, "cleared", message["jobWait.voiceTraining"]())
         get_job(session, "cleared").queue_reason_message = None
         session.flush()
         assert _stored_as_sql_null(session, "without")

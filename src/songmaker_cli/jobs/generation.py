@@ -49,7 +49,6 @@ from songmaker_cli.invariants import expect_present
 from songmaker_cli.job_payloads import ScorePayload
 from songmaker_cli.job_queue import JobQueue, app_wake_channel, publish_queue_wake
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType, WorkerLivenessSignal
-from songmaker_cli.messages import message
 from songmaker_cli.parser import AlbumMeta, SongMeta
 from songmaker_cli.reference_audio import ReferenceAudioRejected, resolve_linked_reference_audio
 from songmaker_cli.scheduler import (
@@ -60,6 +59,7 @@ from songmaker_cli.scheduler import (
     WorkerTaskFailed,
     worker_hold_cause,
 )
+from songmaker_cli.words import message
 from songmaker_cli.worker_liveness import JobOwner, kind_has_a_live_holder, worker_kind_leases
 
 from ._runtime import (
@@ -716,7 +716,7 @@ async def run_generation_job(
             db_factory,
             job_id,
             JobStatus.FAILED,
-            error_message=message("jobFailure.generationCancelled"),
+            error_message=message["jobFailure.generationCancelled"](),
             error_type="timeout",
         )
         raise

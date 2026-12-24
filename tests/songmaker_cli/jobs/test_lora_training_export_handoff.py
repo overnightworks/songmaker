@@ -14,7 +14,7 @@ from songmaker_cli.jobs.lora_training import (
     sanitize_training_error,
     validated_lora_adapter_handoff,
 )
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -89,7 +89,7 @@ def test_a_path_outside_the_user_folder_fails_the_handoff_as_an_internal_error(
 ) -> None:
     with pytest.raises(RuntimeError) as failure:
         _handoff(audio_dir, tmp_output, "/etc")
-    assert sanitize_training_error(failure.value, "job-1") == message("jobFailure.internal")
+    assert sanitize_training_error(failure.value, "job-1") == message["jobFailure.internal"]()
 
 
 def test_a_link_inside_that_leads_out_fails_the_handoff(

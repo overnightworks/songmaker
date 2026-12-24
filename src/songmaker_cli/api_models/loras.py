@@ -8,8 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from songmaker_cli.api_models.settings import AvailableModelResponse
 from songmaker_cli.api_models.songs import validate_model_mode
+from songmaker_cli.api_models.stored_sentence import stored_sentence
 from songmaker_cli.constants import LoraStatus
-from songmaker_cli.messages import Message, stored_sentence
+from songmaker_cli.words import Message
 
 if TYPE_CHECKING:
     from songmaker_cli.db.models import Generation, UserLora, UserLoraSample

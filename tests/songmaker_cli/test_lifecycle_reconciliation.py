@@ -26,7 +26,7 @@ from songmaker_cli.lifecycle import (
     reconcile_crashed_loras,
     run_stale_job_reaper_tick,
 )
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 from songmaker_cli.worker_liveness import owner_leases
 
 pytestmark = pytest.mark.integration
@@ -74,7 +74,7 @@ def test_reconciles_when_job_terminal(ctx) -> None:
     with ctx.db() as s:
         lora = get_user_lora(s, "L1", include_deleted_rows=True)
         assert lora.status == LoraStatus.FAILED
-        assert lora.error_message == message("voiceFailure.crashed")
+        assert lora.error_message == message["voiceFailure.crashed"]()
 
 
 def _create_stuck_lora_naming_an_adapter_object(ctx: AppContext, lora_id: str) -> str:
@@ -106,7 +106,7 @@ def test_a_voice_whose_adapter_is_a_stored_object_stays_ready_with_that_adapter(
     assert lora.status == LoraStatus.READY
     assert lora.storage_path == storage_path
     assert lora.model_mode == "turbo"
-    assert lora.error_message == message("voiceFailure.crashed")
+    assert lora.error_message == message["voiceFailure.crashed"]()
 
 
 @pytest.mark.parametrize(
@@ -131,7 +131,7 @@ def test_a_voice_whose_training_was_cancelled_says_so_instead_of_crashed(
     with ctx.db() as session:
         lora = get_user_lora(session, "L-cancelled", include_deleted_rows=True)
     assert lora.status == voice_status
-    assert lora.error_message == message("voiceFailure.cancelled")
+    assert lora.error_message == message["voiceFailure.cancelled"]()
 
 
 def test_a_voice_whose_adapter_key_names_no_object_and_no_claim_fails(ctx, object_store) -> None:

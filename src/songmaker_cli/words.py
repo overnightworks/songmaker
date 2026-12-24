@@ -1,8 +1,9 @@
 # Generated from the catalogs by design-catalogs. Do not edit.
 # fmt: off
 from collections.abc import Mapping
+from functools import partial
 from string import Formatter
-from typing import Final, Literal, TypedDict, Unpack, cast, overload
+from typing import Final, Literal, Protocol, ReadOnly, TypedDict, Unpack, cast
 
 type Key = Literal[
     'coverProblem.busy',
@@ -5980,7 +5981,7 @@ def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) 
     if language not in WORDS:
         raise KeyError(f'unknown language {language!r}; the languages are {list(LANGUAGES)}')
     if key not in WORDS[language]:
-        family = key.rpartition('.')[0]
+        family: str = key.rpartition('.')[0]
         is_family = any(name == family and not isinstance(entry, str) for name, entry in WORDS[language].items())
         hint = f'; a plural family is named by its family key {family!r}' if is_family else ''
         raise KeyError(f'unknown key {key!r}{hint}')
@@ -6036,2785 +6037,2453 @@ def _check_values(key: Key, values: Mapping[str, str | int], /) -> None:
             raise TypeError(f'{key!r}: the gap {name!r} takes a string, not {value!r}')
 
 
-class _Values1(TypedDict):
-    title: str
+class _Constructor1(Protocol):
+    def __call__(self, /) -> Message: ...
 
 
 class _Values2(TypedDict):
-    time: str
+    title: str
+
+
+class _Constructor2(Protocol):
+    def __call__(self, /, **values: Unpack[_Values2]) -> Message: ...
 
 
 class _Values3(TypedDict):
-    number: str
-    total: str
+    time: str
+
+
+class _Constructor3(Protocol):
+    def __call__(self, /, **values: Unpack[_Values3]) -> Message: ...
 
 
 class _Values4(TypedDict):
     number: str
+    total: str
+
+
+class _Constructor4(Protocol):
+    def __call__(self, /, **values: Unpack[_Values4]) -> Message: ...
 
 
 class _Values5(TypedDict):
-    count: int
+    number: str
+
+
+class _Constructor5(Protocol):
+    def __call__(self, /, **values: Unpack[_Values5]) -> Message: ...
 
 
 class _Values6(TypedDict):
-    query: str
+    count: int
+
+
+class _Constructor6(Protocol):
+    def __call__(self, /, **values: Unpack[_Values6]) -> Message: ...
 
 
 class _Values7(TypedDict):
-    page: str
+    query: str
+
+
+class _Constructor7(Protocol):
+    def __call__(self, /, **values: Unpack[_Values7]) -> Message: ...
 
 
 class _Values8(TypedDict):
-    app: str
+    page: str
+
+
+class _Constructor8(Protocol):
+    def __call__(self, /, **values: Unpack[_Values8]) -> Message: ...
 
 
 class _Values9(TypedDict):
+    app: str
+
+
+class _Constructor9(Protocol):
+    def __call__(self, /, **values: Unpack[_Values9]) -> Message: ...
+
+
+class _Values10(TypedDict):
     count: int
     page: str
 
 
-class _Values10(TypedDict):
-    home: str
+class _Constructor10(Protocol):
+    def __call__(self, /, **values: Unpack[_Values10]) -> Message: ...
 
 
 class _Values11(TypedDict):
-    reason: str
+    home: str
+
+
+class _Constructor11(Protocol):
+    def __call__(self, /, **values: Unpack[_Values11]) -> Message: ...
 
 
 class _Values12(TypedDict):
-    album: str
-    song: str
+    reason: str
+
+
+class _Constructor12(Protocol):
+    def __call__(self, /, **values: Unpack[_Values12]) -> Message: ...
 
 
 class _Values13(TypedDict):
     album: str
+    song: str
+
+
+class _Constructor13(Protocol):
+    def __call__(self, /, **values: Unpack[_Values13]) -> Message: ...
 
 
 class _Values14(TypedDict):
-    library: str
+    album: str
+
+
+class _Constructor14(Protocol):
+    def __call__(self, /, **values: Unpack[_Values14]) -> Message: ...
 
 
 class _Values15(TypedDict):
-    model: str
+    library: str
+
+
+class _Constructor15(Protocol):
+    def __call__(self, /, **values: Unpack[_Values15]) -> Message: ...
 
 
 class _Values16(TypedDict):
-    take: str
-    version: str
+    model: str
+
+
+class _Constructor16(Protocol):
+    def __call__(self, /, **values: Unpack[_Values16]) -> Message: ...
 
 
 class _Values17(TypedDict):
     take: str
+    version: str
+
+
+class _Constructor17(Protocol):
+    def __call__(self, /, **values: Unpack[_Values17]) -> Message: ...
 
 
 class _Values18(TypedDict):
+    take: str
+
+
+class _Constructor18(Protocol):
+    def __call__(self, /, **values: Unpack[_Values18]) -> Message: ...
+
+
+class _Values19(TypedDict):
     max: str
     min: str
 
 
-class _Values19(TypedDict):
+class _Constructor19(Protocol):
+    def __call__(self, /, **values: Unpack[_Values19]) -> Message: ...
+
+
+class _Values20(TypedDict):
     count: int
     titles: str
 
 
-class _Values20(TypedDict):
+class _Constructor20(Protocol):
+    def __call__(self, /, **values: Unpack[_Values20]) -> Message: ...
+
+
+class _Values21(TypedDict):
     shown: str
     total: str
 
 
-class _Values21(TypedDict):
-    label: str
+class _Constructor21(Protocol):
+    def __call__(self, /, **values: Unpack[_Values21]) -> Message: ...
 
 
 class _Values22(TypedDict):
     label: str
-    waiting: str
+
+
+class _Constructor22(Protocol):
+    def __call__(self, /, **values: Unpack[_Values22]) -> Message: ...
 
 
 class _Values23(TypedDict):
+    label: str
+    waiting: str
+
+
+class _Constructor23(Protocol):
+    def __call__(self, /, **values: Unpack[_Values23]) -> Message: ...
+
+
+class _Values24(TypedDict):
     added: str
     skipped: str
 
 
-class _Values24(TypedDict):
+class _Constructor24(Protocol):
+    def __call__(self, /, **values: Unpack[_Values24]) -> Message: ...
+
+
+class _Values25(TypedDict):
     position: str
     total: str
 
 
-class _Values25(TypedDict):
+class _Constructor25(Protocol):
+    def __call__(self, /, **values: Unpack[_Values25]) -> Message: ...
+
+
+class _Values26(TypedDict):
     count: int
     when: str
 
 
-class _Values26(TypedDict):
-    chip: str
+class _Constructor26(Protocol):
+    def __call__(self, /, **values: Unpack[_Values26]) -> Message: ...
 
 
 class _Values27(TypedDict):
+    chip: str
+
+
+class _Constructor27(Protocol):
+    def __call__(self, /, **values: Unpack[_Values27]) -> Message: ...
+
+
+class _Values28(TypedDict):
     count: int
     number: str
 
 
-class _Values28(TypedDict):
+class _Constructor28(Protocol):
+    def __call__(self, /, **values: Unpack[_Values28]) -> Message: ...
+
+
+class _Values29(TypedDict):
     loadedFrom: str
     replacedBy: str
 
 
-class _Values29(TypedDict):
-    name: str
+class _Constructor29(Protocol):
+    def __call__(self, /, **values: Unpack[_Values29]) -> Message: ...
 
 
 class _Values30(TypedDict):
-    mode: str
+    name: str
+
+
+class _Constructor30(Protocol):
+    def __call__(self, /, **values: Unpack[_Values30]) -> Message: ...
 
 
 class _Values31(TypedDict):
+    mode: str
+
+
+class _Constructor31(Protocol):
+    def __call__(self, /, **values: Unpack[_Values31]) -> Message: ...
+
+
+class _Values32(TypedDict):
     name: str
     state: str
 
 
-class _Values32(TypedDict):
-    state: str
+class _Constructor32(Protocol):
+    def __call__(self, /, **values: Unpack[_Values32]) -> Message: ...
 
 
 class _Values33(TypedDict):
-    date: str
+    state: str
+
+
+class _Constructor33(Protocol):
+    def __call__(self, /, **values: Unpack[_Values33]) -> Message: ...
 
 
 class _Values34(TypedDict):
-    value: str
+    date: str
+
+
+class _Constructor34(Protocol):
+    def __call__(self, /, **values: Unpack[_Values34]) -> Message: ...
 
 
 class _Values35(TypedDict):
-    key: str
+    value: str
+
+
+class _Constructor35(Protocol):
+    def __call__(self, /, **values: Unpack[_Values35]) -> Message: ...
 
 
 class _Values36(TypedDict):
-    field: str
+    key: str
+
+
+class _Constructor36(Protocol):
+    def __call__(self, /, **values: Unpack[_Values36]) -> Message: ...
 
 
 class _Values37(TypedDict):
-    status: str
+    field: str
+
+
+class _Constructor37(Protocol):
+    def __call__(self, /, **values: Unpack[_Values37]) -> Message: ...
 
 
 class _Values38(TypedDict):
-    limit: str
+    status: str
+
+
+class _Constructor38(Protocol):
+    def __call__(self, /, **values: Unpack[_Values38]) -> Message: ...
 
 
 class _Values39(TypedDict):
-    maximum: str
+    limit: str
+
+
+class _Constructor39(Protocol):
+    def __call__(self, /, **values: Unpack[_Values39]) -> Message: ...
 
 
 class _Values40(TypedDict):
+    maximum: str
+
+
+class _Constructor40(Protocol):
+    def __call__(self, /, **values: Unpack[_Values40]) -> Message: ...
+
+
+class _Values41(TypedDict):
     accepted: str
     extension: str
 
 
-class _Values41(TypedDict):
-    maxMb: str
+class _Constructor41(Protocol):
+    def __call__(self, /, **values: Unpack[_Values41]) -> Message: ...
 
 
 class _Values42(TypedDict):
+    maxMb: str
+
+
+class _Constructor42(Protocol):
+    def __call__(self, /, **values: Unpack[_Values42]) -> Message: ...
+
+
+class _Values43(TypedDict):
     have: str
     minimum: str
 
 
-class _Values43(TypedDict):
-    waiting: str
+class _Constructor43(Protocol):
+    def __call__(self, /, **values: Unpack[_Values43]) -> Message: ...
 
 
 class _Values44(TypedDict):
+    waiting: str
+
+
+class _Constructor44(Protocol):
+    def __call__(self, /, **values: Unpack[_Values44]) -> Message: ...
+
+
+class _Values45(TypedDict):
     jobType: str
     limit: str
 
 
-class _Values45(TypedDict):
+class _Constructor45(Protocol):
+    def __call__(self, /, **values: Unpack[_Values45]) -> Message: ...
+
+
+class _Values46(TypedDict):
     maximum: str
     minimum: str
 
 
-class _Values46(TypedDict):
-    keys: str
+class _Constructor46(Protocol):
+    def __call__(self, /, **values: Unpack[_Values46]) -> Message: ...
 
 
 class _Values47(TypedDict):
+    keys: str
+
+
+class _Constructor47(Protocol):
+    def __call__(self, /, **values: Unpack[_Values47]) -> Message: ...
+
+
+class _Values48(TypedDict):
     jobId: str
     mode: str
 
 
-class _Values48(TypedDict):
-    cause: str
+class _Constructor48(Protocol):
+    def __call__(self, /, **values: Unpack[_Values48]) -> Message: ...
 
 
 class _Values49(TypedDict):
-    workerId: str
+    cause: str
+
+
+class _Constructor49(Protocol):
+    def __call__(self, /, **values: Unpack[_Values49]) -> Message: ...
 
 
 class _Values50(TypedDict):
+    workerId: str
+
+
+class _Constructor50(Protocol):
+    def __call__(self, /, **values: Unpack[_Values50]) -> Message: ...
+
+
+class _Values51(TypedDict):
     days: str
     id: str
     window: str
 
 
-class _Values51(TypedDict):
-    generate: str
+class _Constructor51(Protocol):
+    def __call__(self, /, **values: Unpack[_Values51]) -> Message: ...
 
 
 class _Values52(TypedDict):
-    next: str
+    generate: str
+
+
+class _Constructor52(Protocol):
+    def __call__(self, /, **values: Unpack[_Values52]) -> Message: ...
 
 
 class _Values53(TypedDict):
+    next: str
+
+
+class _Constructor53(Protocol):
+    def __call__(self, /, **values: Unpack[_Values53]) -> Message: ...
+
+
+class _Values54(TypedDict):
     latest: str
     next: str
 
 
-class _Values54(TypedDict):
-    archived: str
-    count: int
-    number: str
+class _Constructor54(Protocol):
+    def __call__(self, /, **values: Unpack[_Values54]) -> Message: ...
 
 
 class _Values55(TypedDict):
     archived: str
     count: int
+    number: str
+
+
+class _Constructor55(Protocol):
+    def __call__(self, /, **values: Unpack[_Values55]) -> Message: ...
 
 
 class _Values56(TypedDict):
+    archived: str
+    count: int
+
+
+class _Constructor56(Protocol):
+    def __call__(self, /, **values: Unpack[_Values56]) -> Message: ...
+
+
+class _Values57(TypedDict):
     delivered: str
     requested: str
 
 
-class _Values57(TypedDict):
+class _Constructor57(Protocol):
+    def __call__(self, /, **values: Unpack[_Values57]) -> Message: ...
+
+
+class _Values58(TypedDict):
     metric: str
     value: str
 
 
-class _Values58(TypedDict):
-    duration: str
-    version: str
+class _Constructor58(Protocol):
+    def __call__(self, /, **values: Unpack[_Values58]) -> Message: ...
 
 
 class _Values59(TypedDict):
     duration: str
+    version: str
+
+
+class _Constructor59(Protocol):
+    def __call__(self, /, **values: Unpack[_Values59]) -> Message: ...
 
 
 class _Values60(TypedDict):
+    duration: str
+
+
+class _Constructor60(Protocol):
+    def __call__(self, /, **values: Unpack[_Values60]) -> Message: ...
+
+
+class _Values61(TypedDict):
     end: str
     start: str
 
 
-class _Values61(TypedDict):
-    duration: str
-    take: str
-    version: str
+class _Constructor61(Protocol):
+    def __call__(self, /, **values: Unpack[_Values61]) -> Message: ...
 
 
 class _Values62(TypedDict):
+    duration: str
+    take: str
+    version: str
+
+
+class _Constructor62(Protocol):
+    def __call__(self, /, **values: Unpack[_Values62]) -> Message: ...
+
+
+class _Values63(TypedDict):
     mode: str
     take: str
     version: str
 
 
-class _Values63(TypedDict):
+class _Constructor63(Protocol):
+    def __call__(self, /, **values: Unpack[_Values63]) -> Message: ...
+
+
+class _Values64(TypedDict):
     duration: str
     mode: str
     take: str
     version: str
 
 
-class _Values64(TypedDict):
-    id: str
+class _Constructor64(Protocol):
+    def __call__(self, /, **values: Unpack[_Values64]) -> Message: ...
 
 
 class _Values65(TypedDict):
-    day: str
+    id: str
+
+
+class _Constructor65(Protocol):
+    def __call__(self, /, **values: Unpack[_Values65]) -> Message: ...
 
 
 class _Values66(TypedDict):
     day: str
-    time: str
+
+
+class _Constructor66(Protocol):
+    def __call__(self, /, **values: Unpack[_Values66]) -> Message: ...
 
 
 class _Values67(TypedDict):
+    day: str
+    time: str
+
+
+class _Constructor67(Protocol):
+    def __call__(self, /, **values: Unpack[_Values67]) -> Message: ...
+
+
+class _Values68(TypedDict):
     messages: str
     name: str
 
 
-class _Values68(TypedDict):
-    app: str
-    artist: str
-    title: str
+class _Constructor68(Protocol):
+    def __call__(self, /, **values: Unpack[_Values68]) -> Message: ...
 
 
 class _Values69(TypedDict):
     app: str
+    artist: str
     title: str
 
 
+class _Constructor69(Protocol):
+    def __call__(self, /, **values: Unpack[_Values69]) -> Message: ...
+
+
 class _Values70(TypedDict):
+    app: str
+    title: str
+
+
+class _Constructor70(Protocol):
+    def __call__(self, /, **values: Unpack[_Values70]) -> Message: ...
+
+
+class _Values71(TypedDict):
     app: str
     number: str
     title: str
 
 
-class _Values71(TypedDict):
+class _Constructor71(Protocol):
+    def __call__(self, /, **values: Unpack[_Values71]) -> Message: ...
+
+
+class _Values72(TypedDict):
     position: str
     title: str
     total: str
 
 
-class _Values72(TypedDict):
-    artist: str
+class _Constructor72(Protocol):
+    def __call__(self, /, **values: Unpack[_Values72]) -> Message: ...
 
 
 class _Values73(TypedDict):
-    path: str
+    artist: str
+
+
+class _Constructor73(Protocol):
+    def __call__(self, /, **values: Unpack[_Values73]) -> Message: ...
 
 
 class _Values74(TypedDict):
-    username: str
+    path: str
+
+
+class _Constructor74(Protocol):
+    def __call__(self, /, **values: Unpack[_Values74]) -> Message: ...
 
 
 class _Values75(TypedDict):
-    max: str
+    username: str
+
+
+class _Constructor75(Protocol):
+    def __call__(self, /, **values: Unpack[_Values75]) -> Message: ...
 
 
 class _Values76(TypedDict):
-    pool: str
+    max: str
+
+
+class _Constructor76(Protocol):
+    def __call__(self, /, **values: Unpack[_Values76]) -> Message: ...
 
 
 class _Values77(TypedDict):
+    pool: str
+
+
+class _Constructor77(Protocol):
+    def __call__(self, /, **values: Unpack[_Values77]) -> Message: ...
+
+
+class _Values78(TypedDict):
     gpu: str
     vram: str
 
 
-class _Values78(TypedDict):
-    total: str
+class _Constructor78(Protocol):
+    def __call__(self, /, **values: Unpack[_Values78]) -> Message: ...
 
 
 class _Values79(TypedDict):
+    total: str
+
+
+class _Constructor79(Protocol):
+    def __call__(self, /, **values: Unpack[_Values79]) -> Message: ...
+
+
+class _Values80(TypedDict):
     elapsed: str
     mode: str
 
 
-class _Values80(TypedDict):
-    seconds: str
+class _Constructor80(Protocol):
+    def __call__(self, /, **values: Unpack[_Values80]) -> Message: ...
 
 
 class _Values81(TypedDict):
-    lastSeen: str
+    seconds: str
+
+
+class _Constructor81(Protocol):
+    def __call__(self, /, **values: Unpack[_Values81]) -> Message: ...
 
 
 class _Values82(TypedDict):
-    detail: str
+    lastSeen: str
+
+
+class _Constructor82(Protocol):
+    def __call__(self, /, **values: Unpack[_Values82]) -> Message: ...
 
 
 class _Values83(TypedDict):
-    worker: str
+    detail: str
+
+
+class _Constructor83(Protocol):
+    def __call__(self, /, **values: Unpack[_Values83]) -> Message: ...
 
 
 class _Values84(TypedDict):
+    worker: str
+
+
+class _Constructor84(Protocol):
+    def __call__(self, /, **values: Unpack[_Values84]) -> Message: ...
+
+
+class _Values85(TypedDict):
     minutes: str
     seconds: str
 
 
-class _Values85(TypedDict):
+class _Constructor85(Protocol):
+    def __call__(self, /, **values: Unpack[_Values85]) -> Message: ...
+
+
+class _Values86(TypedDict):
     hours: str
     minutes: str
 
 
-class _Values86(TypedDict):
+class _Constructor86(Protocol):
+    def __call__(self, /, **values: Unpack[_Values86]) -> Message: ...
+
+
+class _Values87(TypedDict):
     mode: str
     worker: str
 
 
-class _Values87(TypedDict):
-    size: str
+class _Constructor87(Protocol):
+    def __call__(self, /, **values: Unpack[_Values87]) -> Message: ...
 
 
 class _Values88(TypedDict):
+    size: str
+
+
+class _Constructor88(Protocol):
+    def __call__(self, /, **values: Unpack[_Values88]) -> Message: ...
+
+
+class _Values89(TypedDict):
     total: str
     used: str
 
 
-class _Values89(TypedDict):
-    free: str
+class _Constructor89(Protocol):
+    def __call__(self, /, **values: Unpack[_Values89]) -> Message: ...
 
 
 class _Values90(TypedDict):
-    percent: str
+    free: str
+
+
+class _Constructor90(Protocol):
+    def __call__(self, /, **values: Unpack[_Values90]) -> Message: ...
 
 
 class _Values91(TypedDict):
-    hour: str
+    percent: str
+
+
+class _Constructor91(Protocol):
+    def __call__(self, /, **values: Unpack[_Values91]) -> Message: ...
 
 
 class _Values92(TypedDict):
+    hour: str
+
+
+class _Constructor92(Protocol):
+    def __call__(self, /, **values: Unpack[_Values92]) -> Message: ...
+
+
+class _Values93(TypedDict):
     archived: str
     deleted: str
 
 
-class _Values93(TypedDict):
+class _Constructor93(Protocol):
+    def __call__(self, /, **values: Unpack[_Values93]) -> Message: ...
+
+
+class _Values94(TypedDict):
     max: str
     used: str
 
 
-class _Values94(TypedDict):
-    position: str
+class _Constructor94(Protocol):
+    def __call__(self, /, **values: Unpack[_Values94]) -> Message: ...
 
 
 class _Values95(TypedDict):
+    position: str
+
+
+class _Constructor95(Protocol):
+    def __call__(self, /, **values: Unpack[_Values95]) -> Message: ...
+
+
+class _Values96(TypedDict):
     current: str
     total: str
 
 
-class _Values96(TypedDict):
-    minutes: str
+class _Constructor96(Protocol):
+    def __call__(self, /, **values: Unpack[_Values96]) -> Message: ...
 
 
 class _Values97(TypedDict):
+    minutes: str
+
+
+class _Constructor97(Protocol):
+    def __call__(self, /, **values: Unpack[_Values97]) -> Message: ...
+
+
+class _Values98(TypedDict):
     count: int
     have: str
 
 
-class _Values98(TypedDict):
+class _Constructor98(Protocol):
+    def __call__(self, /, **values: Unpack[_Values98]) -> Message: ...
+
+
+class _Values99(TypedDict):
     model: str
     previous: str
 
 
-class _Values99(TypedDict):
-    formats: str
+class _Constructor99(Protocol):
+    def __call__(self, /, **values: Unpack[_Values99]) -> Message: ...
 
 
 class _Values100(TypedDict):
+    formats: str
+
+
+class _Constructor100(Protocol):
+    def __call__(self, /, **values: Unpack[_Values100]) -> Message: ...
+
+
+class _Values101(TypedDict):
     count: int
     files: str
 
 
-class _Values101(TypedDict):
+class _Constructor101(Protocol):
+    def __call__(self, /, **values: Unpack[_Values101]) -> Message: ...
+
+
+class _Values102(TypedDict):
     limit: str
     used: str
 
 
-class _Values102(TypedDict):
-    filename: str
+class _Constructor102(Protocol):
+    def __call__(self, /, **values: Unpack[_Values102]) -> Message: ...
 
 
 class _Values103(TypedDict):
-    uses: str
+    filename: str
+
+
+class _Constructor103(Protocol):
+    def __call__(self, /, **values: Unpack[_Values103]) -> Message: ...
 
 
 class _Values104(TypedDict):
+    uses: str
+
+
+class _Constructor104(Protocol):
+    def __call__(self, /, **values: Unpack[_Values104]) -> Message: ...
+
+
+class _Values105(TypedDict):
     number: str
     version: str
 
 
-class _Values105(TypedDict):
-    length: str
-    number: str
+class _Constructor105(Protocol):
+    def __call__(self, /, **values: Unpack[_Values105]) -> Message: ...
 
 
 class _Values106(TypedDict):
     length: str
     number: str
-    version: str
+
+
+class _Constructor106(Protocol):
+    def __call__(self, /, **values: Unpack[_Values106]) -> Message: ...
 
 
 class _Values107(TypedDict):
+    length: str
+    number: str
     version: str
 
 
+class _Constructor107(Protocol):
+    def __call__(self, /, **values: Unpack[_Values107]) -> Message: ...
+
+
 class _Values108(TypedDict):
+    version: str
+
+
+class _Constructor108(Protocol):
+    def __call__(self, /, **values: Unpack[_Values108]) -> Message: ...
+
+
+class _Values109(TypedDict):
     count: int
     index: str
 
 
-class _Values109(TypedDict):
+class _Constructor109(Protocol):
+    def __call__(self, /, **values: Unpack[_Values109]) -> Message: ...
+
+
+class _Values110(TypedDict):
     cause: str
     completed: str
     count: int
     failed: str
 
 
-class _Values110(TypedDict):
+class _Constructor110(Protocol):
+    def __call__(self, /, **values: Unpack[_Values110]) -> Message: ...
+
+
+class _Values111(TypedDict):
     detail: str
     problem: str
 
 
-class _Values111(TypedDict):
-    workerMode: str
+class _Constructor111(Protocol):
+    def __call__(self, /, **values: Unpack[_Values111]) -> Message: ...
 
 
 class _Values112(TypedDict):
+    workerMode: str
+
+
+class _Constructor112(Protocol):
+    def __call__(self, /, **values: Unpack[_Values112]) -> Message: ...
+
+
+class _Values113(TypedDict):
     requestedMode: str
     workerMode: str
 
 
-class _Values113(TypedDict):
+class _Constructor113(Protocol):
+    def __call__(self, /, **values: Unpack[_Values113]) -> Message: ...
+
+
+class _Values114(TypedDict):
     length: str
     position: str
 
 
-class _Values114(TypedDict):
-    source: str
+class _Constructor114(Protocol):
+    def __call__(self, /, **values: Unpack[_Values114]) -> Message: ...
 
 
 class _Values115(TypedDict):
-    sheet: str
+    source: str
+
+
+class _Constructor115(Protocol):
+    def __call__(self, /, **values: Unpack[_Values115]) -> Message: ...
 
 
 class _Values116(TypedDict):
+    sheet: str
+
+
+class _Constructor116(Protocol):
+    def __call__(self, /, **values: Unpack[_Values116]) -> Message: ...
+
+
+class _Values117(TypedDict):
     album: str
     count: int
 
 
-@overload
-def message(
-    key: Literal[
-        'coverProblem.busy',
-        'coverProblem.budgetSpent',
-        'coverProblem.notEnabled',
-        'coverProblem.unavailable',
-        'coverProblem.signInAgain',
-        'cowriterProblem.busy',
-        'cowriterProblem.budgetSpent',
-        'cowriterProblem.notEnabled',
-        'cowriterProblem.signInAgain',
-        'cowriterProblem.unavailable',
-        'cowriterProblem.noAnswer',
-        'problemLine.logIn',
-        'problemLine.tryAgain',
-        'homeWrite.label',
-        'homeWrite.empty',
-        'homeWrite.loading',
-        'homeWrite.error',
-        'homeListen.label',
-        'homeListen.empty',
-        'homeListen.loading',
-        'homeListen.error',
-        'phoneTabs.nav',
-        'places.home',
-        'places.library',
-        'places.playlists',
-        'phoneAppBar.searchOpen',
-        'phoneAppBar.searchSheet',
-        'phoneAppBar.searchClose',
-        'rail.nav',
-        'rail.collapse',
-        'rail.expand',
-        'rail.resize',
-        'rail.playlistsNav',
-        'places.settings',
-        'rail.settingsNav',
-        'rail.libraryNav',
-        'rail.libraryLoading',
-        'rail.libraryLoadError',
-        'railSearch.field',
-        'railSearch.clear',
-        'railSearch.searching',
-        'railSearch.failed',
-        'railSearch.retry',
-        'railSearch.results',
-        'railSearch.groupAlbums',
-        'railSearch.groupSongs',
-        'railSearch.groupPlaylists',
-        'railSearch.groupPages',
-        'railSearch.kindAlbum',
-        'railSearch.kindSong',
-        'railSearch.kindPlaylist',
-        'railSearch.kindPage',
-        'pageBack.album',
-        'pageBack.playlist',
-        'pageBack.song',
-        'pageBack.previousPage',
-        'settingsSections.generation',
-        'settingsSections.voices',
-        'settingsSections.references',
-        'settingsSections.admin',
-        'settingsSections.about',
-        'settingsPage.nav',
-        'settingsPage.adminOnly',
-        'libraryWall.sortAlbums',
-        'libraryWall.sortPlaylists',
-        'libraryWall.orderTitle',
-        'libraryWall.orderPlayed',
-        'libraryWall.libraryLoading',
-        'libraryWall.libraryFailed',
-        'libraryWall.libraryEmpty',
-        'libraryWall.playlistsLoading',
-        'libraryWall.playlistsFailed',
-        'libraryWall.playlistsEmpty',
-        'libraryWall.retry',
-        'libraryWorkspace.loading',
-        'libraryWorkspace.retry',
-        'addressPage.loadingAlbum',
-        'addressPage.loadingSong',
-        'addressPage.loadingTake',
-        'addressPage.loadingPlaylist',
-        'addressPage.noSuchAlbum',
-        'addressPage.noSuchSong',
-        'addressPage.noSuchTake',
-        'addressPage.noSuchPlaylist',
-        'addressPage.albumUnknown',
-        'addressPage.songUnknown',
-        'addressPage.takeUnknown',
-        'addressPage.playlistUnknown',
-        'addressPage.albumUnreachable',
-        'addressPage.songUnreachable',
-        'addressPage.takeUnreachable',
-        'addressPage.playlistUnreachable',
-        'addressPage.backToLibrary',
-        'addressPage.backToAlbum',
-        'addressPage.backToSong',
-        'addressPage.tryAgain',
-        'homeList.retry',
-        'songMove.heading',
-        'songMove.back',
-        'songMove.filterLabel',
-        'songMove.filterPlaceholder',
-        'songMove.loading',
-        'songMove.noOtherAlbum',
-        'songMove.noMatch',
-        'songMove.retry',
-        'songMove.libraryLoadError',
-        'songMove.albumGone',
-        'songMove.noConnection',
-        'songMove.failedReason',
-        'songMove.sharedTitle',
-        'songMove.confirm',
-        'newPlace.face',
-        'newPlace.menuLabel',
-        'newPlace.album',
-        'newPlace.playlist',
-        'newPlace.create',
-        'newPlace.offline',
-        'newAlbum.cardLabel',
-        'newAlbum.close',
-        'newAlbum.titleLabel',
-        'newAlbum.artistLabel',
-        'newAlbum.artistOptional',
-        'newAlbum.hint',
-        'newAlbum.failed',
-        'newAlbum.refused',
-        'newPlaylist.cardLabel',
-        'newPlaylist.close',
-        'newPlaylist.nameLabel',
-        'newPlaylist.hint',
-        'newPlaylist.failed',
-        'newPlaylist.refused',
-        'newSong.rowLabel',
-        'newSong.close',
-        'newSong.titleLabel',
-        'newSong.hint',
-        'newSong.failed',
-        'newSong.refused',
-        'referenceMenu.label',
-        'referenceMenu.close',
-        'referenceMenu.showTakes',
-        'referenceMenu.delete',
-        'referenceMenu.inUse',
-        'takeRefusal.archived',
-        'objectStoreRefusal.unavailable',
-        'songMenu.label',
-        'songMenu.close',
-        'songMenu.save',
-        'songMenu.rename',
-        'songMenu.addTo',
-        'songMenu.move',
-        'songMenu.delete',
-        'songMenu.share',
-        'takeMenu.label',
-        'takeMenu.close',
-        'takeMenu.openVersion',
-        'takeMenu.goToSong',
-        'takeMenu.rescore',
-        'takeMenu.repaint',
-        'takeMenu.cover',
-        'takeMenu.useSeed',
-        'takeMenu.restore',
-        'takeMenu.addTo',
-        'takeMenu.share',
-        'takeMenu.shareOn',
-        'takeMenu.shareOff',
-        'takeMenu.delete',
-        'collectionMenu.label',
-        'collectionMenu.close',
-        'collectionMenu.editDetails',
-        'collectionMenu.cover',
-        'collectionMenu.coverHint',
-        'collectionMenu.addTo',
-        'collectionMenu.archive',
-        'collectionMenu.albumShare',
-        'collectionMenu.playlistShare',
-        'collectionMenu.shareOn',
-        'collectionMenu.shareOff',
-        'collectionMenu.coverBack',
-        'collectionMenu.upload',
-        'collectionMenu.removeCover',
-        'collectionMenu.rename',
-        'collectionMenu.albumDelete',
-        'collectionMenu.playlistDelete',
-        'albumPage.loading',
-        'albumPage.retry',
-        'albumPage.noSongs',
-        'albumPage.coverAltFallback',
-        'songRow.noPick',
-        'albumPage.coverUploadFailed',
-        'albumPage.coverDiscardFailed',
-        'albumPage.coverRemoved',
-        'albumPage.coverRemoveFailed',
-        'albumPage.yearWhole',
-        'albumPage.deleted',
-        'albumPage.restored',
-        'albumPage.restoreFailed',
-        'albumPage.deleteFailed',
-        'albumPage.archived',
-        'albumPage.unarchived',
-        'albumPage.unarchiveFailed',
-        'albumPage.archiveFailed',
-        'albumPage.songsLoadFailed',
-        'albumPage.deleteHistory',
-        'albumPage.deleteConfirm',
-        'albumCover.add',
-        'albumCover.edit',
-        'albumCover.editing',
-        'albumCover.editingClose',
-        'albumCover.upload',
-        'albumCover.suggest',
-        'albumCover.suggestAnother',
-        'albumCover.use',
-        'albumCover.remove',
-        'albumCover.previousSuggestion',
-        'albumCover.nextSuggestion',
-        'albumCover.suggestionsLoading',
-        'albumCover.suggesting',
-        'albumCover.suggestionFailedTitle',
-        'albumCover.suggestionFailedFallback',
-        'albumCover.throttledFallback',
-        'albumCover.suggestionsRetry',
-        'albumCover.saved',
-        'albumDetails.close',
-        'albumDetails.title',
-        'albumDetails.subtitle',
-        'albumDetails.year',
-        'albumDetails.save',
-        'albumDetails.titleRequired',
-        'albumDetails.saved',
-        'albumDetails.saveFailed',
-        'playlistPage.coverAltEmpty',
-        'playlistPage.loading',
-        'playlistPage.empty',
-        'playlistPage.retry',
-        'playlistPage.loadError',
-        'playlistPage.moveUp',
-        'playlistPage.moveDown',
-        'playlistPage.remove',
-        'playlistPage.deleted',
-        'playlistPage.deleteFailed',
-        'playlistPage.renameFailed',
-        'playlistPage.coverSaved',
-        'playlistPage.coverSaveFailed',
-        'playlistPage.coverRemoved',
-        'playlistPage.coverRemoveFailed',
-        'playlistPage.addedToPlaylist',
-        'playlistPage.addFailed',
-        'playlistPage.removeFailed',
-        'playlistPage.reorderFailed',
-        'playlistPage.deleteConfirm',
-        'addToPicker.heading',
-        'addToPicker.back',
-        'addToPicker.loading',
-        'addToPicker.error',
-        'addToPicker.retry',
-        'addToPicker.newPlaceholder',
-        'addToPicker.add',
-        'addToPicker.createFailed',
-        'songPage.coverAltBare',
-        'songPage.coverUpload',
-        'songPage.coverReplace',
-        'songPage.save',
-        'songPage.saveName',
-        'songPage.unsavedTitle',
-        'songPage.unsavedMessage',
-        'songPage.unsavedSave',
-        'songPage.unsavedDiscard',
-        'songPage.coverSaved',
-        'songPage.coverUploadFailed',
-        'songPage.coverRemoved',
-        'songPage.coverRemoveFailed',
-        'songPage.renamed',
-        'songPage.renameFailed',
-        'songPage.deleted',
-        'songPage.undo',
-        'songPage.restored',
-        'songPage.restoreFailed',
-        'songPage.deleteFailed',
-        'songPage.takeDeleted',
-        'songPage.addedToPlaylist',
-        'songPage.addToPlaylistFailed',
-        'songPage.saveFailed',
-        'songPage.deleteHistory',
-        'songPage.deleteConfirm',
-        'songPage.expirySoon',
-        'songHeader.title',
-        'songHeader.editTitle',
-        'songHeader.albumNavigation',
-        'songHeader.previous',
-        'songHeader.next',
-        'songHeader.removeCover',
-        'songTabs.label',
-        'songTabs.edit',
-        'songTabs.takes',
-        'songTabs.cowriter',
-        'writeColumn.lyrics',
-        'writeColumn.stylePrompt',
-        'versions.heading',
-        'versions.close',
-        'versions.current',
-        'versions.picked',
-        'versions.noLyrics',
-        'versions.noTakes',
-        'versions.deleteConfirm',
-        'versions.deleteDraftGoes',
-        'versions.deleteEmptiesEditor',
-        'versions.deleteLoadUndoGoes',
-        'versions.replaceTitle',
-        'versions.replaceConfirm',
-        'versions.undo',
-        'editableTitle.hint',
-        'collectionHeader.titleAlbum',
-        'collectionHeader.titlePlaylist',
-        'collectionHeader.editTitleAlbum',
-        'collectionHeader.editTitlePlaylist',
-        'recipe.panel',
-        'recipe.panelChanged',
-        'recipe.tabsLabel',
-        'recipe.close',
-        'recipe.tabSong',
-        'recipe.tabGenerate',
-        'recipe.tabEngine',
-        'recipe.savedWithVersion',
-        'recipe.resetAll',
-        'recipe.resetAuto',
-        'recipe.resetEmpty',
-        'recipe.resetNone',
-        'recipe.resetReference',
-        'recipe.resetModel',
-        'recipe.resetTakes',
-        'recipe.resetPreset',
-        'recipe.bpm',
-        'recipe.duration',
-        'recipe.key',
-        'recipe.auto',
-        'recipe.empty',
-        'recipe.none',
-        'recipe.model',
-        'recipe.modelLoading',
-        'recipe.modelLoaded',
-        'recipe.takes',
-        'recipe.retry',
-        'recipe.defaultsError',
-        'recipe.engineEmptyHint',
-        'recipe.preset',
-        'recipe.presetDefault',
-        'recipe.presetCustom',
-        'recipe.presetNamePlaceholder',
-        'recipe.presetSave',
-        'recipe.presetCancel',
-        'recipe.presetSaveError',
-        'recipe.saveAsPreset',
-        'recipe.managePresets',
-        'referencePicker.label',
-        'referencePicker.none',
-        'referencePicker.loading',
-        'referencePicker.loadError',
-        'referencePicker.playError',
-        'referencePicker.retry',
-        'referencePicker.upload',
-        'referencePicker.uploading',
-        'referencePicker.uploadError',
-        'referencePicker.all',
-        'voicePicker.label',
-        'voicePicker.none',
-        'voicePicker.create',
-        'voicePicker.stateNotForModel',
-        'voicePicker.stateDeleted',
-        'voicePicker.stateDraft',
-        'voicePicker.stateTraining',
-        'voicePicker.stateFailed',
-        'paramField.inferenceSteps',
-        'paramField.inferenceStepsHelp',
-        'paramField.guidanceScale',
-        'paramField.guidanceScaleHelp',
-        'paramField.shift',
-        'paramField.shiftHelp',
-        'paramField.cfgIntervalStart',
-        'paramField.cfgIntervalStartHelp',
-        'paramField.cfgIntervalEnd',
-        'paramField.cfgIntervalEndHelp',
-        'paramField.velocityNorm',
-        'paramField.velocityNormHelp',
-        'paramField.velocityEma',
-        'paramField.velocityEmaHelp',
-        'paramField.latentShift',
-        'paramField.latentShiftHelp',
-        'paramField.latentRescale',
-        'paramField.latentRescaleHelp',
-        'paramField.lmCodeStrength',
-        'paramField.lmCodeStrengthHelp',
-        'paramField.inferMethod',
-        'paramField.inferMethodHelp',
-        'paramField.sampler',
-        'paramField.samplerHelp',
-        'paramField.adaptiveDualGuidance',
-        'paramField.adaptiveDualGuidanceHelp',
-        'paramField.temperature',
-        'paramField.temperatureHelp',
-        'paramField.topK',
-        'paramField.topKHelp',
-        'paramField.topP',
-        'paramField.topPHelp',
-        'paramField.cfgScale',
-        'paramField.cfgScaleHelp',
-        'paramField.repetitionPenalty',
-        'paramField.repetitionPenaltyHelp',
-        'paramField.batchSize',
-        'paramField.batchSizeHelp',
-        'paramField.thinking',
-        'paramField.thinkingHelp',
-        'paramField.cotCaption',
-        'paramField.cotCaptionHelp',
-        'paramField.cotLanguage',
-        'paramField.cotLanguageHelp',
-        'paramField.negativePrompt',
-        'paramField.negativePromptHelp',
-        'paramField.negativePromptPlaceholder',
-        'paramField.sectionDit',
-        'paramField.sectionLm',
-        'paramField.defaultOption',
-        'paramField.resetTitle',
-        'voiceRefusal.deleted',
-        'voiceRefusal.nameRequired',
-        'voiceRefusal.captionRequired',
-        'voiceRefusal.lyricsRequired',
-        'voiceRefusal.captionEmpty',
-        'voiceRefusal.lyricsEmpty',
-        'voiceRefusal.fileEmpty',
-        'voiceRefusal.samplesIncomplete',
-        'generationRefusal.sourceNoAudio',
-        'generationRefusal.ffmpegMissing',
-        'generationRefusal.wavConversionFailed',
-        'generationRefusal.noLinkedVersion',
-        'generationRefusal.needsLyricsAndPrompt',
-        'generationRefusal.repaintRange',
-        'generationRefusal.workerNotRunning',
-        'jobRefusal.queueUnavailable',
-        'jobRefusal.queueFull',
-        'jobRefusal.activeJob',
-        'cowriterRefusal.browserLogin',
-        'cowriterRefusal.turnRunning',
-        'cowriterRefusal.takeNotInSong',
-        'takeRefusal.notPlayable',
-        'settingsRefusal.invalidDefaultConfig',
-        'presetRefusal.nameTaken',
-        'adminRefusal.noOnlineWorkers',
-        'coverRefusal.tooLarge',
-        'coverRefusal.unreadable',
-        'coverRefusal.unsupportedType',
-        'coverRefusal.tooManyPixels',
-        'coverRefusal.variantUnknown',
-        'coverRefusal.invalidAlbumId',
-        'coverRefusal.invalidSongId',
-        'coverRefusal.invalidPlaylistId',
-        'coverSuggestionRefusal.alreadyRunning',
-        'referenceRefusal.quotaReached',
-        'referenceRefusal.storage',
-        'takesList.loading',
-        'takesList.error',
-        'takesList.retry',
-        'takesList.allArchived',
-        'takesList.earlier',
-        'takesList.selectAllUnkept',
-        'takesList.cancel',
-        'takesList.deleteMessage',
-        'takesList.deleteConfirm',
-        'takesList.bulkDeleteFailed',
-        'takesList.addedToPlaylist',
-        'takesList.addFailed',
-        'takeRow.archivedTitle',
-        'takeRow.flagNoVocals',
-        'takeRow.flagNoVocalsTitle',
-        'takeRow.flagLongSilence',
-        'takeRow.rescoring',
-        'takeRow.archived',
-        'takeRow.archivedBadgeTitle',
-        'takeRow.scoreRating',
-        'takeRow.scoreLyricsSung',
-        'takeRow.scoreDynamics',
-        'takeRow.scoreQuality',
-        'takeRow.scoreEnjoyment',
-        'takeRow.scoreCoherence',
-        'takeTask.repaint',
-        'takeTask.cover',
-        'takeTask.close',
-        'takeTask.closeTitle',
-        'takeTask.range',
-        'takeTask.rangeCaption',
-        'takeTask.repaintAmount',
-        'takeTask.modeConservative',
-        'takeTask.modeBalanced',
-        'takeTask.modeAggressive',
-        'takeTask.repaintStrength',
-        'takeTask.coverFree',
-        'takeTask.coverStrict',
-        'takeTask.coverStrength',
-        'takeTask.noise',
-        'takeTask.noiseCaption',
-        'takeTask.promptHint',
-        'takeTask.headerNote',
-        'takeTask.repaintStart',
-        'takeTask.repaintEnd',
-        'takeTask.previewRange',
-        'seedChip.clear',
-        'takeActions.pickFailed',
-        'takeActions.keepFailed',
-        'takeActions.restoreFailed',
-        'takeActions.ratingFailed',
-        'takeActions.rescoreQueued',
-        'takeActions.rescoreFailed',
-        'nowPlayingTake.importedHeading',
-        'nowPlayingJudging.label',
-        'nowPlayingJudging.pick',
-        'nowPlayingJudging.keep',
-        'nowPlayingScores.heading',
-        'nowPlayingScores.empty',
-        'nowPlayingScores.lyricsSung',
-        'nowPlayingScores.dynamics',
-        'nowPlayingScores.quality',
-        'nowPlayingScores.enjoyment',
-        'nowPlayingScores.coherence',
-        'nowPlayingScores.bpm',
-        'nowPlayingScores.rescoring',
-        'nowPlayingTake.recipe',
-        'nowPlayingJudging.rating',
-        'nowPlayingJudging.ratingNotes',
-        'takeRecipe.groupModel',
-        'takeRecipe.groupReproducibility',
-        'takeRecipe.groupVersion',
-        'takeRecipe.groupOther',
-        'takeRecipe.model',
-        'takeRecipe.deliveredBatchSize',
-        'takeRecipe.seed',
-        'takeRecipe.requestedSeed',
-        'takeRecipe.bpm',
-        'takeRecipe.duration',
-        'takeRecipe.key',
-        'takeRecipe.language',
-        'takeRecipe.on',
-        'takeRecipe.off',
-        'albumRefusal.notFound',
-        'albumRefusal.titleRequired',
-        'songRefusal.notFound',
-        'songRefusal.titleRequired',
-        'songRefusal.titleTooLong',
-        'songRefusal.moveTargetMissing',
-        'songRefusal.notPlayable',
-        'songRefusal.playlistLacksSong',
-        'songRefusal.referenceMissing',
-        'versionRefusal.notFound',
-        'versionRefusal.inUse',
-        'playlistRefusal.notFound',
-        'playlistRefusal.entryNotFound',
-        'playlistRefusal.songNotPlayable',
-        'coverSuggestionRefusal.notFound',
-        'coverSuggestionRefusal.nothingNamed',
-        'coverSuggestionRefusal.browserLogin',
-        'shareRefusal.personsAgent',
-        'libraryRefusal.queryRequired',
-        'cowriter.title',
-        'cowriter.conversationMenu',
-        'cowriter.conversationMenuWaiting',
-        'cowriter.composerPlaceholder',
-        'cowriter.newConversation',
-        'cowriter.memory',
-        'cowriter.memoryWaiting',
-        'cowriter.deleteConversationTitle',
-        'cowriter.deleteConversationWarning',
-        'cowriter.deleteConversation',
-        'cowriter.newConversationLine',
-        'cowriter.today',
-        'cowriter.toolForeignTarget',
-        'cowriter.historyUnavailable',
-        'cowriter.startFailed',
-        'cowriter.deleteFailed',
-        'cowriter.albumFallback',
-        'cowriter.mentionListLabel',
-        'cowriter.noMatches',
-        'cowriter.memoryUnavailable',
-        'cowriter.memorySaveFailed',
-        'cowriter.proposalStale',
-        'memory.close',
-        'memory.loading',
-        'memory.you',
-        'memory.thisSong',
-        'memory.albumNotes',
-        'memory.hintUser',
-        'memory.hintSong',
-        'memory.hintAlbum',
-        'memory.proposedUser',
-        'memory.proposedSong',
-        'memory.proposedAlbum',
-        'memory.accept',
-        'memory.reject',
-        'memory.userField',
-        'memory.songField',
-        'memory.albumField',
-        'memory.save',
-        'memory.saving',
-        'cowriter.emptyHint',
-        'shareStatus.loadingAlbum',
-        'shareStatus.loadingPlaylist',
-        'shareStatus.loadingSong',
-        'shareStatus.loadingTake',
-        'shareStatus.notFoundAlbum',
-        'shareStatus.notFoundPlaylist',
-        'shareStatus.notFoundSong',
-        'shareStatus.notFoundTake',
-        'shareStatus.errorAlbum',
-        'shareStatus.errorPlaylist',
-        'shareStatus.errorSong',
-        'shareStatus.errorTake',
-        'shareStatus.errorBodyAlbum',
-        'shareStatus.errorBodyPlaylist',
-        'shareStatus.errorBodySong',
-        'shareStatus.errorBodyTake',
-        'shareStatus.invalidLink',
-        'shareStatus.retry',
-        'share.albumSubtitleNoArtist',
-        'share.noLyrics',
-        'share.noAudio',
-        'share.backToPlayer',
-        'share.songs',
-        'shareButton.copyFailedToast',
-        'shareButton.copiedToast',
-        'shareButton.unsharedToast',
-        'shareButton.failedToast',
-        'shareLink.copiedToast',
-        'shareLink.copyFailedToast',
-        'shareDialog.title',
-        'shareDialog.intro',
-        'shareDialog.close',
-        'libraryShares.copyLink',
-        'legal.imprint',
-        'legal.privacy',
-        'legal.terms',
-        'account.menuClose',
-        'account.signOutFailed',
-        'auth.loading',
-        'auth.retry',
-        'auth.checkRateLimited',
-        'auth.checkServerError',
-        'auth.checkNetworkError',
-        'referenceRefusal.notFound',
-        'referenceRefusal.noFilename',
-        'referenceRefusal.filenameInvalid',
-        'referenceRefusal.fileTooSmall',
-        'referenceRefusal.inUse',
-        'referenceRefusal.countdownStale',
-        'jobRefusal.notFound',
-        'jobRefusal.notCancellable',
-        'libraryQueueRefusal.startUnplayable',
-        'libraryQueueRefusal.emptyWindow',
-        'libraryQueueRefusal.tooManyRequests',
-        'libraryQueueRefusal.limiterUnavailable',
-        'libraryRefusal.cursorInvalid',
-        'libraryRefusal.cursorMismatch',
-        'connectivity.offlineStrip',
-        'resourceSync.error',
-        'http.rateLimited',
-        'http.genericError',
-        'navigation.songLinkNotFound',
-        'dialog.cancel',
-        'dialog.confirm',
-        'toast.dismiss',
-        'adminPage.accessRequired',
-        'adminPage.sections',
-        'adminPage.tabVoices',
-        'adminPage.tabRateLimits',
-        'adminPage.tabGeneration',
-        'adminPage.tabModels',
-        'adminPage.tabAcestep',
-        'adminPage.tabCleanup',
-        'adminPage.saving',
-        'adminPage.saveDefaults',
-        'adminPage.saveFailed',
-        'adminVoices.heading',
-        'adminVoices.loading',
-        'adminVoices.empty',
-        'adminVoices.loadFailed',
-        'adminVoices.columnVoice',
-        'adminVoices.columnOwner',
-        'adminVoices.columnStatus',
-        'rateLimits.heading',
-        'rateLimits.hint',
-        'rateLimits.generations',
-        'rateLimits.scorings',
-        'rateLimits.maxQueueDepth',
-        'rateLimits.maxActiveJobs',
-        'rateLimits.loadFailed',
-        'generationDefaults.heading',
-        'generationDefaults.hint',
-        'generationDefaults.reset',
-        'generationDefaults.loadFailed',
-        'generationDefaults.saveFailed',
-        'availableModels.heading',
-        'availableModels.hint',
-        'availableModels.on',
-        'availableModels.off',
-        'availableModels.toggleFailed',
-        'modelsTable.heading',
-        'modelsTable.columnTask',
-        'modelsTable.columnProvider',
-        'modelsTable.columnRoute',
-        'modelsTable.columnModel',
-        'modelsTable.columnStatus',
-        'modelsTable.taskCowriter',
-        'modelsTable.taskCover',
-        'modelsTable.setByAgentFile',
-        'modelsTable.routeGateway',
-        'modelsTable.advanced',
-        'modelsTable.historyTail',
-        'modelsTable.saved',
-        'modelsTable.retry',
-        'modelsTable.saveFailed',
-        'modelsTable.loading',
-        'modelsTable.unavailable',
-        'modelsTable.loadFailed',
-        'recipe.modelsLoadFailed',
-        'workerPool.heading',
-        'workerPool.loadFailed',
-        'workerPool.refreshFailed',
-        'workerPool.statusLabel',
-        'workerPool.logLabel',
-        'workerPool.queueLabel',
-        'workerPool.lastSeenLabel',
-        'workerPool.loadingSpinner',
-        'workerPool.statusNoModel',
-        'workerPool.statusIdle',
-        'workerPool.gpuUnavailable',
-        'workerPool.gpuHealthNotReported',
-        'workerPool.seenNever',
-        'workerPool.seenJustNow',
-        'workerPool.loadModel',
-        'workerPool.load',
-        'workerPool.loadingAction',
-        'workerPool.selectModel',
-        'workerPool.enqueueFailed',
-        'workerPool.unloadFailed',
-        'workerPool.restartFailed',
-        'workerPool.keepLoadedFailed',
-        'workerPool.lastError',
-        'workerPool.restart',
-        'workerPool.restarting',
-        'workerPool.restartWarning',
-        'workerPool.restartConfirm',
-        'workerPool.models',
-        'workerPool.modelsOffline',
-        'workerPool.keepLoaded',
-        'workerPool.keepLoadedHint',
-        'workerPool.unload',
-        'workerPool.vram',
-        'workerPool.vramLabel',
-        'workerPool.vramEstimateReason',
-        'workerPool.vramUnknown',
-        'workerPool.vramOffline',
-        'workerPool.vramNoHeartbeat',
-        'workerPool.vramNoTotal',
-        'workerPool.vramNoFields',
-        'modelRegistry.heading',
-        'modelRegistry.loading',
-        'modelRegistry.loadFailed',
-        'modelRegistry.columnMode',
-        'modelRegistry.columnStatus',
-        'modelRegistry.columnLoaded',
-        'modelRegistry.columnLoading',
-        'modelRegistry.columnActions',
-        'modelRegistry.downloaded',
-        'modelRegistry.stateUnknown',
-        'modelRegistry.notDownloaded',
-        'modelRegistry.noWorkerOnline',
-        'modelRegistry.starting',
-        'modelRegistry.download',
-        'modelRegistry.connectionLost',
-        'modelRegistry.downloadFailed',
-        'takeRetention.heading',
-        'takeRetention.explanation',
-        'takeRetention.whatThisDoes',
-        'takeRetention.loading',
-        'takeRetention.archiveAfter',
-        'takeRetention.hardDeleteAfter',
-        'takeRetention.toArchive',
-        'takeRetention.toHardDelete',
-        'takeRetention.nothingDue',
-        'takeRetention.refresh',
-        'takeRetention.runNow',
-        'takeRetention.cancel',
-        'takeRetention.running',
-        'takeRetention.previewFailed',
-        'takeRetention.runFailed',
-        'generationRefusal.notFound',
-        'generationRefusal.someNotFound',
-        'generationRefusal.audioMissing',
-        'voiceRefusal.notFound',
-        'voiceRefusal.sampleNotFound',
-        'conversationRefusal.notFound',
-        'presetRefusal.notFound',
-        'modelRefusal.notFound',
-        'voicesPage.heading',
-        'voicesPage.showDeleted',
-        'voicesPage.newVoice',
-        'voicesPage.cancel',
-        'voicesPage.namePlaceholder',
-        'voicesPage.creating',
-        'voicesPage.create',
-        'voicesPage.loading',
-        'voicesPage.loadFailed',
-        'voicesPage.empty',
-        'voicesPage.delete',
-        'voicesPage.deletedTag',
-        'voicesPage.statusDraft',
-        'voicesPage.statusQueued',
-        'voicesPage.statusPreprocessing',
-        'voicesPage.statusTraining',
-        'voicesPage.statusExporting',
-        'voicesPage.statusReady',
-        'voicesPage.statusFailed',
-        'voicesPage.created',
-        'voicesPage.createFailed',
-        'voicesPage.deleteFailed',
-        'voicesPage.deleteTitle',
-        'voiceDetail.deletedBanner',
-        'voiceDetail.trainingCancelled',
-        'voiceDetail.lockedQueued',
-        'voiceDetail.lockedPreprocessing',
-        'voiceDetail.lockedTraining',
-        'voiceDetail.lockedExporting',
-        'voiceDetail.trainingFailed',
-        'voiceDetail.samples',
-        'voiceDetail.removeLabel',
-        'voiceDetail.remove',
-        'voiceDetail.captionLabel',
-        'voiceDetail.lyricsLabel',
-        'voiceDetail.addSample',
-        'voiceDetail.sources',
-        'voiceDetail.captionPlaceholder',
-        'voiceDetail.lyricsPlaceholder',
-        'voiceDetail.uploading',
-        'voiceDetail.sampleLimit',
-        'voiceDetail.ownTakesOpen',
-        'voiceDetail.ownTakesClose',
-        'voiceDetail.ownTakes',
-        'voiceDetail.ownTakesLoading',
-        'voiceDetail.ownTakesEmpty',
-        'voiceDetail.adding',
-        'voiceDetail.useTake',
-        'voiceDetail.waiting',
-        'voiceDetail.training',
-        'voiceDetail.cancel',
-        'voiceDetail.waitingDefault',
-        'voiceDetail.progressLabel',
-        'voiceDetail.remainingCalculating',
-        'voiceDetail.trainVoice',
-        'voiceDetail.trainAgain',
-        'voiceDetail.starting',
-        'voiceDetail.trainButtonQueued',
-        'voiceDetail.trainButtonPreprocessing',
-        'voiceDetail.trainButtonTraining',
-        'voiceDetail.trainButtonExporting',
-        'voiceDetail.sampleTextsMissing',
-        'voiceDetail.modelChoose',
-        'voiceDetail.modelConsequence',
-        'voiceDetail.retrainTitle',
-        'voiceDetail.retrainSameModel',
-        'voiceDetail.progressLoadFailed',
-        'voiceDetail.pickFileFirst',
-        'voiceDetail.captionLyricsRequired',
-        'voiceDetail.sampleAdded',
-        'voiceDetail.uploadFailed',
-        'voiceDetail.ownTakesLoadFailed',
-        'voiceDetail.copyFailed',
-        'voiceDetail.saveFailed',
-        'voiceDetail.deleteFailed',
-        'voiceDetail.queuedToast',
-        'voiceDetail.startFailed',
-        'voiceDetail.cancelFailed',
-        'referencesPage.loading',
-        'referencesPage.loadFailed',
-        'referencesPage.retry',
-        'referencesPage.empty',
-        'referencesPage.upload',
-        'referencesPage.uploadFailed',
-        'referencesPage.playFault',
-        'referencesPage.inUseFault',
-        'referencesPage.deleteFailed',
-        'referencesPage.keepFailed',
-        'referencesPage.unkeepFailed',
-        'referencesPage.deleteTitle',
-        'referenceUses.loading',
-        'referenceUses.loadFailed',
-        'referenceUses.staysNote',
-        'referenceUses.deletedTag',
-        'referenceUses.archivedTag',
-        'generationPage.defaultHeading',
-        'generationPage.inherit',
-        'generationPage.myPresets',
-        'generationPage.newPreset',
-        'generationPage.presetName',
-        'generationPage.saving',
-        'generationPage.update',
-        'generationPage.save',
-        'generationPage.cancel',
-        'generationPage.setDefault',
-        'generationPage.unsetDefault',
-        'generationPage.edit',
-        'generationPage.delete',
-        'generationPage.noPresets',
-        'generationPage.sharedPresets',
-        'generationPage.defaultTag',
-        'generationPage.deleteTitle',
-        'generationPage.loadDefaultsFailed',
-        'generationPage.setDefaultFailed',
-        'generationPage.savePresetFailed',
-        'generationPage.updatePresetFailed',
-        'generationPage.updateDefaultFailed',
-        'generationPage.deletePresetFailed',
-        'aboutPage.loadFailed',
-        'aboutPage.app',
-        'aboutPage.version',
-        'aboutPage.noRelease',
-        'aboutPage.released',
-        'aboutPage.commit',
-        'aboutPage.unknown',
-        'aboutPage.whatsNew',
-        'aboutPage.licence',
-        'generate.button',
-        'generate.openWorkerPool',
-        'generate.cancel',
-        'generate.cancelOffline',
-        'generate.cancelFailed',
-        'generate.lastKnownProgress',
-        'generate.queued',
-        'generate.generating',
-        'generate.reconnecting',
-        'generate.phaseLoadingModel',
-        'generate.phaseWriting',
-        'generate.phaseRendering',
-        'generate.phaseSavingTake',
-        'generate.needsContent',
-        'generate.noModels',
-        'generate.selectModel',
-        'generate.startFailed',
-        'jobWait.voiceTraining',
-        'jobWait.gpuStateUnsettled',
-        'jobWait.queuedGenerations',
-        'jobFailure.audioDownloadFailed',
-        'jobFailure.serverUnreachable',
-        'jobFailure.generationTimedOut',
-        'jobFailure.noWorkers',
-        'jobFailure.internal',
-        'jobFailure.unexpected',
-        'jobFailure.generationFailed',
-        'jobFailure.generationUnavailable',
-        'jobFailure.gpuOutOfMemory',
-        'jobFailure.songNotFound',
-        'jobFailure.versionNotFound',
-        'jobFailure.referenceAudioNotFound',
-        'jobFailure.referenceDeletedDuringTake',
-        'jobFailure.voiceUnavailable',
-        'jobFailure.generationCancelled',
-        'jobFailure.scoringWorkerDown',
-        'jobFailure.scoringEnqueueFailed',
-        'jobFailure.scoringAudioMissing',
-        'jobFailure.scoringGenerationMissing',
-        'jobFailure.serverRestarted',
-        'jobFailure.noWorkerAlive',
-        'jobFailure.queuedFullQueueBound',
-        'jobFailure.tookTooLong',
-        'jobFailure.queuedTooLong',
-        'chatFailure.clientCancelled',
-        'chatFailure.serverRestarted',
-        'chatFailure.requestCancelled',
-        'chatFailure.setupFailed',
-        'chatFailure.requestFailed',
-        'chatFailure.completionFailed',
-        'voiceFailure.notFound',
-        'voiceFailure.deleted',
-        'voiceFailure.workerTrainingFailed',
-        'voiceFailure.crashed',
-        'voiceFailure.drainTimeout',
-        'voiceFailure.cancelled',
-        'voiceFailure.samplesNotPrepared',
-        'jobEnd.generateCompleted',
-        'jobEnd.generatePartial',
-        'jobEnd.generateCancelled',
-        'jobEnd.generateFailed',
-        'jobEnd.scoreCompleted',
-        'jobEnd.scorePartial',
-        'jobEnd.scoreCancelled',
-        'jobEnd.scoreFailed',
-        'jobEnd.voiceTrainingCompleted',
-        'jobEnd.voiceTrainingPartial',
-        'jobEnd.voiceTrainingFailed',
-        'jobEnd.modelLoadCompleted',
-        'jobEnd.modelLoadPartial',
-        'jobEnd.modelLoadCancelled',
-        'jobEnd.modelLoadFailed',
-        'jobEnd.modelDownloadCompleted',
-        'jobEnd.modelDownloadPartial',
-        'jobEnd.modelDownloadCancelled',
-        'jobEnd.modelDownloadFailed',
-        'transport.play',
-        'transport.pause',
-        'transport.retry',
-        'transport.previous',
-        'transport.next',
-        'transport.nowPlaying',
-        'transport.seek',
-        'transport.waitingForNetwork',
-        'transport.playbackFailed',
-        'transport.fileNotFound',
-        'transport.stalled',
-        'transport.autoplayBlocked',
-        'transport.aborted',
-        'transport.fileCorrupted',
-        'transport.formatUnsupported',
-        'transport.shuffleLibrary',
-        'transport.shuffleAlbum',
-        'transport.shufflePlaylist',
-        'transport.shuffleSong',
-        'transport.unshuffleLibrary',
-        'transport.unshuffleAlbum',
-        'transport.unshufflePlaylist',
-        'transport.unshuffleSong',
-        'player.loading',
-        'player.nothingToPlay',
-        'player.pressPlayToRetry',
-        'player.startBlocked',
-        'player.play',
-        'player.playlistLoading',
-        'player.picksQueueFailed',
-        'player.keepsQueueFailed',
-        'player.allTakesQueueFailed',
-        'player.takeNotInQueue',
-        'collectionHeader.playAlbum',
-        'collectionHeader.pauseAlbum',
-        'collectionHeader.retryAlbum',
-        'collectionHeader.playPlaylist',
-        'collectionHeader.pausePlaylist',
-        'collectionHeader.retryPlaylist',
-        'playingMark.playing',
-        'share.shuffle',
-        'share.disableShuffle',
-        'nowPlaying.kicker',
-        'nowPlaying.close',
-        'nowPlaying.expand',
-        'nowPlaying.collapse',
-        'nowPlaying.playAgain',
-        'nowPlaying.previousSong',
-        'nowPlaying.nextSong',
-        'nowPlaying.rightPanel',
-        'nowPlaying.queueTab',
-        'nowPlaying.takeTab',
-        'nowPlaying.takeDetailsFailed',
-        'nowPlaying.lyricsHeading',
-        'nowPlaying.lyricsFollow',
-        'nowPlaying.sungLine',
-        'nowPlaying.sungNothing',
-        'nowPlaying.lyricsUnsynced',
-        'nowPlaying.noLyrics',
-        'nowPlaying.importedNoLyrics',
-        'nowPlaying.takePool',
-        'nowPlaying.poolPicks',
-        'nowPlaying.poolKeeps',
-        'nowPlaying.poolAll',
-        'nowPlaying.libraryQueueCheckIncomplete',
-        'nowPlaying.libraryQueueEnded',
-        'nowPlaying.libraryQueueMoreNotChecked',
-        'nowPlaying.libraryQueueMoreNotLoaded',
-        'app.name',
-        'breadcrumb.label',
-        'deleteDialog.warning',
-        'deleteDialog.confirm',
-        'deleteDialog.cancel',
-        'albumPage.undo',
-        'versions.loadFailed',
-        'account.themeSaveFailed',
-        'routeError.offline',
-        'routeError.notFound',
-        'routeError.failed',
-        'aiNotice.generated',
-        'aiNotice.writing',
-        'player.detailLoading',
-        'aboutPage.loading',
-        'workerPool.cancel',
-        'adminPage.voiceStatusDraft',
-        'adminPage.voiceStatusQueued',
-        'adminPage.voiceStatusPreprocessing',
-        'adminPage.voiceStatusTraining',
-        'adminPage.voiceStatusExporting',
-        'adminPage.voiceStatusReady',
-        'adminPage.voiceStatusFailed',
-        'logoutPage.logOut',
-    ],
-    /,
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'homeWrite.openSong',
-        'homeListen.openAlbum',
-        'homeListen.openPlaylist',
-        'homeListen.albumCover',
-        'homeListen.playlistCover',
-        'rail.albumCover',
-        'libraryWall.openAlbum',
-        'libraryWall.openPlaylist',
-        'libraryWall.albumCover',
-        'libraryWall.playlistCover',
-        'songMove.albumCover',
-        'songMenu.heading',
-        'collectionMenu.albumHeading',
-        'collectionMenu.playlistHeading',
-        'albumPage.coverAlt',
-        'albumPage.deleteTitle',
-        'albumCover.alt',
-        'albumCover.suggestionAlt',
-        'playlistPage.coverAlt',
-        'playlistPage.entryMore',
-        'playlistPage.deleteTitle',
-        'songRow.openInEditor',
-        'homeWrite.openInEditor',
-        'songPage.coverAlt',
-        'songPage.coverAltAlbum',
-        'songPage.deleteTitle',
-        'albumRefusal.idConflict',
-        'cowriter.toolTarget',
-        'player.openNowPlaying',
-        'player.takeSkipped',
-        'libraryWall.playTitle',
-        'libraryWall.pauseTitle',
-        'libraryWall.retryTitle',
-        'nowPlaying.upNext',
-        'nowPlaying.fromSource',
-        'nowPlaying.queueAgain',
-        'nowPlaying.openAlbumSource',
-        'nowPlaying.openPlaylistSource',
-        'nowPlaying.openSongSource',
-        'nowPlaying.lyricsHeadingTitled',
-    ],
-    /,
-    **values: Unpack[_Values1],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'homeWrite.workCreated',
-        'homeWrite.workLyrics',
-        'homeWrite.workStyle',
-        'homeWrite.workRenamed',
-        'homeWrite.workTake',
-        'homeWrite.workCowriter',
-        'homeWrite.workEdited',
-        'homeListen.albumPlayed',
-        'homeListen.playlistPlayed',
-    ],
-    /,
-    **values: Unpack[_Values2],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'homeListen.albumPlaying',
-        'homeListen.playlistPlaying',
-    ],
-    /,
-    **values: Unpack[_Values3],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'homeListen.albumStopped',
-        'homeListen.playlistStopped',
-        'songPage.savedVersion',
-        'writeColumn.loadedFrom',
-        'versions.name',
-        'versions.chipDraft',
-        'versions.deleteName',
-        'versions.deleteTitle',
-        'versions.deleteReplacedBy',
-        'versions.deleteLoadedDraftGoes',
-        'versions.deleted',
-        'versions.replaceMessage',
-        'versions.loaded',
-        'versions.alreadyDraft',
-        'takesList.openVersion',
-        'takesList.takeLabel',
-        'takesList.deleteTitle',
-        'takeRow.takeLabel',
-        'takeTask.fromTake',
-        'takeTask.coverCloseness',
-        'takeTask.seedLine',
-        'takeTask.landing',
-        'seedChip.label',
-        'takeActions.useSeed',
-        'nowPlayingTake.label',
-        'voiceDetail.takeNumber',
-        'referenceUses.take',
-        'cowriter.versionChip',
-    ],
-    /,
-    **values: Unpack[_Values4],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'rail.trackTakes',
-        'rail.trackTakesPick',
-        'railSearch.songCount',
-        'libraryWall.songCount',
-        'albumPage.songTakes',
-        'albumPage.deleteTakes',
-        'coverMark.waiting',
-        'collectionHeader.songCount',
-        'collectionHeader.withoutPick',
-        'playlistPage.songCount',
-        'songPage.deleteTakes',
-        'songPage.deleteVersions',
-        'songPage.expiryDays',
-        'versions.takes',
-        'versions.deletePick',
-        'referenceExpiry.daysLeft',
-        'takesList.foldedImported',
-        'takesList.selectedCount',
-        'takesList.bulkDeleteLabel',
-        'takesList.bulkDeleteTitle',
-        'takesList.deleted',
-        'takeRow.flagLongSilenceTitle',
-        'takeRow.expiryBadge',
-        'takeRow.expiresIn',
-        'takeTask.strengthValue',
-        'takeTask.noiseBound',
-        'cowriter.messageCount',
-        'share.playlistSubtitle',
-        'workerPool.queueJobs',
-        'workerPool.statusBusy',
-        'workerPool.secondsAgo',
-        'workerPool.minutesAgo',
-        'workerPool.hoursAgo',
-        'workerPool.daysAgo',
-        'takeRetention.days',
-        'takeRetention.delete',
-        'voicesPage.sampleCount',
-        'voiceDetail.noSamples',
-        'referenceRow.takes',
-        'referenceRow.versions',
-        'nowPlaying.libraryQueueSkipped',
-        'nowPlaying.libraryQueueMissingPath',
-        'nowPlaying.libraryQueueMissingFile',
-        'nowPlaying.libraryQueueUnreadable',
-    ],
-    /,
-    **values: Unpack[_Values5],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'railSearch.noResults',
-    ],
-    /,
-    **values: Unpack[_Values6],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'pageBack.backTo',
-    ],
-    /,
-    **values: Unpack[_Values7],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'settingsPage.documentTitle',
-        'shareStatus.openApp',
-        'shareAlbumPage.fallbackTitle',
-        'sharePlaylistPage.fallbackTitle',
-        'shareSongPage.fallbackTitle',
-        'shareTakePage.fallbackTitle',
-        'voicesPage.documentTitle',
-        'referencesPage.documentTitle',
-        'aboutPage.documentTitle',
-    ],
-    /,
-    **values: Unpack[_Values8],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'libraryWall.heading',
-    ],
-    /,
-    **values: Unpack[_Values9],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'libraryWall.libraryEmptyNarrow',
-        'libraryWall.playlistsEmptyNarrow',
-    ],
-    /,
-    **values: Unpack[_Values10],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songMove.notMoved',
-        'workerRefusal.unreachable',
-        'generate.disabledButton',
-    ],
-    /,
-    **values: Unpack[_Values11],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songMove.sharedMessage',
-    ],
-    /,
-    **values: Unpack[_Values12],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songMove.moved',
-        'newSong.cardLabel',
-    ],
-    /,
-    **values: Unpack[_Values13],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'newPlace.menuClose',
-    ],
-    /,
-    **values: Unpack[_Values14],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'modelRefusal.unavailable',
-        'voiceDetail.modelOff',
-        'voiceFailure.gpuOutOfMemory',
-        'voiceFailure.modelNotStarted',
-    ],
-    /,
-    **values: Unpack[_Values15],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeMenu.headingWithVersion',
-        'takeRow.takeVersioned',
-        'nowPlayingTake.heading',
-        'nowPlaying.takeVersioned',
-    ],
-    /,
-    **values: Unpack[_Values16],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeMenu.heading',
-        'takeRow.takeUnversioned',
-        'takeRow.selectTake',
-        'takeRow.pickTake',
-        'takeRow.unpickTake',
-        'takeRow.keepTake',
-        'takeRow.unkeepTake',
-        'takeRow.provenanceRepaint',
-        'takeRow.provenanceCover',
-        'nowPlaying.takeUnversioned',
-    ],
-    /,
-    **values: Unpack[_Values17],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'albumPage.yearRange',
-    ],
-    /,
-    **values: Unpack[_Values18],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'albumPage.deleteSongs',
-    ],
-    /,
-    **values: Unpack[_Values19],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'albumCover.suggestionPosition',
-        'albumCover.stageLabel',
-    ],
-    /,
-    **values: Unpack[_Values20],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'coverMark.runningName',
-    ],
-    /,
-    **values: Unpack[_Values21],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'coverMark.waitingName',
-    ],
-    /,
-    **values: Unpack[_Values22],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'playlistPage.addedSkipped',
-    ],
-    /,
-    **values: Unpack[_Values23],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songPage.trackOf',
-    ],
-    /,
-    **values: Unpack[_Values24],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songPage.expiry',
-    ],
-    /,
-    **values: Unpack[_Values25],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'versions.chipName',
-    ],
-    /,
-    **values: Unpack[_Values26],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'versions.deleteTitleTakes',
-        'takesList.currentHead',
-        'takesList.foldedVersion',
-    ],
-    /,
-    **values: Unpack[_Values27],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'versions.deleteLoadedDraftReplaced',
-    ],
-    /,
-    **values: Unpack[_Values28],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'recipe.presetShared',
-        'referencePicker.chosen',
-        'referencePicker.play',
-        'referencePicker.pause',
-        'voiceRefusal.slugConflict',
-        'takeRow.voice',
-        'takeRow.voiceDeleted',
-        'voicesPage.deletedToast',
-        'voicesPage.deleteWarning',
-        'referencesPage.uploadingName',
-    ],
-    /,
-    **values: Unpack[_Values29],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voicePicker.mobileLabel',
-        'settingsRefusal.modelUnavailable',
-        'adminRefusal.unknownModelMode',
-        'adminRefusal.alreadyDownloaded',
-        'workerPool.statusLoading',
-        'workerPool.modelsLoading',
-        'workerPool.keepLoadedModel',
-        'workerPool.unloadModel',
-        'modelRegistry.downloadingToast',
-    ],
-    /,
-    **values: Unpack[_Values30],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voicePicker.chosenUnavailable',
-    ],
-    /,
-    **values: Unpack[_Values31],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voicePicker.optionUnavailable',
-    ],
-    /,
-    **values: Unpack[_Values32],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceExpiry.deletesOn',
-    ],
-    /,
-    **values: Unpack[_Values33],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'paramField.defaultOptionValue',
-    ],
-    /,
-    **values: Unpack[_Values34],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'paramField.defaultMissing',
-        'settingsRefusal.negativeValue',
-    ],
-    /,
-    **values: Unpack[_Values35],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'paramField.resetLabel',
-    ],
-    /,
-    **values: Unpack[_Values36],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.modifyDuringTraining',
-        'voiceRefusal.deleteDuringTraining',
-        'voiceRefusal.alreadyTraining',
-        'voiceRefusal.notReady',
-        'workerRefusal.returnedStatus',
-    ],
-    /,
-    **values: Unpack[_Values37],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.limit',
-    ],
-    /,
-    **values: Unpack[_Values38],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.sampleLimit',
-    ],
-    /,
-    **values: Unpack[_Values39],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.unsupportedFormat',
-        'referenceRefusal.formatUnsupported',
-    ],
-    /,
-    **values: Unpack[_Values40],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.fileTooLarge',
-    ],
-    /,
-    **values: Unpack[_Values41],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.tooFewSamples',
-    ],
-    /,
-    **values: Unpack[_Values42],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceRefusal.trainingQueueFull',
-    ],
-    /,
-    **values: Unpack[_Values43],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'jobRefusal.hourlyLimit',
-    ],
-    /,
-    **values: Unpack[_Values44],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'settingsRefusal.tailBudgetRange',
-    ],
-    /,
-    **values: Unpack[_Values45],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'settingsRefusal.unknownKeys',
-    ],
-    /,
-    **values: Unpack[_Values46],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'adminRefusal.alreadyDownloading',
-    ],
-    /,
-    **values: Unpack[_Values47],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerRefusal.relayed',
-        'jobFailure.workerReported',
-        'jobFailure.recorded',
-        'voiceFailure.recorded',
-    ],
-    /,
-    **values: Unpack[_Values48],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerRefusal.notResponding',
-        'workerRefusal.notFound',
-    ],
-    /,
-    **values: Unpack[_Values49],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'albumRefusal.restoreWindowPassed',
-        'songRefusal.restoreWindowPassed',
-    ],
-    /,
-    **values: Unpack[_Values50],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takesList.empty',
-    ],
-    /,
-    **values: Unpack[_Values51],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takesList.draftUnsaved',
-    ],
-    /,
-    **values: Unpack[_Values52],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takesList.draftDiffers',
-    ],
-    /,
-    **values: Unpack[_Values53],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takesList.foldedVersionArchived',
-    ],
-    /,
-    **values: Unpack[_Values54],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takesList.foldedImportedArchived',
-    ],
-    /,
-    **values: Unpack[_Values55],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeRow.batchBadge',
-        'takeRow.batchTitle',
-    ],
-    /,
-    **values: Unpack[_Values56],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeRow.scoreTitle',
-    ],
-    /,
-    **values: Unpack[_Values57],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeTask.detailVersioned',
-    ],
-    /,
-    **values: Unpack[_Values58],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeTask.detail',
-    ],
-    /,
-    **values: Unpack[_Values59],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeTask.repaintPress',
-    ],
-    /,
-    **values: Unpack[_Values60],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'nowPlayingTake.headingDuration',
-    ],
-    /,
-    **values: Unpack[_Values61],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'nowPlayingTake.headingMode',
-    ],
-    /,
-    **values: Unpack[_Values62],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'nowPlayingTake.headingDurationMode',
-    ],
-    /,
-    **values: Unpack[_Values63],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songRefusal.restoreAlbumDeleted',
-    ],
-    /,
-    **values: Unpack[_Values64],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'cowriter.lineSince',
-        'cowriter.lineArchived',
-    ],
-    /,
-    **values: Unpack[_Values65],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'cowriter.conversationSince',
-        'cowriter.archivedRow',
-    ],
-    /,
-    **values: Unpack[_Values66],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'cowriter.confirmRow',
-    ],
-    /,
-    **values: Unpack[_Values67],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'shareAlbumPage.documentTitle',
-        'shareSongPage.documentTitle',
-    ],
-    /,
-    **values: Unpack[_Values68],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'sharePlaylistPage.documentTitle',
-    ],
-    /,
-    **values: Unpack[_Values69],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'shareTakePage.documentTitle',
-    ],
-    /,
-    **values: Unpack[_Values70],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'share.nowPlaying',
-    ],
-    /,
-    **values: Unpack[_Values71],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'share.albumSubtitle',
-    ],
-    /,
-    **values: Unpack[_Values72],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'shareToggle.sharedTooltip',
-    ],
-    /,
-    **values: Unpack[_Values73],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'account.menu',
-    ],
-    /,
-    **values: Unpack[_Values74],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceRefusal.filenameTooLong',
-        'referenceRefusal.fileTooLarge',
-    ],
-    /,
-    **values: Unpack[_Values75],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'libraryQueueRefusal.emptyPool',
-    ],
-    /,
-    **values: Unpack[_Values76],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.cardHeader',
-    ],
-    /,
-    **values: Unpack[_Values77],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.vramTotal',
-    ],
-    /,
-    **values: Unpack[_Values78],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.statusLoadingElapsed',
-    ],
-    /,
-    **values: Unpack[_Values79],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.statusTraining',
-        'workerPool.elapsedSeconds',
-    ],
-    /,
-    **values: Unpack[_Values80],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.offlineSince',
-    ],
-    /,
-    **values: Unpack[_Values81],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.gpuUnavailableDetail',
-    ],
-    /,
-    **values: Unpack[_Values82],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.restartNoProcess',
-        'workerPool.restartBrokenGpu',
-        'workerPool.restartNoGpuHealth',
-        'workerPool.restartRequested',
-        'workerPool.restartTitle',
-    ],
-    /,
-    **values: Unpack[_Values83],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.elapsedMinutes',
-    ],
-    /,
-    **values: Unpack[_Values84],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.elapsedHours',
-        'voiceDetail.remainingHours',
-    ],
-    /,
-    **values: Unpack[_Values85],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.loadingToast',
-        'workerPool.unloadedToast',
-        'workerPool.keepLoadedOff',
-        'workerPool.keepLoadedOn',
-    ],
-    /,
-    **values: Unpack[_Values86],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.modelSize',
-    ],
-    /,
-    **values: Unpack[_Values87],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.vramUsed',
-        'workerPool.vramUsedEstimated',
-    ],
-    /,
-    **values: Unpack[_Values88],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'workerPool.vramFree',
-    ],
-    /,
-    **values: Unpack[_Values89],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'modelRegistry.downloadingProgress',
-        'generate.lastSeen',
-    ],
-    /,
-    **values: Unpack[_Values90],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeRetention.schedule',
-    ],
-    /,
-    **values: Unpack[_Values91],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'takeRetention.outcome',
-    ],
-    /,
-    **values: Unpack[_Values92],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.sampleCapacity',
-    ],
-    /,
-    **values: Unpack[_Values93],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.samplePosition',
-        'voiceDetail.removeConfirm',
-        'voiceDetail.queuePosition',
-        'generate.queuedPosition',
-    ],
-    /,
-    **values: Unpack[_Values94],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.epoch',
-    ],
-    /,
-    **values: Unpack[_Values95],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.remainingMinutes',
-    ],
-    /,
-    **values: Unpack[_Values96],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.needSamples',
-    ],
-    /,
-    **values: Unpack[_Values97],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.retrainOtherModel',
-    ],
-    /,
-    **values: Unpack[_Values98],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceDetail.unsupportedFormat',
-    ],
-    /,
-    **values: Unpack[_Values99],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referencesPage.filesFigure',
-        'referencesPage.storageFullFiles',
-    ],
-    /,
-    **values: Unpack[_Values100],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referencesPage.sizeFigure',
-        'referencesPage.storageFullSize',
-        'referencesPage.doesNotFit',
-    ],
-    /,
-    **values: Unpack[_Values101],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referencesPage.deleteItem',
-        'referenceRow.play',
-        'referenceRow.pause',
-        'referenceRow.keep',
-        'referenceRow.unkeep',
-    ],
-    /,
-    **values: Unpack[_Values102],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceRow.usedIn',
-    ],
-    /,
-    **values: Unpack[_Values103],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceUses.takeVersion',
-    ],
-    /,
-    **values: Unpack[_Values104],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceUses.takeLength',
-    ],
-    /,
-    **values: Unpack[_Values105],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceUses.takeVersionLength',
-    ],
-    /,
-    **values: Unpack[_Values106],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'referenceUses.version',
-        'generate.versionLabel',
-    ],
-    /,
-    **values: Unpack[_Values107],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'generate.takeOfCount',
-    ],
-    /,
-    **values: Unpack[_Values108],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'jobFailure.partialTakes',
-    ],
-    /,
-    **values: Unpack[_Values109],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'chatFailure.problem',
-    ],
-    /,
-    **values: Unpack[_Values110],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceFailure.modeUnsupported',
-    ],
-    /,
-    **values: Unpack[_Values111],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'voiceFailure.modeMismatch',
-    ],
-    /,
-    **values: Unpack[_Values112],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'transport.seekPosition',
-    ],
-    /,
-    **values: Unpack[_Values113],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'player.startFailed',
-        'nowPlaying.queueHeading',
-    ],
-    /,
-    **values: Unpack[_Values114],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'nowPlaying.closeSheet',
-    ],
-    /,
-    **values: Unpack[_Values115],
-) -> Message: ...
-@overload
-def message(
-    key: Literal[
-        'songHeader.albumLine',
-    ],
-    /,
-    **values: Unpack[_Values116],
-) -> Message: ...
-def message(key: MessageKey, /, **values: str | int) -> Message:
-    return message_of(key, values)
+class _Constructor117(Protocol):
+    def __call__(self, /, **values: Unpack[_Values117]) -> Message: ...
 
 
-def _check_shape(key: object, values: object, /) -> None:
+_Messages = TypedDict('_Messages', {
+    'coverProblem.busy': ReadOnly[_Constructor1],
+    'coverProblem.budgetSpent': ReadOnly[_Constructor1],
+    'coverProblem.notEnabled': ReadOnly[_Constructor1],
+    'coverProblem.unavailable': ReadOnly[_Constructor1],
+    'coverProblem.signInAgain': ReadOnly[_Constructor1],
+    'cowriterProblem.busy': ReadOnly[_Constructor1],
+    'cowriterProblem.budgetSpent': ReadOnly[_Constructor1],
+    'cowriterProblem.notEnabled': ReadOnly[_Constructor1],
+    'cowriterProblem.signInAgain': ReadOnly[_Constructor1],
+    'cowriterProblem.unavailable': ReadOnly[_Constructor1],
+    'cowriterProblem.noAnswer': ReadOnly[_Constructor1],
+    'problemLine.logIn': ReadOnly[_Constructor1],
+    'problemLine.tryAgain': ReadOnly[_Constructor1],
+    'homeWrite.label': ReadOnly[_Constructor1],
+    'homeWrite.empty': ReadOnly[_Constructor1],
+    'homeWrite.loading': ReadOnly[_Constructor1],
+    'homeWrite.error': ReadOnly[_Constructor1],
+    'homeWrite.openSong': ReadOnly[_Constructor2],
+    'homeWrite.workCreated': ReadOnly[_Constructor3],
+    'homeWrite.workLyrics': ReadOnly[_Constructor3],
+    'homeWrite.workStyle': ReadOnly[_Constructor3],
+    'homeWrite.workRenamed': ReadOnly[_Constructor3],
+    'homeWrite.workTake': ReadOnly[_Constructor3],
+    'homeWrite.workCowriter': ReadOnly[_Constructor3],
+    'homeWrite.workEdited': ReadOnly[_Constructor3],
+    'homeListen.label': ReadOnly[_Constructor1],
+    'homeListen.empty': ReadOnly[_Constructor1],
+    'homeListen.loading': ReadOnly[_Constructor1],
+    'homeListen.error': ReadOnly[_Constructor1],
+    'homeListen.openAlbum': ReadOnly[_Constructor2],
+    'homeListen.openPlaylist': ReadOnly[_Constructor2],
+    'homeListen.albumCover': ReadOnly[_Constructor2],
+    'homeListen.playlistCover': ReadOnly[_Constructor2],
+    'homeListen.albumPlaying': ReadOnly[_Constructor4],
+    'homeListen.playlistPlaying': ReadOnly[_Constructor4],
+    'homeListen.albumStopped': ReadOnly[_Constructor5],
+    'homeListen.playlistStopped': ReadOnly[_Constructor5],
+    'homeListen.albumPlayed': ReadOnly[_Constructor3],
+    'homeListen.playlistPlayed': ReadOnly[_Constructor3],
+    'phoneTabs.nav': ReadOnly[_Constructor1],
+    'places.home': ReadOnly[_Constructor1],
+    'places.library': ReadOnly[_Constructor1],
+    'places.playlists': ReadOnly[_Constructor1],
+    'phoneAppBar.searchOpen': ReadOnly[_Constructor1],
+    'phoneAppBar.searchSheet': ReadOnly[_Constructor1],
+    'phoneAppBar.searchClose': ReadOnly[_Constructor1],
+    'rail.nav': ReadOnly[_Constructor1],
+    'rail.collapse': ReadOnly[_Constructor1],
+    'rail.expand': ReadOnly[_Constructor1],
+    'rail.resize': ReadOnly[_Constructor1],
+    'rail.playlistsNav': ReadOnly[_Constructor1],
+    'places.settings': ReadOnly[_Constructor1],
+    'rail.settingsNav': ReadOnly[_Constructor1],
+    'rail.libraryNav': ReadOnly[_Constructor1],
+    'rail.libraryLoading': ReadOnly[_Constructor1],
+    'rail.libraryLoadError': ReadOnly[_Constructor1],
+    'rail.albumCover': ReadOnly[_Constructor2],
+    'rail.trackTakes': ReadOnly[_Constructor6],
+    'rail.trackTakesPick': ReadOnly[_Constructor6],
+    'railSearch.field': ReadOnly[_Constructor1],
+    'railSearch.clear': ReadOnly[_Constructor1],
+    'railSearch.searching': ReadOnly[_Constructor1],
+    'railSearch.failed': ReadOnly[_Constructor1],
+    'railSearch.retry': ReadOnly[_Constructor1],
+    'railSearch.results': ReadOnly[_Constructor1],
+    'railSearch.noResults': ReadOnly[_Constructor7],
+    'railSearch.groupAlbums': ReadOnly[_Constructor1],
+    'railSearch.groupSongs': ReadOnly[_Constructor1],
+    'railSearch.groupPlaylists': ReadOnly[_Constructor1],
+    'railSearch.groupPages': ReadOnly[_Constructor1],
+    'railSearch.kindAlbum': ReadOnly[_Constructor1],
+    'railSearch.kindSong': ReadOnly[_Constructor1],
+    'railSearch.kindPlaylist': ReadOnly[_Constructor1],
+    'railSearch.kindPage': ReadOnly[_Constructor1],
+    'railSearch.songCount': ReadOnly[_Constructor6],
+    'pageBack.backTo': ReadOnly[_Constructor8],
+    'pageBack.album': ReadOnly[_Constructor1],
+    'pageBack.playlist': ReadOnly[_Constructor1],
+    'pageBack.song': ReadOnly[_Constructor1],
+    'pageBack.previousPage': ReadOnly[_Constructor1],
+    'settingsSections.generation': ReadOnly[_Constructor1],
+    'settingsSections.voices': ReadOnly[_Constructor1],
+    'settingsSections.references': ReadOnly[_Constructor1],
+    'settingsSections.admin': ReadOnly[_Constructor1],
+    'settingsSections.about': ReadOnly[_Constructor1],
+    'settingsPage.documentTitle': ReadOnly[_Constructor9],
+    'settingsPage.nav': ReadOnly[_Constructor1],
+    'settingsPage.adminOnly': ReadOnly[_Constructor1],
+    'libraryWall.heading': ReadOnly[_Constructor10],
+    'libraryWall.sortAlbums': ReadOnly[_Constructor1],
+    'libraryWall.sortPlaylists': ReadOnly[_Constructor1],
+    'libraryWall.orderTitle': ReadOnly[_Constructor1],
+    'libraryWall.orderPlayed': ReadOnly[_Constructor1],
+    'libraryWall.libraryLoading': ReadOnly[_Constructor1],
+    'libraryWall.libraryFailed': ReadOnly[_Constructor1],
+    'libraryWall.libraryEmpty': ReadOnly[_Constructor1],
+    'libraryWall.libraryEmptyNarrow': ReadOnly[_Constructor11],
+    'libraryWall.playlistsLoading': ReadOnly[_Constructor1],
+    'libraryWall.playlistsFailed': ReadOnly[_Constructor1],
+    'libraryWall.playlistsEmpty': ReadOnly[_Constructor1],
+    'libraryWall.playlistsEmptyNarrow': ReadOnly[_Constructor11],
+    'libraryWall.retry': ReadOnly[_Constructor1],
+    'libraryWall.openAlbum': ReadOnly[_Constructor2],
+    'libraryWall.openPlaylist': ReadOnly[_Constructor2],
+    'libraryWall.albumCover': ReadOnly[_Constructor2],
+    'libraryWall.playlistCover': ReadOnly[_Constructor2],
+    'libraryWall.songCount': ReadOnly[_Constructor6],
+    'libraryWorkspace.loading': ReadOnly[_Constructor1],
+    'libraryWorkspace.retry': ReadOnly[_Constructor1],
+    'addressPage.loadingAlbum': ReadOnly[_Constructor1],
+    'addressPage.loadingSong': ReadOnly[_Constructor1],
+    'addressPage.loadingTake': ReadOnly[_Constructor1],
+    'addressPage.loadingPlaylist': ReadOnly[_Constructor1],
+    'addressPage.noSuchAlbum': ReadOnly[_Constructor1],
+    'addressPage.noSuchSong': ReadOnly[_Constructor1],
+    'addressPage.noSuchTake': ReadOnly[_Constructor1],
+    'addressPage.noSuchPlaylist': ReadOnly[_Constructor1],
+    'addressPage.albumUnknown': ReadOnly[_Constructor1],
+    'addressPage.songUnknown': ReadOnly[_Constructor1],
+    'addressPage.takeUnknown': ReadOnly[_Constructor1],
+    'addressPage.playlistUnknown': ReadOnly[_Constructor1],
+    'addressPage.albumUnreachable': ReadOnly[_Constructor1],
+    'addressPage.songUnreachable': ReadOnly[_Constructor1],
+    'addressPage.takeUnreachable': ReadOnly[_Constructor1],
+    'addressPage.playlistUnreachable': ReadOnly[_Constructor1],
+    'addressPage.backToLibrary': ReadOnly[_Constructor1],
+    'addressPage.backToAlbum': ReadOnly[_Constructor1],
+    'addressPage.backToSong': ReadOnly[_Constructor1],
+    'addressPage.tryAgain': ReadOnly[_Constructor1],
+    'homeList.retry': ReadOnly[_Constructor1],
+    'songMove.heading': ReadOnly[_Constructor1],
+    'songMove.back': ReadOnly[_Constructor1],
+    'songMove.filterLabel': ReadOnly[_Constructor1],
+    'songMove.filterPlaceholder': ReadOnly[_Constructor1],
+    'songMove.loading': ReadOnly[_Constructor1],
+    'songMove.noOtherAlbum': ReadOnly[_Constructor1],
+    'songMove.noMatch': ReadOnly[_Constructor1],
+    'songMove.albumCover': ReadOnly[_Constructor2],
+    'songMove.retry': ReadOnly[_Constructor1],
+    'songMove.libraryLoadError': ReadOnly[_Constructor1],
+    'songMove.notMoved': ReadOnly[_Constructor12],
+    'songMove.albumGone': ReadOnly[_Constructor1],
+    'songMove.noConnection': ReadOnly[_Constructor1],
+    'songMove.failedReason': ReadOnly[_Constructor1],
+    'songMove.sharedTitle': ReadOnly[_Constructor1],
+    'songMove.sharedMessage': ReadOnly[_Constructor13],
+    'songMove.confirm': ReadOnly[_Constructor1],
+    'songMove.moved': ReadOnly[_Constructor14],
+    'newPlace.face': ReadOnly[_Constructor1],
+    'newPlace.menuLabel': ReadOnly[_Constructor1],
+    'newPlace.menuClose': ReadOnly[_Constructor15],
+    'newPlace.album': ReadOnly[_Constructor1],
+    'newPlace.playlist': ReadOnly[_Constructor1],
+    'newPlace.create': ReadOnly[_Constructor1],
+    'newPlace.offline': ReadOnly[_Constructor1],
+    'newAlbum.cardLabel': ReadOnly[_Constructor1],
+    'newAlbum.close': ReadOnly[_Constructor1],
+    'newAlbum.titleLabel': ReadOnly[_Constructor1],
+    'newAlbum.artistLabel': ReadOnly[_Constructor1],
+    'newAlbum.artistOptional': ReadOnly[_Constructor1],
+    'newAlbum.hint': ReadOnly[_Constructor1],
+    'newAlbum.failed': ReadOnly[_Constructor1],
+    'newAlbum.refused': ReadOnly[_Constructor1],
+    'newPlaylist.cardLabel': ReadOnly[_Constructor1],
+    'newPlaylist.close': ReadOnly[_Constructor1],
+    'newPlaylist.nameLabel': ReadOnly[_Constructor1],
+    'newPlaylist.hint': ReadOnly[_Constructor1],
+    'newPlaylist.failed': ReadOnly[_Constructor1],
+    'newPlaylist.refused': ReadOnly[_Constructor1],
+    'newSong.rowLabel': ReadOnly[_Constructor1],
+    'newSong.cardLabel': ReadOnly[_Constructor14],
+    'newSong.close': ReadOnly[_Constructor1],
+    'newSong.titleLabel': ReadOnly[_Constructor1],
+    'newSong.hint': ReadOnly[_Constructor1],
+    'newSong.failed': ReadOnly[_Constructor1],
+    'newSong.refused': ReadOnly[_Constructor1],
+    'referenceMenu.label': ReadOnly[_Constructor1],
+    'referenceMenu.close': ReadOnly[_Constructor1],
+    'referenceMenu.showTakes': ReadOnly[_Constructor1],
+    'referenceMenu.delete': ReadOnly[_Constructor1],
+    'referenceMenu.inUse': ReadOnly[_Constructor1],
+    'takeRefusal.archived': ReadOnly[_Constructor1],
+    'objectStoreRefusal.unavailable': ReadOnly[_Constructor1],
+    'modelRefusal.unavailable': ReadOnly[_Constructor16],
+    'songMenu.label': ReadOnly[_Constructor1],
+    'songMenu.close': ReadOnly[_Constructor1],
+    'songMenu.heading': ReadOnly[_Constructor2],
+    'songMenu.save': ReadOnly[_Constructor1],
+    'songMenu.rename': ReadOnly[_Constructor1],
+    'songMenu.addTo': ReadOnly[_Constructor1],
+    'songMenu.move': ReadOnly[_Constructor1],
+    'songMenu.delete': ReadOnly[_Constructor1],
+    'songMenu.share': ReadOnly[_Constructor1],
+    'takeMenu.label': ReadOnly[_Constructor1],
+    'takeMenu.close': ReadOnly[_Constructor1],
+    'takeMenu.headingWithVersion': ReadOnly[_Constructor17],
+    'takeMenu.heading': ReadOnly[_Constructor18],
+    'takeMenu.openVersion': ReadOnly[_Constructor1],
+    'takeMenu.goToSong': ReadOnly[_Constructor1],
+    'takeMenu.rescore': ReadOnly[_Constructor1],
+    'takeMenu.repaint': ReadOnly[_Constructor1],
+    'takeMenu.cover': ReadOnly[_Constructor1],
+    'takeMenu.useSeed': ReadOnly[_Constructor1],
+    'takeMenu.restore': ReadOnly[_Constructor1],
+    'takeMenu.addTo': ReadOnly[_Constructor1],
+    'takeMenu.share': ReadOnly[_Constructor1],
+    'takeMenu.shareOn': ReadOnly[_Constructor1],
+    'takeMenu.shareOff': ReadOnly[_Constructor1],
+    'takeMenu.delete': ReadOnly[_Constructor1],
+    'collectionMenu.label': ReadOnly[_Constructor1],
+    'collectionMenu.close': ReadOnly[_Constructor1],
+    'collectionMenu.albumHeading': ReadOnly[_Constructor2],
+    'collectionMenu.playlistHeading': ReadOnly[_Constructor2],
+    'collectionMenu.editDetails': ReadOnly[_Constructor1],
+    'collectionMenu.cover': ReadOnly[_Constructor1],
+    'collectionMenu.coverHint': ReadOnly[_Constructor1],
+    'collectionMenu.addTo': ReadOnly[_Constructor1],
+    'collectionMenu.archive': ReadOnly[_Constructor1],
+    'collectionMenu.albumShare': ReadOnly[_Constructor1],
+    'collectionMenu.playlistShare': ReadOnly[_Constructor1],
+    'collectionMenu.shareOn': ReadOnly[_Constructor1],
+    'collectionMenu.shareOff': ReadOnly[_Constructor1],
+    'collectionMenu.coverBack': ReadOnly[_Constructor1],
+    'collectionMenu.upload': ReadOnly[_Constructor1],
+    'collectionMenu.removeCover': ReadOnly[_Constructor1],
+    'collectionMenu.rename': ReadOnly[_Constructor1],
+    'collectionMenu.albumDelete': ReadOnly[_Constructor1],
+    'collectionMenu.playlistDelete': ReadOnly[_Constructor1],
+    'albumPage.loading': ReadOnly[_Constructor1],
+    'albumPage.retry': ReadOnly[_Constructor1],
+    'albumPage.noSongs': ReadOnly[_Constructor1],
+    'albumPage.coverAlt': ReadOnly[_Constructor2],
+    'albumPage.coverAltFallback': ReadOnly[_Constructor1],
+    'albumPage.songTakes': ReadOnly[_Constructor6],
+    'songRow.noPick': ReadOnly[_Constructor1],
+    'albumPage.coverUploadFailed': ReadOnly[_Constructor1],
+    'albumPage.coverDiscardFailed': ReadOnly[_Constructor1],
+    'albumPage.coverRemoved': ReadOnly[_Constructor1],
+    'albumPage.coverRemoveFailed': ReadOnly[_Constructor1],
+    'albumPage.yearWhole': ReadOnly[_Constructor1],
+    'albumPage.yearRange': ReadOnly[_Constructor19],
+    'albumPage.deleted': ReadOnly[_Constructor1],
+    'albumPage.restored': ReadOnly[_Constructor1],
+    'albumPage.restoreFailed': ReadOnly[_Constructor1],
+    'albumPage.deleteFailed': ReadOnly[_Constructor1],
+    'albumPage.archived': ReadOnly[_Constructor1],
+    'albumPage.unarchived': ReadOnly[_Constructor1],
+    'albumPage.unarchiveFailed': ReadOnly[_Constructor1],
+    'albumPage.archiveFailed': ReadOnly[_Constructor1],
+    'albumPage.songsLoadFailed': ReadOnly[_Constructor1],
+    'albumPage.deleteTitle': ReadOnly[_Constructor2],
+    'albumPage.deleteSongs': ReadOnly[_Constructor20],
+    'albumPage.deleteTakes': ReadOnly[_Constructor6],
+    'albumPage.deleteHistory': ReadOnly[_Constructor1],
+    'albumPage.deleteConfirm': ReadOnly[_Constructor1],
+    'albumCover.add': ReadOnly[_Constructor1],
+    'albumCover.edit': ReadOnly[_Constructor1],
+    'albumCover.editing': ReadOnly[_Constructor1],
+    'albumCover.editingClose': ReadOnly[_Constructor1],
+    'albumCover.upload': ReadOnly[_Constructor1],
+    'albumCover.suggest': ReadOnly[_Constructor1],
+    'albumCover.suggestAnother': ReadOnly[_Constructor1],
+    'albumCover.use': ReadOnly[_Constructor1],
+    'albumCover.remove': ReadOnly[_Constructor1],
+    'albumCover.previousSuggestion': ReadOnly[_Constructor1],
+    'albumCover.nextSuggestion': ReadOnly[_Constructor1],
+    'albumCover.suggestionsLoading': ReadOnly[_Constructor1],
+    'albumCover.suggesting': ReadOnly[_Constructor1],
+    'albumCover.suggestionFailedTitle': ReadOnly[_Constructor1],
+    'albumCover.suggestionFailedFallback': ReadOnly[_Constructor1],
+    'albumCover.throttledFallback': ReadOnly[_Constructor1],
+    'albumCover.suggestionsRetry': ReadOnly[_Constructor1],
+    'albumCover.alt': ReadOnly[_Constructor2],
+    'albumCover.suggestionAlt': ReadOnly[_Constructor2],
+    'albumCover.suggestionPosition': ReadOnly[_Constructor21],
+    'albumCover.stageLabel': ReadOnly[_Constructor21],
+    'albumCover.saved': ReadOnly[_Constructor1],
+    'albumDetails.close': ReadOnly[_Constructor1],
+    'albumDetails.title': ReadOnly[_Constructor1],
+    'albumDetails.subtitle': ReadOnly[_Constructor1],
+    'albumDetails.year': ReadOnly[_Constructor1],
+    'albumDetails.save': ReadOnly[_Constructor1],
+    'albumDetails.titleRequired': ReadOnly[_Constructor1],
+    'albumDetails.saved': ReadOnly[_Constructor1],
+    'albumDetails.saveFailed': ReadOnly[_Constructor1],
+    'coverMark.waiting': ReadOnly[_Constructor6],
+    'coverMark.runningName': ReadOnly[_Constructor22],
+    'coverMark.waitingName': ReadOnly[_Constructor23],
+    'collectionHeader.songCount': ReadOnly[_Constructor6],
+    'collectionHeader.withoutPick': ReadOnly[_Constructor6],
+    'playlistPage.coverAlt': ReadOnly[_Constructor2],
+    'playlistPage.coverAltEmpty': ReadOnly[_Constructor1],
+    'playlistPage.loading': ReadOnly[_Constructor1],
+    'playlistPage.empty': ReadOnly[_Constructor1],
+    'playlistPage.retry': ReadOnly[_Constructor1],
+    'playlistPage.loadError': ReadOnly[_Constructor1],
+    'playlistPage.entryMore': ReadOnly[_Constructor2],
+    'playlistPage.moveUp': ReadOnly[_Constructor1],
+    'playlistPage.moveDown': ReadOnly[_Constructor1],
+    'playlistPage.remove': ReadOnly[_Constructor1],
+    'playlistPage.deleted': ReadOnly[_Constructor1],
+    'playlistPage.deleteFailed': ReadOnly[_Constructor1],
+    'playlistPage.renameFailed': ReadOnly[_Constructor1],
+    'playlistPage.coverSaved': ReadOnly[_Constructor1],
+    'playlistPage.coverSaveFailed': ReadOnly[_Constructor1],
+    'playlistPage.coverRemoved': ReadOnly[_Constructor1],
+    'playlistPage.coverRemoveFailed': ReadOnly[_Constructor1],
+    'playlistPage.addedToPlaylist': ReadOnly[_Constructor1],
+    'playlistPage.addedSkipped': ReadOnly[_Constructor24],
+    'playlistPage.addFailed': ReadOnly[_Constructor1],
+    'playlistPage.removeFailed': ReadOnly[_Constructor1],
+    'playlistPage.reorderFailed': ReadOnly[_Constructor1],
+    'playlistPage.deleteTitle': ReadOnly[_Constructor2],
+    'playlistPage.songCount': ReadOnly[_Constructor6],
+    'playlistPage.deleteConfirm': ReadOnly[_Constructor1],
+    'addToPicker.heading': ReadOnly[_Constructor1],
+    'addToPicker.back': ReadOnly[_Constructor1],
+    'addToPicker.loading': ReadOnly[_Constructor1],
+    'addToPicker.error': ReadOnly[_Constructor1],
+    'addToPicker.retry': ReadOnly[_Constructor1],
+    'addToPicker.newPlaceholder': ReadOnly[_Constructor1],
+    'addToPicker.add': ReadOnly[_Constructor1],
+    'addToPicker.createFailed': ReadOnly[_Constructor1],
+    'songRow.openInEditor': ReadOnly[_Constructor2],
+    'homeWrite.openInEditor': ReadOnly[_Constructor2],
+    'songPage.coverAlt': ReadOnly[_Constructor2],
+    'songPage.coverAltAlbum': ReadOnly[_Constructor2],
+    'songPage.coverAltBare': ReadOnly[_Constructor1],
+    'songPage.coverUpload': ReadOnly[_Constructor1],
+    'songPage.coverReplace': ReadOnly[_Constructor1],
+    'songPage.trackOf': ReadOnly[_Constructor25],
+    'songPage.save': ReadOnly[_Constructor1],
+    'songPage.saveName': ReadOnly[_Constructor1],
+    'songPage.unsavedTitle': ReadOnly[_Constructor1],
+    'songPage.unsavedMessage': ReadOnly[_Constructor1],
+    'songPage.unsavedSave': ReadOnly[_Constructor1],
+    'songPage.unsavedDiscard': ReadOnly[_Constructor1],
+    'songPage.coverSaved': ReadOnly[_Constructor1],
+    'songPage.coverUploadFailed': ReadOnly[_Constructor1],
+    'songPage.coverRemoved': ReadOnly[_Constructor1],
+    'songPage.coverRemoveFailed': ReadOnly[_Constructor1],
+    'songPage.renamed': ReadOnly[_Constructor1],
+    'songPage.renameFailed': ReadOnly[_Constructor1],
+    'songPage.deleted': ReadOnly[_Constructor1],
+    'songPage.undo': ReadOnly[_Constructor1],
+    'songPage.restored': ReadOnly[_Constructor1],
+    'songPage.restoreFailed': ReadOnly[_Constructor1],
+    'songPage.deleteFailed': ReadOnly[_Constructor1],
+    'songPage.takeDeleted': ReadOnly[_Constructor1],
+    'songPage.addedToPlaylist': ReadOnly[_Constructor1],
+    'songPage.addToPlaylistFailed': ReadOnly[_Constructor1],
+    'songPage.savedVersion': ReadOnly[_Constructor5],
+    'songPage.saveFailed': ReadOnly[_Constructor1],
+    'songPage.deleteTitle': ReadOnly[_Constructor2],
+    'songPage.deleteTakes': ReadOnly[_Constructor6],
+    'songPage.deleteVersions': ReadOnly[_Constructor6],
+    'songPage.deleteHistory': ReadOnly[_Constructor1],
+    'songPage.deleteConfirm': ReadOnly[_Constructor1],
+    'songPage.expiry': ReadOnly[_Constructor26],
+    'songPage.expirySoon': ReadOnly[_Constructor1],
+    'songPage.expiryDays': ReadOnly[_Constructor6],
+    'songHeader.title': ReadOnly[_Constructor1],
+    'songHeader.editTitle': ReadOnly[_Constructor1],
+    'songHeader.albumNavigation': ReadOnly[_Constructor1],
+    'songHeader.previous': ReadOnly[_Constructor1],
+    'songHeader.next': ReadOnly[_Constructor1],
+    'songHeader.removeCover': ReadOnly[_Constructor1],
+    'songTabs.label': ReadOnly[_Constructor1],
+    'songTabs.edit': ReadOnly[_Constructor1],
+    'songTabs.takes': ReadOnly[_Constructor1],
+    'songTabs.cowriter': ReadOnly[_Constructor1],
+    'writeColumn.lyrics': ReadOnly[_Constructor1],
+    'writeColumn.stylePrompt': ReadOnly[_Constructor1],
+    'writeColumn.loadedFrom': ReadOnly[_Constructor5],
+    'versions.name': ReadOnly[_Constructor5],
+    'versions.chipDraft': ReadOnly[_Constructor5],
+    'versions.chipName': ReadOnly[_Constructor27],
+    'versions.heading': ReadOnly[_Constructor1],
+    'versions.close': ReadOnly[_Constructor1],
+    'versions.current': ReadOnly[_Constructor1],
+    'versions.picked': ReadOnly[_Constructor1],
+    'versions.noLyrics': ReadOnly[_Constructor1],
+    'versions.noTakes': ReadOnly[_Constructor1],
+    'versions.takes': ReadOnly[_Constructor6],
+    'versions.deleteName': ReadOnly[_Constructor5],
+    'versions.deleteTitle': ReadOnly[_Constructor5],
+    'versions.deleteTitleTakes': ReadOnly[_Constructor28],
+    'versions.deleteConfirm': ReadOnly[_Constructor1],
+    'versions.deletePick': ReadOnly[_Constructor6],
+    'versions.deleteDraftGoes': ReadOnly[_Constructor1],
+    'versions.deleteEmptiesEditor': ReadOnly[_Constructor1],
+    'versions.deleteLoadUndoGoes': ReadOnly[_Constructor1],
+    'versions.deleteReplacedBy': ReadOnly[_Constructor5],
+    'versions.deleteLoadedDraftGoes': ReadOnly[_Constructor5],
+    'versions.deleteLoadedDraftReplaced': ReadOnly[_Constructor29],
+    'versions.deleted': ReadOnly[_Constructor5],
+    'versions.replaceTitle': ReadOnly[_Constructor1],
+    'versions.replaceMessage': ReadOnly[_Constructor5],
+    'versions.replaceConfirm': ReadOnly[_Constructor1],
+    'versions.loaded': ReadOnly[_Constructor5],
+    'versions.alreadyDraft': ReadOnly[_Constructor5],
+    'versions.undo': ReadOnly[_Constructor1],
+    'editableTitle.hint': ReadOnly[_Constructor1],
+    'collectionHeader.titleAlbum': ReadOnly[_Constructor1],
+    'collectionHeader.titlePlaylist': ReadOnly[_Constructor1],
+    'collectionHeader.editTitleAlbum': ReadOnly[_Constructor1],
+    'collectionHeader.editTitlePlaylist': ReadOnly[_Constructor1],
+    'recipe.panel': ReadOnly[_Constructor1],
+    'recipe.panelChanged': ReadOnly[_Constructor1],
+    'recipe.tabsLabel': ReadOnly[_Constructor1],
+    'recipe.close': ReadOnly[_Constructor1],
+    'recipe.tabSong': ReadOnly[_Constructor1],
+    'recipe.tabGenerate': ReadOnly[_Constructor1],
+    'recipe.tabEngine': ReadOnly[_Constructor1],
+    'recipe.savedWithVersion': ReadOnly[_Constructor1],
+    'recipe.resetAll': ReadOnly[_Constructor1],
+    'recipe.resetAuto': ReadOnly[_Constructor1],
+    'recipe.resetEmpty': ReadOnly[_Constructor1],
+    'recipe.resetNone': ReadOnly[_Constructor1],
+    'recipe.resetReference': ReadOnly[_Constructor1],
+    'recipe.resetModel': ReadOnly[_Constructor1],
+    'recipe.resetTakes': ReadOnly[_Constructor1],
+    'recipe.resetPreset': ReadOnly[_Constructor1],
+    'recipe.bpm': ReadOnly[_Constructor1],
+    'recipe.duration': ReadOnly[_Constructor1],
+    'recipe.key': ReadOnly[_Constructor1],
+    'recipe.auto': ReadOnly[_Constructor1],
+    'recipe.empty': ReadOnly[_Constructor1],
+    'recipe.none': ReadOnly[_Constructor1],
+    'recipe.model': ReadOnly[_Constructor1],
+    'recipe.modelLoading': ReadOnly[_Constructor1],
+    'recipe.modelLoaded': ReadOnly[_Constructor1],
+    'recipe.takes': ReadOnly[_Constructor1],
+    'recipe.retry': ReadOnly[_Constructor1],
+    'recipe.defaultsError': ReadOnly[_Constructor1],
+    'recipe.engineEmptyHint': ReadOnly[_Constructor1],
+    'recipe.preset': ReadOnly[_Constructor1],
+    'recipe.presetDefault': ReadOnly[_Constructor1],
+    'recipe.presetCustom': ReadOnly[_Constructor1],
+    'recipe.presetShared': ReadOnly[_Constructor30],
+    'recipe.presetNamePlaceholder': ReadOnly[_Constructor1],
+    'recipe.presetSave': ReadOnly[_Constructor1],
+    'recipe.presetCancel': ReadOnly[_Constructor1],
+    'recipe.presetSaveError': ReadOnly[_Constructor1],
+    'recipe.saveAsPreset': ReadOnly[_Constructor1],
+    'recipe.managePresets': ReadOnly[_Constructor1],
+    'referencePicker.label': ReadOnly[_Constructor1],
+    'referencePicker.chosen': ReadOnly[_Constructor30],
+    'referencePicker.none': ReadOnly[_Constructor1],
+    'referencePicker.play': ReadOnly[_Constructor30],
+    'referencePicker.pause': ReadOnly[_Constructor30],
+    'referencePicker.loading': ReadOnly[_Constructor1],
+    'referencePicker.loadError': ReadOnly[_Constructor1],
+    'referencePicker.playError': ReadOnly[_Constructor1],
+    'referencePicker.retry': ReadOnly[_Constructor1],
+    'referencePicker.upload': ReadOnly[_Constructor1],
+    'referencePicker.uploading': ReadOnly[_Constructor1],
+    'referencePicker.uploadError': ReadOnly[_Constructor1],
+    'referencePicker.all': ReadOnly[_Constructor1],
+    'voicePicker.label': ReadOnly[_Constructor1],
+    'voicePicker.mobileLabel': ReadOnly[_Constructor31],
+    'voicePicker.none': ReadOnly[_Constructor1],
+    'voicePicker.create': ReadOnly[_Constructor1],
+    'voicePicker.stateNotForModel': ReadOnly[_Constructor1],
+    'voicePicker.stateDeleted': ReadOnly[_Constructor1],
+    'voicePicker.stateDraft': ReadOnly[_Constructor1],
+    'voicePicker.stateTraining': ReadOnly[_Constructor1],
+    'voicePicker.stateFailed': ReadOnly[_Constructor1],
+    'voicePicker.chosenUnavailable': ReadOnly[_Constructor32],
+    'voicePicker.optionUnavailable': ReadOnly[_Constructor33],
+    'referenceExpiry.deletesOn': ReadOnly[_Constructor34],
+    'referenceExpiry.daysLeft': ReadOnly[_Constructor6],
+    'paramField.inferenceSteps': ReadOnly[_Constructor1],
+    'paramField.inferenceStepsHelp': ReadOnly[_Constructor1],
+    'paramField.guidanceScale': ReadOnly[_Constructor1],
+    'paramField.guidanceScaleHelp': ReadOnly[_Constructor1],
+    'paramField.shift': ReadOnly[_Constructor1],
+    'paramField.shiftHelp': ReadOnly[_Constructor1],
+    'paramField.cfgIntervalStart': ReadOnly[_Constructor1],
+    'paramField.cfgIntervalStartHelp': ReadOnly[_Constructor1],
+    'paramField.cfgIntervalEnd': ReadOnly[_Constructor1],
+    'paramField.cfgIntervalEndHelp': ReadOnly[_Constructor1],
+    'paramField.velocityNorm': ReadOnly[_Constructor1],
+    'paramField.velocityNormHelp': ReadOnly[_Constructor1],
+    'paramField.velocityEma': ReadOnly[_Constructor1],
+    'paramField.velocityEmaHelp': ReadOnly[_Constructor1],
+    'paramField.latentShift': ReadOnly[_Constructor1],
+    'paramField.latentShiftHelp': ReadOnly[_Constructor1],
+    'paramField.latentRescale': ReadOnly[_Constructor1],
+    'paramField.latentRescaleHelp': ReadOnly[_Constructor1],
+    'paramField.lmCodeStrength': ReadOnly[_Constructor1],
+    'paramField.lmCodeStrengthHelp': ReadOnly[_Constructor1],
+    'paramField.inferMethod': ReadOnly[_Constructor1],
+    'paramField.inferMethodHelp': ReadOnly[_Constructor1],
+    'paramField.sampler': ReadOnly[_Constructor1],
+    'paramField.samplerHelp': ReadOnly[_Constructor1],
+    'paramField.adaptiveDualGuidance': ReadOnly[_Constructor1],
+    'paramField.adaptiveDualGuidanceHelp': ReadOnly[_Constructor1],
+    'paramField.temperature': ReadOnly[_Constructor1],
+    'paramField.temperatureHelp': ReadOnly[_Constructor1],
+    'paramField.topK': ReadOnly[_Constructor1],
+    'paramField.topKHelp': ReadOnly[_Constructor1],
+    'paramField.topP': ReadOnly[_Constructor1],
+    'paramField.topPHelp': ReadOnly[_Constructor1],
+    'paramField.cfgScale': ReadOnly[_Constructor1],
+    'paramField.cfgScaleHelp': ReadOnly[_Constructor1],
+    'paramField.repetitionPenalty': ReadOnly[_Constructor1],
+    'paramField.repetitionPenaltyHelp': ReadOnly[_Constructor1],
+    'paramField.batchSize': ReadOnly[_Constructor1],
+    'paramField.batchSizeHelp': ReadOnly[_Constructor1],
+    'paramField.thinking': ReadOnly[_Constructor1],
+    'paramField.thinkingHelp': ReadOnly[_Constructor1],
+    'paramField.cotCaption': ReadOnly[_Constructor1],
+    'paramField.cotCaptionHelp': ReadOnly[_Constructor1],
+    'paramField.cotLanguage': ReadOnly[_Constructor1],
+    'paramField.cotLanguageHelp': ReadOnly[_Constructor1],
+    'paramField.negativePrompt': ReadOnly[_Constructor1],
+    'paramField.negativePromptHelp': ReadOnly[_Constructor1],
+    'paramField.negativePromptPlaceholder': ReadOnly[_Constructor1],
+    'paramField.sectionDit': ReadOnly[_Constructor1],
+    'paramField.sectionLm': ReadOnly[_Constructor1],
+    'paramField.defaultOption': ReadOnly[_Constructor1],
+    'paramField.defaultOptionValue': ReadOnly[_Constructor35],
+    'paramField.defaultMissing': ReadOnly[_Constructor36],
+    'paramField.resetTitle': ReadOnly[_Constructor1],
+    'paramField.resetLabel': ReadOnly[_Constructor37],
+    'voiceRefusal.deleted': ReadOnly[_Constructor1],
+    'voiceRefusal.modifyDuringTraining': ReadOnly[_Constructor38],
+    'voiceRefusal.deleteDuringTraining': ReadOnly[_Constructor38],
+    'voiceRefusal.alreadyTraining': ReadOnly[_Constructor38],
+    'voiceRefusal.notReady': ReadOnly[_Constructor38],
+    'voiceRefusal.nameRequired': ReadOnly[_Constructor1],
+    'voiceRefusal.limit': ReadOnly[_Constructor39],
+    'voiceRefusal.slugConflict': ReadOnly[_Constructor30],
+    'voiceRefusal.sampleLimit': ReadOnly[_Constructor40],
+    'voiceRefusal.captionRequired': ReadOnly[_Constructor1],
+    'voiceRefusal.lyricsRequired': ReadOnly[_Constructor1],
+    'voiceRefusal.captionEmpty': ReadOnly[_Constructor1],
+    'voiceRefusal.lyricsEmpty': ReadOnly[_Constructor1],
+    'voiceRefusal.unsupportedFormat': ReadOnly[_Constructor41],
+    'voiceRefusal.fileTooLarge': ReadOnly[_Constructor42],
+    'voiceRefusal.fileEmpty': ReadOnly[_Constructor1],
+    'voiceRefusal.tooFewSamples': ReadOnly[_Constructor43],
+    'voiceRefusal.samplesIncomplete': ReadOnly[_Constructor1],
+    'voiceRefusal.trainingQueueFull': ReadOnly[_Constructor44],
+    'generationRefusal.sourceNoAudio': ReadOnly[_Constructor1],
+    'generationRefusal.ffmpegMissing': ReadOnly[_Constructor1],
+    'generationRefusal.wavConversionFailed': ReadOnly[_Constructor1],
+    'generationRefusal.noLinkedVersion': ReadOnly[_Constructor1],
+    'generationRefusal.needsLyricsAndPrompt': ReadOnly[_Constructor1],
+    'generationRefusal.repaintRange': ReadOnly[_Constructor1],
+    'generationRefusal.workerNotRunning': ReadOnly[_Constructor1],
+    'jobRefusal.queueUnavailable': ReadOnly[_Constructor1],
+    'jobRefusal.queueFull': ReadOnly[_Constructor1],
+    'jobRefusal.activeJob': ReadOnly[_Constructor1],
+    'jobRefusal.hourlyLimit': ReadOnly[_Constructor45],
+    'cowriterRefusal.browserLogin': ReadOnly[_Constructor1],
+    'cowriterRefusal.turnRunning': ReadOnly[_Constructor1],
+    'cowriterRefusal.takeNotInSong': ReadOnly[_Constructor1],
+    'takeRefusal.notPlayable': ReadOnly[_Constructor1],
+    'settingsRefusal.modelUnavailable': ReadOnly[_Constructor31],
+    'settingsRefusal.invalidDefaultConfig': ReadOnly[_Constructor1],
+    'settingsRefusal.tailBudgetRange': ReadOnly[_Constructor46],
+    'settingsRefusal.unknownKeys': ReadOnly[_Constructor47],
+    'settingsRefusal.negativeValue': ReadOnly[_Constructor36],
+    'presetRefusal.nameTaken': ReadOnly[_Constructor1],
+    'adminRefusal.unknownModelMode': ReadOnly[_Constructor31],
+    'adminRefusal.noOnlineWorkers': ReadOnly[_Constructor1],
+    'adminRefusal.alreadyDownloaded': ReadOnly[_Constructor31],
+    'adminRefusal.alreadyDownloading': ReadOnly[_Constructor48],
+    'workerRefusal.unreachable': ReadOnly[_Constructor12],
+    'workerRefusal.relayed': ReadOnly[_Constructor49],
+    'workerRefusal.notResponding': ReadOnly[_Constructor50],
+    'workerRefusal.returnedStatus': ReadOnly[_Constructor38],
+    'coverRefusal.tooLarge': ReadOnly[_Constructor1],
+    'coverRefusal.unreadable': ReadOnly[_Constructor1],
+    'coverRefusal.unsupportedType': ReadOnly[_Constructor1],
+    'coverRefusal.tooManyPixels': ReadOnly[_Constructor1],
+    'coverRefusal.variantUnknown': ReadOnly[_Constructor1],
+    'coverRefusal.invalidAlbumId': ReadOnly[_Constructor1],
+    'coverRefusal.invalidSongId': ReadOnly[_Constructor1],
+    'coverRefusal.invalidPlaylistId': ReadOnly[_Constructor1],
+    'coverSuggestionRefusal.alreadyRunning': ReadOnly[_Constructor1],
+    'referenceRefusal.quotaReached': ReadOnly[_Constructor1],
+    'referenceRefusal.storage': ReadOnly[_Constructor1],
+    'albumRefusal.restoreWindowPassed': ReadOnly[_Constructor51],
+    'songRefusal.restoreWindowPassed': ReadOnly[_Constructor51],
+    'takesList.loading': ReadOnly[_Constructor1],
+    'takesList.error': ReadOnly[_Constructor1],
+    'takesList.retry': ReadOnly[_Constructor1],
+    'takesList.empty': ReadOnly[_Constructor52],
+    'takesList.draftUnsaved': ReadOnly[_Constructor53],
+    'takesList.draftDiffers': ReadOnly[_Constructor54],
+    'takesList.openVersion': ReadOnly[_Constructor5],
+    'takesList.currentHead': ReadOnly[_Constructor28],
+    'takesList.foldedVersion': ReadOnly[_Constructor28],
+    'takesList.foldedImported': ReadOnly[_Constructor6],
+    'takesList.foldedVersionArchived': ReadOnly[_Constructor55],
+    'takesList.foldedImportedArchived': ReadOnly[_Constructor56],
+    'takesList.allArchived': ReadOnly[_Constructor1],
+    'takesList.earlier': ReadOnly[_Constructor1],
+    'takesList.takeLabel': ReadOnly[_Constructor5],
+    'takesList.selectAllUnkept': ReadOnly[_Constructor1],
+    'takesList.selectedCount': ReadOnly[_Constructor6],
+    'takesList.bulkDeleteLabel': ReadOnly[_Constructor6],
+    'takesList.bulkDeleteTitle': ReadOnly[_Constructor6],
+    'takesList.cancel': ReadOnly[_Constructor1],
+    'takesList.deleteTitle': ReadOnly[_Constructor5],
+    'takesList.deleteMessage': ReadOnly[_Constructor1],
+    'takesList.deleteConfirm': ReadOnly[_Constructor1],
+    'takesList.deleted': ReadOnly[_Constructor6],
+    'takesList.bulkDeleteFailed': ReadOnly[_Constructor1],
+    'takesList.addedToPlaylist': ReadOnly[_Constructor1],
+    'takesList.addFailed': ReadOnly[_Constructor1],
+    'takeRow.takeLabel': ReadOnly[_Constructor5],
+    'takeRow.takeVersioned': ReadOnly[_Constructor17],
+    'takeRow.takeUnversioned': ReadOnly[_Constructor18],
+    'takeRow.archivedTitle': ReadOnly[_Constructor1],
+    'takeRow.selectTake': ReadOnly[_Constructor18],
+    'takeRow.pickTake': ReadOnly[_Constructor18],
+    'takeRow.unpickTake': ReadOnly[_Constructor18],
+    'takeRow.keepTake': ReadOnly[_Constructor18],
+    'takeRow.unkeepTake': ReadOnly[_Constructor18],
+    'takeRow.provenanceRepaint': ReadOnly[_Constructor18],
+    'takeRow.provenanceCover': ReadOnly[_Constructor18],
+    'takeRow.batchBadge': ReadOnly[_Constructor57],
+    'takeRow.batchTitle': ReadOnly[_Constructor57],
+    'takeRow.flagNoVocals': ReadOnly[_Constructor1],
+    'takeRow.flagNoVocalsTitle': ReadOnly[_Constructor1],
+    'takeRow.flagLongSilence': ReadOnly[_Constructor1],
+    'takeRow.flagLongSilenceTitle': ReadOnly[_Constructor6],
+    'takeRow.rescoring': ReadOnly[_Constructor1],
+    'takeRow.archived': ReadOnly[_Constructor1],
+    'takeRow.archivedBadgeTitle': ReadOnly[_Constructor1],
+    'takeRow.expiryBadge': ReadOnly[_Constructor6],
+    'takeRow.expiresIn': ReadOnly[_Constructor6],
+    'takeRow.voice': ReadOnly[_Constructor30],
+    'takeRow.voiceDeleted': ReadOnly[_Constructor30],
+    'takeRow.scoreTitle': ReadOnly[_Constructor58],
+    'takeRow.scoreRating': ReadOnly[_Constructor1],
+    'takeRow.scoreLyricsSung': ReadOnly[_Constructor1],
+    'takeRow.scoreDynamics': ReadOnly[_Constructor1],
+    'takeRow.scoreQuality': ReadOnly[_Constructor1],
+    'takeRow.scoreEnjoyment': ReadOnly[_Constructor1],
+    'takeRow.scoreCoherence': ReadOnly[_Constructor1],
+    'takeTask.repaint': ReadOnly[_Constructor1],
+    'takeTask.cover': ReadOnly[_Constructor1],
+    'takeTask.close': ReadOnly[_Constructor1],
+    'takeTask.closeTitle': ReadOnly[_Constructor1],
+    'takeTask.fromTake': ReadOnly[_Constructor5],
+    'takeTask.detailVersioned': ReadOnly[_Constructor59],
+    'takeTask.detail': ReadOnly[_Constructor60],
+    'takeTask.range': ReadOnly[_Constructor1],
+    'takeTask.rangeCaption': ReadOnly[_Constructor1],
+    'takeTask.repaintAmount': ReadOnly[_Constructor1],
+    'takeTask.modeConservative': ReadOnly[_Constructor1],
+    'takeTask.modeBalanced': ReadOnly[_Constructor1],
+    'takeTask.modeAggressive': ReadOnly[_Constructor1],
+    'takeTask.repaintStrength': ReadOnly[_Constructor1],
+    'takeTask.strengthValue': ReadOnly[_Constructor6],
+    'takeTask.coverCloseness': ReadOnly[_Constructor5],
+    'takeTask.coverFree': ReadOnly[_Constructor1],
+    'takeTask.coverStrict': ReadOnly[_Constructor1],
+    'takeTask.coverStrength': ReadOnly[_Constructor1],
+    'takeTask.noise': ReadOnly[_Constructor1],
+    'takeTask.noiseCaption': ReadOnly[_Constructor1],
+    'takeTask.noiseBound': ReadOnly[_Constructor6],
+    'takeTask.promptHint': ReadOnly[_Constructor1],
+    'takeTask.seedLine': ReadOnly[_Constructor5],
+    'takeTask.landing': ReadOnly[_Constructor5],
+    'takeTask.headerNote': ReadOnly[_Constructor1],
+    'takeTask.repaintPress': ReadOnly[_Constructor61],
+    'takeTask.repaintStart': ReadOnly[_Constructor1],
+    'takeTask.repaintEnd': ReadOnly[_Constructor1],
+    'takeTask.previewRange': ReadOnly[_Constructor1],
+    'seedChip.label': ReadOnly[_Constructor5],
+    'seedChip.clear': ReadOnly[_Constructor1],
+    'takeActions.pickFailed': ReadOnly[_Constructor1],
+    'takeActions.keepFailed': ReadOnly[_Constructor1],
+    'takeActions.restoreFailed': ReadOnly[_Constructor1],
+    'takeActions.ratingFailed': ReadOnly[_Constructor1],
+    'takeActions.rescoreQueued': ReadOnly[_Constructor1],
+    'takeActions.rescoreFailed': ReadOnly[_Constructor1],
+    'takeActions.useSeed': ReadOnly[_Constructor5],
+    'nowPlayingTake.label': ReadOnly[_Constructor5],
+    'nowPlayingTake.importedHeading': ReadOnly[_Constructor1],
+    'nowPlayingTake.heading': ReadOnly[_Constructor17],
+    'nowPlayingTake.headingDuration': ReadOnly[_Constructor62],
+    'nowPlayingTake.headingMode': ReadOnly[_Constructor63],
+    'nowPlayingTake.headingDurationMode': ReadOnly[_Constructor64],
+    'nowPlayingJudging.label': ReadOnly[_Constructor1],
+    'nowPlayingJudging.pick': ReadOnly[_Constructor1],
+    'nowPlayingJudging.keep': ReadOnly[_Constructor1],
+    'nowPlayingScores.heading': ReadOnly[_Constructor1],
+    'nowPlayingScores.empty': ReadOnly[_Constructor1],
+    'nowPlayingScores.lyricsSung': ReadOnly[_Constructor1],
+    'nowPlayingScores.dynamics': ReadOnly[_Constructor1],
+    'nowPlayingScores.quality': ReadOnly[_Constructor1],
+    'nowPlayingScores.enjoyment': ReadOnly[_Constructor1],
+    'nowPlayingScores.coherence': ReadOnly[_Constructor1],
+    'nowPlayingScores.bpm': ReadOnly[_Constructor1],
+    'nowPlayingScores.rescoring': ReadOnly[_Constructor1],
+    'nowPlayingTake.recipe': ReadOnly[_Constructor1],
+    'nowPlayingJudging.rating': ReadOnly[_Constructor1],
+    'nowPlayingJudging.ratingNotes': ReadOnly[_Constructor1],
+    'takeRecipe.groupModel': ReadOnly[_Constructor1],
+    'takeRecipe.groupReproducibility': ReadOnly[_Constructor1],
+    'takeRecipe.groupVersion': ReadOnly[_Constructor1],
+    'takeRecipe.groupOther': ReadOnly[_Constructor1],
+    'takeRecipe.model': ReadOnly[_Constructor1],
+    'takeRecipe.deliveredBatchSize': ReadOnly[_Constructor1],
+    'takeRecipe.seed': ReadOnly[_Constructor1],
+    'takeRecipe.requestedSeed': ReadOnly[_Constructor1],
+    'takeRecipe.bpm': ReadOnly[_Constructor1],
+    'takeRecipe.duration': ReadOnly[_Constructor1],
+    'takeRecipe.key': ReadOnly[_Constructor1],
+    'takeRecipe.language': ReadOnly[_Constructor1],
+    'takeRecipe.on': ReadOnly[_Constructor1],
+    'takeRecipe.off': ReadOnly[_Constructor1],
+    'albumRefusal.notFound': ReadOnly[_Constructor1],
+    'albumRefusal.titleRequired': ReadOnly[_Constructor1],
+    'albumRefusal.idConflict': ReadOnly[_Constructor2],
+    'songRefusal.notFound': ReadOnly[_Constructor1],
+    'songRefusal.titleRequired': ReadOnly[_Constructor1],
+    'songRefusal.titleTooLong': ReadOnly[_Constructor1],
+    'songRefusal.moveTargetMissing': ReadOnly[_Constructor1],
+    'songRefusal.restoreAlbumDeleted': ReadOnly[_Constructor65],
+    'songRefusal.notPlayable': ReadOnly[_Constructor1],
+    'songRefusal.playlistLacksSong': ReadOnly[_Constructor1],
+    'songRefusal.referenceMissing': ReadOnly[_Constructor1],
+    'versionRefusal.notFound': ReadOnly[_Constructor1],
+    'versionRefusal.inUse': ReadOnly[_Constructor1],
+    'playlistRefusal.notFound': ReadOnly[_Constructor1],
+    'playlistRefusal.entryNotFound': ReadOnly[_Constructor1],
+    'playlistRefusal.songNotPlayable': ReadOnly[_Constructor1],
+    'coverSuggestionRefusal.notFound': ReadOnly[_Constructor1],
+    'coverSuggestionRefusal.nothingNamed': ReadOnly[_Constructor1],
+    'coverSuggestionRefusal.browserLogin': ReadOnly[_Constructor1],
+    'shareRefusal.personsAgent': ReadOnly[_Constructor1],
+    'libraryRefusal.queryRequired': ReadOnly[_Constructor1],
+    'cowriter.title': ReadOnly[_Constructor1],
+    'cowriter.conversationMenu': ReadOnly[_Constructor1],
+    'cowriter.conversationMenuWaiting': ReadOnly[_Constructor1],
+    'cowriter.composerPlaceholder': ReadOnly[_Constructor1],
+    'cowriter.newConversation': ReadOnly[_Constructor1],
+    'cowriter.memory': ReadOnly[_Constructor1],
+    'cowriter.memoryWaiting': ReadOnly[_Constructor1],
+    'cowriter.deleteConversationTitle': ReadOnly[_Constructor1],
+    'cowriter.deleteConversationWarning': ReadOnly[_Constructor1],
+    'cowriter.deleteConversation': ReadOnly[_Constructor1],
+    'cowriter.newConversationLine': ReadOnly[_Constructor1],
+    'cowriter.lineSince': ReadOnly[_Constructor66],
+    'cowriter.lineArchived': ReadOnly[_Constructor66],
+    'cowriter.conversationSince': ReadOnly[_Constructor67],
+    'cowriter.archivedRow': ReadOnly[_Constructor67],
+    'cowriter.confirmRow': ReadOnly[_Constructor68],
+    'cowriter.messageCount': ReadOnly[_Constructor6],
+    'cowriter.today': ReadOnly[_Constructor1],
+    'cowriter.toolTarget': ReadOnly[_Constructor2],
+    'cowriter.toolForeignTarget': ReadOnly[_Constructor1],
+    'cowriter.historyUnavailable': ReadOnly[_Constructor1],
+    'cowriter.startFailed': ReadOnly[_Constructor1],
+    'cowriter.deleteFailed': ReadOnly[_Constructor1],
+    'cowriter.albumFallback': ReadOnly[_Constructor1],
+    'cowriter.mentionListLabel': ReadOnly[_Constructor1],
+    'cowriter.noMatches': ReadOnly[_Constructor1],
+    'cowriter.memoryUnavailable': ReadOnly[_Constructor1],
+    'cowriter.memorySaveFailed': ReadOnly[_Constructor1],
+    'cowriter.proposalStale': ReadOnly[_Constructor1],
+    'memory.close': ReadOnly[_Constructor1],
+    'memory.loading': ReadOnly[_Constructor1],
+    'memory.you': ReadOnly[_Constructor1],
+    'memory.thisSong': ReadOnly[_Constructor1],
+    'memory.albumNotes': ReadOnly[_Constructor1],
+    'memory.hintUser': ReadOnly[_Constructor1],
+    'memory.hintSong': ReadOnly[_Constructor1],
+    'memory.hintAlbum': ReadOnly[_Constructor1],
+    'memory.proposedUser': ReadOnly[_Constructor1],
+    'memory.proposedSong': ReadOnly[_Constructor1],
+    'memory.proposedAlbum': ReadOnly[_Constructor1],
+    'memory.accept': ReadOnly[_Constructor1],
+    'memory.reject': ReadOnly[_Constructor1],
+    'memory.userField': ReadOnly[_Constructor1],
+    'memory.songField': ReadOnly[_Constructor1],
+    'memory.albumField': ReadOnly[_Constructor1],
+    'memory.save': ReadOnly[_Constructor1],
+    'memory.saving': ReadOnly[_Constructor1],
+    'cowriter.emptyHint': ReadOnly[_Constructor1],
+    'shareStatus.loadingAlbum': ReadOnly[_Constructor1],
+    'shareStatus.loadingPlaylist': ReadOnly[_Constructor1],
+    'shareStatus.loadingSong': ReadOnly[_Constructor1],
+    'shareStatus.loadingTake': ReadOnly[_Constructor1],
+    'shareStatus.notFoundAlbum': ReadOnly[_Constructor1],
+    'shareStatus.notFoundPlaylist': ReadOnly[_Constructor1],
+    'shareStatus.notFoundSong': ReadOnly[_Constructor1],
+    'shareStatus.notFoundTake': ReadOnly[_Constructor1],
+    'shareStatus.errorAlbum': ReadOnly[_Constructor1],
+    'shareStatus.errorPlaylist': ReadOnly[_Constructor1],
+    'shareStatus.errorSong': ReadOnly[_Constructor1],
+    'shareStatus.errorTake': ReadOnly[_Constructor1],
+    'shareStatus.errorBodyAlbum': ReadOnly[_Constructor1],
+    'shareStatus.errorBodyPlaylist': ReadOnly[_Constructor1],
+    'shareStatus.errorBodySong': ReadOnly[_Constructor1],
+    'shareStatus.errorBodyTake': ReadOnly[_Constructor1],
+    'shareStatus.invalidLink': ReadOnly[_Constructor1],
+    'shareStatus.openApp': ReadOnly[_Constructor9],
+    'shareStatus.retry': ReadOnly[_Constructor1],
+    'shareAlbumPage.documentTitle': ReadOnly[_Constructor69],
+    'shareAlbumPage.fallbackTitle': ReadOnly[_Constructor9],
+    'sharePlaylistPage.documentTitle': ReadOnly[_Constructor70],
+    'sharePlaylistPage.fallbackTitle': ReadOnly[_Constructor9],
+    'shareSongPage.documentTitle': ReadOnly[_Constructor69],
+    'shareSongPage.fallbackTitle': ReadOnly[_Constructor9],
+    'shareTakePage.documentTitle': ReadOnly[_Constructor71],
+    'shareTakePage.fallbackTitle': ReadOnly[_Constructor9],
+    'share.nowPlaying': ReadOnly[_Constructor72],
+    'share.albumSubtitle': ReadOnly[_Constructor73],
+    'share.albumSubtitleNoArtist': ReadOnly[_Constructor1],
+    'share.playlistSubtitle': ReadOnly[_Constructor6],
+    'share.noLyrics': ReadOnly[_Constructor1],
+    'share.noAudio': ReadOnly[_Constructor1],
+    'share.backToPlayer': ReadOnly[_Constructor1],
+    'share.songs': ReadOnly[_Constructor1],
+    'shareButton.copyFailedToast': ReadOnly[_Constructor1],
+    'shareButton.copiedToast': ReadOnly[_Constructor1],
+    'shareButton.unsharedToast': ReadOnly[_Constructor1],
+    'shareButton.failedToast': ReadOnly[_Constructor1],
+    'shareToggle.sharedTooltip': ReadOnly[_Constructor74],
+    'shareLink.copiedToast': ReadOnly[_Constructor1],
+    'shareLink.copyFailedToast': ReadOnly[_Constructor1],
+    'shareDialog.title': ReadOnly[_Constructor1],
+    'shareDialog.intro': ReadOnly[_Constructor1],
+    'shareDialog.close': ReadOnly[_Constructor1],
+    'libraryShares.copyLink': ReadOnly[_Constructor1],
+    'legal.imprint': ReadOnly[_Constructor1],
+    'legal.privacy': ReadOnly[_Constructor1],
+    'legal.terms': ReadOnly[_Constructor1],
+    'account.menu': ReadOnly[_Constructor75],
+    'account.menuClose': ReadOnly[_Constructor1],
+    'account.signOutFailed': ReadOnly[_Constructor1],
+    'auth.loading': ReadOnly[_Constructor1],
+    'auth.retry': ReadOnly[_Constructor1],
+    'auth.checkRateLimited': ReadOnly[_Constructor1],
+    'auth.checkServerError': ReadOnly[_Constructor1],
+    'auth.checkNetworkError': ReadOnly[_Constructor1],
+    'referenceRefusal.notFound': ReadOnly[_Constructor1],
+    'referenceRefusal.noFilename': ReadOnly[_Constructor1],
+    'referenceRefusal.filenameInvalid': ReadOnly[_Constructor1],
+    'referenceRefusal.filenameTooLong': ReadOnly[_Constructor76],
+    'referenceRefusal.formatUnsupported': ReadOnly[_Constructor41],
+    'referenceRefusal.fileTooLarge': ReadOnly[_Constructor76],
+    'referenceRefusal.fileTooSmall': ReadOnly[_Constructor1],
+    'referenceRefusal.inUse': ReadOnly[_Constructor1],
+    'referenceRefusal.countdownStale': ReadOnly[_Constructor1],
+    'jobRefusal.notFound': ReadOnly[_Constructor1],
+    'jobRefusal.notCancellable': ReadOnly[_Constructor1],
+    'libraryQueueRefusal.startUnplayable': ReadOnly[_Constructor1],
+    'libraryQueueRefusal.emptyPool': ReadOnly[_Constructor77],
+    'libraryQueueRefusal.emptyWindow': ReadOnly[_Constructor1],
+    'libraryQueueRefusal.tooManyRequests': ReadOnly[_Constructor1],
+    'libraryQueueRefusal.limiterUnavailable': ReadOnly[_Constructor1],
+    'libraryRefusal.cursorInvalid': ReadOnly[_Constructor1],
+    'libraryRefusal.cursorMismatch': ReadOnly[_Constructor1],
+    'connectivity.offlineStrip': ReadOnly[_Constructor1],
+    'resourceSync.error': ReadOnly[_Constructor1],
+    'http.rateLimited': ReadOnly[_Constructor1],
+    'http.genericError': ReadOnly[_Constructor1],
+    'navigation.songLinkNotFound': ReadOnly[_Constructor1],
+    'dialog.cancel': ReadOnly[_Constructor1],
+    'dialog.confirm': ReadOnly[_Constructor1],
+    'toast.dismiss': ReadOnly[_Constructor1],
+    'adminPage.accessRequired': ReadOnly[_Constructor1],
+    'adminPage.sections': ReadOnly[_Constructor1],
+    'adminPage.tabVoices': ReadOnly[_Constructor1],
+    'adminPage.tabRateLimits': ReadOnly[_Constructor1],
+    'adminPage.tabGeneration': ReadOnly[_Constructor1],
+    'adminPage.tabModels': ReadOnly[_Constructor1],
+    'adminPage.tabAcestep': ReadOnly[_Constructor1],
+    'adminPage.tabCleanup': ReadOnly[_Constructor1],
+    'adminPage.saving': ReadOnly[_Constructor1],
+    'adminPage.saveDefaults': ReadOnly[_Constructor1],
+    'adminPage.saveFailed': ReadOnly[_Constructor1],
+    'adminVoices.heading': ReadOnly[_Constructor1],
+    'adminVoices.loading': ReadOnly[_Constructor1],
+    'adminVoices.empty': ReadOnly[_Constructor1],
+    'adminVoices.loadFailed': ReadOnly[_Constructor1],
+    'adminVoices.columnVoice': ReadOnly[_Constructor1],
+    'adminVoices.columnOwner': ReadOnly[_Constructor1],
+    'adminVoices.columnStatus': ReadOnly[_Constructor1],
+    'rateLimits.heading': ReadOnly[_Constructor1],
+    'rateLimits.hint': ReadOnly[_Constructor1],
+    'rateLimits.generations': ReadOnly[_Constructor1],
+    'rateLimits.scorings': ReadOnly[_Constructor1],
+    'rateLimits.maxQueueDepth': ReadOnly[_Constructor1],
+    'rateLimits.maxActiveJobs': ReadOnly[_Constructor1],
+    'rateLimits.loadFailed': ReadOnly[_Constructor1],
+    'generationDefaults.heading': ReadOnly[_Constructor1],
+    'generationDefaults.hint': ReadOnly[_Constructor1],
+    'generationDefaults.reset': ReadOnly[_Constructor1],
+    'generationDefaults.loadFailed': ReadOnly[_Constructor1],
+    'generationDefaults.saveFailed': ReadOnly[_Constructor1],
+    'availableModels.heading': ReadOnly[_Constructor1],
+    'availableModels.hint': ReadOnly[_Constructor1],
+    'availableModels.on': ReadOnly[_Constructor1],
+    'availableModels.off': ReadOnly[_Constructor1],
+    'availableModels.toggleFailed': ReadOnly[_Constructor1],
+    'modelsTable.heading': ReadOnly[_Constructor1],
+    'modelsTable.columnTask': ReadOnly[_Constructor1],
+    'modelsTable.columnProvider': ReadOnly[_Constructor1],
+    'modelsTable.columnRoute': ReadOnly[_Constructor1],
+    'modelsTable.columnModel': ReadOnly[_Constructor1],
+    'modelsTable.columnStatus': ReadOnly[_Constructor1],
+    'modelsTable.taskCowriter': ReadOnly[_Constructor1],
+    'modelsTable.taskCover': ReadOnly[_Constructor1],
+    'modelsTable.setByAgentFile': ReadOnly[_Constructor1],
+    'modelsTable.routeGateway': ReadOnly[_Constructor1],
+    'modelsTable.advanced': ReadOnly[_Constructor1],
+    'modelsTable.historyTail': ReadOnly[_Constructor1],
+    'modelsTable.saved': ReadOnly[_Constructor1],
+    'modelsTable.retry': ReadOnly[_Constructor1],
+    'modelsTable.saveFailed': ReadOnly[_Constructor1],
+    'modelsTable.loading': ReadOnly[_Constructor1],
+    'modelsTable.unavailable': ReadOnly[_Constructor1],
+    'modelsTable.loadFailed': ReadOnly[_Constructor1],
+    'recipe.modelsLoadFailed': ReadOnly[_Constructor1],
+    'workerPool.heading': ReadOnly[_Constructor1],
+    'workerPool.loadFailed': ReadOnly[_Constructor1],
+    'workerPool.refreshFailed': ReadOnly[_Constructor1],
+    'workerPool.cardHeader': ReadOnly[_Constructor78],
+    'workerPool.vramTotal': ReadOnly[_Constructor79],
+    'workerPool.statusLabel': ReadOnly[_Constructor1],
+    'workerPool.logLabel': ReadOnly[_Constructor1],
+    'workerPool.queueLabel': ReadOnly[_Constructor1],
+    'workerPool.lastSeenLabel': ReadOnly[_Constructor1],
+    'workerPool.queueJobs': ReadOnly[_Constructor6],
+    'workerPool.loadingSpinner': ReadOnly[_Constructor1],
+    'workerPool.statusLoading': ReadOnly[_Constructor31],
+    'workerPool.statusLoadingElapsed': ReadOnly[_Constructor80],
+    'workerPool.statusTraining': ReadOnly[_Constructor81],
+    'workerPool.statusNoModel': ReadOnly[_Constructor1],
+    'workerPool.statusBusy': ReadOnly[_Constructor6],
+    'workerPool.statusIdle': ReadOnly[_Constructor1],
+    'workerPool.offlineSince': ReadOnly[_Constructor82],
+    'workerPool.gpuUnavailableDetail': ReadOnly[_Constructor83],
+    'workerPool.gpuUnavailable': ReadOnly[_Constructor1],
+    'workerPool.gpuHealthNotReported': ReadOnly[_Constructor1],
+    'workerPool.restartNoProcess': ReadOnly[_Constructor84],
+    'workerPool.restartBrokenGpu': ReadOnly[_Constructor84],
+    'workerPool.restartNoGpuHealth': ReadOnly[_Constructor84],
+    'workerPool.seenNever': ReadOnly[_Constructor1],
+    'workerPool.seenJustNow': ReadOnly[_Constructor1],
+    'workerPool.secondsAgo': ReadOnly[_Constructor6],
+    'workerPool.minutesAgo': ReadOnly[_Constructor6],
+    'workerPool.hoursAgo': ReadOnly[_Constructor6],
+    'workerPool.daysAgo': ReadOnly[_Constructor6],
+    'workerPool.elapsedSeconds': ReadOnly[_Constructor81],
+    'workerPool.elapsedMinutes': ReadOnly[_Constructor85],
+    'workerPool.elapsedHours': ReadOnly[_Constructor86],
+    'workerPool.loadModel': ReadOnly[_Constructor1],
+    'workerPool.load': ReadOnly[_Constructor1],
+    'workerPool.loadingAction': ReadOnly[_Constructor1],
+    'workerPool.selectModel': ReadOnly[_Constructor1],
+    'workerPool.enqueueFailed': ReadOnly[_Constructor1],
+    'workerPool.unloadFailed': ReadOnly[_Constructor1],
+    'workerPool.restartFailed': ReadOnly[_Constructor1],
+    'workerPool.keepLoadedFailed': ReadOnly[_Constructor1],
+    'workerPool.loadingToast': ReadOnly[_Constructor87],
+    'workerPool.unloadedToast': ReadOnly[_Constructor87],
+    'workerPool.restartRequested': ReadOnly[_Constructor84],
+    'workerPool.keepLoadedOff': ReadOnly[_Constructor87],
+    'workerPool.keepLoadedOn': ReadOnly[_Constructor87],
+    'workerPool.lastError': ReadOnly[_Constructor1],
+    'workerPool.restart': ReadOnly[_Constructor1],
+    'workerPool.restarting': ReadOnly[_Constructor1],
+    'workerPool.restartTitle': ReadOnly[_Constructor84],
+    'workerPool.restartWarning': ReadOnly[_Constructor1],
+    'workerPool.restartConfirm': ReadOnly[_Constructor1],
+    'workerPool.models': ReadOnly[_Constructor1],
+    'workerPool.modelsLoading': ReadOnly[_Constructor31],
+    'workerPool.modelsOffline': ReadOnly[_Constructor1],
+    'workerPool.keepLoaded': ReadOnly[_Constructor1],
+    'workerPool.keepLoadedHint': ReadOnly[_Constructor1],
+    'workerPool.keepLoadedModel': ReadOnly[_Constructor31],
+    'workerPool.unload': ReadOnly[_Constructor1],
+    'workerPool.unloadModel': ReadOnly[_Constructor31],
+    'workerPool.modelSize': ReadOnly[_Constructor88],
+    'workerPool.vram': ReadOnly[_Constructor1],
+    'workerPool.vramLabel': ReadOnly[_Constructor1],
+    'workerPool.vramUsed': ReadOnly[_Constructor89],
+    'workerPool.vramUsedEstimated': ReadOnly[_Constructor89],
+    'workerPool.vramFree': ReadOnly[_Constructor90],
+    'workerPool.vramEstimateReason': ReadOnly[_Constructor1],
+    'workerPool.vramUnknown': ReadOnly[_Constructor1],
+    'workerPool.vramOffline': ReadOnly[_Constructor1],
+    'workerPool.vramNoHeartbeat': ReadOnly[_Constructor1],
+    'workerPool.vramNoTotal': ReadOnly[_Constructor1],
+    'workerPool.vramNoFields': ReadOnly[_Constructor1],
+    'modelRegistry.heading': ReadOnly[_Constructor1],
+    'modelRegistry.loading': ReadOnly[_Constructor1],
+    'modelRegistry.loadFailed': ReadOnly[_Constructor1],
+    'modelRegistry.columnMode': ReadOnly[_Constructor1],
+    'modelRegistry.columnStatus': ReadOnly[_Constructor1],
+    'modelRegistry.columnLoaded': ReadOnly[_Constructor1],
+    'modelRegistry.columnLoading': ReadOnly[_Constructor1],
+    'modelRegistry.columnActions': ReadOnly[_Constructor1],
+    'modelRegistry.downloaded': ReadOnly[_Constructor1],
+    'modelRegistry.stateUnknown': ReadOnly[_Constructor1],
+    'modelRegistry.notDownloaded': ReadOnly[_Constructor1],
+    'modelRegistry.downloadingProgress': ReadOnly[_Constructor91],
+    'modelRegistry.noWorkerOnline': ReadOnly[_Constructor1],
+    'modelRegistry.starting': ReadOnly[_Constructor1],
+    'modelRegistry.download': ReadOnly[_Constructor1],
+    'modelRegistry.connectionLost': ReadOnly[_Constructor1],
+    'modelRegistry.downloadingToast': ReadOnly[_Constructor31],
+    'modelRegistry.downloadFailed': ReadOnly[_Constructor1],
+    'takeRetention.heading': ReadOnly[_Constructor1],
+    'takeRetention.explanation': ReadOnly[_Constructor1],
+    'takeRetention.whatThisDoes': ReadOnly[_Constructor1],
+    'takeRetention.schedule': ReadOnly[_Constructor92],
+    'takeRetention.loading': ReadOnly[_Constructor1],
+    'takeRetention.days': ReadOnly[_Constructor6],
+    'takeRetention.archiveAfter': ReadOnly[_Constructor1],
+    'takeRetention.hardDeleteAfter': ReadOnly[_Constructor1],
+    'takeRetention.toArchive': ReadOnly[_Constructor1],
+    'takeRetention.toHardDelete': ReadOnly[_Constructor1],
+    'takeRetention.nothingDue': ReadOnly[_Constructor1],
+    'takeRetention.refresh': ReadOnly[_Constructor1],
+    'takeRetention.runNow': ReadOnly[_Constructor1],
+    'takeRetention.cancel': ReadOnly[_Constructor1],
+    'takeRetention.running': ReadOnly[_Constructor1],
+    'takeRetention.delete': ReadOnly[_Constructor6],
+    'takeRetention.previewFailed': ReadOnly[_Constructor1],
+    'takeRetention.runFailed': ReadOnly[_Constructor1],
+    'takeRetention.outcome': ReadOnly[_Constructor93],
+    'generationRefusal.notFound': ReadOnly[_Constructor1],
+    'generationRefusal.someNotFound': ReadOnly[_Constructor1],
+    'generationRefusal.audioMissing': ReadOnly[_Constructor1],
+    'voiceRefusal.notFound': ReadOnly[_Constructor1],
+    'voiceRefusal.sampleNotFound': ReadOnly[_Constructor1],
+    'conversationRefusal.notFound': ReadOnly[_Constructor1],
+    'presetRefusal.notFound': ReadOnly[_Constructor1],
+    'modelRefusal.notFound': ReadOnly[_Constructor1],
+    'workerRefusal.notFound': ReadOnly[_Constructor50],
+    'voicesPage.documentTitle': ReadOnly[_Constructor9],
+    'voicesPage.heading': ReadOnly[_Constructor1],
+    'voicesPage.showDeleted': ReadOnly[_Constructor1],
+    'voicesPage.newVoice': ReadOnly[_Constructor1],
+    'voicesPage.cancel': ReadOnly[_Constructor1],
+    'voicesPage.namePlaceholder': ReadOnly[_Constructor1],
+    'voicesPage.creating': ReadOnly[_Constructor1],
+    'voicesPage.create': ReadOnly[_Constructor1],
+    'voicesPage.loading': ReadOnly[_Constructor1],
+    'voicesPage.loadFailed': ReadOnly[_Constructor1],
+    'voicesPage.empty': ReadOnly[_Constructor1],
+    'voicesPage.sampleCount': ReadOnly[_Constructor6],
+    'voicesPage.delete': ReadOnly[_Constructor1],
+    'voicesPage.deletedTag': ReadOnly[_Constructor1],
+    'voicesPage.statusDraft': ReadOnly[_Constructor1],
+    'voicesPage.statusQueued': ReadOnly[_Constructor1],
+    'voicesPage.statusPreprocessing': ReadOnly[_Constructor1],
+    'voicesPage.statusTraining': ReadOnly[_Constructor1],
+    'voicesPage.statusExporting': ReadOnly[_Constructor1],
+    'voicesPage.statusReady': ReadOnly[_Constructor1],
+    'voicesPage.statusFailed': ReadOnly[_Constructor1],
+    'voicesPage.created': ReadOnly[_Constructor1],
+    'voicesPage.createFailed': ReadOnly[_Constructor1],
+    'voicesPage.deletedToast': ReadOnly[_Constructor30],
+    'voicesPage.deleteFailed': ReadOnly[_Constructor1],
+    'voicesPage.deleteTitle': ReadOnly[_Constructor1],
+    'voicesPage.deleteWarning': ReadOnly[_Constructor30],
+    'voiceDetail.deletedBanner': ReadOnly[_Constructor1],
+    'voiceDetail.trainingCancelled': ReadOnly[_Constructor1],
+    'voiceDetail.lockedQueued': ReadOnly[_Constructor1],
+    'voiceDetail.lockedPreprocessing': ReadOnly[_Constructor1],
+    'voiceDetail.lockedTraining': ReadOnly[_Constructor1],
+    'voiceDetail.lockedExporting': ReadOnly[_Constructor1],
+    'voiceDetail.trainingFailed': ReadOnly[_Constructor1],
+    'voiceDetail.samples': ReadOnly[_Constructor1],
+    'voiceDetail.sampleCapacity': ReadOnly[_Constructor94],
+    'voiceDetail.noSamples': ReadOnly[_Constructor6],
+    'voiceDetail.samplePosition': ReadOnly[_Constructor95],
+    'voiceDetail.removeLabel': ReadOnly[_Constructor1],
+    'voiceDetail.remove': ReadOnly[_Constructor1],
+    'voiceDetail.removeConfirm': ReadOnly[_Constructor95],
+    'voiceDetail.captionLabel': ReadOnly[_Constructor1],
+    'voiceDetail.lyricsLabel': ReadOnly[_Constructor1],
+    'voiceDetail.addSample': ReadOnly[_Constructor1],
+    'voiceDetail.sources': ReadOnly[_Constructor1],
+    'voiceDetail.captionPlaceholder': ReadOnly[_Constructor1],
+    'voiceDetail.lyricsPlaceholder': ReadOnly[_Constructor1],
+    'voiceDetail.uploading': ReadOnly[_Constructor1],
+    'voiceDetail.sampleLimit': ReadOnly[_Constructor1],
+    'voiceDetail.ownTakesOpen': ReadOnly[_Constructor1],
+    'voiceDetail.ownTakesClose': ReadOnly[_Constructor1],
+    'voiceDetail.ownTakes': ReadOnly[_Constructor1],
+    'voiceDetail.ownTakesLoading': ReadOnly[_Constructor1],
+    'voiceDetail.ownTakesEmpty': ReadOnly[_Constructor1],
+    'voiceDetail.takeNumber': ReadOnly[_Constructor5],
+    'voiceDetail.adding': ReadOnly[_Constructor1],
+    'voiceDetail.useTake': ReadOnly[_Constructor1],
+    'voiceDetail.waiting': ReadOnly[_Constructor1],
+    'voiceDetail.training': ReadOnly[_Constructor1],
+    'voiceDetail.cancel': ReadOnly[_Constructor1],
+    'voiceDetail.waitingDefault': ReadOnly[_Constructor1],
+    'voiceDetail.queuePosition': ReadOnly[_Constructor95],
+    'voiceDetail.progressLabel': ReadOnly[_Constructor1],
+    'voiceDetail.epoch': ReadOnly[_Constructor96],
+    'voiceDetail.remainingCalculating': ReadOnly[_Constructor1],
+    'voiceDetail.remainingMinutes': ReadOnly[_Constructor97],
+    'voiceDetail.remainingHours': ReadOnly[_Constructor86],
+    'voiceDetail.trainVoice': ReadOnly[_Constructor1],
+    'voiceDetail.trainAgain': ReadOnly[_Constructor1],
+    'voiceDetail.starting': ReadOnly[_Constructor1],
+    'voiceDetail.trainButtonQueued': ReadOnly[_Constructor1],
+    'voiceDetail.trainButtonPreprocessing': ReadOnly[_Constructor1],
+    'voiceDetail.trainButtonTraining': ReadOnly[_Constructor1],
+    'voiceDetail.trainButtonExporting': ReadOnly[_Constructor1],
+    'voiceDetail.needSamples': ReadOnly[_Constructor98],
+    'voiceDetail.sampleTextsMissing': ReadOnly[_Constructor1],
+    'voiceDetail.modelChoose': ReadOnly[_Constructor1],
+    'voiceDetail.modelConsequence': ReadOnly[_Constructor1],
+    'voiceDetail.modelOff': ReadOnly[_Constructor16],
+    'voiceDetail.retrainTitle': ReadOnly[_Constructor1],
+    'voiceDetail.retrainOtherModel': ReadOnly[_Constructor99],
+    'voiceDetail.retrainSameModel': ReadOnly[_Constructor1],
+    'voiceDetail.progressLoadFailed': ReadOnly[_Constructor1],
+    'voiceDetail.unsupportedFormat': ReadOnly[_Constructor100],
+    'voiceDetail.pickFileFirst': ReadOnly[_Constructor1],
+    'voiceDetail.captionLyricsRequired': ReadOnly[_Constructor1],
+    'voiceDetail.sampleAdded': ReadOnly[_Constructor1],
+    'voiceDetail.uploadFailed': ReadOnly[_Constructor1],
+    'voiceDetail.ownTakesLoadFailed': ReadOnly[_Constructor1],
+    'voiceDetail.copyFailed': ReadOnly[_Constructor1],
+    'voiceDetail.saveFailed': ReadOnly[_Constructor1],
+    'voiceDetail.deleteFailed': ReadOnly[_Constructor1],
+    'voiceDetail.queuedToast': ReadOnly[_Constructor1],
+    'voiceDetail.startFailed': ReadOnly[_Constructor1],
+    'voiceDetail.cancelFailed': ReadOnly[_Constructor1],
+    'referencesPage.documentTitle': ReadOnly[_Constructor9],
+    'referencesPage.loading': ReadOnly[_Constructor1],
+    'referencesPage.loadFailed': ReadOnly[_Constructor1],
+    'referencesPage.retry': ReadOnly[_Constructor1],
+    'referencesPage.empty': ReadOnly[_Constructor1],
+    'referencesPage.upload': ReadOnly[_Constructor1],
+    'referencesPage.uploadingName': ReadOnly[_Constructor30],
+    'referencesPage.uploadFailed': ReadOnly[_Constructor1],
+    'referencesPage.filesFigure': ReadOnly[_Constructor101],
+    'referencesPage.sizeFigure': ReadOnly[_Constructor102],
+    'referencesPage.storageFullFiles': ReadOnly[_Constructor101],
+    'referencesPage.storageFullSize': ReadOnly[_Constructor102],
+    'referencesPage.doesNotFit': ReadOnly[_Constructor102],
+    'referencesPage.playFault': ReadOnly[_Constructor1],
+    'referencesPage.inUseFault': ReadOnly[_Constructor1],
+    'referencesPage.deleteFailed': ReadOnly[_Constructor1],
+    'referencesPage.keepFailed': ReadOnly[_Constructor1],
+    'referencesPage.unkeepFailed': ReadOnly[_Constructor1],
+    'referencesPage.deleteTitle': ReadOnly[_Constructor1],
+    'referencesPage.deleteItem': ReadOnly[_Constructor103],
+    'referenceRow.play': ReadOnly[_Constructor103],
+    'referenceRow.pause': ReadOnly[_Constructor103],
+    'referenceRow.keep': ReadOnly[_Constructor103],
+    'referenceRow.unkeep': ReadOnly[_Constructor103],
+    'referenceRow.usedIn': ReadOnly[_Constructor104],
+    'referenceRow.takes': ReadOnly[_Constructor6],
+    'referenceRow.versions': ReadOnly[_Constructor6],
+    'referenceUses.loading': ReadOnly[_Constructor1],
+    'referenceUses.loadFailed': ReadOnly[_Constructor1],
+    'referenceUses.staysNote': ReadOnly[_Constructor1],
+    'referenceUses.deletedTag': ReadOnly[_Constructor1],
+    'referenceUses.archivedTag': ReadOnly[_Constructor1],
+    'referenceUses.take': ReadOnly[_Constructor5],
+    'referenceUses.takeVersion': ReadOnly[_Constructor105],
+    'referenceUses.takeLength': ReadOnly[_Constructor106],
+    'referenceUses.takeVersionLength': ReadOnly[_Constructor107],
+    'referenceUses.version': ReadOnly[_Constructor108],
+    'generationPage.defaultHeading': ReadOnly[_Constructor1],
+    'generationPage.inherit': ReadOnly[_Constructor1],
+    'generationPage.myPresets': ReadOnly[_Constructor1],
+    'generationPage.newPreset': ReadOnly[_Constructor1],
+    'generationPage.presetName': ReadOnly[_Constructor1],
+    'generationPage.saving': ReadOnly[_Constructor1],
+    'generationPage.update': ReadOnly[_Constructor1],
+    'generationPage.save': ReadOnly[_Constructor1],
+    'generationPage.cancel': ReadOnly[_Constructor1],
+    'generationPage.setDefault': ReadOnly[_Constructor1],
+    'generationPage.unsetDefault': ReadOnly[_Constructor1],
+    'generationPage.edit': ReadOnly[_Constructor1],
+    'generationPage.delete': ReadOnly[_Constructor1],
+    'generationPage.noPresets': ReadOnly[_Constructor1],
+    'generationPage.sharedPresets': ReadOnly[_Constructor1],
+    'generationPage.defaultTag': ReadOnly[_Constructor1],
+    'generationPage.deleteTitle': ReadOnly[_Constructor1],
+    'generationPage.loadDefaultsFailed': ReadOnly[_Constructor1],
+    'generationPage.setDefaultFailed': ReadOnly[_Constructor1],
+    'generationPage.savePresetFailed': ReadOnly[_Constructor1],
+    'generationPage.updatePresetFailed': ReadOnly[_Constructor1],
+    'generationPage.updateDefaultFailed': ReadOnly[_Constructor1],
+    'generationPage.deletePresetFailed': ReadOnly[_Constructor1],
+    'aboutPage.documentTitle': ReadOnly[_Constructor9],
+    'aboutPage.loadFailed': ReadOnly[_Constructor1],
+    'aboutPage.app': ReadOnly[_Constructor1],
+    'aboutPage.version': ReadOnly[_Constructor1],
+    'aboutPage.noRelease': ReadOnly[_Constructor1],
+    'aboutPage.released': ReadOnly[_Constructor1],
+    'aboutPage.commit': ReadOnly[_Constructor1],
+    'aboutPage.unknown': ReadOnly[_Constructor1],
+    'aboutPage.whatsNew': ReadOnly[_Constructor1],
+    'aboutPage.licence': ReadOnly[_Constructor1],
+    'generate.button': ReadOnly[_Constructor1],
+    'generate.disabledButton': ReadOnly[_Constructor12],
+    'generate.openWorkerPool': ReadOnly[_Constructor1],
+    'generate.cancel': ReadOnly[_Constructor1],
+    'generate.cancelOffline': ReadOnly[_Constructor1],
+    'generate.cancelFailed': ReadOnly[_Constructor1],
+    'generate.lastKnownProgress': ReadOnly[_Constructor1],
+    'generate.versionLabel': ReadOnly[_Constructor108],
+    'generate.queued': ReadOnly[_Constructor1],
+    'generate.queuedPosition': ReadOnly[_Constructor95],
+    'generate.takeOfCount': ReadOnly[_Constructor109],
+    'generate.generating': ReadOnly[_Constructor1],
+    'generate.reconnecting': ReadOnly[_Constructor1],
+    'generate.lastSeen': ReadOnly[_Constructor91],
+    'generate.phaseLoadingModel': ReadOnly[_Constructor1],
+    'generate.phaseWriting': ReadOnly[_Constructor1],
+    'generate.phaseRendering': ReadOnly[_Constructor1],
+    'generate.phaseSavingTake': ReadOnly[_Constructor1],
+    'generate.needsContent': ReadOnly[_Constructor1],
+    'generate.noModels': ReadOnly[_Constructor1],
+    'generate.selectModel': ReadOnly[_Constructor1],
+    'generate.startFailed': ReadOnly[_Constructor1],
+    'jobWait.voiceTraining': ReadOnly[_Constructor1],
+    'jobWait.gpuStateUnsettled': ReadOnly[_Constructor1],
+    'jobWait.queuedGenerations': ReadOnly[_Constructor1],
+    'jobFailure.audioDownloadFailed': ReadOnly[_Constructor1],
+    'jobFailure.serverUnreachable': ReadOnly[_Constructor1],
+    'jobFailure.generationTimedOut': ReadOnly[_Constructor1],
+    'jobFailure.noWorkers': ReadOnly[_Constructor1],
+    'jobFailure.internal': ReadOnly[_Constructor1],
+    'jobFailure.unexpected': ReadOnly[_Constructor1],
+    'jobFailure.workerReported': ReadOnly[_Constructor49],
+    'jobFailure.recorded': ReadOnly[_Constructor49],
+    'jobFailure.generationFailed': ReadOnly[_Constructor1],
+    'jobFailure.generationUnavailable': ReadOnly[_Constructor1],
+    'jobFailure.gpuOutOfMemory': ReadOnly[_Constructor1],
+    'jobFailure.songNotFound': ReadOnly[_Constructor1],
+    'jobFailure.versionNotFound': ReadOnly[_Constructor1],
+    'jobFailure.referenceAudioNotFound': ReadOnly[_Constructor1],
+    'jobFailure.referenceDeletedDuringTake': ReadOnly[_Constructor1],
+    'jobFailure.voiceUnavailable': ReadOnly[_Constructor1],
+    'jobFailure.generationCancelled': ReadOnly[_Constructor1],
+    'jobFailure.partialTakes': ReadOnly[_Constructor110],
+    'jobFailure.scoringWorkerDown': ReadOnly[_Constructor1],
+    'jobFailure.scoringEnqueueFailed': ReadOnly[_Constructor1],
+    'jobFailure.scoringAudioMissing': ReadOnly[_Constructor1],
+    'jobFailure.scoringGenerationMissing': ReadOnly[_Constructor1],
+    'jobFailure.serverRestarted': ReadOnly[_Constructor1],
+    'jobFailure.noWorkerAlive': ReadOnly[_Constructor1],
+    'jobFailure.queuedFullQueueBound': ReadOnly[_Constructor1],
+    'jobFailure.tookTooLong': ReadOnly[_Constructor1],
+    'jobFailure.queuedTooLong': ReadOnly[_Constructor1],
+    'chatFailure.clientCancelled': ReadOnly[_Constructor1],
+    'chatFailure.serverRestarted': ReadOnly[_Constructor1],
+    'chatFailure.requestCancelled': ReadOnly[_Constructor1],
+    'chatFailure.setupFailed': ReadOnly[_Constructor1],
+    'chatFailure.requestFailed': ReadOnly[_Constructor1],
+    'chatFailure.completionFailed': ReadOnly[_Constructor1],
+    'chatFailure.problem': ReadOnly[_Constructor111],
+    'voiceFailure.notFound': ReadOnly[_Constructor1],
+    'voiceFailure.deleted': ReadOnly[_Constructor1],
+    'voiceFailure.workerTrainingFailed': ReadOnly[_Constructor1],
+    'voiceFailure.crashed': ReadOnly[_Constructor1],
+    'voiceFailure.drainTimeout': ReadOnly[_Constructor1],
+    'voiceFailure.cancelled': ReadOnly[_Constructor1],
+    'voiceFailure.gpuOutOfMemory': ReadOnly[_Constructor16],
+    'voiceFailure.modelNotStarted': ReadOnly[_Constructor16],
+    'voiceFailure.samplesNotPrepared': ReadOnly[_Constructor1],
+    'voiceFailure.modeUnsupported': ReadOnly[_Constructor112],
+    'voiceFailure.modeMismatch': ReadOnly[_Constructor113],
+    'voiceFailure.recorded': ReadOnly[_Constructor49],
+    'jobEnd.generateCompleted': ReadOnly[_Constructor1],
+    'jobEnd.generatePartial': ReadOnly[_Constructor1],
+    'jobEnd.generateCancelled': ReadOnly[_Constructor1],
+    'jobEnd.generateFailed': ReadOnly[_Constructor1],
+    'jobEnd.scoreCompleted': ReadOnly[_Constructor1],
+    'jobEnd.scorePartial': ReadOnly[_Constructor1],
+    'jobEnd.scoreCancelled': ReadOnly[_Constructor1],
+    'jobEnd.scoreFailed': ReadOnly[_Constructor1],
+    'jobEnd.voiceTrainingCompleted': ReadOnly[_Constructor1],
+    'jobEnd.voiceTrainingPartial': ReadOnly[_Constructor1],
+    'jobEnd.voiceTrainingFailed': ReadOnly[_Constructor1],
+    'jobEnd.modelLoadCompleted': ReadOnly[_Constructor1],
+    'jobEnd.modelLoadPartial': ReadOnly[_Constructor1],
+    'jobEnd.modelLoadCancelled': ReadOnly[_Constructor1],
+    'jobEnd.modelLoadFailed': ReadOnly[_Constructor1],
+    'jobEnd.modelDownloadCompleted': ReadOnly[_Constructor1],
+    'jobEnd.modelDownloadPartial': ReadOnly[_Constructor1],
+    'jobEnd.modelDownloadCancelled': ReadOnly[_Constructor1],
+    'jobEnd.modelDownloadFailed': ReadOnly[_Constructor1],
+    'transport.play': ReadOnly[_Constructor1],
+    'transport.pause': ReadOnly[_Constructor1],
+    'transport.retry': ReadOnly[_Constructor1],
+    'transport.previous': ReadOnly[_Constructor1],
+    'transport.next': ReadOnly[_Constructor1],
+    'transport.nowPlaying': ReadOnly[_Constructor1],
+    'transport.seek': ReadOnly[_Constructor1],
+    'transport.seekPosition': ReadOnly[_Constructor114],
+    'transport.waitingForNetwork': ReadOnly[_Constructor1],
+    'transport.playbackFailed': ReadOnly[_Constructor1],
+    'transport.fileNotFound': ReadOnly[_Constructor1],
+    'transport.stalled': ReadOnly[_Constructor1],
+    'transport.autoplayBlocked': ReadOnly[_Constructor1],
+    'transport.aborted': ReadOnly[_Constructor1],
+    'transport.fileCorrupted': ReadOnly[_Constructor1],
+    'transport.formatUnsupported': ReadOnly[_Constructor1],
+    'transport.shuffleLibrary': ReadOnly[_Constructor1],
+    'transport.shuffleAlbum': ReadOnly[_Constructor1],
+    'transport.shufflePlaylist': ReadOnly[_Constructor1],
+    'transport.shuffleSong': ReadOnly[_Constructor1],
+    'transport.unshuffleLibrary': ReadOnly[_Constructor1],
+    'transport.unshuffleAlbum': ReadOnly[_Constructor1],
+    'transport.unshufflePlaylist': ReadOnly[_Constructor1],
+    'transport.unshuffleSong': ReadOnly[_Constructor1],
+    'player.openNowPlaying': ReadOnly[_Constructor2],
+    'player.loading': ReadOnly[_Constructor1],
+    'player.nothingToPlay': ReadOnly[_Constructor1],
+    'player.startFailed': ReadOnly[_Constructor115],
+    'player.pressPlayToRetry': ReadOnly[_Constructor1],
+    'player.startBlocked': ReadOnly[_Constructor1],
+    'player.play': ReadOnly[_Constructor1],
+    'player.playlistLoading': ReadOnly[_Constructor1],
+    'player.picksQueueFailed': ReadOnly[_Constructor1],
+    'player.keepsQueueFailed': ReadOnly[_Constructor1],
+    'player.allTakesQueueFailed': ReadOnly[_Constructor1],
+    'player.takeNotInQueue': ReadOnly[_Constructor1],
+    'player.takeSkipped': ReadOnly[_Constructor2],
+    'collectionHeader.playAlbum': ReadOnly[_Constructor1],
+    'collectionHeader.pauseAlbum': ReadOnly[_Constructor1],
+    'collectionHeader.retryAlbum': ReadOnly[_Constructor1],
+    'collectionHeader.playPlaylist': ReadOnly[_Constructor1],
+    'collectionHeader.pausePlaylist': ReadOnly[_Constructor1],
+    'collectionHeader.retryPlaylist': ReadOnly[_Constructor1],
+    'libraryWall.playTitle': ReadOnly[_Constructor2],
+    'libraryWall.pauseTitle': ReadOnly[_Constructor2],
+    'libraryWall.retryTitle': ReadOnly[_Constructor2],
+    'playingMark.playing': ReadOnly[_Constructor1],
+    'share.shuffle': ReadOnly[_Constructor1],
+    'share.disableShuffle': ReadOnly[_Constructor1],
+    'nowPlaying.kicker': ReadOnly[_Constructor1],
+    'nowPlaying.close': ReadOnly[_Constructor1],
+    'nowPlaying.expand': ReadOnly[_Constructor1],
+    'nowPlaying.collapse': ReadOnly[_Constructor1],
+    'nowPlaying.playAgain': ReadOnly[_Constructor1],
+    'nowPlaying.previousSong': ReadOnly[_Constructor1],
+    'nowPlaying.nextSong': ReadOnly[_Constructor1],
+    'nowPlaying.rightPanel': ReadOnly[_Constructor1],
+    'nowPlaying.closeSheet': ReadOnly[_Constructor116],
+    'nowPlaying.queueTab': ReadOnly[_Constructor1],
+    'nowPlaying.takeTab': ReadOnly[_Constructor1],
+    'nowPlaying.queueHeading': ReadOnly[_Constructor115],
+    'nowPlaying.upNext': ReadOnly[_Constructor2],
+    'nowPlaying.fromSource': ReadOnly[_Constructor2],
+    'nowPlaying.queueAgain': ReadOnly[_Constructor2],
+    'nowPlaying.openAlbumSource': ReadOnly[_Constructor2],
+    'nowPlaying.openPlaylistSource': ReadOnly[_Constructor2],
+    'nowPlaying.openSongSource': ReadOnly[_Constructor2],
+    'nowPlaying.takeVersioned': ReadOnly[_Constructor17],
+    'nowPlaying.takeUnversioned': ReadOnly[_Constructor18],
+    'nowPlaying.takeDetailsFailed': ReadOnly[_Constructor1],
+    'nowPlaying.lyricsHeading': ReadOnly[_Constructor1],
+    'nowPlaying.lyricsHeadingTitled': ReadOnly[_Constructor2],
+    'nowPlaying.lyricsFollow': ReadOnly[_Constructor1],
+    'nowPlaying.sungLine': ReadOnly[_Constructor1],
+    'nowPlaying.sungNothing': ReadOnly[_Constructor1],
+    'nowPlaying.lyricsUnsynced': ReadOnly[_Constructor1],
+    'nowPlaying.noLyrics': ReadOnly[_Constructor1],
+    'nowPlaying.importedNoLyrics': ReadOnly[_Constructor1],
+    'nowPlaying.takePool': ReadOnly[_Constructor1],
+    'nowPlaying.poolPicks': ReadOnly[_Constructor1],
+    'nowPlaying.poolKeeps': ReadOnly[_Constructor1],
+    'nowPlaying.poolAll': ReadOnly[_Constructor1],
+    'nowPlaying.libraryQueueSkipped': ReadOnly[_Constructor6],
+    'nowPlaying.libraryQueueCheckIncomplete': ReadOnly[_Constructor1],
+    'nowPlaying.libraryQueueEnded': ReadOnly[_Constructor1],
+    'nowPlaying.libraryQueueMissingPath': ReadOnly[_Constructor6],
+    'nowPlaying.libraryQueueMissingFile': ReadOnly[_Constructor6],
+    'nowPlaying.libraryQueueUnreadable': ReadOnly[_Constructor6],
+    'nowPlaying.libraryQueueMoreNotChecked': ReadOnly[_Constructor1],
+    'nowPlaying.libraryQueueMoreNotLoaded': ReadOnly[_Constructor1],
+    'app.name': ReadOnly[_Constructor1],
+    'breadcrumb.label': ReadOnly[_Constructor1],
+    'deleteDialog.warning': ReadOnly[_Constructor1],
+    'deleteDialog.confirm': ReadOnly[_Constructor1],
+    'deleteDialog.cancel': ReadOnly[_Constructor1],
+    'songHeader.albumLine': ReadOnly[_Constructor117],
+    'cowriter.versionChip': ReadOnly[_Constructor5],
+    'albumPage.undo': ReadOnly[_Constructor1],
+    'versions.loadFailed': ReadOnly[_Constructor1],
+    'account.themeSaveFailed': ReadOnly[_Constructor1],
+    'routeError.offline': ReadOnly[_Constructor1],
+    'routeError.notFound': ReadOnly[_Constructor1],
+    'routeError.failed': ReadOnly[_Constructor1],
+    'aiNotice.generated': ReadOnly[_Constructor1],
+    'aiNotice.writing': ReadOnly[_Constructor1],
+    'player.detailLoading': ReadOnly[_Constructor1],
+    'aboutPage.loading': ReadOnly[_Constructor1],
+    'workerPool.cancel': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusDraft': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusQueued': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusPreprocessing': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusTraining': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusExporting': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusReady': ReadOnly[_Constructor1],
+    'adminPage.voiceStatusFailed': ReadOnly[_Constructor1],
+    'logoutPage.logOut': ReadOnly[_Constructor1],
+})
+
+
+def _check_shape(key: object, values: object, shown: object, /) -> None:
     if not isinstance(key, str) or not isinstance(values, Mapping):
-        raise TypeError(f'a message is a key and its values, not {(key, values)!r}')
+        raise TypeError(f'a message is a key and its values, not {shown!r}')
 
 
 def message_of(key: MessageKey, values: Mapping[str, str | int], /) -> Message:
-    _check_shape(key, values)
+    _check_shape(key, values, (key, values))
     if key in _MARKED_KEYS:
         raise TypeError(f'{key!r} has a marked part, which a message does not carry')
     _check_values(key, values)
     _sentence(SOURCE_LANGUAGE, key, values)
     return {'key': key, 'values': dict(values)}
+
+
+def message_text(language: Language, message: Message, /) -> str:
+    stored = cast('object', message)
+    row: Mapping[object, object] = cast('Mapping[object, object]', stored) if isinstance(stored, Mapping) else {}
+    _check_shape(row.get('key'), row.get('values'), message)
+    _check_values(message['key'], message['values'])
+    return _sentence(language, message['key'], message['values'])
+
+
+def _construct(key: str, /, **values: str | int) -> Message:
+    return message_of(cast('MessageKey', key), values)
+
+
+message: Final = cast(
+    '_Messages',
+    {key: partial(_construct, key) for key in WORDS[SOURCE_LANGUAGE] if key not in _MARKED_KEYS},
+)
