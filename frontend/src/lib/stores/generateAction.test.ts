@@ -58,7 +58,7 @@ const queuedJob: JobItem = {
 	status: 'queued',
 	progress: 0,
 	queue_position: 2,
-	queue_reason: 'Waiting for LoRA training on this GPU.',
+	queue_reason: 'Waiting for a voice training to finish.',
 	queue_reason_message: { key: 'jobWait.voiceTraining', values: {} }
 };
 const queuedReason = words['jobWait.voiceTraining'];

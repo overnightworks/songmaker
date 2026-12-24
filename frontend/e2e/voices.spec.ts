@@ -404,6 +404,7 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		await expect(voice.getByText(offLine)).toBeHidden();
 		await trainButton.click();
 		await expect(model).toBeDisabled();
+		await expect(voice.locator('.training-progress')).toBeFocused();
 		await expect(model).toHaveValue('sft');
 		await keepScreenshot('voice-training-locked', model);
 		await expect(voice.getByText(words['voiceDetail.waiting'], { exact: true })).toBeVisible({
@@ -449,6 +450,7 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		);
 		await keepScreenshot('voice-retrain-question', otherModel);
 		await answerRetrain(otherModel, words['voiceDetail.trainAgain']);
+		await expect(foreignVoiceCard.locator('.training-progress')).toBeFocused();
 		await expect(foreignVoiceCard.locator('.model-mode')).toHaveText('xl-turbo', {
 			timeout: 40_000
 		});
@@ -647,12 +649,15 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 			timeout: 15_000
 		});
 		await expandVoice(failedVoice.card);
-		await failedVoice.card
-			.getByRole('button', { name: words['voiceDetail.trainAgain'], exact: true })
-			.click();
+		const refusedStart = failedVoice.card.getByRole('button', {
+			name: words['voiceDetail.trainAgain'],
+			exact: true
+		});
+		await refusedStart.click();
 		await expect(failedVoice.card.locator('.training-error')).toContainText(
 			'Training queue is full'
 		);
+		await expect(refusedStart).toBeFocused();
 		await expect
 			.poll(() => readVoice(request, queuedVoiceOne.id).then((voice) => voice.status))
 			.toBe('queued');

@@ -310,12 +310,14 @@ def test_matching_worker_mode_is_recorded_when_training_completes(
     [
         (
             "turbo",
-            "Worker completed LoRA training with model mode 'turbo', expected 'sft'",
+            "The training used 'turbo' instead of 'sft'. Train the voice again.",
             "lora_mode_mismatch",
         ),
         (
             "unoffered",
-            "Worker completed LoRA training with unsupported model mode: 'unoffered'",
+            (
+                "The training used a model that is not offered: 'unoffered'. Train the voice again."
+            ),
             "lora_mode_invalid",
         ),
     ],

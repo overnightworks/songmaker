@@ -18,6 +18,8 @@
 	} from '#lib/stores/loras.ts';
 	import { addToast } from '#lib/stores/toast.ts';
 	import { Marked } from 'overnightworks-design';
+	import { tick } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import {
 		LORA_AUDIO_EXTENSIONS,
@@ -26,6 +28,7 @@
 	} from '#lib/constants/lora.ts';
 	import { formatDecimal, formatList, formatRemainingTime } from '#lib/utils/format.ts';
 	import { pageParts, pageText, messageText } from '#lib/utils/page-words.ts';
+	import { refocusIfDropped } from '#lib/utils/focus-trap.ts';
 
 	const ACTIVE_STATUS_KEYS = {
 		queued: { banner: 'voiceDetail.lockedQueued', button: 'voiceDetail.trainButtonQueued' },
@@ -46,6 +49,8 @@
 
 	let { lora }: Props = $props();
 
+	const trainingHeadingId = $props.id();
+
 	let uploading = $state(false);
 	let training = $state(false);
 	let newCaption = $state('');
@@ -63,6 +68,8 @@
 	let trainingError = $state<string | null>(null);
 	let pickedModel = $state<string | null>(null);
 	let confirmingRetrain = $state(false);
+	let trainButton = $state<HTMLButtonElement>();
+	let trainingAwaitsFocus = $state(false);
 
 	const samples = $derived([...lora.samples].sort((a, b) => a.position - b.position));
 	const active = $derived(isLoraActive(lora.status));
@@ -253,6 +260,7 @@
 			const updated = await trainLora(lora.id, selectedModel);
 			if (updated.training_job_id) {
 				fetchedTrainingJobId = updated.training_job_id;
+				trainingAwaitsFocus = true;
 				void beginTrainingJobStream(updated.training_job_id);
 			}
 			addToast(pageText('voiceDetail.queuedToast'), 'success');
@@ -264,7 +272,19 @@
 		} finally {
 			training = false;
 		}
+		if (!trainingError) return;
+		await tick();
+		refocusIfDropped(trainButton);
 	}
+
+	// The button that starts a training is disabled in that moment, which drops its focus or leaves
+	// it on a control that answers nothing, so the section showing the training takes it.
+	const takeFocusAfterStart: Attachment<HTMLElement> = (section) => {
+		if (!trainingAwaitsFocus) return;
+		trainingAwaitsFocus = false;
+		if (document.activeElement === trainButton) section.focus();
+		else refocusIfDropped(section);
+	};
 
 	// The card says what the voice says, so it reads it at once instead of at the page's next read,
 	// which is also what a read that fails here waits for.
@@ -461,9 +481,15 @@
 	</section>
 
 	{#if trainingJob || cancelled}
-		<section class="training-progress" aria-live="polite">
+		<section
+			class="training-progress"
+			aria-live="polite"
+			aria-labelledby={trainingHeadingId}
+			tabindex="-1"
+			{@attach takeFocusAfterStart}
+		>
 			<div class="training-progress-head">
-				<strong>
+				<strong id={trainingHeadingId}>
 					{pageText(waitingForWorker ? 'voiceDetail.waiting' : 'voiceDetail.training')}
 				</strong>
 				{#if !cancelled}
@@ -540,7 +566,12 @@
 				{pageText('voiceDetail.modelOff', { model: selectedModel.toUpperCase() })}
 			</p>
 		{/if}
-		<button class="train-btn" disabled={!canTrain} onclick={askOrStartTraining}>
+		<button
+			bind:this={trainButton}
+			class="train-btn"
+			disabled={!canTrain}
+			onclick={askOrStartTraining}
+		>
 			{training
 				? pageText('voiceDetail.starting')
 				: lockedStatus && !stopping
