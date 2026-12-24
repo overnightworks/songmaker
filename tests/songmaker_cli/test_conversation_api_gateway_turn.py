@@ -35,7 +35,7 @@ from support.cowriter_gateway import (
     request_in_session,
     stops,
 )
-from support.log_fields import logged_field_values
+from support.log_fields import logged_field_values, logged_text
 from support.realm import AI_GROUP
 from support.stored_sessions import end_session, reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
@@ -394,9 +394,11 @@ def test_a_database_outage_at_the_turns_group_read_fails_it_and_names_no_id_or_k
     assert [key in bound.values() for bound in lost_statements] == [True]
     assert _types(events)[-1] == "error"
     assert world.stack.gateway_requests == []
+    logged = [logged_text(record) for record in caplog.records]
     for secret in (world.stack.session_id, key):
         assert secret not in json.dumps(events)
         assert secret not in caplog.text
+        assert not any(secret in record_text for record_text in logged)
 
 
 def test_an_unset_agent_ends_the_turn_unavailable_without_a_request(world):
