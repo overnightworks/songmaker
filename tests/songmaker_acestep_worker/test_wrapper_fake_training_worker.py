@@ -214,8 +214,8 @@ def test_fake_worker_holds_a_marked_training_until_it_is_cancelled_and_stops_lat
         audio_dir=tmp_path,
         output_dir=tmp_path / "worker-output",
         control_plane_url="",
-        progress_pause_seconds=0.01,
-        cancelled_stop_seconds=1.0,
+        progress_pause_seconds=0.0,
+        cancelled_stop_seconds=5.0,
     )
     app = create_fake_training_worker_app(settings, redis=settled_fake_redis())
     headers = {INTERNAL_TOKEN_HEADER: settings.internal_token}
@@ -233,8 +233,11 @@ def test_fake_worker_holds_a_marked_training_until_it_is_cancelled_and_stops_lat
             headers=headers,
         )
         task_url = f"/tasks/{task.json()['task_id']}"
-        time.sleep(0.2)
+        deadline = time.monotonic() + 10.0
         held = client.get(task_url, headers=headers).json()
+        while held["current_epoch"] != 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+            held = client.get(task_url, headers=headers).json()
         assert client.post(f"{task_url}/cancel", headers=headers).status_code == 204
         stopping = client.get(task_url, headers=headers).json()
         events = _events(client.get(f"{task_url}/stream", headers=headers).text)
