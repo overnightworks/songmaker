@@ -35,8 +35,7 @@ pytestmark = pytest.mark.integration
 async def _the_time_limit_passes(training: HandedOverTraining, _db: sessionmaker) -> None:
     await training.followed()
     training.reach_the_time_limit()
-    with pytest.raises(TimeoutError):
-        await training.ended()
+    await training.ended()
 
 
 async def _the_person_cancels(training: HandedOverTraining, _db: sessionmaker) -> None:

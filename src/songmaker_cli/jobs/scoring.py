@@ -14,6 +14,7 @@ from songmaker_cli.db.queries.generations import (
     save_scores,
     set_generation_transcript,
 )
+from songmaker_cli.db.queries.jobs import JOB_ERROR_TOOK_TOO_LONG
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.parser import SongMeta
 from songmaker_cli.scoring.models import SongScores
@@ -117,7 +118,7 @@ def run_scoring_job(
             job_id,
             JobStatus.FAILED,
             error_message=sanitize_error(exc, job_id),
-            error_type="timeout",
+            error_type=JOB_ERROR_TOOK_TOO_LONG.error_type,
         )
     except Exception as exc:
         log.exception("scoring_job.failed", extra={"job_id": job_id})

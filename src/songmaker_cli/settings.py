@@ -37,6 +37,7 @@ from songmaker_cli.job_timing import (
     acestep_sse_read_timeout_seconds,
     generate_job_heartbeat_stale_threshold_seconds,
 )
+from songmaker_cli.job_types import JobType
 
 # The most a worker may hand music for one take. Songmaker asks ACE-Step for `audio_format:
 # "wav"` (songmaker_acestep_engine/client.py); the pinned vendor/acestep saves that with
@@ -305,6 +306,15 @@ class Settings(RedisConnectionSettings):
         if not self.token_clients:
             return frozenset()
         return frozenset(_split_token_clients(self.token_clients))
+
+    def job_time_limit_seconds(self, job_type: JobType, *, repeats: int) -> int:
+        """How long a claimed job may run: the limit of its type, once for each of its repeats."""
+        per_repeat = (
+            self.lora_training_job_timeout
+            if job_type is JobType.LORA_TRAINING
+            else self.worker_job_timeout
+        )
+        return per_repeat * repeats
 
     @model_validator(mode="after")
     def validate_job_timeout_orders(self) -> Settings:

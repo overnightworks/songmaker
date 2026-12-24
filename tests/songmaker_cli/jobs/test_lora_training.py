@@ -9,7 +9,7 @@ audit) without a real ACE-Step subprocess.
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
@@ -633,11 +633,6 @@ async def _events_without_weights(*_args, **_kwargs):
     yield ("done", {"result": {"mode": "sft", "adapter_dir": "", "num_samples": 3}})
 
 
-async def _events_of_a_cancelled_training(*_args, **_kwargs):
-    raise asyncio.CancelledError
-    yield  # unreachable
-
-
 @pytest.mark.parametrize(
     ("worker", "breaks_the_swap", "key"),
     [
@@ -653,12 +648,6 @@ async def _events_of_a_cancelled_training(*_args, **_kwargs):
             "voiceFailure.modelNotStarted",
             id="model-not-started",
         ),
-        pytest.param(
-            {"events": _events_of_a_cancelled_training},
-            False,
-            "voiceFailure.cancelled",
-            id="cancelled-or-timed-out",
-        ),
         pytest.param({}, True, "jobFailure.unexpected", id="interrupted-adapter-swap"),
     ],
 )
@@ -670,7 +659,7 @@ def test_a_failed_retraining_leaves_the_voice_ready_with_its_old_model_and_says_
     if breaks_the_swap:
         fail_the_adapter_move_into_place(monkeypatch)
 
-    with patch_worker_calls(str(temporary_dir), **worker), suppress(asyncio.CancelledError):
+    with patch_worker_calls(str(temporary_dir), **worker):
         _run(
             run_lora_training_job(
                 "job-1", seeded["lora_id"], seeded["user_id"],
@@ -781,62 +770,6 @@ def test_reconciliation_keeps_a_voice_that_sang_before_ready_and_says_the_retrai
         assert lora.status == LoraStatus.READY
         assert lora.model_mode == "turbo"
         assert lora.error_message == message["voiceFailure.crashed"]()
-
-
-def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
-    @contextmanager
-    def patches():
-        submit = AsyncMock()
-        response = MagicMock()
-        response.raise_for_status = MagicMock()
-
-        async def post(url, **kwargs):
-            response.json = MagicMock(
-                return_value={"token": "hold-token"}
-                if url.endswith("/gpu_hold/reserve")
-                else {"task_id": "t-1"},
-            )
-            return response
-
-        submit.post = AsyncMock(side_effect=post)
-        submit.__aenter__ = AsyncMock(return_value=submit)
-        submit.__aexit__ = AsyncMock(return_value=None)
-        with (
-            patch(
-                "songmaker_cli.jobs.lora_training.pick_worker",
-                AsyncMock(return_value=FakeWorker()),
-            ),
-            patch(
-                "songmaker_cli.jobs.lora_training.iterate_task_events",
-                _events_of_a_cancelled_training,
-            ),
-            patch("httpx.AsyncClient", return_value=submit),
-        ):
-            yield
-
-    with db_factory() as session:
-        get_job(session, "job-1").queue_reason_message = message["jobWait.voiceTraining"]()
-        session.commit()
-
-    with patches():
-        training = run_lora_training_job(
-            "job-1",
-            seeded["lora_id"],
-            seeded["user_id"],
-            db_factory=db_factory,
-            audio_dir=seeded["audio_dir"],
-            redis=MagicMock(), owner=an_owner("o1"),
-        )
-        with pytest.raises(asyncio.CancelledError):
-            _run(training)
-
-    with db_factory() as session:
-        lora = get_user_lora(session, seeded["lora_id"])
-        assert lora.status == LoraStatus.FAILED
-        assert lora.error_message == message["voiceFailure.cancelled"]()
-        job = get_job(session, "job-1")
-        assert job.error_message == message["voiceFailure.cancelled"]()
-        assert job.queue_reason_message is None
 
 
 def test_path_traversal_in_adapter_dir_rejected(seeded, db_factory) -> None:

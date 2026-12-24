@@ -651,9 +651,11 @@ the job to the reconciliation, which alone recovers that adapter. The work direc
 voice's and not the job's, so they go only under the voice's row lock while it still names the ended
 job and does not train (`remove_training_dirs_of_ended_voice`): a late removal never takes a newer
 training's files.
-The reconciliation still ends what no job does: a killed music worker's training, a job without a
-payload or cut before its body ran, and a voice whose end could not be written. Its tick may free a
-voice whose training is still stopping; the next training then waits for the card.
+A training cut at its time limit ends the same way, its row ended first, and its voice says that it
+took too long. The reconciliation still ends what no job does: the training of a music worker that
+was killed, or that shut down while it still trained, once the owner reaper has ended the row; a job
+without a payload or cut before its body ran; and a voice whose end could not be written. Its tick
+may free a voice whose training is still stopping; the next training then waits for the card.
 
 The voices page follows its voices by reading the list on an interval while it is visible, whether or
 not one trains, and at once when it is shown again or back online (`createPollingStore`); no resource

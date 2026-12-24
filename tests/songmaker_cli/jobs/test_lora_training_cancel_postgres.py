@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from enum import Enum, auto
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -221,8 +223,7 @@ async def _and_the_model_load_then_fails(run: _Run) -> None:
 async def _and_the_time_limit_then_passes(run: _Run) -> None:
     await _held_in_the_model_load(run)
     run.training.reach_the_time_limit()
-    with pytest.raises(TimeoutError):
-        await run.training.ended()
+    await run.training.ended()
 
 
 async def _during_the_training(run: _Run) -> None:
@@ -646,15 +647,23 @@ class _SubmitWhoseRenewalFailsInTheRecovery:
 
 @pytest.mark.parametrize("submit", list(_Submit), ids=lambda submit: submit.name.lower())
 @pytest.mark.parametrize(
-    ("cut", "raised"),
+    ("cut", "ending", "job_row", "voice_statuses", "voice_sentence"),
     [
-        pytest.param(HandedOverTraining.reach_the_time_limit, TimeoutError, id="time-limit"),
-        pytest.param(HandedOverTraining.drain_the_worker, asyncio.CancelledError, id="drain"),
+        pytest.param(
+            HandedOverTraining.reach_the_time_limit, nullcontext,
+            (JobStatus.FAILED, "timeout"), {LoraStatus.FAILED},
+            message["jobFailure.tookTooLong"](), id="time-limit",
+        ),
+        pytest.param(
+            HandedOverTraining.drain_the_worker, partial(pytest.raises, asyncio.CancelledError),
+            (JobStatus.RUNNING, None), LORA_ACTIVE_STATUSES, None, id="drain",
+        ),
     ],
 )
 def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_meanwhile(
     seeded, pg_factory, tmp_path, generation_worker_peer, monkeypatch, caplog,
-    cut: Callable[[HandedOverTraining], None], raised: type[BaseException], submit: _Submit,
+    cut: Callable[[HandedOverTraining], None], ending: Callable[[], AbstractContextManager],
+    job_row: tuple, voice_statuses: set[LoraStatus], voice_sentence, submit: _Submit,
 ) -> None:
     job_id = queued_training_job(seeded, pg_factory)
     ctx, client = web_of_the_person(seeded, pg_factory, tmp_path)
@@ -673,7 +682,7 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
                     {training.job, followed}, return_when=asyncio.FIRST_COMPLETED,
                 )
                 assert training.job in done, "the cut was swallowed: the training goes on"
-                with pytest.raises(raised):
+                with ending():
                     await training.ended()
                 await training.assert_the_card_is_free(
                     task_taken=submit is _Submit.TAKEN_AND_NEVER_ANSWERED,
@@ -688,8 +697,7 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
 
     with pg_factory() as session:
         job = get_job(session, job_id)
-        assert (job.status, job.error_type) == (JobStatus.FAILED, "timeout")
+        assert (job.status, job.error_type) == job_row
     voice = _voice(pg_factory, seeded)
-    assert (voice.status, voice.error_message) == (
-        LoraStatus.FAILED, message["voiceFailure.cancelled"](),
-    )
+    assert voice.status in voice_statuses
+    assert voice.error_message == voice_sentence

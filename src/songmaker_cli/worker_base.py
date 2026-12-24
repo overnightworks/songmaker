@@ -14,8 +14,9 @@ import logging
 import signal
 import threading
 import uuid
+from asyncio import timeout as time_limit
 from collections.abc import Awaitable, Callable, Coroutine
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, suppress
 from datetime import timedelta
 from pathlib import Path
 from typing import ClassVar, Final
@@ -27,6 +28,7 @@ from tandem import WakeChannel
 from songmaker_cli.db.database_url import connection_url_from_settings
 from songmaker_cli.db.engine import init_db
 from songmaker_cli.db.queries.jobs import (
+    JOB_ERROR_TOOK_TOO_LONG,
     claim_next_queued_job,
     get_job,
 )
@@ -39,7 +41,7 @@ from songmaker_cli.job_queue import (
     serve_queue,
 )
 from songmaker_cli.job_timing import OWNER_LEASE_REFRESH_SECONDS
-from songmaker_cli.job_types import JobStatus, JobType, WorkerLivenessSignal
+from songmaker_cli.job_types import JobFunction, JobStatus, JobType, WorkerLivenessSignal
 from songmaker_cli.jobs._runtime import update_job
 from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.settings import Settings, get_settings
@@ -127,6 +129,19 @@ def logged_cron[Result](
     return run
 
 
+async def _cut(body: asyncio.Task[None], job_id: str) -> None:
+    """Cancel the body of a cut job and wait for its end."""
+    body.add_done_callback(functools.partial(_log_error_raised_after_cut, job_id))
+    body.cancel()
+    await asyncio.wait({body})
+
+
+def _log_error_raised_after_cut(job_id: str, body: asyncio.Task[None]) -> None:
+    """The cut already decided the job's end, so its body's error is only logged."""
+    if not body.cancelled() and (error := body.exception()) is not None:
+        log.error("job.raised_after_cut", extra={"job_id": job_id}, exc_info=error)
+
+
 async def _read_status(
     status_of: Callable[[str], JobStatus | None], job_id: str, timer: StepTimer
 ) -> JobStatus | None:
@@ -145,9 +160,11 @@ async def _read_status(
 class WorkerBase:
     """Base class of the workers that claim their queue's jobs from PostgreSQL.
 
-    Subclasses set the ClassVars (service_name, queue, job_types, lease_kind) and implement
-    ``run_claimed``. The instance owns the DB engine + factory and the process's owner id: its
-    jobs carry the id from the moment they run, and its lease says the process lives.
+    Subclasses set the ClassVars (service_name, queue, job_types, lease_kind), implement
+    ``run_job`` and say in ``limit_repeats`` how often a job's time limit counts. How a claimed
+    job ends when its limit or a shutdown cuts it is decided here alone.
+    The instance owns the DB engine + factory and the process's owner id: its jobs carry the id
+    from the moment they run, and its lease says the process lives.
 
     ``run`` is the entry point of the worker's process.
     """
@@ -230,7 +247,54 @@ class WorkerBase:
         return claimed
 
     async def run_claimed(self, claimed: ClaimedJob) -> None:
+        """Run the claimed row within its time limit, writing the job's one line."""
+        run = logged_job(
+            JobFunction(claimed.job_type),
+            functools.partial(self._run_within_limit, claimed.job_type),
+            status_of=self.job_status,
+        )
+        await run(claimed.job_id, claimed.payload)
+
+    async def run_job(self, job_id: str, payload: JobPayload | None) -> None:
+        """The work of one claimed job; it writes its own result and errors to the row."""
         raise NotImplementedError
+
+    async def limit_repeats(self, payload: JobPayload | None) -> int:
+        """How often the time limit counts for a job with these arguments, at least once."""
+        return 1
+
+    async def _run_within_limit(
+        self, job_type: JobType, job_id: str, payload: JobPayload | None,
+    ) -> None:
+        """Run the job's body as a task of its own and decide how a cut one ends.
+
+        At the time limit the verdict is written first and the body cancelled after it, so the
+        body's cleanup finds an ended row and nothing it still does changes that row. A shutdown
+        cancels the body and writes nothing: the row stays for the owner reaper. A body that
+        has ended when the limit passes keeps its own outcome.
+        """
+        seconds = self._settings.job_time_limit_seconds(
+            job_type, repeats=await self.limit_repeats(payload),
+        )
+        body = asyncio.create_task(self.run_job(job_id, payload))
+        try:
+            with suppress(TimeoutError):
+                async with time_limit(seconds):
+                    await asyncio.wait({body})
+            timed_out = not body.done()
+            if timed_out:
+                log.error("job.timed_out", extra={"job_id": job_id})
+                await asyncio.to_thread(
+                    self.fail_job, job_id,
+                    JOB_ERROR_TOOK_TOO_LONG.error_message, JOB_ERROR_TOOK_TOO_LONG.error_type,
+                )
+        except BaseException:
+            await _cut(body, job_id)
+            raise
+        if timed_out:
+            await _cut(body, job_id)
+        else:
+            body.result()
 
     async def serve_queued_jobs(self) -> None:
         """Claim and run the jobs queued for this worker until cancelled."""

@@ -127,14 +127,14 @@ def ended_lines(caplog):
 
 
 class ScriptedScoringWorker(ScoringWorker):
-    """A scoring worker whose payload run is the test's own."""
+    """A scoring worker whose job run is the test's own."""
 
     def __init__(self, run=None, *, readiness_file: Path) -> None:
         super().__init__(readiness_file=readiness_file)
         self.payload_runs = 0
         self._run = run
 
-    async def _run_payload(self, job_id: str, payload) -> None:
+    async def run_job(self, job_id: str, payload) -> None:
         self.payload_runs += 1
         if self._run is not None:
             self._run(self.payload_runs)

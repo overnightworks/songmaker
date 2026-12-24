@@ -97,6 +97,8 @@ The row is the queue entry. A job's arguments live in its `jobs.payload`, commit
 
 Every process writes its owner id on the jobs it runs and holds a lease in Redis under it, renewed every five seconds and lasting fifteen. A web process fails the active jobs of an owner whose lease is gone with one restart verdict, so a crashed worker's jobs end within the lease span plus a tick, and a clean stop's within a tick. A lease it cannot read (an unreachable or freshly emptied Redis) is `unknown` and fails nothing. Queued rows stay for a replacement worker to claim.
 
+A claimed job that has to be cut ends through one owner, `WorkerBase`, which runs each job as a task of its own. At the job's time limit (the type's limit, once for each take of a generation or recording of a voice training) it first ends the row `failed` as too long (`timeout`) and then cancels the task, so the ended row refuses whatever the task still writes. A shutdown cancels a task still running after the drain and writes nothing: the row fails with the restart verdict once the worker's lease is gone. A score is the exception, since the cancel does not stop its thread, which may still write an end of its own.
+
 Stale-job recovery is one rule in one policy table (`STALE_JOB_THRESHOLDS`, `job_timing.py`), run by the web process's lifecycle loop for every job type. The loop reads each type's worker signal (`alive`, `dead` or `unknown`) from Redis and hands it to the rule; the query layer never reads Redis.
 
 - A queued job whose worker is `dead` fails once the restart grace has passed.

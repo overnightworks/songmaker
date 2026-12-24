@@ -24,6 +24,7 @@ from support.worker_settings import worker_settings
 
 import songmaker_cli.music_worker as mw_mod
 from songmaker_acestep_engine.constants import worker_state_key
+from songmaker_cli import worker_base
 from songmaker_cli.acestep_state import download_locks
 from songmaker_cli.api_models import RepaintTaskParams
 from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
@@ -49,7 +50,6 @@ pytestmark = pytest.mark.integration
 
 FOREVER_SECONDS = 3600
 RUN_WITHIN_SECONDS = 30
-RUNS_LONGER_THAN_ZERO_SECONDS = 1
 
 
 def _run(coro):
@@ -188,46 +188,18 @@ def test_a_claimed_voice_training_runs_with_its_configuration_and_target_mode(
     assert work.await_args.kwargs["target_mode"] == "turbo"
 
 
-@pytest.mark.parametrize(
-    ("payload", "own_limit", "other_limit"),
-    [
-        (A_GENERATE, "worker_job_timeout", "lora_training_job_timeout"),
-        (A_LORA_TRAINING, "lora_training_job_timeout", "worker_job_timeout"),
-    ],
-    ids=lambda value: value.job_type if hasattr(value, "job_type") else value,
-)
-def test_a_job_that_outlasts_its_own_time_limit_is_cut(
-    payload, own_limit, other_limit, readiness_file: Path, pg_factory,
-) -> None:
-    limits = {own_limit: 0, other_limit: FOREVER_SECONDS}
-    worker = _make_worker(
-        readiness_file,
-        MusicWorker(get_settings().model_copy(update=limits), readiness_file=readiness_file),
-        db_factory=pg_factory,
-    )
-
-    async def outlasts_a_zero_limit(*_args, **_kwargs) -> None:
-        await asyncio.sleep(RUNS_LONGER_THAN_ZERO_SECONDS)
-
-    running = worker.run_claimed(_claimed(payload))
-    with patch(WORK[JobType(payload.job_type)], new=outlasts_a_zero_limit), pytest.raises(
-        TimeoutError,
-    ):
-        _run(running)
-
-
 A_SEEDED_TRAINING = LoraTrainingPayload(lora_id="lora-1", user_id="user-1", target_mode="xl-sft")
 
 
 @pytest.mark.parametrize(
-    ("payload", "recordings", "limits_applied"),
+    ("payload", "recordings", "limits_applied", "limit_setting"),
     [
-        (A_GENERATE.model_copy(update={"count": 1}), 3, 1),
-        (A_GENERATE.model_copy(update={"count": 3}), 3, 3),
-        (A_MODEL_LOAD, 3, 1),
-        (A_SEEDED_TRAINING, 3, 3),
-        (A_SEEDED_TRAINING, 20, 20),
-        (A_LORA_TRAINING, 3, 1),
+        (A_GENERATE.model_copy(update={"count": 1}), 3, 1, "worker_job_timeout"),
+        (A_GENERATE.model_copy(update={"count": 3}), 3, 3, "worker_job_timeout"),
+        (A_MODEL_LOAD, 3, 1, "worker_job_timeout"),
+        (A_SEEDED_TRAINING, 3, 3, "lora_training_job_timeout"),
+        (A_SEEDED_TRAINING, 20, 20, "lora_training_job_timeout"),
+        (A_LORA_TRAINING, 3, 1, "lora_training_job_timeout"),
     ],
     ids=[
         "one take",
@@ -239,20 +211,21 @@ A_SEEDED_TRAINING = LoraTrainingPayload(lora_id="lora-1", user_id="user-1", targ
     ],
 )
 def test_the_job_time_limit_is_applied_once_per_take_or_recording(
-    payload, recordings: int, limits_applied: int, readiness_file: Path, pg_factory, tmp_path,
+    payload, recordings: int, limits_applied: int, limit_setting: str,
+    readiness_file: Path, pg_factory, tmp_path,
 ) -> None:
     _seed_voice_with(pg_factory, tmp_path, recordings)
     settings = get_settings().model_copy(update={
-        "worker_job_timeout": FOREVER_SECONDS, "lora_training_job_timeout": FOREVER_SECONDS,
+        "worker_job_timeout": FOREVER_SECONDS, "lora_training_job_timeout": 2 * FOREVER_SECONDS,
     })
     worker = _make_worker(
         readiness_file, MusicWorker(settings, readiness_file=readiness_file), db_factory=pg_factory,
     )
 
-    with patch.object(mw_mod.asyncio, "timeout", wraps=asyncio.timeout) as limit:
+    with patch.object(worker_base, "time_limit", wraps=asyncio.timeout) as limit:
         _run_claimed(worker, _claimed(payload))
 
-    limit.assert_called_once_with(limits_applied * FOREVER_SECONDS)
+    limit.assert_called_once_with(limits_applied * getattr(settings, limit_setting))
 
 
 def _seed_voice_with(db_factory, tmp_path: Path, recordings: int) -> None:

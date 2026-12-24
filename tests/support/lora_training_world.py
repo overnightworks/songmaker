@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -22,6 +22,7 @@ from support.wrapper_deps import INTERNAL_TOKEN_HEADER, gpu_hold_generation
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_worker.downloads import background_tasks
 from songmaker_acestep_worker.task_store import TaskStore
+from songmaker_cli import worker_base
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import USER_LORA_OUTPUT_DIRNAME, LoraStatus
@@ -159,6 +160,26 @@ def a_music_worker(seeded: dict, db_factory: sessionmaker[Session], redis) -> Mu
     return worker
 
 
+@contextmanager
+def captured_time_limits() -> Iterator[list[asyncio.Timeout]]:
+    """The job time limits a worker starts during the block, for a test to fire one."""
+    limits: list[asyncio.Timeout] = []
+
+    def capture(seconds: float) -> asyncio.Timeout:
+        limit = asyncio.timeout(seconds)
+        limits.append(limit)
+        return limit
+
+    with patch.object(worker_base, "time_limit", capture):
+        yield limits
+
+
+def pass_the_time_limit(limits: list[asyncio.Timeout]) -> None:
+    """Fire the one job limit ``captured_time_limits`` holds, without waiting for its seconds."""
+    (limit,) = limits
+    limit.reschedule(asyncio.get_running_loop().time())
+
+
 @dataclass
 class HandedOverTraining:
     """A voice's queued training run by the music worker, against a real worker app."""
@@ -169,7 +190,7 @@ class HandedOverTraining:
     client: TestClient
     caplog: pytest.LogCaptureFixture
     runs: asyncio.Event = field(default_factory=asyncio.Event)
-    time_limit: asyncio.Timeout | None = None
+    time_limits: list[asyncio.Timeout] = field(default_factory=list)
     job: asyncio.Task | None = None
 
     async def train_until_cancelled(self, task_store: TaskStore, task_id: str, **_: object) -> None:
@@ -199,12 +220,11 @@ class HandedOverTraining:
         worker = a_music_worker(seeded, db_factory, self.peer.redis)
         claimed = worker.claim_next_job()
         assert claimed is not None and claimed.job_id == self.job_id
-        async with asyncio.timeout(None) as self.time_limit:
+        with captured_time_limits() as self.time_limits:
             await worker.run_claimed(claimed)
 
     def reach_the_time_limit(self) -> None:
-        assert self.time_limit is not None
-        self.time_limit.reschedule(asyncio.get_running_loop().time())
+        pass_the_time_limit(self.time_limits)
 
     def drain_the_worker(self) -> None:
         """Cancel the job's task, as a stopping music worker does once its drain time is up."""
