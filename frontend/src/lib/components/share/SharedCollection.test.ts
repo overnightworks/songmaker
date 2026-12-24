@@ -570,7 +570,7 @@ describe('Shared collection scroll bar', () => {
 		{ kind: 'song', reducedMotion: false, behavior: 'smooth' },
 		{ kind: 'take', reducedMotion: false, behavior: 'smooth' }
 	] as const)(
-		'1374_rule_16 E5 reserves room and follows transport visibility for collections ($kind, reduced motion $reducedMotion)',
+		"1374_rule_16 E5 reserves room and follows transport visibility for collections and returns to the player by the reader's motion preference ($kind, reduced motion $reducedMotion)",
 		async ({ kind, reducedMotion, behavior }) => {
 			stubLayout(true, reducedMotion);
 			const observed = observeTransports();

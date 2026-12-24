@@ -147,7 +147,7 @@ export const kineticScroll: Action<HTMLElement, KineticScrollOptions> = (node, i
 		nearest.scrollIntoView({
 			inline: axis === 'x' ? 'center' : 'nearest',
 			block: axis === 'y' ? 'center' : 'nearest',
-			behavior: 'smooth'
+			behavior: preferredScrollBehavior()
 		});
 	}
 
