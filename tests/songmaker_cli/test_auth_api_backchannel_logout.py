@@ -92,7 +92,7 @@ def test_a_failing_deleting_transaction_answers_400_and_keeps_the_sessions(
     _sign_in_twice(oidc_world)
 
     def ends_the_sessions(session: Session) -> bool:
-        """False for the lock's empty pre-commit, true only in the deleting transaction."""
+        """True only in the transaction that deleted them."""
         return count_sessions(session, SUBJECT) == 0
 
     with session_commit_failure(oidc_world.factory, when=ends_the_sessions):

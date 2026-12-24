@@ -15,6 +15,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from support.postgresql import upgrade_to_head
 from support.repository_root import REPOSITORY_ROOT
+from support.stored_sessions import (
+    a_session_id,
+    count_sessions,
+    read_session,
+    reference_of,
+    store_session,
+)
 from support.web_app import (
     make_app_context,
     make_authenticated_user,
@@ -23,8 +30,8 @@ from support.web_app import (
 
 import songmaker_cli.db.queries.jobs as job_queries
 from songmaker_cli.api_models import UserLoraCreateRequest
+from songmaker_cli.auth_stores import DatabaseSessionTransaction, DatabaseSignInTransaction
 from songmaker_cli.constants import PAGE_MAX_LIMIT, LoraStatus, SongWorkKind
-from songmaker_cli.db.advisory_locks import AdvisoryLock, lock_until_transaction_ends
 from songmaker_cli.db.database_url import database_url_with_password
 from songmaker_cli.db.engine import init_db, resolve_database_url
 from songmaker_cli.db.models import (
@@ -40,7 +47,6 @@ from songmaker_cli.db.models import (
     Song,
     User,
     UserLora,
-    UserSession,
     UserSongWork,
 )
 from songmaker_cli.db.queries.activity import (
@@ -49,7 +55,6 @@ from songmaker_cli.db.queries.activity import (
     record_song_edit,
     record_song_played,
 )
-from songmaker_cli.db.queries.auth import create_session, prune_overflow_sessions
 from songmaker_cli.db.queries.jobs import (
     JobStatusUpdate,
     create_job,
@@ -502,54 +507,45 @@ def test_concurrent_lora_reconciliation_claims_one_locked_row(
 @pytest.mark.parametrize("first_operation", ["renew", "revoke"])
 def test_session_revocation_wins_over_concurrent_renewal(pg_factory, first_operation) -> None:
     """defect:#1590: either lock order ends with revocation, never resurrection."""
-    from songmaker_cli.auth_stores import DatabaseSessionRecordStore
-
     now = datetime.now(timezone.utc)
+    session_id = a_session_id()
     with pg_factory() as db:
         user = seed_user(db, "renew-revoke")
-        record = create_session(db, user.id, now + timedelta(hours=1), session_id="stored")
+        store_session(db, user.id, session_id, expires_at=now + timedelta(hours=1))
         db.commit()
-        session_id = record.id
-        db.expunge(record)
 
     competing_statement = threading.Event()
 
+    def statement_started(conn, cursor, statement, parameters, context, executemany):
+        if context.isupdate or context.isdelete:
+            competing_statement.set()
+
     def compete():
-        with pg_factory() as db:
-            db.execute(text("SET lock_timeout = '5s'"))
-            store = DatabaseSessionRecordStore(db)
-
-            def statement_started(conn, cursor, statement, parameters, context, executemany):
-                if context.isupdate or context.isdelete:
-                    competing_statement.set()
-
-            event.listen(db.connection(), "before_cursor_execute", statement_started)
+        with DatabaseSessionTransaction(pg_factory)() as sessions:
             if first_operation == "renew":
-                store.delete(session_id)
-                result = None
-            else:
-                result = store.touch(session_id, expires_at=now + timedelta(hours=2))
-            db.commit()
-            return result
+                sessions.delete(session_id)
+                return None
+            return sessions.touch(session_id, expires_at=now + timedelta(hours=2))
 
-    with ThreadPoolExecutor(max_workers=1) as executor, pg_factory() as db:
-        store = DatabaseSessionRecordStore(db)
-        if first_operation == "renew":
-            assert store.touch(session_id, expires_at=now + timedelta(hours=2)) is True
-        else:
-            store.delete(session_id)
-        future = executor.submit(compete)
+    engine = pg_factory.kw["bind"]
+    with ThreadPoolExecutor(max_workers=1) as executor:
         try:
-            assert competing_statement.wait(timeout=5), "Competing statement never started"
-            db.commit()
+            with DatabaseSessionTransaction(pg_factory)() as sessions:
+                if first_operation == "renew":
+                    assert sessions.touch(session_id, expires_at=now + timedelta(hours=2)) is True
+                else:
+                    sessions.delete(session_id)
+                event.listen(engine, "before_cursor_execute", statement_started)
+                future = executor.submit(compete)
+                assert competing_statement.wait(timeout=5), "Competing statement never started"
+            result = future.result(timeout=10)
         finally:
-            db.rollback()
-        result = future.result(timeout=10)
+            event.remove(engine, "before_cursor_execute", statement_started)
         if first_operation == "revoke":
             assert result is False
 
     with pg_factory() as db:
-        assert db.get(UserSession, session_id) is None
+        assert read_session(db, reference_of(session_id)) is None
 
 
 def test_concurrent_session_create_and_prune_respects_cap(pg_factory) -> None:
@@ -565,16 +561,15 @@ def test_concurrent_session_create_and_prune_respects_cap(pg_factory) -> None:
 
     def _create_capped_session() -> None:
         try:
-            with pg_factory() as session:
-                start.wait(timeout=10)
-                if session.new or session.dirty or session.deleted:
-                    raise RuntimeError("session unexpectedly has pending changes")
-                session.commit()
-                lock_until_transaction_ends(session, AdvisoryLock.USER_MANAGEMENT)
-                expires = datetime.now(timezone.utc) + timedelta(hours=1)
-                create_session(session, user_id, expires, session_id=str(threading.get_ident()))
-                prune_overflow_sessions(session, user_id, max_sessions)
-                session.commit()
+            start.wait(timeout=10)
+            opened_at = datetime.now(timezone.utc)
+            with DatabaseSignInTransaction(pg_factory)() as stores:
+                stores.sessions.create(
+                    user_id, session_id=a_session_id(), now=opened_at,
+                    expires_at=opened_at + timedelta(hours=1), refresh_token=None, id_token=None,
+                    account_language=None, account_theme=None,
+                )
+                stores.sessions.prune_overflow(user_id, max_sessions)
         except Exception as exc:
             errors.append(exc)
 
@@ -586,12 +581,7 @@ def test_concurrent_session_create_and_prune_respects_cap(pg_factory) -> None:
 
     assert not errors, f"Errors during concurrent session cap: {errors}"
     with pg_factory() as session:
-        remaining = (
-            session.query(UserSession)
-            .filter(UserSession.user_id == user_id)
-            .all()
-        )
-        assert len(remaining) == max_sessions
+        assert count_sessions(session, user_id) == max_sessions
 
 
 def test_concurrent_first_resource_event_allocations(pg_factory) -> None:
@@ -797,7 +787,7 @@ def test_alembic_migrations_on_postgresql(empty_postgresql_url: URL) -> None:
         "scores",
         "ratings",
         "jobs",
-        "user_sessions",
+        "sessions",
         "audit_log",
         "generation_presets",
         "resource_event_cursors",

@@ -14,6 +14,7 @@ from redis.asyncio import Redis as AsyncRedis
 from redis.exceptions import RedisError
 from sqlalchemy.orm import Session
 from tandem import Client, Lapse, Liveness, Locks, Roster, StoreError
+from webauth.postgres import delete_expired
 
 from songmaker_cli.acestep_state import decode_redis_text, remove_admissions_of_ended_jobs
 from songmaker_cli.app_context import AppContext
@@ -24,6 +25,7 @@ from songmaker_cli.constants import (
     RESOURCE_EVENT_RETENTION_DAYS,
 )
 from songmaker_cli.cover_runner import reconcile_reaped_cover_jobs
+from songmaker_cli.db.models import sessions_table
 from songmaker_cli.db.queries.generations import (
     list_scored_generation_ids,
     list_unscored_generation_ids,
@@ -537,10 +539,8 @@ async def owner_gone_reaper_loop(app: FastAPI) -> None:
 
 def cleanup_sessions(ctx: AppContext) -> int:
     """Commit expired-session removal without changing surviving sessions."""
-    from songmaker_cli.db.queries.auth import delete_expired_sessions
-
     with ctx.db() as db:
-        purged = delete_expired_sessions(db)
+        purged = delete_expired(db.connection(), sessions_table, utcnow())
         db.commit()
     return purged
 
