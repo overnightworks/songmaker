@@ -20,7 +20,10 @@ import {
 import { tick, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { deleteVersion, fetchVersions, updateSong } from '#lib/api/client.ts';
+import { deleteVersion, fetchSong, fetchVersions, updateSong } from '#lib/api/client.ts';
+import { ApiError, NetworkError } from '#lib/api/fetch.ts';
+import type { SongItem } from '#lib/api/types.ts';
+import { reportResourceStreamReachable } from '#lib/stores/connectivity.ts';
 import { addToast, addUndoToast } from '#lib/stores/toast.ts';
 import { songList } from '#lib/stores/libraryData.ts';
 import {
@@ -530,6 +533,122 @@ describe.each([false, true])('SongDetailView loading a version, phone layout %s'
 				words['versions.name']({ number: '2' }),
 				words['versions.name']({ number: '1' })
 			]);
+		}
+	);
+
+	function takesOfV1Arrived() {
+		return song({
+			...editableSongDefaults(),
+			generation_count: 1,
+			generations: [generation({ ...sourceRecipeDefaults(), is_picked: true })]
+		});
+	}
+
+	const TAKES_HELD_BACK = [
+		{
+			takes: 'are still loading',
+			rowSays: words['takesList.loading'],
+			holdBack(): () => void {
+				const request = Promise.withResolvers<SongItem>();
+				vi.mocked(fetchSong).mockReturnValueOnce(request.promise);
+				return () => request.resolve(takesOfV1Arrived());
+			}
+		},
+		{
+			takes: 'wait for the network',
+			rowSays: words['takesList.loading'],
+			holdBack(): () => void {
+				reportResourceStreamReachable(false);
+				vi.mocked(fetchSong).mockRejectedValueOnce(
+					new NetworkError('/api/songs/s1', new TypeError('Failed to fetch'))
+				);
+				return () => {
+					vi.mocked(fetchSong).mockResolvedValueOnce(takesOfV1Arrived());
+					reportResourceStreamReachable(true);
+				};
+			}
+		},
+		{
+			takes: 'failed to load',
+			rowSays: words['takesList.error'],
+			holdBack(): () => void {
+				vi.mocked(fetchSong).mockRejectedValueOnce(
+					new ApiError(503, 'Takes are resting', '/api/songs/s1')
+				);
+				return () => {
+					vi.mocked(fetchSong).mockResolvedValueOnce(takesOfV1Arrived());
+					reportResourceStreamReachable(false);
+					reportResourceStreamReachable(true);
+				};
+			}
+		}
+	];
+
+	function versionRowTakes(): string[] {
+		return Array.from(
+			versionsSheet()?.querySelectorAll('.version-takes') ?? [],
+			(el) => el.textContent ?? ''
+		);
+	}
+
+	async function openVersionsWithTakesHeldBack(holdBack: () => () => void): Promise<() => void> {
+		const arrive = holdBack();
+		songList.set([song({ ...editableSongDefaults(), generation_count: 1, generations: [] })]);
+		const target = await renderView();
+		await vi.waitFor(() => expect(get(versions)).toHaveLength(2));
+		await toggleVersionsChip(target);
+		return arrive;
+	}
+
+	it.each(TAKES_HELD_BACK)(
+		'no version can be deleted while the takes $takes; the open sheet counts them once they are there',
+		async ({ rowSays, holdBack }) => {
+			const arrive = await openVersionsWithTakesHeldBack(holdBack);
+			const deleteV1 = () => {
+				const button = versionsSheet()?.querySelector<HTMLButtonElement>(
+					`button[aria-label="${words['versions.deleteName']({ number: '1' })}"]`
+				);
+				if (!button) throw new Error('Expected the delete on the v1 row');
+				return button;
+			};
+			await vi.waitFor(() => expect(versionRowTakes()[1]).toContain(rowSays));
+			expect(versionRowTakes().join()).not.toContain(words['versions.noTakes']);
+			expect(deleteV1().getAttribute('aria-disabled')).toBe('true');
+			deleteV1().focus();
+			deleteV1().click();
+			await tick();
+			expect(deleteConfirm()).toBeNull();
+
+			arrive();
+
+			await vi.waitFor(() => expect(versionRowTakes()[1]).toContain(words['versions.takes'](1)));
+			expect(deleteV1().getAttribute('aria-disabled')).toBe('false');
+			expect(document.activeElement).toBe(deleteV1());
+			deleteV1().click();
+			await tick();
+			const dialog = deleteConfirm();
+			if (!dialog) throw new Error('Expected the version delete confirm');
+			expect(confirmLines(dialog)).toEqual([
+				words['versions.deleteTitleTakes'](1, { number: '1' }),
+				words['versions.deletePick'](1)
+			]);
+		}
+	);
+
+	it.each(TAKES_HELD_BACK)(
+		'a version still loads as the draft while the takes $takes',
+		async ({ rowSays, holdBack }) => {
+			const arrive = await openVersionsWithTakesHeldBack(holdBack);
+			await vi.waitFor(() => expect(versionRowTakes()[1]).toContain(rowSays));
+
+			versionRowButton(1).click();
+			await settleRender();
+
+			expect(get(editLyrics)).toBe('first draft');
+			expect(versionsSheet()).toBeNull();
+			// A request left open would be joined by the next test's load of this song.
+			arrive();
+			await settleRender();
 		}
 	);
 

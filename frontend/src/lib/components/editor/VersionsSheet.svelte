@@ -14,16 +14,18 @@
 	import { isSungLine } from '#lib/utils/lyrics-align.ts';
 	import type { SongItem, VersionItem } from '#lib/api/types.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
+	import { songTakesLoaded, type TakesLoadStatus } from '#lib/utils/playable.ts';
 	import { takeVersion } from '#lib/constants/now-playing.ts';
 	import Icon from '../Icon.svelte';
 
 	interface Props {
 		song: SongItem;
+		takesStatus: TakesLoadStatus;
 		/** Loads the version as the draft; answers whether it loaded, the sheet closing only then. */
 		onload: (versionId: string) => Promise<boolean>;
 	}
 
-	let { song, onload }: Props = $props();
+	let { song, takesStatus, onload }: Props = $props();
 
 	interface VersionTakes {
 		count: number;
@@ -32,7 +34,8 @@
 
 	interface VersionRow {
 		version: VersionItem;
-		takes: VersionTakes;
+		/** Null until the song's takes are loaded: no row may count or delete them before. */
+		takes: VersionTakes | null;
 		when: string;
 		firstLine: string;
 	}
@@ -73,11 +76,11 @@
 	}
 
 	const rows = $derived.by((): VersionRow[] => {
-		const takes = takesByVersion();
+		const takes = songTakesLoaded(song) ? takesByVersion() : null;
 		const now = new Date();
 		return $versions.map((version) => ({
 			version,
-			takes: takes[version.version_number] ?? NO_TAKES,
+			takes: takes && (takes[version.version_number] ?? NO_TAKES),
 			when: activityTimeLabel(version.created_at, now),
 			firstLine:
 				version.lyrics.split('\n').find(isSungLine)?.trim() ?? pageText('versions.noLyrics')
@@ -126,6 +129,7 @@
 	}
 
 	function askToDelete(row: VersionRow): void {
+		if (!row.takes) return;
 		versionDeleteRequest.set({
 			songId: song.id,
 			version: row.version,
@@ -210,11 +214,17 @@
 									</span>
 									<span class="version-lines">
 										<span class="version-takes">
-											{row.takes.count === 0
-												? pageText('versions.noTakes')
-												: pageText('versions.takes', row.takes.count)}
-											{#if row.takes.holdsPick}
-												· ★ {pageText('versions.picked')}
+											{#if row.takes}
+												{row.takes.count === 0
+													? pageText('versions.noTakes')
+													: pageText('versions.takes', row.takes.count)}
+												{#if row.takes.holdsPick}
+													· ★ {pageText('versions.picked')}
+												{/if}
+											{:else}
+												{takesStatus === 'error'
+													? pageText('takesList.error')
+													: pageText('takesList.loading')}
 											{/if}
 											{#if isCurrent}<span class="version-current">
 													{pageText('versions.current')}
@@ -229,6 +239,7 @@
 									type="button"
 									class="version-delete"
 									data-hitbox="frequent"
+									aria-disabled={!row.takes}
 									aria-label={pageText('versions.deleteName', {
 										number: String(row.version.version_number)
 									})}
@@ -396,6 +407,13 @@
 		color: var(--accent);
 	}
 
+	/* Waiting for the takes: aria-disabled, so a focused button keeps the focus. */
+	.version-delete[aria-disabled='true'] {
+		color: var(--text-subtle);
+		opacity: 0.4;
+		cursor: default;
+	}
+
 	.version-number {
 		flex: none;
 		width: 2.1rem;
@@ -415,18 +433,14 @@
 		gap: 0.1rem;
 	}
 
-	.version-takes,
-	.version-meta {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
 	.version-takes {
 		font-size: 0.86rem;
 	}
 
 	.version-meta {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font-size: 0.74rem;
 		color: var(--text-subtle);
 	}

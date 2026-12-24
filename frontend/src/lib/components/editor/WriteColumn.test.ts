@@ -31,7 +31,9 @@ afterEach(async () => {
 async function render() {
 	const target = document.createElement('div');
 	document.body.append(target);
-	mounted.push(mount(WriteColumn, { target, props: { song: song(draftSongDefaults()) } }));
+	mounted.push(
+		mount(WriteColumn, { target, props: { song: song(draftSongDefaults()), takesStatus: 'ready' } })
+	);
 	await tick();
 	await Promise.resolve();
 	await tick();

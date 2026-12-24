@@ -9,6 +9,7 @@
 	import { getGenerationActions } from '#lib/contexts/generation-actions.ts';
 	import type { SongItem } from '#lib/api/types.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
+	import type { TakesLoadStatus } from '#lib/utils/playable.ts';
 	import Icon from '../Icon.svelte';
 	import GrowingTextarea from './GrowingTextarea.svelte';
 	import RecipeLine from './RecipeLine.svelte';
@@ -16,9 +17,10 @@
 
 	interface Props {
 		song: SongItem;
+		takesStatus: TakesLoadStatus;
 	}
 
-	let { song }: Props = $props();
+	let { song, takesStatus }: Props = $props();
 
 	const lyricsFieldId = $props.id();
 	const generationActions = getGenerationActions();
@@ -37,7 +39,7 @@
 	<div class="edit-field">
 		<span>
 			<label for={lyricsFieldId}>{pageText('writeColumn.lyrics')}</label>
-			<VersionsSheet {song} onload={loadVersion} />
+			<VersionsSheet {song} {takesStatus} onload={loadVersion} />
 		</span>
 		{@render loadedFromHint()}
 		<GrowingTextarea

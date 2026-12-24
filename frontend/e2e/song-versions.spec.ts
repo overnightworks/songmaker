@@ -6,7 +6,8 @@
 // in Now Playing loads a version the same way, and imported takes say they
 // have no version (issue #1273, #1245 rules 7-8). A version is deleted from
 // its row in the sheet, behind a confirm that names its takes and the album
-// pick among them (issue #1284, #1245 rule 10). A draft equal to a saved
+// pick among them (issue #1284, #1245 rule 10); until the song's takes are
+// there, a row says they load and offers no delete. A draft equal to a saved
 // version loads the next one without asking, tapping the version the draft
 // already holds changes nothing and keeps its Undo, the delete confirm says an
 // unsaved draft goes too, and the sheet stands over the whole page: the
@@ -751,6 +752,34 @@ test.describe('the versions of a song', () => {
 		await showTakes(page);
 		await expect(page.getByText(words['takesList.currentHead'](1, { number: '2' }))).toBeVisible();
 		await expect(takeGroup(page, song.v1, 1)).toHaveCount(0);
+	});
+
+	test('while the song is held back v1 says its takes load and cannot be deleted; once they arrive the open sheet asks with its take and the album pick', async ({
+		page
+	}, testInfo) => {
+		const song = await seedTwoVersions(page, testInfo);
+		await pickTheTakeOf(page, song.songId, 1);
+		let release = (): void => {};
+		const released = new Promise<void>((resolve) => (release = resolve));
+		await page.route(new RegExp(`/api/songs/${song.songId}$`), async (route) => {
+			await released;
+			await route.continue();
+		});
+		await openSongEditor(page, song);
+
+		await versionChip(page).click();
+		const deleteV1 = versionsSheet(page).getByRole('button', { name: deleteName(1), exact: true });
+		await expect(versionRow(page, 1)).toContainText(words['takesList.loading']);
+		await expect(versionRow(page, 1)).not.toContainText(words['versions.noTakes']);
+		await expect(deleteV1).toBeDisabled();
+
+		release();
+		await expect(versionRow(page, 1)).toContainText(words['versions.takes'](1));
+		await deleteV1.click();
+		const confirm = page.getByRole('dialog', { name: deleteTitle(1) });
+		await expect(confirm.getByRole('listitem')).toHaveText([words['versions.deletePick'](1)]);
+		await confirm.getByRole('button', { name: words['dialog.cancel'] }).click();
+		await expect(confirm).toBeHidden();
 	});
 
 	test('the delete confirm over an unsaved draft says the draft goes too, and Cancel keeps it', async ({
