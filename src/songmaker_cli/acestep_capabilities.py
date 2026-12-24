@@ -13,6 +13,8 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from songmaker_cli.constants import DEFAULT_MAX_INFERENCE_STEPS
+
 
 class ParamSupport(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -68,7 +70,7 @@ class AceStepProfile(BaseModel):
 
     def max_inference_steps(self) -> int:
         upper = self.inference_steps.max
-        return int(upper) if upper is not None else 200
+        return int(upper) if upper is not None else DEFAULT_MAX_INFERENCE_STEPS
 
 
 GUIDANCE_SCALE_NOTE: Final = "Honored when guidance_scale > 1.0."
