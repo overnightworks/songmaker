@@ -25,8 +25,7 @@ from agents.config import AgentConfig, ChatGateway
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import event, text
 from support.cowriter_gateway import (
     CowriterStack,
     agent_config,
@@ -43,7 +42,6 @@ from support.web_app import make_authenticated_user, make_router_app, make_route
 from webauth.testing import SignedInSession
 
 from songmaker_cli.agent.tools import cowriter_hand_tools
-from songmaker_cli.auth_stores import DatabaseStoredKeyTransaction
 from songmaker_cli.db.models import (
     Album,
     ChatMessage,
@@ -365,23 +363,38 @@ def test_the_issuer_being_down_ends_the_turn_unavailable_and_no_request_leaves(w
 
 
 def test_a_database_outage_at_the_turns_group_read_fails_it_and_names_no_id_or_key(
-    world, monkeypatch, caplog, refused_port,
+    world, caplog,
 ):
-    from songmaker_cli.agent import backend
+    engine = world.factory.kw["bind"]
+    renewals: list[str] = []
+    lost_statements: list[dict] = []
 
-    served = world.factory.kw["bind"].url
-    unreachable = sessionmaker(create_engine(served.set(host="127.0.0.1", port=refused_port)))
-    monkeypatch.setattr(
-        backend, "DatabaseStoredKeyTransaction",
-        lambda _factory: DatabaseStoredKeyTransaction(unreachable),
-    )
+    def lose_the_connection_at_the_group_read(
+        conn, cursor, statement, parameters, context, executemany,
+    ):
+        if statement.startswith("UPDATE sessions"):
+            renewals.append(statement)
+        # The first read of the session after the gate renewed it is the turn's group read.
+        elif renewals and not lost_statements and statement.startswith("SELECT sessions."):
+            lost_statements.append(parameters)
+            with engine.connect() as other:
+                other.execute(
+                    text("SELECT pg_terminate_backend(:backend, 5000)"),
+                    {"backend": conn.connection.driver_connection.info.backend_pid},
+                )
+
     caplog.set_level(logging.DEBUG)
+    event.listen(engine, "before_cursor_execute", lose_the_connection_at_the_group_read)
+    try:
+        events = world.turn()
+    finally:
+        event.remove(engine, "before_cursor_execute", lose_the_connection_at_the_group_read)
 
-    events = world.turn()
-
+    key = reference_of(world.stack.session_id)
+    assert [key in bound.values() for bound in lost_statements] == [True]
     assert _types(events)[-1] == "error"
     assert world.stack.gateway_requests == []
-    for secret in (world.stack.session_id, reference_of(world.stack.session_id)):
+    for secret in (world.stack.session_id, key):
         assert secret not in json.dumps(events)
         assert secret not in caplog.text
 
