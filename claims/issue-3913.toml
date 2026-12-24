@@ -1,8 +1,0 @@
-claim_id = "2d9fba5559454029a04355bb7a41caca"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "c6baaf18e931250e967648aff283f5f8c5f11b23"
-branch = "claude/issue-3913-songmaker-s-sessions-live-in-webauth-s-p"
-scope = ["docs/architecture.md", "docs/security.md", "docs/testing.md", "frontend/e2e/support/seed_sessions.py", "quality/baseline.toml", "scripts/check_type_findings.txt", "src/songmaker_cli", "tests"]
-opened_commit = "cfcd37194b4399800e8b23e0c561b8fcd4577826"
-whole_reason = "The table, its adapter and every reader switch in one revision; two stores side by side would keep raw ids and need a double write nobody reads."
