@@ -30,7 +30,7 @@ from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_payloads import LoraTrainingPayload
-from songmaker_cli.job_types import JobStatus, JobType
+from songmaker_cli.job_types import JobType
 from songmaker_cli.jobs import lora_training
 from songmaker_cli.music_worker import MusicWorker
 
@@ -205,6 +205,11 @@ class HandedOverTraining:
     def reach_the_time_limit(self) -> None:
         assert self.time_limit is not None
         self.time_limit.reschedule(asyncio.get_running_loop().time())
+
+    def drain_the_worker(self) -> None:
+        """Cancel the job's task, as a stopping music worker does once its drain time is up."""
+        assert self.job is not None
+        self.job.cancel()
 
     async def cancel_as_the_person(self) -> None:
         response = await asyncio.to_thread(self.client.post, f"/api/jobs/{self.job_id}/cancel")

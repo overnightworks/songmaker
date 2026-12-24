@@ -537,17 +537,6 @@ def test_a_cancel_that_meets_a_failing_end_leaves_the_new_adapter_to_the_reconci
     assert (voice_dir / USER_LORA_OUTPUT_DIRNAME / LOKR_WEIGHTS_FILENAME).exists()
 
 
-async def _the_time_limit_passes(training: HandedOverTraining) -> type[BaseException]:
-    training.reach_the_time_limit()
-    return TimeoutError
-
-
-async def _the_worker_drains(training: HandedOverTraining) -> type[BaseException]:
-    assert training.job is not None
-    training.job.cancel()
-    return asyncio.CancelledError
-
-
 @dataclass
 class _SubmitWhoseRenewalFailsInTheRecovery:
     """A worker that starts the training but never answers the submit, and whose next renewal
@@ -595,15 +584,15 @@ class _SubmitWhoseRenewalFailsInTheRecovery:
 
 
 @pytest.mark.parametrize(
-    "cut",
+    ("cut", "raised"),
     [
-        pytest.param(_the_time_limit_passes, id="time-limit"),
-        pytest.param(_the_worker_drains, id="drain"),
+        pytest.param(HandedOverTraining.reach_the_time_limit, TimeoutError, id="time-limit"),
+        pytest.param(HandedOverTraining.drain_the_worker, asyncio.CancelledError, id="drain"),
     ],
 )
 def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_meanwhile(
     seeded, pg_factory, tmp_path, generation_worker_peer, monkeypatch, caplog,
-    cut: Callable[[HandedOverTraining], Awaitable[type[BaseException]]],
+    cut: Callable[[HandedOverTraining], None], raised: type[BaseException],
 ) -> None:
     job_id = queued_training_job(seeded, pg_factory)
     ctx, client = web_of_the_person(seeded, pg_factory, tmp_path)
@@ -617,7 +606,7 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
             followed = asyncio.create_task(peer.stream_requested.wait())
             try:
                 await worker.submitted.wait()
-                raised = await cut(training)
+                cut(training)
                 done, _ = await asyncio.wait(
                     {training.job, followed}, return_when=asyncio.FIRST_COMPLETED,
                 )
