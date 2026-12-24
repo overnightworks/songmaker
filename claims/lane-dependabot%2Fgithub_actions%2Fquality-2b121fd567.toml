@@ -1,8 +1,0 @@
-claim_id = "38155429281d4431a02f13812075c4f9"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "b5270d478fa17899bc149cb01235575c074f810d"
-branch = "dependabot/github_actions/quality-2b121fd567"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
-opened_commit = "df265ba7b4ca9599bc44e6fbff5935c2f2bd09a3"
-whole_reason = "One dependency update moves together."
