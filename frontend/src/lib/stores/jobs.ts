@@ -15,6 +15,7 @@ import {
 } from '#lib/api/client.ts';
 import { ApiError, isNotFound } from '#lib/api/fetch.ts';
 import { openJobEventStream } from '#lib/api/jobs.ts';
+import { GENERATION_UNAVAILABLE_ERROR_TYPE } from '#lib/api/types.ts';
 import { offline } from '#lib/stores/connectivity.ts';
 import { requestSongRefresh } from '#lib/stores/resourceSync.ts';
 import {
@@ -133,8 +134,6 @@ export function resetGenerationFailuresForTests(): void {
 	generationFailures.set({});
 	hydrationEpoch.clear();
 }
-
-const GENERATION_UNAVAILABLE_ERROR_TYPE = 'generation_unavailable';
 
 type PartialFields = Pick<JobStatus, 'error_message' | 'completed_takes' | 'take_count'>;
 type FailureFields = Pick<JobStatus, 'error_message' | 'error_type'> &
