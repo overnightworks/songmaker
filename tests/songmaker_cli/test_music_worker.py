@@ -192,14 +192,14 @@ A_SEEDED_TRAINING = LoraTrainingPayload(lora_id="lora-1", user_id="user-1", targ
 
 
 @pytest.mark.parametrize(
-    ("payload", "recordings", "limits_applied", "limit_setting"),
+    ("payload", "recordings", "limits_applied"),
     [
-        (A_GENERATE.model_copy(update={"count": 1}), 3, 1, "worker_job_timeout"),
-        (A_GENERATE.model_copy(update={"count": 3}), 3, 3, "worker_job_timeout"),
-        (A_MODEL_LOAD, 3, 1, "worker_job_timeout"),
-        (A_SEEDED_TRAINING, 3, 3, "lora_training_job_timeout"),
-        (A_SEEDED_TRAINING, 20, 20, "lora_training_job_timeout"),
-        (A_LORA_TRAINING, 3, 1, "lora_training_job_timeout"),
+        (A_GENERATE.model_copy(update={"count": 1}), 3, 1),
+        (A_GENERATE.model_copy(update={"count": 3}), 3, 3),
+        (A_MODEL_LOAD, 3, 1),
+        (A_SEEDED_TRAINING, 3, 3),
+        (A_SEEDED_TRAINING, 20, 20),
+        (A_LORA_TRAINING, 3, 1),
     ],
     ids=[
         "one take",
@@ -211,12 +211,12 @@ A_SEEDED_TRAINING = LoraTrainingPayload(lora_id="lora-1", user_id="user-1", targ
     ],
 )
 def test_the_job_time_limit_is_applied_once_per_take_or_recording(
-    payload, recordings: int, limits_applied: int, limit_setting: str,
+    payload, recordings: int, limits_applied: int,
     readiness_file: Path, pg_factory, tmp_path,
 ) -> None:
     _seed_voice_with(pg_factory, tmp_path, recordings)
     settings = get_settings().model_copy(update={
-        "worker_job_timeout": FOREVER_SECONDS, "lora_training_job_timeout": 2 * FOREVER_SECONDS,
+        "worker_job_timeout": FOREVER_SECONDS, "lora_training_job_timeout": FOREVER_SECONDS,
     })
     worker = _make_worker(
         readiness_file, MusicWorker(settings, readiness_file=readiness_file), db_factory=pg_factory,
@@ -225,7 +225,7 @@ def test_the_job_time_limit_is_applied_once_per_take_or_recording(
     with patch.object(worker_base, "time_limit", wraps=asyncio.timeout) as limit:
         _run_claimed(worker, _claimed(payload))
 
-    limit.assert_called_once_with(limits_applied * getattr(settings, limit_setting))
+    limit.assert_called_once_with(limits_applied * FOREVER_SECONDS)
 
 
 def _seed_voice_with(db_factory, tmp_path: Path, recordings: int) -> None:

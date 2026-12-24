@@ -106,17 +106,17 @@ def test_rejects_an_invalid_lora_training_timeout_order(
 
 
 @pytest.mark.parametrize(
-    ("job_type", "repeats", "limit_setting"),
+    ("job_type", "repeats", "seconds"),
     [
-        (JobType.GENERATE, 3, "worker_job_timeout"),
-        (JobType.LORA_TRAINING, 20, "lora_training_job_timeout"),
-        (JobType.SCORE, 1, "worker_job_timeout"),
-        (JobType.LOAD_MODEL_ON_WORKER, 1, "worker_job_timeout"),
-        (JobType.DOWNLOAD_MODEL_ON_WORKER, 1, "worker_job_timeout"),
+        (JobType.GENERATE, 3, 3000),
+        (JobType.LORA_TRAINING, 20, 140000),
+        (JobType.SCORE, 1, 1000),
+        (JobType.LOAD_MODEL_ON_WORKER, 1, 1000),
+        (JobType.DOWNLOAD_MODEL_ON_WORKER, 1, 1000),
     ],
 )
 def test_a_jobs_time_limit_is_the_limit_of_its_type_once_per_repeat(
-    job_type: JobType, repeats: int, limit_setting: str,
+    job_type: JobType, repeats: int, seconds: int,
 ) -> None:
     settings = Settings(
         **_required_settings(), worker_job_timeout=1000, lora_training_job_timeout=7000,
@@ -124,7 +124,7 @@ def test_a_jobs_time_limit_is_the_limit_of_its_type_once_per_repeat(
 
     limit = settings.job_time_limit_seconds(job_type, repeats=repeats)
 
-    assert limit == repeats * getattr(settings, limit_setting)
+    assert limit == seconds
 
 
 def test_voice_capacity_defaults_are_configured() -> None:

@@ -74,7 +74,7 @@ async def _the_worker_shuts_down(job: asyncio.Task, _limits: list[asyncio.Timeou
 
 def _every_cut(*extra: tuple[object, object]):
     """Both cuts, each with what ``extra`` says it expects: first the limit, then the shutdown."""
-    limit_expects, shutdown_expects = zip(*extra, strict=True) if extra else ((), ())
+    limit_expects, shutdown_expects = zip(*extra, strict=True)
     return [
         pytest.param(_the_limit_passes, *limit_expects, id="time-limit"),
         pytest.param(_the_worker_shuts_down, *shutdown_expects, id="shutdown"),
