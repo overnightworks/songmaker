@@ -1,4 +1,6 @@
 import type { Action } from 'svelte/action';
+import { REDUCED_MOTION_MEDIA } from '#lib/constants/media.ts';
+import { preferredScrollBehavior } from '#lib/utils/motion.ts';
 
 type KineticScrollAxis = 'x' | 'y';
 
@@ -7,7 +9,6 @@ interface KineticScrollOptions {
 	onOpen?: (item: HTMLElement) => void;
 }
 
-const REDUCED_MOTION_MEDIA_QUERY = '(prefers-reduced-motion: reduce)';
 const FRICTION_PER_FRAME = 0.94;
 const FRAME_MS = 1000 / 60;
 // Below this the row would still be technically "animating" (a click would only
@@ -39,7 +40,7 @@ function readReducedMotion(): { matches: boolean } & Pick<
 	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
 		return { matches: false, addEventListener: () => {}, removeEventListener: () => {} };
 	}
-	return window.matchMedia(REDUCED_MOTION_MEDIA_QUERY);
+	return window.matchMedia(REDUCED_MOTION_MEDIA);
 }
 
 /**
@@ -107,7 +108,7 @@ export const kineticScroll: Action<HTMLElement, KineticScrollOptions> = (node, i
 		item.scrollIntoView({
 			inline: axis === 'x' ? 'center' : 'nearest',
 			block: axis === 'y' ? 'center' : 'nearest',
-			behavior: reducedMotion.matches ? 'auto' : 'smooth'
+			behavior: preferredScrollBehavior()
 		});
 	}
 
@@ -146,7 +147,7 @@ export const kineticScroll: Action<HTMLElement, KineticScrollOptions> = (node, i
 		nearest.scrollIntoView({
 			inline: axis === 'x' ? 'center' : 'nearest',
 			block: axis === 'y' ? 'center' : 'nearest',
-			behavior: 'smooth'
+			behavior: preferredScrollBehavior()
 		});
 	}
 
