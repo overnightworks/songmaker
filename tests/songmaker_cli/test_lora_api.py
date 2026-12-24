@@ -1040,7 +1040,7 @@ def test_train_refuses_a_missing_or_unknown_model_and_queues_nothing(
 def test_every_model_songmaker_offers_can_be_picked_for_a_training(
     client_and_ctx: tuple[TestClient, AppContext], model: str,
 ) -> None:
-    """Switched off or not, the picked model is the one queued."""
+    """Spec: REQ-MODEL-02 -- switched off or not, the picked model is the one queued."""
     client, ctx = client_and_ctx
     lora_id = _seed_trainable_lora(ctx)
     with ctx.db() as session:
