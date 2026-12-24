@@ -5,7 +5,14 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
 import { words } from '../src/lib/words/en';
 import { openSearchSheet } from './phone-search';
-import { FlowGuard, HOME_PATH, nameStartingWith, ONLY_IN_SHELL, type Shell } from './helpers';
+import {
+	expectAddressUsable,
+	FlowGuard,
+	HOME_PATH,
+	nameStartingWith,
+	ONLY_IN_SHELL,
+	type Shell
+} from './helpers';
 import {
 	archiveOwnedAlbum,
 	BASE_URL,
@@ -128,6 +135,7 @@ async function openSongAs(
 	await page.goto(HOME_PATH);
 	await page.goto(`/album/${albumId}/${song.slug}`);
 	await expect(page.getByRole('heading', { name: SONG_TITLE, exact: true })).toBeVisible();
+	await expectAddressUsable(page);
 	const lyrics = page.getByRole('textbox', { name: new RegExp(`^${words['writeColumn.lyrics']}`) });
 	await expect(lyrics).toBeEnabled();
 	await expect(lyrics).toHaveValue(SAVED_LYRICS);
@@ -180,6 +188,7 @@ for (const shell of ['desktop', 'mobile'] as const) {
 				name: new RegExp(`^${words['writeColumn.lyrics']}`)
 			});
 			await lyrics.fill(DRAFT_LYRICS);
+			await expect(lyrics).toHaveValue(DRAFT_LYRICS);
 			const otherTitle = await titleOf(person, otherId);
 
 			const menu = await openPicker(page);

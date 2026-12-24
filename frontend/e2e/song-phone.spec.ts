@@ -11,6 +11,7 @@ import { words } from '../src/lib/words/en';
 import { takeVersion, type TakeVersion } from '../src/lib/constants/now-playing';
 import {
 	boundingBoxes,
+	expectAddressUsable,
 	containing,
 	BACK_BUTTON_NAME,
 	FlowGuard,
@@ -592,7 +593,7 @@ test.describe('song page at phone width', () => {
 					});
 					await expect(coldLyrics).toHaveValue(savedLyrics);
 					expect(await cold.evaluate(() => Reflect.get(window, 'phoneTabAttachments'))).toEqual([]);
-					await expect(cold.locator('.workspace-wrapper')).not.toHaveAttribute('inert');
+					await expectAddressUsable(cold);
 					await coldLyrics.fill(UNSAVED_DRAFT_LINE);
 					await expect(coldLyrics).toHaveValue(UNSAVED_DRAFT_LINE);
 					const readHistoryIndex = () =>
