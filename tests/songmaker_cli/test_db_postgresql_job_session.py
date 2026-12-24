@@ -149,15 +149,17 @@ def test_a_session_renews_while_a_cover_admission_is_still_uncommitted(
     bounded = create_engine(postgresql_url, connect_args={"options": "-c lock_timeout=300ms"})
     extra_factory = sessionmaker(bounded)
 
-    with pg_factory() as admitting:
-        request_cover_suggestions(
-            admitting, "pg-album", make_authenticated_user("asker"),
-            session_key=reference_of(asking_id),
-        )
-        with DatabaseSessionTransaction(extra_factory)() as sessions:
-            assert sessions.touch(asking_id, expires_at=renewed_until) is True
-        admitting.rollback()
-    bounded.dispose()
+    try:
+        with pg_factory() as admitting:
+            request_cover_suggestions(
+                admitting, "pg-album", make_authenticated_user("asker"),
+                session_key=reference_of(asking_id),
+            )
+            with DatabaseSessionTransaction(extra_factory)() as sessions:
+                assert sessions.touch(asking_id, expires_at=renewed_until) is True
+            admitting.rollback()
+    finally:
+        bounded.dispose()
 
     with pg_factory() as session:
         assert read_session(session, reference_of(asking_id)).expires_at == renewed_until
