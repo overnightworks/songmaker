@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
+from starlette.types import Message as AsgiMessage
 from support.fake_training_worker import build_fake_worker_deps
 from support.lora_training_world import (
     HandedOverTraining,
@@ -244,16 +245,19 @@ async def _the_training_that_finishes(
 
 
 async def _after_the_done_event(run: _Run) -> None:
-    original_call = lora_training.pick_and_call_worker
+    worker_app = run.training.peer.worker_app
 
-    async def cancelled_before_the_result_lands(**kwargs):
-        result = await original_call(**kwargs)
-        await run.cancel_while_the_training_holds_the_voice()
-        return result
+    async def cancelled_before_the_result_arrives(
+        scope: Scope, receive: Receive, send: Send,
+    ) -> None:
+        async def send_after_the_cancel(reply: AsgiMessage) -> None:
+            if reply.get("body", b"").startswith(b"event: done"):
+                await run.cancel_while_the_training_holds_the_voice()
+            await send(reply)
 
-    run.monkeypatch.setattr(
-        lora_training, "pick_and_call_worker", cancelled_before_the_result_lands,
-    )
+        await worker_app(scope, receive, send_after_the_cancel)
+
+    run.training.peer.worker_app = cancelled_before_the_result_arrives
     run.start(_the_training_that_finishes)
     await run.training.ended()
 
