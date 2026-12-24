@@ -1,0 +1,8 @@
+claim_id = "9896aa8816cc4af5be8ecdafa1c7e74e"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "6b1cc434851005bc921a942f3e13dc017773df17"
+branch = "claude/issue-3943-the-voice-page-speaks-of-voices-never-of"
+scope = ["frontend/e2e/voices.spec.ts", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/components/LoraDetail.svelte", "frontend/src/lib/components/LoraDetail.test.ts", "frontend/src/lib/components/editor/GenerationStatusSlot.test.ts", "frontend/src/lib/components/editor/TakesList.test.ts", "frontend/src/lib/stores/generateAction.test.ts", "frontend/src/lib/test-utils/generate-states.ts", "frontend/src/lib/words", "quality/baseline.toml", "src/songmaker_cli/api_helpers.py", "src/songmaker_cli/words.py", "tests/songmaker_cli/agent/test_mcp_person_front.py", "tests/songmaker_cli/db/test_message_column.py", "tests/songmaker_cli/db/test_migrations_job_failure_message.py", "tests/songmaker_cli/db/test_migrations_queue_wait_message.py", "tests/songmaker_cli/db/test_migrations_voice_failure_message.py", "tests/songmaker_cli/jobs/test_lora_training.py", "tests/songmaker_cli/test_api.py", "tests/songmaker_cli/test_api_models_jobs.py", "tests/songmaker_cli/test_api_models_loras.py", "tests/songmaker_cli/test_refusals_not_found.py"]
+opened_commit = "36038e129b384bf680f813e07218b419bb54db4b"
+whole_reason = "Twelve sentences of one word table and the tests that quote them; a cut would leave two words for one thing."
