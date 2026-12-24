@@ -33,6 +33,7 @@ MESSAGE_TYPE_IMPORT = "from songmaker_cli.words import Message\n"
 
 STORED_KEYS = ("takeRefusal.archived", "modelRefusal.unavailable")
 MIGRATIONS = "db/migrations/versions"
+MESSAGE_FORM = 'message["<literal key>"](...)'
 
 
 def _retired_lines(retired: dict[str, str]) -> str:
@@ -145,6 +146,44 @@ def test_a_call_with_a_plain_key_and_its_gaps_passes(
         (WORDS_IMPORT + 'text("en", key)\n', "not a string literal"),
         (WORDS_IMPORT + 'text("en", "modelRefusal.unavailable")\n', "missing ['model']"),
         (WORDS_MODULE_IMPORT + 'words.text("en", "songCount", count=2)\n', "plain entry"),
+        (
+            MESSAGE_IMPORT + "message[key]()\n",
+            MESSAGE_FORM,
+        ),
+        (
+            MESSAGE_IMPORT + "message[FINAL_KEY]()\n",
+            MESSAGE_FORM,
+        ),
+        (
+            WORDS_MODULE_IMPORT + "words.message[key]()\n",
+            MESSAGE_FORM,
+        ),
+        (
+            MESSAGE_IMPORT + 'message("takeRefusal.archived")\n',
+            MESSAGE_FORM,
+        ),
+        (
+            MESSAGE_IMPORT + "build = message\n",
+            MESSAGE_FORM,
+        ),
+        (
+            MESSAGE_IMPORT + 'build = message.get("takeRefusal.archived")\n',
+            MESSAGE_FORM,
+        ),
+        (
+            MESSAGE_IMPORT + 'tokens = map(message["takeRefusal.archived"], rows)\n',
+            MESSAGE_FORM,
+        ),
+        (
+            MESSAGE_IMPORT + 'message["modelRefusal.unavailable"](**gaps)\n',
+            MESSAGE_FORM,
+        ),
+        ("x = 1\nfrom songmaker_cli.words import message_of\n", "message_of"),
+        (WORDS_MODULE_IMPORT + "build = words.message_of\n", "message_of"),
+        ("x = 1\nfrom ..words import message_of\n", "message_of"),
+        (MESSAGE_TYPE_IMPORT + "token = Message(key=key, values={})\n", "Message(...)"),
+        (WORDS_MODULE_IMPORT + "token = words.Message(key=key, values={})\n", "Message(...)"),
+        ('x = 1\ntoken = {"key": key, "values": {}}\n', "dict of exactly 'key' and 'values'"),
     ],
     ids=[
         "unknown-key",
@@ -164,62 +203,14 @@ def test_a_call_with_a_plain_key_and_its_gaps_passes(
         "text-non-literal-key",
         "text-missing-gap",
         "text-plural-family-key",
-    ],
-)
-def test_a_call_breaking_the_contract_is_reported_with_its_line(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, problem: str
-) -> None:
-    code, output = _scan(tmp_path, capsys, source)
-
-    assert code == 1
-    assert "route.py:2:" in output
-    assert problem in output
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        MESSAGE_IMPORT + "message[key]()\n",
-        MESSAGE_IMPORT + "message[FINAL_KEY]()\n",
-        WORDS_MODULE_IMPORT + "words.message[key]()\n",
-        MESSAGE_IMPORT + 'message("takeRefusal.archived")\n',
-        MESSAGE_IMPORT + "build = message\n",
-        MESSAGE_IMPORT + 'build = message.get("takeRefusal.archived")\n',
-        MESSAGE_IMPORT + 'tokens = map(message["takeRefusal.archived"], rows)\n',
-        MESSAGE_IMPORT + 'message["modelRefusal.unavailable"](**gaps)\n',
-    ],
-    ids=[
-        "key-as-a-parameter",
-        "key-as-a-final-name",
-        "key-as-a-parameter-on-the-words-module",
-        "called-without-a-subscript",
-        "bound-to-another-name",
-        "read-with-get",
-        "constructor-passed-on",
-        "gap-spread",
-    ],
-)
-def test_a_use_of_message_other_than_a_call_of_a_literal_key_is_reported(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str
-) -> None:
-    code, output = _scan(tmp_path, capsys, source)
-
-    assert code == 1
-    assert "route.py:2:" in output
-    assert 'message["<literal key>"](...)' in output
-
-
-@pytest.mark.parametrize(
-    ("source", "problem"),
-    [
-        ("x = 1\nfrom songmaker_cli.words import message_of\n", "message_of"),
-        (WORDS_MODULE_IMPORT + "build = words.message_of\n", "message_of"),
-        ("x = 1\nfrom ..words import message_of\n", "message_of"),
-        (MESSAGE_TYPE_IMPORT + "token = Message(key=key, values={})\n", "Message(...)"),
-        (WORDS_MODULE_IMPORT + "token = words.Message(key=key, values={})\n", "Message(...)"),
-        ('x = 1\ntoken = {"key": key, "values": {}}\n', "dict of exactly 'key' and 'values'"),
-    ],
-    ids=[
+        "message-key-as-a-parameter",
+        "message-key-as-a-final-name",
+        "message-key-as-a-parameter-on-the-words-module",
+        "message-called-without-a-subscript",
+        "message-bound-to-another-name",
+        "message-read-with-get",
+        "message-constructor-passed-on",
+        "message-gap-spread",
         "message-of-imported",
         "message-of-on-the-words-module",
         "message-of-imported-relatively",
@@ -228,7 +219,7 @@ def test_a_use_of_message_other_than_a_call_of_a_literal_key_is_reported(
         "token-as-a-dict-literal",
     ],
 )
-def test_a_token_built_past_the_constructors_is_reported(
+def test_a_breach_of_the_contract_is_reported_with_its_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], source: str, problem: str
 ) -> None:
     code, output = _scan(tmp_path, capsys, source)

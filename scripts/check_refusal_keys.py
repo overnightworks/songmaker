@@ -605,6 +605,19 @@ def _base_problems(
     ]
 
 
+def _scan_package(source: Path, plain: dict[str, frozenset[str]]) -> list[FileScan]:
+    """Scan every module of the package but the generated words and the refusals."""
+    return [
+        check_file(
+            path, str(path), plain,
+            may_build_tokens=path == source / COLUMN_FILE
+            or path.parent == source / MIGRATIONS_DIRECTORY,
+        )
+        for path in sorted(source.rglob("*.py"))
+        if path not in (source / WORDS_FILE, source / REFUSALS_FILE)
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", default=DEFAULT_SOURCE, help="package to scan")
@@ -618,15 +631,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {words_file} does not exist", file=sys.stderr)
         return 2
     plain = load_plain_gaps(words_file)
-    migrations_directory = source / MIGRATIONS_DIRECTORY
-    scans = [
-        check_file(
-            path, str(path), plain,
-            may_build_tokens=path == source / COLUMN_FILE or path.parent == migrations_directory,
-        )
-        for path in sorted(source.rglob("*.py"))
-        if path not in (words_file, source / REFUSALS_FILE)
-    ]
+    scans = _scan_package(source, plain)
     violations = [violation for scan in scans for violation in scan.violations]
     unread: Counter[str] = Counter()
     for scan in scans:
@@ -639,6 +644,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"error: {retired_file.name}: {error}", file=sys.stderr)
         return 2
+    migrations_directory = source / MIGRATIONS_DIRECTORY
     migrations = migrations_in(migrations_directory)
     violations += _unknown_revision_problems(retired, migrations, retired_file.name)
     violations += _unlisted_problems(
