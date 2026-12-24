@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import shutil
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -441,7 +442,9 @@ async def pick_and_call_worker(
         if task_id is None or not isinstance(error, Exception):
             raise
     finally:
-        await _cancel_child_task(renew_task, suppress_failure=handover.complete)
+        # A failed renewal never replaces a time limit or a drain that is being raised.
+        cut = not isinstance(sys.exception(), Exception | None)
+        await _cancel_child_task(renew_task, suppress_failure=handover.complete or cut)
 
     if on_handover is not None:
         await on_handover()

@@ -7,6 +7,7 @@ import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from enum import Enum, auto
 from pathlib import Path
 
 import httpx
@@ -14,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.types import Message as AsgiMessage
 from support.fake_training_worker import build_fake_worker_deps
 from support.lora_training_world import (
@@ -569,13 +570,22 @@ def test_a_cancel_that_meets_a_failing_end_leaves_the_new_adapter_to_the_reconci
     assert (voice_dir / USER_LORA_OUTPUT_DIRNAME / LOKR_WEIGHTS_FILENAME).exists()
 
 
+class _Submit(Enum):
+    """What the worker makes of the submit whose hold renewal fails during its recovery."""
+
+    TAKEN_AND_NEVER_ANSWERED = auto()
+    NOT_TAKEN_AND_NEVER_ANSWERED = auto()
+    REFUSED_AND_THE_RELEASE_NEVER_ANSWERED = auto()
+
+
 @dataclass
 class _SubmitWhoseRenewalFailsInTheRecovery:
-    """A worker that starts the training but never answers the submit, and whose next renewal
-    of the card's hold fails while the music worker asks whether the hold was handed over."""
+    """A worker whose next renewal of the card's hold fails while the music worker asks whether
+    the hold was handed over, and which leaves one request unanswered for the test to cut."""
 
     peer: GenerationWorkerPeer
-    submitted: asyncio.Event = field(default_factory=asyncio.Event)
+    submit: _Submit
+    unanswered: asyncio.Event = field(default_factory=asyncio.Event)
     recovering: asyncio.Event = field(default_factory=asyncio.Event)
     renewal_failed: asyncio.Event = field(default_factory=asyncio.Event)
     over: asyncio.Event = field(default_factory=asyncio.Event)
@@ -593,13 +603,7 @@ class _SubmitWhoseRenewalFailsInTheRecovery:
 
         async def answer(scope: Scope, receive: Receive, send: Send) -> None:
             if scope["path"] == "/tasks/train_lora":
-
-                async def keep_the_answer(_message) -> None:
-                    return
-
-                await worker_app(scope, receive, keep_the_answer)
-                self.submitted.set()
-                await self.over.wait()
+                await self._answer_the_submit(worker_app, scope, receive, send)
                 return
             if scope["path"] == "/gpu_hold/renew":
                 await self.recovering.wait()
@@ -608,13 +612,39 @@ class _SubmitWhoseRenewalFailsInTheRecovery:
             if scope["path"] == "/gpu_hold/handover":
                 self.recovering.set()
                 await self.renewal_failed.wait()
+            if (
+                scope["path"] == "/gpu_hold/release"
+                and self.submit is _Submit.REFUSED_AND_THE_RELEASE_NEVER_ANSWERED
+                and not self.unanswered.is_set()
+            ):
+                await self._leave_unanswered()
+                return
             await worker_app(scope, receive, send)
 
         self.peer.worker_app = answer
         monkeypatch.setattr(lora_training, "renew_lora_hold", renew_and_tell)
         monkeypatch.setattr(lora_training, "GPU_HOLD_POLL_INTERVAL_SECONDS", 0)
 
+    async def _answer_the_submit(
+        self, worker_app: ASGIApp, scope: Scope, receive: Receive, send: Send,
+    ) -> None:
+        if self.submit is _Submit.REFUSED_AND_THE_RELEASE_NEVER_ANSWERED:
+            await Response(status_code=500)(scope, receive, send)
+            return
+        if self.submit is _Submit.TAKEN_AND_NEVER_ANSWERED:
 
+            async def keep_the_answer(_reply: AsgiMessage) -> None:
+                return
+
+            await worker_app(scope, receive, keep_the_answer)
+        await self._leave_unanswered()
+
+    async def _leave_unanswered(self) -> None:
+        self.unanswered.set()
+        await self.over.wait()
+
+
+@pytest.mark.parametrize("submit", list(_Submit), ids=lambda submit: submit.name.lower())
 @pytest.mark.parametrize(
     ("cut", "raised"),
     [
@@ -624,20 +654,20 @@ class _SubmitWhoseRenewalFailsInTheRecovery:
 )
 def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_meanwhile(
     seeded, pg_factory, tmp_path, generation_worker_peer, monkeypatch, caplog,
-    cut: Callable[[HandedOverTraining], None], raised: type[BaseException],
+    cut: Callable[[HandedOverTraining], None], raised: type[BaseException], submit: _Submit,
 ) -> None:
     job_id = queued_training_job(seeded, pg_factory)
     ctx, client = web_of_the_person(seeded, pg_factory, tmp_path)
 
     async def proof() -> None:
         async with generation_worker_peer(db_factory=pg_factory) as peer:
-            worker = _SubmitWhoseRenewalFailsInTheRecovery(peer)
+            worker = _SubmitWhoseRenewalFailsInTheRecovery(peer, submit)
             worker.take_over(monkeypatch)
             training = HandedOverTraining(peer, job_id, ctx, client, caplog)
             training.start(seeded, pg_factory)
             followed = asyncio.create_task(peer.stream_requested.wait())
             try:
-                await worker.submitted.wait()
+                await worker.unanswered.wait()
                 cut(training)
                 done, _ = await asyncio.wait(
                     {training.job, followed}, return_when=asyncio.FIRST_COMPLETED,
@@ -645,7 +675,9 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
                 assert training.job in done, "the cut was swallowed: the training goes on"
                 with pytest.raises(raised):
                     await training.ended()
-                await training.assert_the_card_is_free()
+                await training.assert_the_card_is_free(
+                    task_taken=submit is _Submit.TAKEN_AND_NEVER_ANSWERED,
+                )
             finally:
                 worker.over.set()
                 followed.cancel()
@@ -654,5 +686,10 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
 
     asyncio.run(proof())
 
-    assert _job_status(pg_factory, job_id) == JobStatus.FAILED
-    assert _voice(pg_factory, seeded).status == LoraStatus.FAILED
+    with pg_factory() as session:
+        job = get_job(session, job_id)
+        assert (job.status, job.error_type) == (JobStatus.FAILED, "timeout")
+    voice = _voice(pg_factory, seeded)
+    assert (voice.status, voice.error_message) == (
+        LoraStatus.FAILED, message("voiceFailure.cancelled"),
+    )

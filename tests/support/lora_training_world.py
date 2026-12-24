@@ -223,13 +223,17 @@ class HandedOverTraining:
         finally:
             await asyncio.gather(*background_tasks, return_exceptions=True)
 
-    async def assert_the_card_is_free(self) -> None:
+    async def assert_the_card_is_free(self, *, task_taken: bool = True) -> None:
         deps = self.peer.deps
         assert await gpu_hold_generation(self.peer.redis, deps.worker_id) is None
-        assert deps.cache.loaded_modes() == []
         snapshot = await deps.task_store.get(self.job_id)
-        assert snapshot is not None
-        assert (snapshot.state, snapshot.error) == ("error", "cancelled")
+        if task_taken:
+            # The end of its task unloads the model; a worker that never took one keeps it.
+            assert deps.cache.loaded_modes() == []
+            assert snapshot is not None
+            assert (snapshot.state, snapshot.error) == ("error", "cancelled")
+        else:
+            assert snapshot is None
         port = self.peer.http_server.socket.getsockname()[1]
         async with httpx.AsyncClient(
             base_url=f"http://127.0.0.1:{port}",
