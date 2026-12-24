@@ -1,0 +1,8 @@
+claim_id = "156dddf7ccba4cda8bf9a56fdd9f41fb"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "6b1cc434851005bc921a942f3e13dc017773df17"
+branch = "claude/issue-3944-finding-16-request-limits-mirrored-by-ha"
+scope = ["frontend/src/lib/api/types.ts", "frontend/src/lib/components/EditableTitle.svelte", "frontend/src/lib/constants/album.ts", "frontend/src/lib/constants/cowriter.ts", "frontend/src/lib/constants/lora.ts", "frontend/src/lib/constants/new-collection.ts", "frontend/src/lib/constants/recipe.ts", "frontend/src/lib/stores/jobs.ts", "frontend/src/routes/settings/users/+page.svelte", "quality/baseline.toml", "scripts/generate_types.py", "src/songmaker_cli/acestep_capabilities.py", "src/songmaker_cli/api_models/playlists.py", "src/songmaker_cli/api_models/songs.py", "src/songmaker_cli/constants.py", "src/songmaker_cli/jobs/generation_failure.py", "tests/scripts/test_generate_types.py"]
+opened_commit = "265603dd50aae59ef5e026022ca17c3a478f076b"
+whole_reason = "One generator feature and the values it replaces; a cut would leave some limits with two owners."
