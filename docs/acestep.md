@@ -107,7 +107,9 @@ stream each call `POST /tasks/{id}/cancel`, and so does the music worker when
 it finds its job ended right after the handover. The training task carries the job's
 id (`task_id` in the request), so the web process can cancel a training whose
 submit answer only the music worker saw. Every registered worker is asked; one
-that cannot be reached is logged, and the job stays ended.
+that cannot be reached is logged, and the job stays ended. The voice is free once
+its job has stopped following the training, without waiting for the reaper
+([architecture.md](architecture.md)).
 
 A training succeeded only when the Fork left `output/final/lokr_weights.safetensors`
 and its last status does not begin with `❌`: the Fork reports a training it gave up

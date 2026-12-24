@@ -725,6 +725,7 @@ class UserLora(Base):
 
     ``status`` moves through ``LoraStatus.DRAFT`` → ``QUEUED`` → ``PREPROCESSING``
     → ``TRAINING`` → ``EXPORTING`` → ``READY`` (or ``FAILED`` at any step).
+    A first training its person cancels leads back to ``DRAFT``.
     ``storage_path`` points at the exported adapter dir once status is READY;
     it is None while draft/training.
     """
