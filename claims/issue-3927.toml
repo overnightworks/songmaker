@@ -1,8 +1,0 @@
-claim_id = "a6821e39d75947268753ed7dbee2c3ab"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "66c6c57b480f788e6d3a537ae6a1bb768564e88b"
-branch = "claude/issue-3927-the-server-builds-and-stores-design-s-ge"
-scope = [".importlinter", "docs/architecture.md", "docs/testing.md", "frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "quality/baseline.toml", "scripts/check_refusal_keys.py", "scripts/check_type_findings.txt", "scripts/generate_types.py", "scripts/seed_e2e_job_states.py", "src/songmaker_cli/api_models", "src/songmaker_cli/conversation_api.py", "src/songmaker_cli/cover_runner.py", "src/songmaker_cli/db/message_column.py", "src/songmaker_cli/db/models.py", "src/songmaker_cli/db/queries/jobs.py", "src/songmaker_cli/db/queries/loras.py", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/jobs/_runtime.py", "src/songmaker_cli/jobs/generation.py", "src/songmaker_cli/jobs/generation_failure.py", "src/songmaker_cli/jobs/generation_wait.py", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/jobs/scoring.py", "src/songmaker_cli/messages.py", "src/songmaker_cli/refusals.py", "src/songmaker_cli/scoring_worker.py", "src/songmaker_cli/words.py", "src/songmaker_cli/worker_base.py", "tests/scripts", "tests/songmaker_cli", "tests/support", "uv.lock"]
-opened_commit = "332fea71514f0f5ea74c23dab8fcef12402067f3"
-whole_reason = "One token type runs through every signature; two types side by side would be the copy this item removes."
