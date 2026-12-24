@@ -1,0 +1,8 @@
+claim_id = "a9827f22a220477a86ecd30ae5355bbd"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "2293bfd289efac2a12b09a85e55f4801c929b19b"
+branch = "dependabot/npm_and_yarn/frontend/npm-dependencies-80be05b987"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
+opened_commit = "266b3e4dba0c98c6c17a95faa7992369b5333545"
+whole_reason = "One package update: the manifest and its lockfile move together."
