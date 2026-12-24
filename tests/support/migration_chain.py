@@ -93,6 +93,13 @@ def insert_bare_job(
         ))
 
 
+def stored_rows(engine: Engine, table: str) -> list[dict[str, object]]:
+    """Every row of `table`, each column by its name."""
+    with engine.connect() as connection:
+        found = connection.execute(sa.select(sa.literal_column("*")).select_from(sa.table(table)))
+        return [dict(row) for row in found.mappings()]
+
+
 def rows_in(engine: Engine, table: str) -> int:
     """How many rows `table` holds."""
     with engine.connect() as connection:

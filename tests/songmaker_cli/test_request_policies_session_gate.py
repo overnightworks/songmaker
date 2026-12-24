@@ -269,6 +269,7 @@ def test_a_store_outage_answers_503_with_retry_after_and_no_shell_on_a_gated_add
     assert response.headers["retry-after"]
     assert response.headers["content-type"].startswith("application/json")
     assert SHELL_MARK not in response.text
+    assert "set-cookie" not in response.headers
 
 
 # -- B: the gated API and media -----------------------------------------------------------

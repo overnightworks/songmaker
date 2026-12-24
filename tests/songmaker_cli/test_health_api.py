@@ -27,11 +27,13 @@ from redis.retry import Retry
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
+from support.stored_sessions import store_session
 from support.web_app import (
     hold_a_worker_lease,
     make_test_app,
     publish_worker_heartbeat,
     record_lm_failure,
+    seed_user,
 )
 
 from songmaker_cli.constants import BACKGROUND_LOOP_FAILURE_THRESHOLD
@@ -45,6 +47,7 @@ from songmaker_cli.health_api import (
 from songmaker_cli.health_types import BackgroundLoopName
 from songmaker_cli.job_types import AgentProblem, JobStatus, JobType
 from songmaker_cli.settings import UNKNOWN_COMMIT, UNRELEASED_TAG, get_settings
+from songmaker_cli.timestamps import utcnow
 from songmaker_cli.worker_liveness import WORKER_KINDS, every_worker_kind_leases
 
 pytestmark = pytest.mark.integration
@@ -392,6 +395,25 @@ def test_metrics_last_job_failure_timestamp_ignores_gateway_problems_of_agent_jo
 
     expected = failed_at.timestamp() if moves_timestamp else PROM_NEVER_FAILED_TIMESTAMP
     assert f"songmaker_last_job_failure_timestamp_seconds {expected}" in body
+
+
+def test_metrics_counts_only_the_sessions_the_gate_admits(
+    health_client, monitoring_headers, pg_factory,
+) -> None:
+    now = utcnow()
+    with pg_factory() as session:
+        user = seed_user(session, "metered")
+        store_session(session, user.id, "live", expires_at=now + timedelta(days=1))
+        store_session(session, user.id, "expired", expires_at=now - timedelta(minutes=1))
+        store_session(
+            session, user.id, "past-its-maximum-age", expires_at=now + timedelta(days=1),
+            created_at=now - timedelta(days=31),
+        )
+        session.commit()
+
+    body = health_client.get("/metrics", headers=monitoring_headers).text
+
+    assert "songmaker_active_sessions 1\n" in body
 
 
 def test_metrics_excludes_broken_gpu_worker_from_online_count(

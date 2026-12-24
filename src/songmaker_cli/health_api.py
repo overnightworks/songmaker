@@ -18,6 +18,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.exceptions import RedisError
 from sqlalchemy import text
+from webauth.config import installed_web_auth_config
 
 from songmaker_cli import acestep_state, redis_client, settings
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
@@ -323,14 +324,14 @@ def require_monitoring_token(
     openapi_extra=exclude_route(Exclusion.NOT_A_PERSONS_ACTION),
 )
 async def metrics_endpoint(request: Request) -> PlainTextResponse:
-    http_metrics = request.app.state.http_metrics
-
     ctx: AppContext = request.app.state.ctx
     with ctx.db() as session:
         jobs_by_type = job_counts_by_type_and_status(session)
         duration = job_duration_stats(session)
         last_job_failure = last_job_failure_time(session)
-        active_sessions = count_active_sessions(session)
+        active_sessions = count_active_sessions(
+            session, installed_web_auth_config(request.app).session_lifetime,
+        )
         acestep_workers = list_worker_identities(session)
         music_queue_depth = count_queued_jobs(session, *JobQueue.MUSIC.job_types)
         scoring_queue_depth = count_queued_jobs(session, *JobQueue.SCORE.job_types)
@@ -363,7 +364,7 @@ async def metrics_endpoint(request: Request) -> PlainTextResponse:
             vram_total_gb[w.id] = state["vram_total_gb"]
 
     body = format_prometheus(PrometheusMetrics(
-        http_snapshot=http_metrics.snapshot(),
+        http_snapshot=request.app.state.http_metrics.snapshot(),
         jobs_by_type=jobs_by_type,
         last_job_failure_epoch_seconds=(
             last_job_failure.timestamp() if last_job_failure

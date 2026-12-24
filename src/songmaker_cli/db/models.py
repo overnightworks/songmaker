@@ -9,7 +9,6 @@ import uuid
 from datetime import datetime
 from typing import Final
 
-from pydantic import SecretStr
 from sqlalchemy import (
     JSON,
     BigInteger,
@@ -28,7 +27,8 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
-from webauth.ports import MAX_ACCOUNT_LANGUAGE_CHARS, AccountKind, AccountTheme
+from webauth.ports import AccountKind
+from webauth.postgres import session_table
 
 from songmaker_cli.constants import (
     AUTO_LENGTH_SECONDS,
@@ -57,7 +57,6 @@ ALBUMS_ID: Final = "albums.id"
 SONGS_ID: Final = "songs.id"
 GENERATIONS_ID: Final = "generations.id"
 SET_NULL: Final = "SET NULL"
-SESSION_ID_LENGTH: Final = 43
 RESTRICT: Final = "RESTRICT"
 REFERENCE_RECORDINGS_ID: Final = "reference_recordings.id"
 DELETE_ORPHANS: Final = "all, delete-orphan"
@@ -402,8 +401,7 @@ class Job(Base):
         ForeignKey("versions.id", ondelete=SET_NULL), nullable=True, index=True,
     )
     session_key: Mapped[str | None] = mapped_column(
-        "session_id", String(SESSION_ID_LENGTH), ForeignKey("user_sessions.id", ondelete=SET_NULL),
-        nullable=True, index=True,
+        Text, ForeignKey("sessions.id_hash", ondelete=SET_NULL), nullable=True, index=True,
     )
     owner_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     owner_generation: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -464,9 +462,9 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow, onupdate=utcnow)
 
-    sessions: Mapped[list[UserSession]] = relationship(
-        back_populates="user", cascade=DELETE_ORPHANS,
-    )
+
+# webauth defines the session table and reads and writes its rows; a row ends with its account.
+sessions_table: Final = session_table(Base.metadata, Base.metadata.tables[User.__tablename__].c.id)
 
 
 REFERENCE_FILENAME_MAX_LENGTH: Final = 255
@@ -524,42 +522,6 @@ class ResourceEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         TZDateTime, nullable=False, default=utcnow, index=True,
     )
-
-
-class UserSession(Base):
-    __tablename__ = "user_sessions"
-
-    id: Mapped[str] = mapped_column(String(SESSION_ID_LENGTH), primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey(USERS_ID), index=True)
-    created_at: Mapped[datetime] = mapped_column(TZDateTime, default=utcnow)
-    expires_at: Mapped[datetime] = mapped_column(TZDateTime)
-    stored_refresh_token: Mapped[str | None] = mapped_column("refresh_token", Text, nullable=True)
-    stored_id_token: Mapped[str | None] = mapped_column("id_token", Text, nullable=True)
-    account_language: Mapped[str | None] = mapped_column(
-        String(MAX_ACCOUNT_LANGUAGE_CHARS), nullable=True,
-    )
-    stored_account_theme: Mapped[str | None] = mapped_column("account_theme", Text, nullable=True)
-
-    user: Mapped[User] = relationship(back_populates="sessions")
-
-    @property
-    def refresh_token(self) -> SecretStr | None:
-        """The issuer's refresh token, wrapped so no repr, log or response prints it."""
-        if self.stored_refresh_token is None:
-            return None
-        return SecretStr(self.stored_refresh_token)
-
-    @property
-    def id_token(self) -> SecretStr | None:
-        """The sign-in's ID token, wrapped like the refresh token and ending with this row."""
-        if self.stored_id_token is None:
-            return None
-        return SecretStr(self.stored_id_token)
-
-    @property
-    def account_theme(self) -> AccountTheme | None:
-        """Light or dark; a stored text this version does not know is no choice."""
-        return AccountTheme.read(self.stored_account_theme)
 
 
 class RateLimitSetting(Base):

@@ -32,17 +32,11 @@ from songmaker_cli.db.models import (
     Rating,
     Score,
     Song,
-    User,
     Version,
 )
 from songmaker_cli.db.queries.albums import delete_album, get_album, list_albums
 from songmaker_cli.db.queries.auth import (
-    create_session,
-    delete_expired_sessions,
-    delete_session,
-    get_session_with_user,
     get_user,
-    prune_overflow_sessions,
     set_user_role,
 )
 from songmaker_cli.db.queries.generations import (
@@ -1545,145 +1539,6 @@ def test_create_user_keeps_the_given_id(db_session: Session) -> None:
     user = seed_user(db_session, "alice", user_id="7b3f0c1e-subject")
     db_session.commit()
     assert get_user(db_session, "7b3f0c1e-subject") is user
-
-
-# ── Session queries ─────────────────────────────────────────────────
-
-
-def _make_user(db_session: Session, username: str = "testuser") -> User:
-    user = seed_user(db_session, username)
-    db_session.flush()
-    return user
-
-
-def test_create_and_get_session(db_session: Session) -> None:
-    from datetime import datetime, timedelta, timezone
-
-    user = _make_user(db_session)
-    expires = datetime.now(timezone.utc) + timedelta(days=30)
-    sess = create_session(db_session, user.id, expires, session_id="stored")
-    db_session.commit()
-
-    fetched = get_session_with_user(db_session, sess.id)
-    assert fetched is not None
-    assert fetched.user.username == "testuser"
-
-
-def test_get_session_not_found(db_session: Session) -> None:
-    assert get_session_with_user(db_session, "nonexistent") is None
-
-
-@pytest.mark.parametrize("commit", [False, True])
-def test_session_renewal_is_owned_by_the_callers_transaction(db_session: Session, commit) -> None:
-    """defect:#1590: renewal persists only with its caller's commit."""
-    from datetime import datetime, timedelta, timezone
-
-    from songmaker_cli.db.queries.auth import renew_session
-
-    user = _make_user(db_session)
-    old_expiry = datetime.now(timezone.utc) + timedelta(hours=1)
-    record = create_session(db_session, user.id, old_expiry, session_id="renewed")
-    session_id = record.id
-    db_session.commit()
-    new_expiry = old_expiry + timedelta(hours=1)
-    assert renew_session(db_session, session_id, expires_at=new_expiry) is True
-    if commit:
-        db_session.commit()
-    else:
-        db_session.rollback()
-    db_session.expire_all()
-    renewed = get_session_with_user(db_session, session_id)
-    assert renewed.expires_at.replace(tzinfo=timezone.utc) == (new_expiry if commit else old_expiry)
-
-
-def test_delete_session(db_session: Session) -> None:
-    from datetime import datetime, timedelta, timezone
-
-    user = _make_user(db_session)
-    expires = datetime.now(timezone.utc) + timedelta(days=30)
-    sess = create_session(db_session, user.id, expires, session_id="deleted")
-    db_session.commit()
-
-    delete_session(db_session, sess.id)
-    db_session.commit()
-    assert get_session_with_user(db_session, sess.id) is None
-
-
-def test_delete_session_not_found(db_session: Session) -> None:
-    delete_session(db_session, "nonexistent")
-
-
-def test_delete_expired_sessions(db_session: Session) -> None:
-    user = _make_user(db_session)
-    now = datetime.now(timezone.utc)
-    create_session(db_session, user.id, now + timedelta(days=30), session_id="live")
-    create_session(db_session, user.id, now - timedelta(days=1), session_id="expired")
-    db_session.commit()
-
-    deleted = delete_expired_sessions(db_session)
-    db_session.commit()
-    assert deleted == 1
-
-
-def _sessions_created_in_order(db_session: Session, user: User, count: int) -> list[str]:
-    now = datetime.now(timezone.utc)
-    sessions = [
-        create_session(db_session, user.id, now + timedelta(days=30), session_id=f"{user.id}{n:02}")
-        for n in range(count)
-    ]
-    for index, row in enumerate(sessions):
-        row.created_at = now - timedelta(seconds=count - index)
-    db_session.flush()
-    return [row.id for row in sessions]
-
-
-@pytest.mark.parametrize(
-    ("keep_newest", "kept_indexes"), [(10, range(1, 11)), (3, range(8, 11)), (0, [])],
-)
-def test_prune_overflow_sessions_keeps_only_the_newest(
-    db_session: Session, keep_newest: int, kept_indexes,
-) -> None:
-    user = _make_user(db_session)
-    other = _make_user(db_session, "other")
-    created = _sessions_created_in_order(db_session, user, 11)
-    other_session = _sessions_created_in_order(db_session, other, 1)[0]
-
-    prune_overflow_sessions(db_session, user.id, keep_newest)
-    db_session.commit()
-
-    survivors = {
-        session_id for session_id in created
-        if get_session_with_user(db_session, session_id) is not None
-    }
-    assert survivors == {created[index] for index in kept_indexes}
-    assert get_session_with_user(db_session, other_session) is not None
-
-
-def test_prune_overflow_sessions_under_cap_keeps_everything(db_session: Session) -> None:
-    user = _make_user(db_session)
-    ids = _sessions_created_in_order(db_session, user, 3)
-
-    prune_overflow_sessions(db_session, user.id, 10)
-    db_session.commit()
-
-    for session_id in ids:
-        assert get_session_with_user(db_session, session_id) is not None
-
-
-# ── User model cascade ──────────────────────────────────────────────
-
-
-def test_delete_user_cascades_sessions(db_session: Session) -> None:
-    from datetime import datetime, timedelta, timezone
-
-    user = _make_user(db_session)
-    expires = datetime.now(timezone.utc) + timedelta(days=30)
-    sess = create_session(db_session, user.id, expires, session_id="with-user")
-    db_session.commit()
-
-    db_session.delete(user)
-    db_session.commit()
-    assert get_session_with_user(db_session, sess.id) is None
 
 
 # ── Rate limit queries ──────────────────────────────────────────────

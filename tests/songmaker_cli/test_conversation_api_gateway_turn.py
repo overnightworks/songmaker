@@ -25,6 +25,7 @@ from agents.config import AgentConfig, ChatGateway
 from agents.turn import FailureCode
 from agents.turn_events import AssistantTextEvent, FinalEvent
 from fastapi.testclient import TestClient
+from sqlalchemy import event, text
 from support.cowriter_gateway import (
     CowriterStack,
     agent_config,
@@ -34,7 +35,7 @@ from support.cowriter_gateway import (
     request_in_session,
     stops,
 )
-from support.log_fields import logged_field_values
+from support.log_fields import logged_field_values, logged_text
 from support.realm import AI_GROUP
 from support.stored_sessions import end_session, reference_of
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
@@ -359,6 +360,45 @@ def test_the_issuer_being_down_ends_the_turn_unavailable_and_no_request_leaves(w
 
     assert (problem["status"], problem["problem"]) == (503, "unavailable")
     assert world.stack.gateway_requests == []
+
+
+def test_a_database_outage_at_the_turns_group_read_fails_it_and_names_no_id_or_key(
+    world, caplog,
+):
+    engine = world.factory.kw["bind"]
+    renewals: list[str] = []
+    lost_statements: list[dict] = []
+
+    def lose_the_connection_at_the_group_read(
+        conn, cursor, statement, parameters, context, executemany,
+    ):
+        if statement.startswith("UPDATE sessions"):
+            renewals.append(statement)
+        # The first read of the session after the gate renewed it is the turn's group read.
+        elif renewals and not lost_statements and statement.startswith("SELECT sessions."):
+            lost_statements.append(parameters)
+            with engine.connect() as other:
+                other.execute(
+                    text("SELECT pg_terminate_backend(:backend, 5000)"),
+                    {"backend": conn.connection.driver_connection.info.backend_pid},
+                )
+
+    caplog.set_level(logging.DEBUG)
+    event.listen(engine, "before_cursor_execute", lose_the_connection_at_the_group_read)
+    try:
+        events = world.turn()
+    finally:
+        event.remove(engine, "before_cursor_execute", lose_the_connection_at_the_group_read)
+
+    key = reference_of(world.stack.session_id)
+    assert [key in bound.values() for bound in lost_statements] == [True]
+    assert _types(events)[-1] == "error"
+    assert world.stack.gateway_requests == []
+    logged = [logged_text(record) for record in caplog.records]
+    for secret in (world.stack.session_id, key):
+        assert secret not in json.dumps(events)
+        assert secret not in caplog.text
+        assert not any(secret in record_text for record_text in logged)
 
 
 def test_an_unset_agent_ends_the_turn_unavailable_without_a_request(world):
