@@ -2,6 +2,13 @@ import { onDestroy } from 'svelte';
 import { referenceAudioUrl } from '#lib/api/references.ts';
 import { audioPlayer, transportOffersPause } from '#lib/services/audioPlayer.svelte.ts';
 
+// A pause or a new source rejects a waiting play; the recording has not failed.
+function reportFailedPlay(play: Promise<void>, report: () => void) {
+	play.catch((error: Error) => {
+		if (error.name !== 'AbortError') report();
+	});
+}
+
 // One preview per consumer; it must be called while a component initialises.
 export function createReferencePreview(onPlaybackFailed: (referenceId: string) => void) {
 	let activeId = $state<string | null>(null);
@@ -47,7 +54,7 @@ export function createReferencePreview(onPlaybackFailed: (referenceId: string) =
 			loadedId = referenceId;
 		}
 		activeId = referenceId;
-		audio.play().catch(() => fail(referenceId));
+		reportFailedPlay(audio.play(), () => fail(referenceId));
 	}
 
 	function releaseIfLoaded(referenceId: string) {

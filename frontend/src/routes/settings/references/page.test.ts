@@ -74,6 +74,15 @@ async function pressReferenceControl(button: Element): Promise<void> {
 	await tick();
 }
 
+// The next play waits for its sound until the returned function rejects it.
+function holdNextPlay(): (reason: Error) => void {
+	let rejectPlay: (reason: Error) => void = () => {};
+	playSpy.mockImplementationOnce(
+		() => new Promise<void>((_resolve, reject) => (rejectPlay = reject))
+	);
+	return (reason) => rejectPlay(reason);
+}
+
 beforeEach(() => {
 	playOutcome = Promise.resolve();
 	playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => playOutcome);
@@ -374,13 +383,10 @@ describe('references page', () => {
 
 		it('keeps the new row loaded when the play of the row before it is rejected late', async () => {
 			const target = await renderTwoReferences();
-			let rejectFirstPlay: (reason: Error) => void = () => {};
-			playSpy.mockImplementationOnce(
-				() => new Promise<void>((_resolve, reject) => (rejectFirstPlay = reject))
-			);
+			const rejectFirstPlay = holdNextPlay();
 			await pressReferenceControl(referencePlayButton(target, 'voice-memo.mp3'));
 			await pressReferenceControl(referencePlayButton(target, 'storytime-drums.wav'));
-			rejectFirstPlay(new DOMException('interrupted by a new load', 'AbortError'));
+			rejectFirstPlay(new DOMException('no supported source', 'NotSupportedError'));
 			await tick();
 			const sourceSet = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set');
 
@@ -392,6 +398,34 @@ describe('references page', () => {
 				words['referenceRow.pause']({ filename: 'storytime-drums.wav' })
 			);
 		});
+
+		it.each([
+			{ arrives: 'while the row is paused', pressesBeforeIt: 2 },
+			{ arrives: 'once the row plays again', pressesBeforeIt: 3 }
+		])(
+			'keeps the download and shows no fault when an interrupted play is rejected $arrives',
+			async ({ pressesBeforeIt }) => {
+				const target = await renderTwoReferences();
+				const rejectFirstPlay = holdNextPlay();
+				const control = referencePlayButton(target, 'voice-memo.mp3');
+				await pressReferenceControl(control);
+				const sourceSet = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set');
+
+				for (let press = 2; press <= 3; press++) {
+					await pressReferenceControl(control);
+					if (press === pressesBeforeIt) {
+						rejectFirstPlay(new DOMException('interrupted by a pause', 'AbortError'));
+						await tick();
+					}
+				}
+
+				expect(sourceSet).not.toHaveBeenCalled();
+				expect(target.textContent).not.toContain(words['referencesPage.playFault']);
+				expect(referenceButtonLabels(target)[0]).toBe(
+					words['referenceRow.pause']({ filename: 'voice-memo.mp3' })
+				);
+			}
+		);
 
 		it('stops the sound when the person leaves the page', async () => {
 			const target = await renderTwoReferences();
