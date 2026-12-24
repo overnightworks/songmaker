@@ -1,8 +1,0 @@
-claim_id = "8f2d9b86481c4723bf56a2b2cc459479"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "2223ccfcec1b545482e9e28f219a9b1200a82ebb"
-branch = "dependabot/uv/python-dependencies-299e42a743"
-scope = ["uv.lock"]
-opened_commit = "42b0d53a00a0e4bef544e6179dc255ec6e987c7b"
-whole_reason = "One dependency update moves together."
