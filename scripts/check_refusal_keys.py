@@ -360,6 +360,16 @@ def _built_tokens(tree: ast.Module) -> Iterator[tuple[int, str]]:
             yield node.lineno, "a dict of exactly 'key' and 'values' is a token nothing checks"
 
 
+def _record_message_use(scan: FileScan, shown: str, line: int, key: str | None) -> None:
+    """Count one use of `message` and list its key, or report a use that names none."""
+    scan.checked += 1
+    if key is None:
+        problem = 'every use of message is message["<literal key>"](...) without **'
+        scan.violations.append(Violation(shown, line, problem))
+    else:
+        scan.message_keys.append(MessageKey(shown, line, key))
+
+
 def check_file(
     path: Path, shown: str, plain: dict[str, frozenset[str]], *, may_build_tokens: bool
 ) -> FileScan:
@@ -375,13 +385,7 @@ def check_file(
     raw_lines: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.expr) and message_bindings.is_reference(node):
-            scan.checked += 1
-            key = literal_message_calls.get(node)
-            if key is None:
-                problem = 'every use of message is message["<literal key>"](...) without **'
-                scan.violations.append(Violation(shown, node.lineno, problem))
-            else:
-                scan.message_keys.append(MessageKey(shown, node.lineno, key))
+            _record_message_use(scan, shown, node.lineno, literal_message_calls.get(node))
         if not isinstance(node, ast.Call):
             continue
         if _is_http_exception_call(node):
