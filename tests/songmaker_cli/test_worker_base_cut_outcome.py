@@ -27,6 +27,7 @@ from support.lora_training_world import (
     seed_queued_lora,
     web_of_the_person,
 )
+from support.scripted_worker import ScriptedMusicWorker
 from support.web_app import SettledFakeAsyncRedis, make_fake_async_redis, settle_owner_leases
 
 from songmaker_acestep_engine.constants import worker_state_key
@@ -112,24 +113,18 @@ def _claimed_job(worker: MusicWorker, factory, job_type: JobType, payload) -> Cl
 
 
 @pytest.fixture
-def claimed_load(worker, pg_factory) -> ClaimedJob:
-    """A claimed model load: the job whose body a test stands in for."""
-    return _claimed_job(
-        worker, pg_factory, JobType.LOAD_MODEL_ON_WORKER,
-        LoadModelPayload(worker_id="gpu", mode="turbo"),
-    )
+def load_worker(workers_on_db, readiness_file: Path) -> ScriptedMusicWorker:
+    """The music worker whose claimed job runs the test's own body."""
+    return given_owner_redis(ScriptedMusicWorker(readiness_file=readiness_file))
 
 
 @pytest.fixture
-def the_load_does(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
-    """Make ``body`` the work of a claimed model load."""
-    def replace(body: Callable[[], Awaitable[None]]) -> None:
-        async def load(*_args, **_kwargs) -> None:
-            await body()
-
-        monkeypatch.setattr(music_worker_module, "load_model_on_worker_impl", load)
-
-    return replace
+def claimed_load(load_worker, pg_factory) -> ClaimedJob:
+    """A claimed model load: the job whose body a test stands in for."""
+    return _claimed_job(
+        load_worker, pg_factory, JobType.LOAD_MODEL_ON_WORKER,
+        LoadModelPayload(worker_id="gpu", mode="turbo"),
+    )
 
 
 @pytest.mark.parametrize(
@@ -353,14 +348,14 @@ async def _shutdown_then_limit(job: asyncio.Task, limit: asyncio.Timeout) -> Non
 
 @pytest.mark.parametrize("cut_twice", [_limit_then_shutdown, _shutdown_then_limit])
 def test_a_limit_and_a_shutdown_in_the_same_moment_write_no_verdict(
-    cut_twice, worker, claimed_load, the_load_does, pg_factory,
+    cut_twice, load_worker, claimed_load, pg_factory,
 ) -> None:
     under_way = asyncio.Event()
-    the_load_does(lambda: _runs_until_cut(under_way))
+    load_worker.script = lambda: _runs_until_cut(under_way)
 
     async def proof() -> None:
         with captured_time_limits() as limits:
-            job = asyncio.create_task(worker.run_claimed(claimed_load))
+            job = asyncio.create_task(load_worker.run_claimed(claimed_load))
             await _reached(job, under_way)
             (limit,) = limits
             await cut_twice(job, limit)
@@ -395,14 +390,14 @@ async def _failed_as_its_owner_is_gone(ctx, _factory, _job_id: str) -> None:
     ids=["completion", "person-cancel", "owner-gone"],
 )
 def test_an_end_written_before_the_limit_passes_stays(
-    ended_first, row: tuple, worker, claimed_load, the_load_does, ctx, pg_factory,
+    ended_first, row: tuple, load_worker, claimed_load, ctx, pg_factory,
 ) -> None:
     under_way = asyncio.Event()
-    the_load_does(lambda: _runs_until_cut(under_way))
+    load_worker.script = lambda: _runs_until_cut(under_way)
 
     async def proof() -> None:
         with captured_time_limits() as limits:
-            job = asyncio.create_task(worker.run_claimed(claimed_load))
+            job = asyncio.create_task(load_worker.run_claimed(claimed_load))
             await _reached(job, under_way)
             await ended_first(ctx, pg_factory, claimed_load.job_id)
             await _the_limit_passes(job, limits)
@@ -425,7 +420,7 @@ async def _completes_late(factory, job_id: str) -> None:
     ids=["swallows-the-cancel", "completes-late"],
 )
 def test_a_body_that_goes_on_after_the_verdict_changes_nothing_and_is_waited_for(
-    after_the_cancel, worker, claimed_load, the_load_does, pg_factory,
+    after_the_cancel, load_worker, claimed_load, pg_factory,
 ) -> None:
     under_way = asyncio.Event()
     body_ended: list[bool] = []
@@ -437,11 +432,11 @@ def test_a_body_that_goes_on_after_the_verdict_changes_nothing_and_is_waited_for
             await after_the_cancel(pg_factory, claimed_load.job_id)
             body_ended.append(True)
 
-    the_load_does(body)
+    load_worker.script = body
 
     async def proof() -> None:
         with captured_time_limits() as limits:
-            job = asyncio.create_task(worker.run_claimed(claimed_load))
+            job = asyncio.create_task(load_worker.run_claimed(claimed_load))
             await _reached(job, under_way)
             await _the_limit_passes(job, limits)
         assert body_ended == [True]
@@ -452,15 +447,15 @@ def test_a_body_that_goes_on_after_the_verdict_changes_nothing_and_is_waited_for
 
 
 def test_a_timeout_error_of_the_body_is_the_jobs_own_error_not_its_limit(
-    worker, claimed_load, the_load_does, pg_factory,
+    load_worker, claimed_load, pg_factory,
 ) -> None:
     async def body() -> None:
         raise TimeoutError("the worker did not answer")
 
-    the_load_does(body)
+    load_worker.script = body
 
     with pytest.raises(TimeoutError, match="the worker did not answer"):
-        asyncio.run(worker.run_claimed(claimed_load))
+        asyncio.run(load_worker.run_claimed(claimed_load))
 
     assert job_outcome(pg_factory, claimed_load.job_id) == STILL_RUNNING
 
@@ -469,7 +464,7 @@ def test_a_timeout_error_of_the_body_is_the_jobs_own_error_not_its_limit(
     "error", [None, ValueError("the body's own error")], ids=["returns", "raises"],
 )
 def test_a_body_that_ends_as_the_limit_passes_keeps_its_own_outcome(
-    error, worker, claimed_load, the_load_does, pg_factory,
+    error, load_worker, claimed_load, pg_factory,
 ) -> None:
     expired: list[asyncio.Timeout] = []
 
@@ -481,12 +476,12 @@ def test_a_body_that_ends_as_the_limit_passes_keeps_its_own_outcome(
                 if error is not None:
                     raise error
 
-            the_load_does(body)
+            load_worker.script = body
             if error is None:
-                await worker.run_claimed(claimed_load)
+                await load_worker.run_claimed(claimed_load)
             else:
                 with pytest.raises(ValueError, match="the body's own error"):
-                    await worker.run_claimed(claimed_load)
+                    await load_worker.run_claimed(claimed_load)
         assert [limit.expired() for limit in expired] == [True]
 
     asyncio.run(proof())
@@ -496,7 +491,7 @@ def test_a_body_that_ends_as_the_limit_passes_keeps_its_own_outcome(
 
 @pytest.mark.parametrize(("cut", "row"), _every_cut((TOOK_TOO_LONG, STILL_RUNNING)))
 def test_an_error_a_cut_body_still_raises_is_logged_once_and_not_raised(
-    cut: Cut, row: tuple, worker, claimed_load, the_load_does, pg_factory, caplog,
+    cut: Cut, row: tuple, load_worker, claimed_load, pg_factory, caplog,
 ) -> None:
     under_way = asyncio.Event()
     the_error = ValueError("the cut turned into an error")
@@ -507,11 +502,11 @@ def test_an_error_a_cut_body_still_raises_is_logged_once_and_not_raised(
         except asyncio.CancelledError:
             raise the_error from None
 
-    the_load_does(body)
+    load_worker.script = body
 
     async def proof() -> None:
         with captured_time_limits() as limits:
-            job = asyncio.create_task(worker.run_claimed(claimed_load))
+            job = asyncio.create_task(load_worker.run_claimed(claimed_load))
             await _reached(job, under_way)
             await cut(job, limits)
 
@@ -529,11 +524,11 @@ def test_an_error_a_cut_body_still_raises_is_logged_once_and_not_raised(
 
 
 def test_a_shutdown_while_the_verdict_is_written_leaves_the_verdict(
-    worker, claimed_load, the_load_does, pg_factory,
+    load_worker, claimed_load, pg_factory,
 ) -> None:
     under_way = asyncio.Event()
-    the_load_does(lambda: _runs_until_cut(under_way))
-    fail_job = worker.fail_job
+    load_worker.script = lambda: _runs_until_cut(under_way)
+    fail_job = load_worker.fail_job
 
     async def proof() -> None:
         loop = asyncio.get_running_loop()
@@ -545,9 +540,9 @@ def test_a_shutdown_while_the_verdict_is_written_leaves_the_verdict(
             fail_job(*args)
             loop.call_soon_threadsafe(written.set)
 
-        worker.fail_job = held_verdict
+        load_worker.fail_job = held_verdict
         with captured_time_limits() as limits:
-            job = asyncio.create_task(worker.run_claimed(claimed_load))
+            job = asyncio.create_task(load_worker.run_claimed(claimed_load))
             await _reached(job, under_way)
             pass_the_time_limit(limits)
             try:
