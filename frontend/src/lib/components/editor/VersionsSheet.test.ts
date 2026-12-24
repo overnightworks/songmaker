@@ -83,7 +83,7 @@ afterEach(async () => {
 async function renderSheet(onload: (versionId: string) => Promise<boolean>): Promise<HTMLElement> {
 	const target = document.createElement('div');
 	document.body.append(target);
-	mounted.push(mount(VersionsSheet, { target, props: { song: SONG, onload } }));
+	mounted.push(mount(VersionsSheet, { target, props: { song: SONG, takesStatus: 'ready', onload } }));
 	await tick();
 	return target;
 }

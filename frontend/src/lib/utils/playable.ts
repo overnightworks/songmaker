@@ -30,6 +30,9 @@ export function songLacksPick(song: Pick<SongItem, 'generation_count' | 'has_pic
 	return song.generation_count > 0 && !song.has_pick;
 }
 
+/** Where the fetch of a song's takes stands; whether they are there is songTakesLoaded's answer. */
+export type TakesLoadStatus = 'loading' | 'ready' | 'error';
+
 export function songTakesLoaded(song: SongItem): boolean {
 	return song.generations.length >= song.generation_count;
 }
