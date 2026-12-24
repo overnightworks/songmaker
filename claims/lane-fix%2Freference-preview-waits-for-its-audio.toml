@@ -1,7 +1,0 @@
-claim_id = "012590cc889c47188a0dfe09b0f24ad9"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "9466927d27942d6fc1f4c5d60d1a43ed2c1778fb"
-branch = "fix/reference-preview-waits-for-its-audio"
-scope = ["frontend/src/lib/services/referencePreview.svelte.ts", "frontend/src/routes/settings/references/page.test.ts"]
-opened_commit = "70414c6c7cbca622d30d2324b749d7a330f03af8"
