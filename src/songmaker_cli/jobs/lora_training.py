@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import shutil
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ from songmaker_cli.audio_paths import (
     lora_root,
 )
 from songmaker_cli.constants import (
+    LORA_ACTIVE_STATUSES,
     MODEL_AVAILABLE_MODES,
     MODEL_DEFAULT_MODE,
     USER_LORA_DATASET_DIRNAME,
@@ -50,7 +52,9 @@ from songmaker_cli.db.queries.jobs import (
 )
 from songmaker_cli.db.queries.loras import (
     list_active_user_loras,
+    lock_user_lora,
     update_user_lora,
+    user_lora_id_of_training_job,
 )
 from songmaker_cli.db.queries.sentinels import unset_if_none
 from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS, STALE_JOB_THRESHOLDS
@@ -426,7 +430,7 @@ async def pick_and_call_worker(
             submission,
         )
         handover.complete = True
-    except BaseException:
+    except BaseException as error:
         task_id = await _recover_lora_submission(
             worker,
             hold_token,
@@ -434,10 +438,13 @@ async def pick_and_call_worker(
             task_id,
             submission.transmission_started,
         )
-        if task_id is None:
+        # A time limit and a drain end the job even when the worker holds its task.
+        if task_id is None or not isinstance(error, Exception):
             raise
     finally:
-        await _cancel_child_task(renew_task, suppress_failure=handover.complete)
+        # A failed renewal never replaces a time limit or a drain that is being raised.
+        cut = not isinstance(sys.exception(), Exception | None)
+        await _cancel_child_task(renew_task, suppress_failure=handover.complete or cut)
 
     if on_handover is not None:
         await on_handover()
@@ -905,21 +912,28 @@ def cleanup_failed_lora(
     user_id: str,
     error_message: Message,
     adapter_survived: bool,
+    draft_again: bool = False,
 ) -> None:
     """Write one failed training to its LoRA and the audit log in ``session``.
 
-    A voice whose old adapter survived stays READY with it, else it is FAILED;
-    either keeps the failure's message.  The caller owns the transaction and
-    decides when to commit.  This core deliberately does not touch disk, so
-    status and audit become durable before any slow or fallible filesystem
-    cleanup begins.
+    A voice whose old adapter survived stays READY with it; else ``draft_again``
+    makes it a DRAFT, and without it it is FAILED.  Each keeps the failure's
+    message.  The caller owns the transaction and decides when to commit.  This
+    core deliberately does not touch disk, so status and audit become durable
+    before any slow or fallible filesystem cleanup begins.
     """
+    if adapter_survived:
+        status = LoraStatus.READY
+    elif draft_again:
+        status = LoraStatus.DRAFT
+    else:
+        status = LoraStatus.FAILED
     update_user_lora(
         session,
         lora_id,
-        status=LoraStatus.READY if adapter_survived else LoraStatus.FAILED,
+        status=status,
         error_message=error_message,
-        completed_at=None if adapter_survived else utcnow(),
+        completed_at=utcnow() if status == LoraStatus.FAILED else None,
     )
     record_audit(
         session,
@@ -943,14 +957,13 @@ def cleanup_failed_lora_with_factory(
 ) -> None:
     """Write a failed training to its voice and job under one lock of the job's row, then clean up.
 
-    A row that has ended lands no failure: the reconciliation of ended rows decides the voice.
+    A row that has ended lands no failure: ``end_voice_of_ended_training`` or the reconciliation
+    of ended rows decides the voice.
     A training that failed only after its adapter was in place leaves the voice ready with that
     adapter under its model's name.
     Database failures propagate to the caller, and so does a filesystem failure
     while an interrupted adapter swap is settled: neither voice nor job is
-    written then.  A failed removal of work directories after that is logged
-    with its traceback and followed by an orphan-work-dir audit; sample audio
-    is never removed.
+    written then.
     """
     def fail_voice_and_job(session: Session) -> None:
         landed_model_mode = _landed_model_mode(audio_dir, user_id, lora_id, job_id)
@@ -981,7 +994,71 @@ def cleanup_failed_lora_with_factory(
     if not write_if_active(db_factory, job_id, fail_voice_and_job):
         return
 
-    if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
+    remove_training_dirs_of_ended_voice(db_factory, audio_dir, lora_id, job_id)
+
+
+def end_voice_of_ended_training(
+    db_factory: sessionmaker[Session],
+    audio_dir: Path,
+    job_id: str,
+) -> None:
+    """Free the voice of one ended training job and remove what the training left behind.
+
+    An active job, a voice that no longer trains and one that names a newer training are left
+    alone, and so is a voice whose completed-mode record of this job leaves its new adapter to
+    ``reconcile_crashed_loras``.  Logs its own failure and never raises: its callers hold an
+    error or a committed cancel of their own.
+    """
+    try:
+        with db_factory() as session:
+            lora_id = user_lora_id_of_training_job(session, job_id)
+            if lora_id is None:
+                return
+            lora = _next_reconcilable_lora(session, training_job_id=job_id)
+            if lora is not None and _completed_model_mode_for_lora(
+                audio_dir, lora.user_id, lora.id, job_id,
+            ) is None:
+                _write_ended_training(
+                    session,
+                    lora,
+                    adapter_survived=previous_adapter_survived(
+                        lora.storage_path, _output_dir(audio_dir, lora.user_id, lora.id),
+                    ),
+                )
+                session.commit()
+    except Exception:
+        log.exception("lora_voice.end_failed", extra={"job_id": job_id})
+        return
+    remove_training_dirs_of_ended_voice(db_factory, audio_dir, lora_id, job_id)
+
+
+def remove_training_dirs_of_ended_voice(
+    db_factory: sessionmaker[Session],
+    audio_dir: Path,
+    lora_id: str,
+    training_job_id: str | None,
+) -> None:
+    """Remove the work directories of a voice's ended training, unless the voice trains again.
+
+    The directories are the voice's, not the job's, so its row stays locked while they go and a
+    new training starts only after them.  Call it after the commit that freed the voice.  A
+    failure is logged with its traceback, a directory that stays is followed by an
+    orphan-work-dir audit, and sample audio is never removed.
+    """
+    try:
+        with db_factory() as session:
+            lora = lock_user_lora(session, lora_id)
+            if (
+                lora is None
+                or lora.training_job_id != training_job_id
+                or lora.status in LORA_ACTIVE_STATUSES
+            ):
+                return
+            removed_cleanly = cleanup_failed_lora_paths(audio_dir, lora.user_id, lora.id)
+    except Exception:
+        log.exception("lora_work_dirs.remove_failed", extra={"lora_id": lora_id})
+        return
+    if not removed_cleanly:
         _log_failed_lora_cleanup(db_factory, audio_dir)
 
 
@@ -1050,23 +1127,19 @@ def reconcile_crashed_loras(
 
     while True:
         lora_id: str | None = None
-        user_id: str | None = None
         training_job_id: str | None = None
-        survival = AdapterSurvival.NONE
-        completed_model_mode: str | None = None
         try:
             with db_factory() as session:
-                lora = _next_reconcilable_lora(session, excluded_ids)
+                lora = _next_reconcilable_lora(session, excluded_ids=excluded_ids)
                 if lora is None:
                     return reconciled
                 lora_id = lora.id
-                user_id = lora.user_id
                 training_job_id = lora.training_job_id
                 completed_model_mode = _completed_model_mode_for_lora(
                     audio_dir,
-                    user_id,
+                    lora.user_id,
                     lora_id,
-                    lora.training_job_id,
+                    training_job_id,
                 )
                 final_dir = _output_dir(audio_dir, lora.user_id, lora.id)
                 survival = surviving_adapter(
@@ -1092,27 +1165,43 @@ def reconcile_crashed_loras(
         if training_job_id is not None:
             cancel_worker_training(db_factory, training_job_id)
         reconciled += 1
-        if survival is not AdapterSurvival.NONE and completed_model_mode is not None:
-            clear_completed_training_model_mode(audio_dir, user_id, lora_id)
-        if not cleanup_failed_lora_paths(audio_dir, user_id, lora_id):
-            _log_failed_lora_cleanup(db_factory, audio_dir)
+        remove_training_dirs_of_ended_voice(db_factory, audio_dir, lora_id, training_job_id)
 
 
-def _next_reconcilable_lora(session: Session, excluded_ids: set[str]):
+def _next_reconcilable_lora(
+    session: Session,
+    *,
+    excluded_ids: set[str] | None = None,
+    training_job_id: str | None = None,
+) -> UserLora | None:
     candidates = list_active_user_loras(
         session,
         reconcilable_only=True,
         excluded_ids=excluded_ids,
+        training_job_id=training_job_id,
     )
     return candidates[0] if candidates else None
 
 
-def _ended_training_failure(session: Session, training_job_id: str | None) -> Message:
-    """What ended a training that wrote no voice: its job's cancel, else a crash."""
-    job = None if training_job_id is None else get_job(session, training_job_id)
-    if job is not None and job.status == JobStatus.CANCELLED:
-        return message("voiceFailure.cancelled")
-    return message("voiceFailure.crashed")
+def _write_ended_training(session: Session, lora: UserLora, *, adapter_survived: bool) -> None:
+    """Write to its voice that an ended training landed no adapter.
+
+    A job its person cancelled says so, and makes a voice that never had an adapter a draft
+    again; any other ended job reads as a crash.
+    """
+    job = None if lora.training_job_id is None else get_job(session, lora.training_job_id)
+    cancelled = job is not None and job.status == JobStatus.CANCELLED
+    error_message = (
+        message("voiceFailure.cancelled") if cancelled else message("voiceFailure.crashed")
+    )
+    cleanup_failed_lora(
+        session=session,
+        lora_id=lora.id,
+        user_id=lora.user_id,
+        error_message=error_message,
+        adapter_survived=adapter_survived,
+        draft_again=cancelled and lora.storage_path is None,
+    )
 
 
 def _completed_model_mode_for_lora(
@@ -1188,11 +1277,9 @@ def _persist_crashed_lora_reconciliation(
             "ready: recovered complete adapter after interrupted training",
         )
         return
-    cleanup_failed_lora(
-        session=session,
-        lora_id=lora.id,
-        user_id=lora.user_id,
-        error_message=_ended_training_failure(session, lora.training_job_id),
+    _write_ended_training(
+        session,
+        lora,
         adapter_survived=survival is not AdapterSurvival.NONE
         and previous_adapter_survived(lora.storage_path, final_dir),
     )
@@ -1214,6 +1301,7 @@ async def run_lora_training_job(
 
     Status transitions:
         QUEUED -> PREPROCESSING -> TRAINING -> EXPORTING -> READY / FAILED
+    A first training its person cancels goes back to DRAFT.
 
     The music worker runs it for a claimed ``lora_training`` row.
     """
@@ -1242,6 +1330,9 @@ async def run_lora_training_job(
         if isinstance(exc, NamedLoraTrainingError):
             error_type = exc.error_type
         _fail_lora_training(db_factory, audio_dir, exc, error_type, job_id, lora_id, user_id)
+    finally:
+        # However the job's row ended, the training has stopped here: its voice is free.
+        end_voice_of_ended_training(db_factory, audio_dir, job_id)
 
 
 async def _run_lora_training(
@@ -1405,13 +1496,12 @@ def _complete_lora_training(
 ) -> None:
     """Land a finished training while its job row is active, under one lock of the row.
 
-    A row that has ended lands nothing: the reconciliation of ended rows decides the voice.
+    A row that has ended lands nothing: the end of its voice removes the trained output.
     """
     worker_result, dataset_dir, tmp_output = submitted
     with db_factory() as session:
         if lock_active_job(session, job_id) is None:
             log.warning("lora_training_result.dropped", extra={"job_id": job_id})
-            _remove_unlanded_lora_output(tmp_output)
             return
         completed_model_mode = _validate_completed_training_model_mode(
             requested_mode=target_mode,
@@ -1438,15 +1528,6 @@ def _complete_lora_training(
         update_job_status(session, job_id, JobStatusUpdate(JobStatus.COMPLETED, progress=1.0))
         session.commit()
         clear_completed_training_model_mode(audio_dir, user_id, lora_id)
-
-
-def _remove_unlanded_lora_output(tmp_output: Path) -> None:
-    if not tmp_output.exists():
-        return
-    try:
-        shutil.rmtree(tmp_output)
-    except OSError:
-        log.exception("lora_training_output.remove_failed")
 
 
 def validated_lora_adapter_handoff(

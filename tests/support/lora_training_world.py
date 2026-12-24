@@ -2,21 +2,37 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from starlette.types import ASGIApp
+from support.job_owner import an_owner, given_owner_redis
+from support.web_app import make_app_context, make_authenticated_user, make_router_app, web_client
+from support.worker_http_peer import GenerationWorkerPeer, LoopbackServer
+from support.wrapper_deps import INTERNAL_TOKEN_HEADER, gpu_hold_generation
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_worker.downloads import background_tasks
+from songmaker_acestep_worker.task_store import TaskStore
+from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import USER_LORA_OUTPUT_DIRNAME, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
+from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.db.queries.loras import get_user_lora
-from songmaker_cli.job_types import JobStatus, JobType
+from songmaker_cli.db.queries.workers import register_worker
+from songmaker_cli.job_payloads import LoraTrainingPayload
+from songmaker_cli.job_types import JobType
 from songmaker_cli.jobs import lora_training
+from songmaker_cli.music_worker import MusicWorker
 
 
 def seed_queued_lora(db_factory: sessionmaker[Session], tmp_path: Path) -> dict:
@@ -72,11 +88,14 @@ def seed_queued_lora(db_factory: sessionmaker[Session], tmp_path: Path) -> dict:
 
 
 def queued_training_job(seeded: dict, db_factory: sessionmaker[Session]) -> str:
-    """A queued job for the seeded voice, under an id of the form the application gives one."""
+    """A queued job for the seeded voice, as the application writes one: a worker can claim it."""
     with db_factory() as session:
-        job = Job(type=JobType.LORA_TRAINING, status=JobStatus.QUEUED, user_id=seeded["user_id"])
-        session.add(job)
-        session.flush()
+        job = create_job(
+            session, JobType.LORA_TRAINING, user_id=seeded["user_id"],
+            payload=LoraTrainingPayload(
+                lora_id=seeded["lora_id"], user_id=seeded["user_id"], target_mode="sft",
+            ),
+        )
         get_user_lora(session, seeded["lora_id"]).training_job_id = job.id
         session.commit()
         return job.id
@@ -98,6 +117,133 @@ def give_the_voice_an_adapter(
         lora.model_mode = model_mode
         session.commit()
     return final_dir
+
+
+def web_of_the_person(
+    seeded: dict, db_factory: sessionmaker[Session], tmp_path: Path,
+) -> tuple[AppContext, TestClient]:
+    """The web application over the seeded voice, signed in as its owner."""
+    ctx = make_app_context(
+        db=db_factory, audio_dir=seeded["audio_dir"], data_dir=tmp_path / "data",
+    )
+    person = make_authenticated_user(seeded["user_id"])
+    return ctx, web_client(make_router_app(ctx, user=person))
+
+
+@asynccontextmanager
+async def registered_worker(
+    db_factory: sessionmaker[Session], app: ASGIApp,
+) -> AsyncIterator[None]:
+    """An ACE-Step worker the web asks, answering with ``app`` on a real socket."""
+    server = LoopbackServer(app)
+    await server.start()
+    try:
+        with db_factory() as session:
+            register_worker(
+                session, worker_id="observing-worker", host="127.0.0.1",
+                port=server.socket.getsockname()[1], gpu_id=None, vram_total_gb=1.0,
+            )
+            session.commit()
+        yield
+    finally:
+        await server.stop()
+
+
+def a_music_worker(seeded: dict, db_factory: sessionmaker[Session], redis) -> MusicWorker:
+    """The music worker over the test's database and audio, with the Redis a started one owns."""
+    worker = MusicWorker(readiness_file=seeded["audio_dir"].parent / "music-worker-ready")
+    worker.owner = an_owner(worker.owner_id)
+    given_owner_redis(worker, redis)
+    worker.get_db_factory = lambda: db_factory
+    worker.audio_dir = lambda: seeded["audio_dir"]
+    return worker
+
+
+@dataclass
+class HandedOverTraining:
+    """A voice's queued training run by the music worker, against a real worker app."""
+
+    peer: GenerationWorkerPeer
+    job_id: str
+    ctx: AppContext
+    client: TestClient
+    caplog: pytest.LogCaptureFixture
+    runs: asyncio.Event = field(default_factory=asyncio.Event)
+    time_limit: asyncio.Timeout | None = None
+    job: asyncio.Task | None = None
+
+    async def train_until_cancelled(self, task_store: TaskStore, task_id: str, **_: object) -> None:
+        try:
+            await task_store.mark_running(task_id)
+            self.runs.set()
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await task_store.fail(task_id, "cancelled")
+            raise
+
+    async def followed(self) -> None:
+        """Wait until the worker trains and the music worker, past the handover, follows it."""
+        await self.runs.wait()
+        await self.peer.stream_requested.wait()
+
+    def start(
+        self, seeded: dict, db_factory: sessionmaker[Session],
+        train: Callable[..., Awaitable[None]] | None = None,
+    ) -> None:
+        self.peer.deps.train_lora_runner = train or self.train_until_cancelled
+        self.job = asyncio.create_task(self._run_as_the_music_worker(seeded, db_factory))
+
+    async def _run_as_the_music_worker(
+        self, seeded: dict, db_factory: sessionmaker[Session],
+    ) -> None:
+        worker = a_music_worker(seeded, db_factory, self.peer.redis)
+        claimed = worker.claim_next_job()
+        assert claimed is not None and claimed.job_id == self.job_id
+        async with asyncio.timeout(None) as self.time_limit:
+            await worker.run_claimed(claimed)
+
+    def reach_the_time_limit(self) -> None:
+        assert self.time_limit is not None
+        self.time_limit.reschedule(asyncio.get_running_loop().time())
+
+    def drain_the_worker(self) -> None:
+        """Cancel the job's task, as a stopping music worker does once its drain time is up."""
+        assert self.job is not None
+        self.job.cancel()
+
+    async def cancel_as_the_person(self) -> None:
+        response = await asyncio.to_thread(self.client.post, f"/api/jobs/{self.job_id}/cancel")
+        assert response.status_code == 200, response.text
+
+    async def ended(self) -> None:
+        """Wait until the job and the worker's own cleanup of the training are over."""
+        assert self.job is not None
+        try:
+            await self.job
+        finally:
+            await asyncio.gather(*background_tasks, return_exceptions=True)
+
+    async def assert_the_card_is_free(self, *, task_taken: bool = True) -> None:
+        deps = self.peer.deps
+        assert await gpu_hold_generation(self.peer.redis, deps.worker_id) is None
+        snapshot = await deps.task_store.get(self.job_id)
+        if task_taken:
+            # The end of its task unloads the model; a worker that never took one keeps it.
+            assert deps.cache.loaded_modes() == []
+            assert snapshot is not None
+            assert (snapshot.state, snapshot.error) == ("error", "cancelled")
+        else:
+            assert snapshot is None
+        port = self.peer.http_server.socket.getsockname()[1]
+        async with httpx.AsyncClient(
+            base_url=f"http://127.0.0.1:{port}",
+            headers={INTERNAL_TOKEN_HEADER: self.peer.settings.internal_token},
+        ) as worker:
+            loaded = await worker.post("/load_model", json={"mode": "sft"})
+            admitted = await worker.post(
+                "/generate", json={"mode": "sft", "config": {"prompt": "next", "lyrics": ""}},
+            )
+        assert (loaded.status_code, admitted.status_code) == (200, 200)
 
 
 class FakeWorker:

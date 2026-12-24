@@ -172,37 +172,41 @@ async def _fake_train_lora_runner(
         output_dir.mkdir(parents=True)
         (output_dir / LOKR_WEIGHTS_FILENAME).write_bytes(FAKE_ADAPTER_BYTES)
 
-    await task_store.mark_running(task_id)
-    await task_store.mark_training_started(task_id)
-    captions = _sample_captions(request)
-    if any(FAKE_FAILED_TRAINING_CAPTION in caption for caption in captions):
-        await task_store.fail(
+    try:
+        await task_store.mark_running(task_id)
+        await task_store.mark_training_started(task_id)
+        captions = _sample_captions(request)
+        if any(FAKE_FAILED_TRAINING_CAPTION in caption for caption in captions):
+            await task_store.fail(
+                task_id,
+                "E2E fake training failure requested by its sample",
+                error_kind="gpu_out_of_memory",
+            )
+            return
+        for current_epoch in (0, request.train_epochs // 2, request.train_epochs):
+            await task_store.update_progress(
+                task_id,
+                current_epoch / request.train_epochs,
+                current_epoch=current_epoch,
+            )
+            await asyncio.sleep(progress_pause_seconds)
+        result_file = None
+        if shared is None:
+            result_file = write_result_file(
+                uploads.result_dir, task_id, FAKE_ADAPTER_BYTES, suffix=InputSuffix.SAFETENSORS,
+            )
+        await task_store.complete(
             task_id,
-            "E2E fake training failure requested by its sample",
-            error_kind="gpu_out_of_memory",
+            TrainLoraTaskResult(
+                mode=request.mode,
+                adapter_dir=str(shared.output_dir) if shared is not None else None,
+                num_samples=len(captions),
+            ),
+            result_file=result_file,
         )
-        return
-    for current_epoch in (0, request.train_epochs // 2, request.train_epochs):
-        await task_store.update_progress(
-            task_id,
-            current_epoch / request.train_epochs,
-            current_epoch=current_epoch,
-        )
-        await asyncio.sleep(progress_pause_seconds)
-    result_file = None
-    if shared is None:
-        result_file = write_result_file(
-            uploads.result_dir, task_id, FAKE_ADAPTER_BYTES, suffix=InputSuffix.SAFETENSORS,
-        )
-    await task_store.complete(
-        task_id,
-        TrainLoraTaskResult(
-            mode=request.mode,
-            adapter_dir=str(shared.output_dir) if shared is not None else None,
-            num_samples=len(captions),
-        ),
-        result_file=result_file,
-    )
+    except asyncio.CancelledError:
+        await task_store.fail(task_id, "cancelled")
+        raise
 
 
 def _sample_captions(request: TrainLoraRequest) -> list[str]:
