@@ -42,7 +42,7 @@ from songmaker_cli.job_timing import (
 # "wav"` (songmaker_acestep_engine/client.py); the pinned vendor/acestep saves that with
 # `torchaudio.save(..., backend="soundfile")` in acestep/audio_utils.py: stereo at 48 kHz, at
 # most 4 bytes per sample (a float tensor saves as 32-bit FLOAT). A song request asks
-# for at most 600 seconds (`audio_duration`, le=600 in api_models/songs.py). The product,
+# for at most SONG_DURATION_MAX_SECONDS (constants.py) as `audio_duration`. The product,
 # 600 s * 48000 Hz * 2 channels * 4 bytes = 230,400,000 bytes, plus a header allowance, is
 # rounded up to a whole 256 MiB. The bound covers every generated take. A repaint or cover
 # follows its source's length, so one of a longer reimported source can exceed it and then
