@@ -433,18 +433,14 @@
 		gap: 0.1rem;
 	}
 
-	.version-takes,
-	.version-meta {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
 	.version-takes {
 		font-size: 0.86rem;
 	}
 
 	.version-meta {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font-size: 0.74rem;
 		color: var(--text-subtle);
 	}
