@@ -2188,15 +2188,15 @@ msgid "LoRA is deleted"
 msgstr ""
 
 msgctxt "voiceRefusal.modifyDuringTraining"
-msgid "LoRA is {status} — cannot modify during training"
+msgid "The voice is in training and cannot be changed now."
 msgstr ""
 
 msgctxt "voiceRefusal.deleteDuringTraining"
-msgid "LoRA is {status} — cannot delete during training"
+msgid "The voice is in training and cannot be deleted now."
 msgstr ""
 
 msgctxt "voiceRefusal.alreadyTraining"
-msgid "LoRA is {status} — already training"
+msgid "This voice is already in training."
 msgstr ""
 
 msgctxt "voiceRefusal.notReady"
@@ -4417,6 +4417,10 @@ msgctxt "voicesPage.statusFailed"
 msgid "failed"
 msgstr ""
 
+msgctxt "voicesPage.statusCancelled"
+msgid "cancelled"
+msgstr ""
+
 msgctxt "voicesPage.created"
 msgid "Voice created"
 msgstr ""
@@ -4447,6 +4451,10 @@ msgstr ""
 
 msgctxt "voiceDetail.trainingCancelled"
 msgid "Training cancelled"
+msgstr ""
+
+msgctxt "voiceDetail.cancelWait"
+msgid "You can train the voice again as soon as the training has stopped."
 msgstr ""
 
 msgctxt "voiceDetail.lockedQueued"
@@ -5334,15 +5342,19 @@ msgid "score failed"
 msgstr ""
 
 msgctxt "jobEnd.voiceTrainingCompleted"
-msgid "lora_training completed"
+msgid "{name}: training completed"
 msgstr ""
 
 msgctxt "jobEnd.voiceTrainingPartial"
-msgid "lora_training partially completed"
+msgid "{name}: training partially completed"
 msgstr ""
 
 msgctxt "jobEnd.voiceTrainingFailed"
-msgid "lora_training failed"
+msgid "{name}: training failed"
+msgstr ""
+
+msgctxt "jobEnd.voiceTrainingFailedCause"
+msgid "{name}: {cause}"
 msgstr ""
 
 msgctxt "jobEnd.modelLoadCompleted"

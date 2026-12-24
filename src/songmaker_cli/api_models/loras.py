@@ -14,6 +14,7 @@ from songmaker_cli.words import Message
 
 if TYPE_CHECKING:
     from songmaker_cli.db.models import Generation, UserLora, UserLoraSample
+    from songmaker_cli.db.queries.loras import LastTraining
 
 
 class UserLoraCreateRequest(BaseModel):
@@ -75,6 +76,7 @@ class UserLoraResponse(BaseModel):
     storage_path: str | None = None
     tensor_path: str | None = None
     training_job_id: str | None = None
+    training_cancelled: bool = False
     error: str | None = None
     error_message: Message | None = None
     created_at: str
@@ -84,15 +86,16 @@ class UserLoraResponse(BaseModel):
 
     @classmethod
     def from_orm(
-        cls, lora: UserLora, *, training_job_model: str | None = None,
+        cls, lora: UserLora, *, last_training: LastTraining | None = None,
     ) -> UserLoraResponse:
-        """``training_job_model`` is the model the voice's last training job was asked for.
+        """``last_training`` is the voice's last training job; a voice never trained has none.
 
         A voice whose adapter outlived its job's arguments was last trained for the model it
         sings with; a voice never trained has no training model.
         """
         sung_model = None if lora.storage_path is None else lora.model_mode
         samples = sorted(lora.samples or [], key=lambda s: s.position)
+        job_model = None if last_training is None else last_training.model
         return cls(
             id=lora.id,
             user_id=lora.user_id,
@@ -100,10 +103,11 @@ class UserLoraResponse(BaseModel):
             slug=lora.slug,
             status=lora.status,
             model_mode=lora.model_mode,
-            training_model=training_job_model or sung_model,
+            training_model=job_model or sung_model,
             storage_path=lora.storage_path,
             tensor_path=lora.tensor_path,
             training_job_id=lora.training_job_id,
+            training_cancelled=last_training is not None and last_training.cancelled,
             error=stored_sentence(lora.error_message, f"Voice {lora.id} failure"),
             error_message=lora.error_message,
             created_at=lora.created_at.isoformat(),

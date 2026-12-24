@@ -986,6 +986,7 @@ export interface UserLoraItem {
 	storage_path?: string | null;
 	tensor_path?: string | null;
 	training_job_id?: string | null;
+	training_cancelled: boolean;
 	error?: string | null;
 	error_message?: Message | null;
 	created_at: string;

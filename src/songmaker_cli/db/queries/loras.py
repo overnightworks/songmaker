@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import exists, or_, select
@@ -15,9 +16,17 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
 from songmaker_cli.job_payloads import LoraTrainingPayload
-from songmaker_cli.job_types import JOB_TERMINAL_STATUSES
+from songmaker_cli.job_types import JOB_TERMINAL_STATUSES, JobStatus
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import Message
+
+
+@dataclass(frozen=True)
+class LastTraining:
+    """The model a voice's last training job was asked for, and whether it was cancelled."""
+
+    model: str | None
+    cancelled: bool
 
 
 def lora_slug_taken(session: Session, user_id: str, slug: str) -> bool:
@@ -66,16 +75,20 @@ def list_user_loras_for_user(
     return query.order_by(UserLora.created_at.desc()).all()
 
 
-def training_job_models(session: Session, loras: list[UserLora]) -> dict[str, str]:
-    """The model each voice's last training job was asked for, by voice id, in one query."""
+def last_trainings(session: Session, loras: list[UserLora]) -> dict[str, LastTraining]:
+    """Each voice's last training job, by voice id, in one query."""
     voice_of_job = {lora.training_job_id: lora.id for lora in loras if lora.training_job_id}
     if not voice_of_job:
         return {}
-    rows = session.execute(select(Job.id, Job.payload).where(Job.id.in_(voice_of_job)))
+    rows = session.execute(
+        select(Job.id, Job.status, Job.payload).where(Job.id.in_(voice_of_job)),
+    )
     return {
-        voice_of_job[job_id]: payload.target_mode
-        for job_id, payload in rows
-        if isinstance(payload, LoraTrainingPayload)
+        voice_of_job[job_id]: LastTraining(
+            model=payload.target_mode if isinstance(payload, LoraTrainingPayload) else None,
+            cancelled=status == JobStatus.CANCELLED,
+        )
+        for job_id, status, payload in rows
     }
 
 
