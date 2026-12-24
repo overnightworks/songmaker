@@ -12,6 +12,7 @@ import pytest
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from songmaker_cli import constants
 from songmaker_cli.api_models import BulkDeleteResponse
 from songmaker_cli.generation_params import BaseGenerationParams
 from songmaker_cli.whisper_cues import WhisperCue
@@ -320,3 +321,36 @@ def test_the_real_health_router_generates_no_health_model() -> None:
     result = generate_types.generate((health_router,))
 
     assert {model.__name__ for model in result.models} <= {ReleaseInfo.__name__}
+
+
+def test_a_listed_constant_is_written_with_the_servers_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        generate_types, "SHARED_CONSTANTS", ("COWRITER_MAX_SUMMARY_CHARS", "APP_NAME"),
+    )
+
+    content = generate_types.generate(()).content
+
+    number = constants.COWRITER_MAX_SUMMARY_CHARS
+    assert f"export const COWRITER_MAX_SUMMARY_CHARS = {number};" in content
+    assert f"export const APP_NAME = '{constants.APP_NAME}';" in content
+
+
+@pytest.mark.parametrize(
+    ("name", "error"),
+    (
+        ("NO_SUCH_CONSTANT", AttributeError),
+        ("USER_LORA_AUDIO_EXTENSIONS", generate_types.TypeScriptTypeError),
+    ),
+    ids=("unknown-name", "neither-number-nor-text"),
+)
+def test_refuses_a_listed_constant_it_cannot_write(
+    name: str,
+    error: type[Exception],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(generate_types, "SHARED_CONSTANTS", (name,))
+
+    with pytest.raises(error, match=name):
+        generate_types.generate(())

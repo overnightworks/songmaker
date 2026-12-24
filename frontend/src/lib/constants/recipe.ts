@@ -5,9 +5,11 @@ import type { RecipeField, RecipeTab } from '#lib/utils/recipe-standard.ts';
 export const RECIPE_TAKES_STANDARD = 1;
 export const RECIPE_TAKES_OPTIONS = [1, 2, 3, 5, 10] as const;
 
-export const RECIPE_BPM_MAX = 999;
-export const RECIPE_DURATION_MAX_SECONDS = 600;
-export const RECIPE_MAX_INFERENCE_STEPS_DEFAULT = 200;
+export {
+	SONG_BPM_MAX as RECIPE_BPM_MAX,
+	SONG_DURATION_MAX_SECONDS as RECIPE_DURATION_MAX_SECONDS,
+	DEFAULT_MAX_INFERENCE_STEPS as RECIPE_MAX_INFERENCE_STEPS_DEFAULT
+} from '#lib/api/types.ts';
 
 export const RECIPE_RESET_GLYPH = '↺';
 
