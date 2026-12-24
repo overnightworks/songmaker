@@ -140,7 +140,7 @@ def test_list_workers_empty(client: TestClient) -> None:
 def test_list_workers_online(client: TestClient) -> None:
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "acestep-worker-0")
@@ -174,7 +174,7 @@ def test_list_workers_online(client: TestClient) -> None:
 def test_list_workers_propagates_loading_last_log_line(client: TestClient) -> None:
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "w1")
@@ -201,13 +201,13 @@ def test_list_workers_last_error_transport(
     import asyncio
     import json
 
+    from songmaker_acestep_engine.constants import worker_state_key
     from songmaker_acestep_worker.clock import utcnow
     from songmaker_acestep_worker.heartbeat import HeartbeatLoop
     from songmaker_acestep_worker.last_error import LastError
     from songmaker_acestep_worker.model_cache import ModelCache
     from songmaker_acestep_worker.task_store import TaskStore
     from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload
-    from songmaker_cli.acestep_state import worker_state_key
 
     async def unused(*args, **kwargs):
         raise AssertionError("No model operation is expected")
@@ -261,7 +261,7 @@ def test_last_error_worker_list_requires_admin(client: TestClient, role: str) ->
     import asyncio
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     if role == "admin":
         _login_as_admin(client)
@@ -285,8 +285,8 @@ def test_last_error_stays_out_of_public_and_musician_paths(
     """Last error stays out of public and musician paths."""
     import json
 
+    from songmaker_acestep_engine.constants import worker_state_key
     from songmaker_acestep_worker.clock import utcnow
-    from songmaker_cli.acestep_state import worker_state_key
     from songmaker_cli.db.queries.albums import create_album
     from songmaker_cli.db.queries.auth import get_user_by_username
     from songmaker_cli.db.queries.songs import create_song
@@ -328,7 +328,7 @@ def test_last_error_stays_out_of_public_and_musician_paths(
 def test_list_workers_loading(client: TestClient) -> None:
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "w1")
@@ -357,7 +357,7 @@ def test_list_workers_offline_when_gpu_broken(client: TestClient) -> None:
     GPU."""
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "w1")
@@ -374,7 +374,7 @@ def test_list_workers_offline_when_gpu_broken(client: TestClient) -> None:
 def test_list_workers_includes_queue_depth(client: TestClient) -> None:
     import json
 
-    from songmaker_cli.acestep_state import admitted_key, worker_state_key
+    from songmaker_acestep_engine.constants import admitted_key, worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "w1")
@@ -389,7 +389,7 @@ def test_list_workers_includes_queue_depth(client: TestClient) -> None:
 def test_list_workers_ignores_invalid_heartbeat(client: TestClient, caplog) -> None:
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "renamed-field")
@@ -413,7 +413,7 @@ def test_list_workers_ignores_invalid_heartbeat(client: TestClient, caplog) -> N
 def test_registry_union_across_workers(client: TestClient) -> None:
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     _login_as_admin(client)
     _seed_worker(client, "w1")
@@ -450,7 +450,7 @@ def test_registry_unknown_availability_when_only_worker_gpu_broken(client: TestC
     real worker is answering."""
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
     _login_as_admin(client)
     _seed_worker(client, "w1")
     pool = _worker_redis(client)

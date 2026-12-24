@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from support.redis_server import aged_epochs
 from support.wrapper_deps import INTERNAL_HEADERS, make_deps
 
-from songmaker_acestep_worker.heartbeat import GPU_HOLD_LASTS, gpu_hold_locks
+from songmaker_acestep_engine.worker_redis import GPU_HOLD_LASTS, gpu_hold_locks
 from songmaker_acestep_worker.wrapper import create_app
 
 pytestmark = pytest.mark.integration

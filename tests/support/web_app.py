@@ -23,7 +23,7 @@ from webauth.config import installed_web_auth_config
 from webauth.ports import AuthenticatedUser
 from webauth.testing import SignedInSession, signed_in_session
 
-from songmaker_cli.acestep_state import admitted_key, lm_failure_key, worker_state_key
+from songmaker_acestep_engine.constants import admitted_key, lm_failure_key, worker_state_key
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.auth_stores import DatabaseSignInTransaction
 from songmaker_cli.constants import REDIS_KEY_PREFIX

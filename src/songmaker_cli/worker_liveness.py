@@ -19,7 +19,8 @@ from redis import Redis
 from redis.exceptions import RedisError
 from tandem import Client, Hold, Leases, LeaseState, Liveness, Roster, StoreError
 
-from songmaker_cli.acestep_state import decode_redis_text, worker_is_online, worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
+from songmaker_cli.acestep_state import decode_redis_text, worker_is_online
 from songmaker_cli.constants import REDIS_KEY_PREFIX, WORKER_LAST_ALIVE_TTL_SECONDS
 from songmaker_cli.job_timing import (
     OWNER_LAPSE_CLAIM_SECONDS,

@@ -14,28 +14,20 @@ from support.redis_server import aged_epochs
 from support.refused_download import attempt_download_that_must_not_run
 from support.wrapper_deps import settled_fake_redis
 
+from songmaker_acestep_engine.constants import admitted_key, worker_state_key
+from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_cause, read_queue_depth
 from songmaker_acestep_worker.heartbeat import release_gpu_hold, renew_gpu_hold, reserve_gpu_hold
 from songmaker_cli.acestep_state import (
-    ADMITTED_KEY_PREFIX,
     DOWNLOAD_KEY_PREFIX,
-    LM_FAILURE_KEY_PREFIX,
-    WORKER_KEY_PREFIX,
     DownloadAlreadyRunning,
-    GpuHoldCause,
     admit_generation,
-    admitted_key,
     download_key,
-    gpu_hold_cause,
-    gpu_hold_locks,
-    lm_failure_key,
     read_download_in_progress,
-    read_queue_depth,
     read_worker_state,
     release_admission,
     remove_admissions_of_ended_jobs,
     single_flight_download,
     worker_is_online,
-    worker_state_key,
 )
 
 pytestmark = pytest.mark.integration
@@ -69,29 +61,6 @@ def settled_redis(redis, event_loop):
 def another_process(server):
     """A second process's client on the same server."""
     return fakeredis.aioredis.FakeRedis(server=server)
-
-
-def test_key_prefixes_match_worker_heartbeat(redis) -> None:
-    from songmaker_acestep_worker.heartbeat import (
-        ADMITTED_KEY_PREFIX as WORKER_ADMITTED_PREFIX,
-    )
-    from songmaker_acestep_worker.heartbeat import (
-        WORKER_KEY_PREFIX as WORKER_WORKER_PREFIX,
-    )
-    from songmaker_acestep_worker.heartbeat import gpu_hold_locks as worker_gpu_hold_locks
-
-    assert WORKER_KEY_PREFIX == WORKER_WORKER_PREFIX
-    assert ADMITTED_KEY_PREFIX == WORKER_ADMITTED_PREFIX
-    assert gpu_hold_locks(redis).keys == worker_gpu_hold_locks(redis).keys
-    assert gpu_hold_locks(redis).lasts == worker_gpu_hold_locks(redis).lasts
-
-
-def test_lm_failure_key_matches_the_workers_key() -> None:
-    from songmaker_acestep_worker.lm_failure import LM_FAILURE_KEY_PREFIX as WORKER_PREFIX
-    from songmaker_acestep_worker.lm_failure import lm_failure_key as worker_lm_failure_key
-
-    assert LM_FAILURE_KEY_PREFIX == WORKER_PREFIX
-    assert lm_failure_key("acestep-worker-0") == worker_lm_failure_key("acestep-worker-0")
 
 
 def test_heartbeat_payload_keys_match_admin_reader() -> None:
@@ -184,14 +153,6 @@ def test_last_error_reader_preserves_pair(redis, event_loop, has_error: bool) ->
     state = state_from_dict(event_loop.run_until_complete(read_worker_state(redis, "w1")))
     assert state.last_error == payload.get("last_error")
     assert state.last_error_at == payload.get("last_error_at")
-
-
-def test_worker_state_key_format() -> None:
-    assert worker_state_key("acestep-worker-0") == "songmaker:acestep:worker:acestep-worker-0"
-
-
-def test_admitted_key_format() -> None:
-    assert admitted_key("acestep-worker-0") == "songmaker:acestep:admitted:acestep-worker-0"
 
 
 def test_reserve_wins_against_a_later_generation_admit(settled_redis, event_loop) -> None:
@@ -358,10 +319,6 @@ def test_worker_is_online_false_when_gpu_healthy_field_missing() -> None:
     key at all — an old or broken worker build that never learned to
     publish it — must never be silently assumed fine."""
     assert worker_is_online({"loaded": []}) is False
-
-
-def test_read_queue_depth_missing_returns_zero(redis, event_loop) -> None:
-    assert event_loop.run_until_complete(read_queue_depth(redis, "w1")) == 0
 
 
 def test_release_admission_removes_only_its_job_and_is_idempotent(redis, event_loop) -> None:

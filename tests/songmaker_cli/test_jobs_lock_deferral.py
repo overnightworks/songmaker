@@ -13,12 +13,9 @@ from support.job_owner import an_owner
 from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import WorkerReply, WorkerScenario
 
-from songmaker_acestep_engine.constants import GPU_HELD_DETAIL
-from songmaker_cli.acestep_state import (
-    download_locks,
-    read_queue_depth,
-    worker_state_key,
-)
+from songmaker_acestep_engine.constants import GPU_HELD_DETAIL, worker_state_key
+from songmaker_acestep_engine.worker_redis import read_queue_depth
+from songmaker_cli.acestep_state import download_locks
 from songmaker_cli.db.models import Generation, Job
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs import download_model_on_worker, run_generation_job

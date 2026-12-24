@@ -16,8 +16,7 @@ from support.job_owner import an_owner
 from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import LoopbackServer
 
-from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
-from songmaker_cli.acestep_state import worker_state_key
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME, worker_state_key
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER, LoraStatus
 from songmaker_cli.db.models import Job, User, UserLora, UserLoraSample
 from songmaker_cli.db.queries.jobs import get_job

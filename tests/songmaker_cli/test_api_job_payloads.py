@@ -18,7 +18,7 @@ from support.web_app import (
     web_client,
 )
 
-from songmaker_cli.acestep_state import worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.db.models import Album, AvailableModel, Generation, Song, User, Version
 from songmaker_cli.db.queries.loras import add_user_lora_sample, create_user_lora

@@ -11,14 +11,9 @@ from support.redis_server import aged_epochs
 from support.wrapper_deps import settled_fake_redis
 from tandem import Liveness
 
-from songmaker_acestep_worker.heartbeat import (
-    GPU_HOLD_LASTS,
-    HeartbeatLoop,
-    admitted_key,
-    gpu_hold_locks,
-    reserve_gpu_hold,
-    worker_state_key,
-)
+from songmaker_acestep_engine.constants import admitted_key, worker_state_key
+from songmaker_acestep_engine.worker_redis import GPU_HOLD_LASTS, gpu_hold_locks
+from songmaker_acestep_worker.heartbeat import HeartbeatLoop, reserve_gpu_hold
 
 pytestmark = pytest.mark.integration
 
@@ -40,11 +35,6 @@ def _make_loop(provider=None, interval=0.05, ttl=2):
         interval_seconds=interval,
         ttl_seconds=ttl,
     ), redis
-
-
-def test_keys_helper() -> None:
-    assert worker_state_key("a") == "songmaker:acestep:worker:a"
-    assert admitted_key("b") == "songmaker:acestep:admitted:b"
 
 
 def test_publish_once_writes_to_redis() -> None:

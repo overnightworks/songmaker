@@ -4060,7 +4060,7 @@ def test_s8_live_stream_during_second_take(client, generation_worker_peer):
         WorkerStream,
     )
 
-    from songmaker_cli.acestep_state import read_queue_depth
+    from songmaker_acestep_engine.worker_redis import read_queue_depth
     from songmaker_cli.db.queries.jobs import create_job
     from songmaker_cli.jobs import run_generation_job
 

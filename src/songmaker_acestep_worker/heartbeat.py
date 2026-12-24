@@ -5,12 +5,14 @@ import json
 import logging
 import math
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from redis.asyncio import Redis
-from tandem import Liveness, Locks
+from tandem import Liveness
 
+from songmaker_acestep_engine.constants import admitted_key, worker_state_key
+from songmaker_acestep_engine.worker_redis import gpu_hold_locks, read_queue_depth
 from songmaker_acestep_worker.child_tasks import settle_child_task
 
 log = logging.getLogger(__name__)
@@ -18,45 +20,9 @@ log = logging.getLogger(__name__)
 DEFAULT_INTERVAL_SECONDS = 5.0
 DEFAULT_TTL_SECONDS = 15
 
-WORKER_KEY_PREFIX = "songmaker:acestep:worker"
-ADMITTED_KEY_PREFIX = "songmaker:acestep:admitted"
-
-GPU_HOLD_KEY_PREFIX = "songmaker-gpu"
-GPU_HOLD_FAMILY = "gpu"
-GPU_HOLD_LASTS = timedelta(seconds=DEFAULT_TTL_SECONDS)
-
-
-def worker_state_key(worker_id: str) -> str:
-    return f"{WORKER_KEY_PREFIX}:{worker_id}"
-
-
-def admitted_key(worker_id: str) -> str:
-    return f"{ADMITTED_KEY_PREFIX}:{worker_id}"
-
-
-def gpu_hold_locks(redis: Redis) -> Locks:
-    """The GPU holds of the workers, one lock per worker id.
-
-    The web and music side builds the same family in ``songmaker_cli.acestep_state``.
-    """
-    return Locks(
-        redis, key_prefix=GPU_HOLD_KEY_PREFIX, family=GPU_HOLD_FAMILY, lasts=GPU_HOLD_LASTS,
-    )
-
-
-async def read_queue_depth(redis: Redis, worker_id: str) -> int:
-    return await redis.scard(admitted_key(worker_id))
-
-
 async def gpu_hold_matches(redis: Redis, worker_id: str, generation: str) -> bool:
     state = await gpu_hold_locks(redis).state(worker_id)
     return state.liveness is Liveness.ALIVE and state.generation == generation
-
-
-async def gpu_hold_blocks_generation(redis: Redis, worker_id: str) -> bool:
-    """Whether a hold, or a Redis restart that may have lost one, keeps a generation off the GPU."""
-    state = await gpu_hold_locks(redis).state(worker_id)
-    return state.liveness is not Liveness.GONE
 
 
 async def gpu_hold_remaining_seconds(redis: Redis, worker_id: str) -> int | None:

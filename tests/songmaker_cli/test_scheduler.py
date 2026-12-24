@@ -16,15 +16,14 @@ from support.redis_server import aged_epochs
 from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import TransportFailure, WorkerReply, WorkerScenario
 
-from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
-from songmaker_acestep_engine.models import AceStepConfig
-from songmaker_acestep_engine.progress import AceStepPhase
-from songmaker_cli.acestep_state import (
+from songmaker_acestep_engine.constants import (
+    MODE_NOT_LOADED_DETAIL,
     admitted_key,
-    gpu_hold_locks,
-    read_queue_depth,
     worker_state_key,
 )
+from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.progress import AceStepPhase
+from songmaker_acestep_engine.worker_redis import gpu_hold_locks, read_queue_depth
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_timing import (
     ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS,

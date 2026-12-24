@@ -19,7 +19,7 @@ from redis.exceptions import AuthenticationError
 from support.redis_users import rules_by_user
 from tandem.testing import aged_epoch
 
-from songmaker_cli.acestep_state import GPU_HOLD_KEY_PREFIX
+from songmaker_acestep_engine.worker_redis import GPU_HOLD_KEY_PREFIX
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
 REDIS_SERVER_VARIABLE = "TEST_REDIS_URL"

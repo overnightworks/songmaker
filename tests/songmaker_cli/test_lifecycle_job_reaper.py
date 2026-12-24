@@ -14,7 +14,7 @@ from support.loop_ticks import ScriptedTickLock, run_ticks_observing_status
 from tandem import Roster
 
 import songmaker_cli.cover_runner as cover_runner
-from songmaker_cli.acestep_state import admitted_key
+from songmaker_acestep_engine.constants import admitted_key
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.constants import BACKGROUND_LOOP_FAILURE_THRESHOLD, LoraStatus
 from songmaker_cli.db.models import Album, AlbumCoverSuggestion, Job, User, UserLora

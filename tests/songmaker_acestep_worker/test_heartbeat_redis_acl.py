@@ -21,23 +21,20 @@ from support.wrapper_deps import make_deps
 from tandem import Liveness, Script, StoreError, wake_channel
 from webauth.rate_limit import RedisRateLimitBackend
 
+from songmaker_acestep_engine.constants import admitted_key, lm_failure_key, worker_state_key
+from songmaker_acestep_engine.worker_redis import gpu_hold_cause, read_queue_depth
 from songmaker_acestep_worker.__main__ import create_redis
 from songmaker_acestep_worker.heartbeat import (
     HeartbeatLoop,
-    admitted_key,
-    gpu_hold_blocks_generation,
     gpu_hold_matches,
     gpu_hold_remaining_seconds,
-    read_queue_depth,
     release_gpu_hold,
     renew_gpu_hold,
     reserve_gpu_hold,
-    worker_state_key,
 )
 from songmaker_acestep_worker.lm_failure import (
     LM_FAILURE_EXIT_CODE,
     leave_if_lm_failed,
-    lm_failure_key,
     retry_failed_load,
 )
 from songmaker_acestep_worker.subprocess_runner import LmInitFailedError
@@ -98,7 +95,7 @@ async def _start_clean_up(redis: Redis, admin: SyncRedis, tmp_path: Path) -> Non
     admin.sadd(admitted_key(WORKER), "job-1")
     await _heartbeat_loop(redis).clear_orphaned_queue()
     assert not admin.exists(admitted_key(WORKER))
-    assert not await gpu_hold_blocks_generation(redis, WORKER)
+    assert await gpu_hold_cause(redis, WORKER) is None
 
 
 async def _queue_depth(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
@@ -120,11 +117,11 @@ async def _gpu_hold(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
     generation = await reserve_gpu_hold(redis, WORKER)
     assert generation is not None
     assert await gpu_hold_matches(redis, WORKER, generation)
-    assert await gpu_hold_blocks_generation(redis, WORKER)
+    assert await gpu_hold_cause(redis, WORKER) is not None
     assert await gpu_hold_remaining_seconds(redis, WORKER) is not None
     assert await renew_gpu_hold(redis, WORKER, generation)
     assert await release_gpu_hold(redis, WORKER, generation)
-    assert not await gpu_hold_blocks_generation(redis, WORKER)
+    assert await gpu_hold_cause(redis, WORKER) is None
 
 
 @pytest.mark.parametrize(

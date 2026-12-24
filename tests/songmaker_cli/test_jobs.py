@@ -26,8 +26,8 @@ from support.wrapper_deps import reserved_gpu_hold
 
 from songmaker_acestep_engine.models import TaskQueryEntry
 from songmaker_acestep_engine.progress import AceStepPhase, progress_from_result
+from songmaker_acestep_engine.worker_redis import read_queue_depth
 from songmaker_cli import audio_files
-from songmaker_cli.acestep_state import read_queue_depth
 from songmaker_cli.api_models import CoverTaskParams, JobResponse, RepaintTaskParams
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
 from songmaker_cli.db.models import (
@@ -313,8 +313,8 @@ def test_generation_runs_after_a_hold_release_reentry(seeded_db, tmp_path: Path)
 
 
 def test_generation_reenters_after_an_actual_redis_hold_release(seeded_db, tmp_path: Path) -> None:
+    from songmaker_acestep_engine.worker_redis import read_queue_depth
     from songmaker_acestep_worker.heartbeat import release_gpu_hold
-    from songmaker_cli.acestep_state import read_queue_depth
 
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
@@ -503,8 +503,8 @@ def test_generation_count_series_blocks_hold_reservation_until_final_cleanup(
     seeded_db,
     tmp_path: Path,
 ) -> None:
+    from songmaker_acestep_engine.worker_redis import read_queue_depth
     from songmaker_acestep_worker.heartbeat import release_gpu_hold, reserve_gpu_hold
-    from songmaker_cli.acestep_state import read_queue_depth
 
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
@@ -547,8 +547,8 @@ def test_generation_series_releases_redis_occupancy_after_every_terminal_outcome
     tmp_path: Path,
     outcome: str,
 ) -> None:
+    from songmaker_acestep_engine.worker_redis import read_queue_depth
     from songmaker_acestep_worker.heartbeat import reserve_gpu_hold
-    from songmaker_cli.acestep_state import read_queue_depth
 
     async def dispatch(**kwargs):
         if outcome == "cancel":
@@ -2522,7 +2522,7 @@ _FakeRedis = SettledFakeAsyncRedis
 def _seed_online_worker(factory, redis: _FakeRedis, worker_id: str = "w1") -> None:
     import json
 
-    from songmaker_cli.acestep_state import worker_state_key
+    from songmaker_acestep_engine.constants import worker_state_key
 
     with factory() as session:
         register_worker(

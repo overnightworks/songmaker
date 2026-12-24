@@ -7,7 +7,7 @@ import pytest
 from redis.exceptions import RedisError
 from tandem import Roster
 
-from songmaker_cli.acestep_state import worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 from songmaker_cli.job_timing import worker_restart_grace_seconds
 from songmaker_cli.job_types import JobType, WorkerLivenessSignal

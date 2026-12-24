@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from support.refused_download import hold_a_download
 from support.web_app import make_test_app, seed_user, sign_in_as
 
-from songmaker_cli.acestep_state import worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
 from songmaker_cli.db.queries.workers import register_worker
 
 pytestmark = pytest.mark.integration

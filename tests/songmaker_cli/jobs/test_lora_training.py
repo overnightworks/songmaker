@@ -34,8 +34,8 @@ from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import LoopbackServer
 from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
+from songmaker_acestep_engine.worker_redis import GpuHoldCause
 from songmaker_acestep_worker.settings import WorkerSettings
-from songmaker_cli.acestep_state import GpuHoldCause
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import (
     MODEL_AVAILABLE_MODES,
