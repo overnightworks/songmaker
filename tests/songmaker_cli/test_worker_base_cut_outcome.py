@@ -345,7 +345,7 @@ async def _limit_then_shutdown(job: asyncio.Task, limit: asyncio.Timeout) -> Non
 
 async def _shutdown_then_limit(job: asyncio.Task, limit: asyncio.Timeout) -> None:
     pass_the_time_limit([limit])
-    await asyncio.sleep(0)
+    assert not limit.expired()
     job.cancel()
 
 
