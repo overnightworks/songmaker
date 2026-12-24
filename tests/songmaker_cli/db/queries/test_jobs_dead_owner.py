@@ -35,9 +35,9 @@ from songmaker_cli.db.queries.jobs import (
 )
 from songmaker_cli.db.queries.rate_limits import upsert_rate_limit_setting
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.messages import message
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import message
 from songmaker_cli.worker_liveness import (
     JobOwnerStamp,
     every_worker_kind_leases,
@@ -106,7 +106,7 @@ def test_only_the_jobs_of_a_dead_owner_fail_with_the_restart_verdict(pg_factory)
 def test_a_failed_job_stores_its_message(pg_factory) -> None:
     with pg_factory() as session:
         job = create_job(session, JobType.CHAT)
-        failure = message("jobFailure.workerReported", cause="ACE-Step down")
+        failure = message["jobFailure.workerReported"](cause="ACE-Step down")
         update_job_status(
             session, job.id, JobStatusUpdate(JobStatus.FAILED, error_message=failure),
         )
@@ -264,7 +264,7 @@ def test_a_submission_that_cannot_read_owner_liveness_leaves_the_job_and_is_refu
                 kind_leases=every_worker_kind_leases(make_fake_async_redis()),
             ))
 
-        assert (refusal.value.status_code, refusal.value.message.key) == (
+        assert (refusal.value.status_code, refusal.value.message["key"]) == (
             429, "jobRefusal.queueFull",
         )
         assert _outcome(session, person_at_the_queue_limit)[0] == JobStatus.RUNNING

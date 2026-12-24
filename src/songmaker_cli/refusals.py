@@ -8,8 +8,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from songmaker_cli.api_models.refusals import RefusalResponse
-from songmaker_cli.messages import Message, message
-from songmaker_cli.words import Key
+from songmaker_cli.words import (
+    SOURCE_LANGUAGE,
+    Message,
+    MessageKey,
+    message_of,
+    message_text,
+)
 
 
 class Refusal(HTTPException):
@@ -21,16 +26,16 @@ class Refusal(HTTPException):
     def __init__(
         self,
         status_code: int,
-        key: Key,
+        key: MessageKey,
         /,
         *,
         headers: Mapping[str, str] | None = None,
         **gaps: str,
     ) -> None:
-        self.message: Message = message(key, **gaps)
+        self.message: Message = message_of(key, gaps)
         super().__init__(
             status_code,
-            self.message.sentence(),
+            message_text(SOURCE_LANGUAGE, self.message),
             headers=None if headers is None else dict(headers),
         )
 

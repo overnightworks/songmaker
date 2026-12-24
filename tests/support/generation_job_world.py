@@ -23,8 +23,8 @@ from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.jobs.take_persistence import persist_generation_row, stored_generation_params
-from songmaker_cli.messages import Message
 from songmaker_cli.scheduler import FetchedGeneration
+from songmaker_cli.words import Message
 
 ONLINE_GPU_WORKER_ID = "online-gpu-worker"
 

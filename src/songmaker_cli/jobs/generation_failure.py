@@ -3,21 +3,21 @@
 from dataclasses import dataclass
 from typing import Final
 
-from songmaker_cli.messages import Message, message
 from songmaker_cli.scheduler import (
     NoCapacityError,
     WorkerGenerationUnavailable,
     WorkerGpuOutOfMemory,
     WorkerTaskFailed,
 )
+from songmaker_cli.words import Message, message
 
 from ._runtime import sanitize_error
 
 GPU_OUT_OF_MEMORY: Final = "gpu_out_of_memory"
 
-_GENERATION_FAILED: Final = message("jobFailure.generationFailed")
-_GENERATION_UNAVAILABLE: Final = message("jobFailure.generationUnavailable")
-_GPU_OUT_OF_MEMORY: Final = message("jobFailure.gpuOutOfMemory")
+_GENERATION_FAILED: Final = message["jobFailure.generationFailed"]()
+_GENERATION_UNAVAILABLE: Final = message["jobFailure.generationUnavailable"]()
+_GPU_OUT_OF_MEMORY: Final = message["jobFailure.gpuOutOfMemory"]()
 
 
 @dataclass(frozen=True)

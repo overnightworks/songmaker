@@ -66,7 +66,6 @@ from songmaker_cli.lora_adapters import (
     replace_claim_adapter,
     surviving_adapter,
 )
-from songmaker_cli.messages import Message, message
 from songmaker_cli.scheduler import (
     WORKER_ERROR_GPU_OUT_OF_MEMORY,
     WORKER_ERROR_SAMPLES_NOT_PREPARED,
@@ -83,6 +82,7 @@ from songmaker_cli.scheduler import (
 )
 from songmaker_cli.settings import LoraTrainingJobConfig
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import SOURCE_LANGUAGE, Message, message, message_text
 from songmaker_cli.worker_liveness import JobOwner
 
 from ._runtime import (
@@ -107,7 +107,7 @@ def sanitize_training_error(exc: Exception, job_id: str) -> Message:
     """Keep a worker failure truthful to the training task the musician started."""
     if isinstance(exc, NamedLoraTrainingError):
         return exc.failure
-    return sanitize_error(exc, job_id, reported=message("voiceFailure.workerTrainingFailed"))
+    return sanitize_error(exc, job_id, reported=message["voiceFailure.workerTrainingFailed"]())
 
 
 WORKER_PROGRESS_INVALID_TRAINING_START_DETAIL: Final = (
@@ -186,7 +186,7 @@ class NamedLoraTrainingError(Exception):
     error_type: str
 
     def __init__(self, failure: Message) -> None:
-        super().__init__(failure.sentence())
+        super().__init__(message_text(SOURCE_LANGUAGE, failure))
         self.failure = failure
 
 
@@ -196,7 +196,7 @@ class LoraTrainingOutOfMemoryError(NamedLoraTrainingError):
     error_type = GPU_OUT_OF_MEMORY
 
     def __init__(self, target_mode: str) -> None:
-        super().__init__(message("voiceFailure.gpuOutOfMemory", model=target_mode.upper()))
+        super().__init__(message["voiceFailure.gpuOutOfMemory"](model=target_mode.upper()))
 
 
 class LoraTrainingModelNotStartedError(NamedLoraTrainingError):
@@ -205,7 +205,7 @@ class LoraTrainingModelNotStartedError(NamedLoraTrainingError):
     error_type = "model_not_started"
 
     def __init__(self, target_mode: str) -> None:
-        super().__init__(message("voiceFailure.modelNotStarted", model=target_mode.upper()))
+        super().__init__(message["voiceFailure.modelNotStarted"](model=target_mode.upper()))
 
 
 class LoraSamplesNotPreparedError(NamedLoraTrainingError):
@@ -214,7 +214,7 @@ class LoraSamplesNotPreparedError(NamedLoraTrainingError):
     error_type = "samples_not_prepared"
 
     def __init__(self) -> None:
-        super().__init__(message("voiceFailure.samplesNotPrepared"))
+        super().__init__(message["voiceFailure.samplesNotPrepared"]())
 
 
 class LoraTrainingModelModeError(NamedLoraTrainingError, ValueError):
@@ -357,12 +357,11 @@ def _validate_completed_training_model_mode(
     """Accept only a supported worker mode that preserves the request's identity."""
     if worker_mode not in MODEL_AVAILABLE_MODES:
         raise UnsupportedLoraTrainingModelModeError(
-            message("voiceFailure.modeUnsupported", workerMode=repr(worker_mode)),
+            message["voiceFailure.modeUnsupported"](workerMode=repr(worker_mode)),
         )
     if worker_mode != requested_mode:
         raise LoraTrainingModelModeMismatchError(
-            message(
-                "voiceFailure.modeMismatch",
+            message["voiceFailure.modeMismatch"](
                 workerMode=repr(worker_mode),
                 requestedMode=repr(requested_mode),
             ),
@@ -941,7 +940,7 @@ def cleanup_failed_lora(
         AuditAction.TRAIN_LORA,
         ResourceType.LORA,
         lora_id,
-        f"failed: {error_message.sentence()}",
+        f"failed: {message_text(SOURCE_LANGUAGE, error_message)}",
     )
 
 
@@ -1192,7 +1191,7 @@ def _write_ended_training(session: Session, lora: UserLora, *, adapter_survived:
     job = None if lora.training_job_id is None else get_job(session, lora.training_job_id)
     cancelled = job is not None and job.status == JobStatus.CANCELLED
     error_message = (
-        message("voiceFailure.cancelled") if cancelled else message("voiceFailure.crashed")
+        message["voiceFailure.cancelled"]() if cancelled else message["voiceFailure.crashed"]()
     )
     cleanup_failed_lora(
         session=session,
@@ -1402,7 +1401,7 @@ def _load_lora_training_samples(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
-                error_message=message("voiceFailure.notFound"),
+                error_message=message["voiceFailure.notFound"](),
                 error_type="lora_missing",
             )
             return None
@@ -1411,7 +1410,7 @@ def _load_lora_training_samples(
                 db_factory,
                 job_id,
                 JobStatus.FAILED,
-                error_message=message("voiceFailure.deleted"),
+                error_message=message["voiceFailure.deleted"](),
                 error_type="lora_deleted",
             )
             return None
@@ -1428,7 +1427,7 @@ def _defer_lora_training_for_generation(
     waited_seconds = _lora_queue_wait_seconds(db_factory, job_id)
     drain_bound = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
     if waited_seconds is not None and waited_seconds >= drain_bound:
-        error_message = message("voiceFailure.drainTimeout")
+        error_message = message["voiceFailure.drainTimeout"]()
         cleanup_failed_lora_with_factory(
             lora_id=lora_id,
             user_id=user_id,
@@ -1439,7 +1438,7 @@ def _defer_lora_training_for_generation(
             error_type="generation_queue_timeout",
         )
         return
-    defer_job(db_factory, job_id, message("jobWait.queuedGenerations"))
+    defer_job(db_factory, job_id, message["jobWait.queuedGenerations"]())
 
 
 def _lora_queue_wait_seconds(
@@ -1562,7 +1561,7 @@ def _handle_cancelled_lora_training(
     lora_id: str,
     user_id: str,
 ) -> None:
-    error_message = message("voiceFailure.cancelled")
+    error_message = message["voiceFailure.cancelled"]()
     log.warning("lora_training_job.cancelled", extra={"job_id": job_id})
     cleanup_failed_lora_with_factory(
         lora_id=lora_id,

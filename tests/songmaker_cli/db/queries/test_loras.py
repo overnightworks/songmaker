@@ -22,7 +22,7 @@ from songmaker_cli.db.queries.loras import (
     update_user_lora_sample,
 )
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -129,7 +129,7 @@ def test_update_user_lora_sets_fields(session: Session) -> None:
         storage_path="/data/audio/user_loras/u-a/x/lora",
         tensor_path="/data/audio/user_loras/u-a/x/lora/adapter.safetensors",
         training_job_id="job-xyz",
-        error_message=message("voiceFailure.recorded", cause="transient"),
+        error_message=message["voiceFailure.recorded"](cause="transient"),
         completed_at=completed,
         model_mode="turbo",
     )
@@ -139,7 +139,7 @@ def test_update_user_lora_sets_fields(session: Session) -> None:
     assert fresh.storage_path.endswith("/lora")
     assert fresh.tensor_path.endswith("/adapter.safetensors")
     assert fresh.training_job_id == "job-xyz"
-    assert fresh.error_message == message("voiceFailure.recorded", cause="transient")
+    assert fresh.error_message == message["voiceFailure.recorded"](cause="transient")
     assert fresh.completed_at is not None
     assert fresh.completed_at.replace(tzinfo=timezone.utc) == completed
     assert fresh.model_mode == "turbo"

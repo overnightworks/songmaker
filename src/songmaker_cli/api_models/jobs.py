@@ -8,12 +8,12 @@ from typing import Final, Literal
 
 from pydantic import BaseModel
 
+from songmaker_cli.api_models.stored_sentence import stored_sentence
 from songmaker_cli.constants import GENERATION_ETA_MIN_PROGRESS
 from songmaker_cli.invariants import expect_present
 from songmaker_cli.job_types import JOB_TERMINAL_STATUSES, GenerationPhase, JobStatus, JobType
-from songmaker_cli.messages import Message, stored_sentence
 from songmaker_cli.timestamps import utcnow
-from songmaker_cli.words import SOURCE_LANGUAGE, text
+from songmaker_cli.words import SOURCE_LANGUAGE, Message, text
 
 REMAINING_TIME_ESTIMATE_CALCULATING: Final = "calculating"
 RemainingTimeEstimate = int | Literal["calculating"]
@@ -64,9 +64,9 @@ def _training_remaining_time(job, *, now: datetime) -> RemainingTimeEstimate:
 def _failure_cause(job) -> str | None:
     """The agent's sentence of a failure: a worker's account is its own words, without the
     framing the page puts around it."""
-    stored = job.error_message
-    if stored is not None and stored.key == WORKER_REPORTED_KEY:
-        return stored.values["cause"]
+    stored: Message | None = job.error_message
+    if stored is not None and stored["key"] == WORKER_REPORTED_KEY:
+        return str(stored["values"]["cause"])
     return stored_sentence(stored, f"Job {job.id} failure")
 
 

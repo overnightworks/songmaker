@@ -20,6 +20,7 @@ from songmaker_cli.jobs._runtime import (
 )
 from songmaker_cli.jobs.generation import apply_user_lora_path
 from songmaker_cli.jobs.take_persistence import extract_user_lora_id
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text
 
 pytestmark = pytest.mark.integration
 
@@ -175,6 +176,10 @@ def test_apply_user_lora_path_injects_absolute_path(db_factory, tmp_path) -> Non
     assert result.lora_path.endswith("user_loras/alice/L/lora")
 
 
+def _unavailable_sentence() -> str:
+    return message_text(SOURCE_LANGUAGE, USER_LORA_UNAVAILABLE)
+
+
 @pytest.mark.parametrize(
     "lora_state",
     ["missing", "deleted", "not_ready", "wrong_model_mode"],
@@ -204,7 +209,7 @@ def test_apply_user_lora_path_rejects_unavailable_voice(
 
     params = BaseGenerationParams(user_lora_id=lora_id)
     config = AceStepConfig(prompt="p", lyrics="L")
-    with pytest.raises(GenerationSetupError, match=USER_LORA_UNAVAILABLE.sentence()):
+    with pytest.raises(GenerationSetupError, match=_unavailable_sentence()):
         apply_user_lora_path(
             config, params, db_factory, tmp_path / "audio", USER_A, "sft",
         )
@@ -217,7 +222,7 @@ def test_apply_user_lora_path_rejects_another_users_voice(db_factory, tmp_path) 
     params = BaseGenerationParams(user_lora_id=lora_id)
     config = AceStepConfig(prompt="p", lyrics="L")
 
-    with pytest.raises(GenerationSetupError, match=USER_LORA_UNAVAILABLE.sentence()):
+    with pytest.raises(GenerationSetupError, match=_unavailable_sentence()):
         apply_user_lora_path(
             config, params, db_factory, tmp_path / "audio", USER_A, "sft",
         )
@@ -226,7 +231,8 @@ def test_apply_user_lora_path_rejects_another_users_voice(db_factory, tmp_path) 
 def test_unavailable_voice_setup_error_is_exposed_to_the_job() -> None:
     error = GenerationSetupError(USER_LORA_UNAVAILABLE)
 
-    assert sanitize_error(error, "job-1").sentence() == USER_LORA_UNAVAILABLE.sentence()
+    reason = sanitize_error(error, "job-1")
+    assert message_text(SOURCE_LANGUAGE, reason) == _unavailable_sentence()
 
 
 def test_apply_user_lora_path_noop_when_none(db_factory, tmp_path) -> None:

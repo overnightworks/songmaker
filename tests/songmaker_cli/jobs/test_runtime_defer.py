@@ -20,13 +20,13 @@ from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs._runtime import defer_job
 from songmaker_cli.jobs.generation_request import GenerationJobRequest
 from songmaker_cli.jobs.generation_wait import requeue_generation
-from songmaker_cli.messages import message
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
 
-REASON = message("jobWait.voiceTraining")
+REASON = message["jobWait.voiceTraining"]()
 WORKER = an_owner("worker")
 
 

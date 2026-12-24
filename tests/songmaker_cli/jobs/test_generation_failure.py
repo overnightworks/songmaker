@@ -18,6 +18,7 @@ from songmaker_cli.scheduler import (
     WorkerProtocolError,
     WorkerTaskFailed,
 )
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text
 
 pytestmark = pytest.mark.integration
 
@@ -30,7 +31,7 @@ pytestmark = pytest.mark.integration
 def test_worker_family_gets_generic_message_and_type(error_class, cause, caplog):
     """defect:#1569: Worker identity, never its wording, decides the message."""
     failure = generation_failure(error_class(cause), "worker-job")
-    assert failure.message.sentence() == "Generating failed — try again."
+    assert message_text(SOURCE_LANGUAGE, failure.message) == "Generating failed — try again."
     assert failure.error_type == "generation_error"
     assert "worker-job" in logged_field_values(caplog, "job_id")
     assert cause in caplog.text
@@ -40,7 +41,7 @@ def test_songmaker_message_stays_with_existing_sanitizer(generation_write_failur
     """S8-A; S5-B/D, L6/L10: Availability changes while other sanitization and logging survive."""
     cause, expected, error_type = generation_write_failure_case
     failure = generation_failure(cause, "own-job")
-    assert failure.message.sentence() == expected
+    assert message_text(SOURCE_LANGUAGE, failure.message) == expected
     assert failure.error_type == error_type
     assert "own-job" in logged_field_values(caplog, "job_id")
     assert str(cause) in caplog.text
@@ -91,10 +92,11 @@ def test_s8_failure_selection(causes, expected_message, error_type, running, cap
         selected = select_generation_failure(selected, cause(diagnosis), "s8-job")
         assert diagnosis in caplog.text
     assert "s8-job" in logged_field_values(caplog, "job_id")
-    assert (selected.message.sentence(), selected.error_type) == (expected_message, error_type)
+    sentence = message_text(SOURCE_LANGUAGE, selected.message)
+    assert (sentence, selected.error_type) == (expected_message, error_type)
     pair = running_failure_pair(selected)
     expected_pair = (expected_message, error_type) if running else (None, None)
-    actual_pair = (pair[0] and pair[0].sentence(), pair[1])
+    actual_pair = (pair[0] and message_text(SOURCE_LANGUAGE, pair[0]), pair[1])
     assert actual_pair == expected_pair
 
 

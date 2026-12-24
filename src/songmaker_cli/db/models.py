@@ -42,10 +42,10 @@ from songmaker_cli.generation_params import (
 )
 from songmaker_cli.job_payloads import JobPayload
 from songmaker_cli.job_types import JobStatus
-from songmaker_cli.messages import Message
 from songmaker_cli.theme_types import ThemeChoice
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.whisper_cues import stored_whisper_cues
+from songmaker_cli.words import Message
 
 SONG_SLUG_MAX_LENGTH: Final = 220
 PLAYLIST_SLUG_MAX_LENGTH: Final = 220

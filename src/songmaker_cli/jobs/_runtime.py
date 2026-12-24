@@ -21,37 +21,37 @@ from songmaker_cli.db.queries.sentinels import unset_if_none
 from songmaker_cli.job_payloads import JobPayload
 from songmaker_cli.job_timing import GPU_HOLD_POLL_INTERVAL_SECONDS
 from songmaker_cli.job_types import JOB_TERMINAL_STATUSES, JobStatus
-from songmaker_cli.messages import Message, message
 from songmaker_cli.scheduler import (
     NoCapacityError,
     WorkerTaskFailed,
 )
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import SOURCE_LANGUAGE, Message, message, message_text
 
 log = logging.getLogger(__name__)
 
-_UNEXPECTED_FAILURE: Final = message("jobFailure.unexpected")
+_UNEXPECTED_FAILURE: Final = message["jobFailure.unexpected"]()
 
 _USER_FACING_ERRORS: tuple[tuple[type[Exception], Message], ...] = (
-    (AudioDownloadError, message("jobFailure.audioDownloadFailed")),
-    (ConnectionError, message("jobFailure.serverUnreachable")),
-    (TimeoutError, message("jobFailure.generationTimedOut")),
-    (NoCapacityError, message("jobFailure.noWorkers")),
-    (RuntimeError, message("jobFailure.internal")),
+    (AudioDownloadError, message["jobFailure.audioDownloadFailed"]()),
+    (ConnectionError, message["jobFailure.serverUnreachable"]()),
+    (TimeoutError, message["jobFailure.generationTimedOut"]()),
+    (NoCapacityError, message["jobFailure.noWorkers"]()),
+    (RuntimeError, message["jobFailure.internal"]()),
 )
 
-SONG_NOT_FOUND: Final = message("jobFailure.songNotFound")
-VERSION_NOT_FOUND: Final = message("jobFailure.versionNotFound")
-REFERENCE_AUDIO_NOT_FOUND: Final = message("jobFailure.referenceAudioNotFound")
-REFERENCE_DELETED_DURING_TAKE: Final = message("jobFailure.referenceDeletedDuringTake")
-USER_LORA_UNAVAILABLE: Final = message("jobFailure.voiceUnavailable")
+SONG_NOT_FOUND: Final = message["jobFailure.songNotFound"]()
+VERSION_NOT_FOUND: Final = message["jobFailure.versionNotFound"]()
+REFERENCE_AUDIO_NOT_FOUND: Final = message["jobFailure.referenceAudioNotFound"]()
+REFERENCE_DELETED_DURING_TAKE: Final = message["jobFailure.referenceDeletedDuringTake"]()
+USER_LORA_UNAVAILABLE: Final = message["jobFailure.voiceUnavailable"]()
 
 
 class GenerationSetupError(Exception):
     """A setup failure the runtime words itself: it carries the catalog message of its reason."""
 
     def __init__(self, reason: Message) -> None:
-        super().__init__(reason.sentence())
+        super().__init__(message_text(SOURCE_LANGUAGE, reason))
         self.reason = reason
 
 
@@ -69,7 +69,7 @@ def sanitize_error(
     message it carries.
     """
     log.error("job.failed", extra={"job_id": job_id}, exc_info=exc)
-    reported = reported or message("jobFailure.workerReported", cause=str(exc))
+    reported = reported or message["jobFailure.workerReported"](cause=str(exc))
     if isinstance(exc, WorkerTaskFailed):
         return reported
     if isinstance(exc, GenerationSetupError):

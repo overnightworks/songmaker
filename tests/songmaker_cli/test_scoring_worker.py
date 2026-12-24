@@ -121,7 +121,7 @@ def test_a_score_job_outlasting_its_time_limit_fails_as_too_slow_and_frees_the_w
 
     with pg_factory() as session:
         slow_row, fast_row = get_job(session, slow), get_job(session, fast)
-        assert (slow_row.status, slow_row.error_type, slow_row.error_message.key) == (
+        assert (slow_row.status, slow_row.error_type, slow_row.error_message["key"]) == (
             JobStatus.FAILED, "timeout", TOOK_TOO_LONG_KEY,
         )
         assert fast_row.status == JobStatus.COMPLETED

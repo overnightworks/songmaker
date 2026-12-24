@@ -18,8 +18,8 @@ from songmaker_cli.job_payloads import ScorePayload
 from songmaker_cli.job_queue import ClaimedJob, JobQueue
 from songmaker_cli.job_types import JobFunction, WorkerLivenessSignal
 from songmaker_cli.jobs import run_scoring_job
-from songmaker_cli.messages import message
 from songmaker_cli.scoring.subprocess_runner import ScorerProcess, set_scorer_process
+from songmaker_cli.words import message
 from songmaker_cli.worker_base import WorkerBase, logged_job
 from songmaker_cli.worker_liveness import WorkerReadinessSettings
 
@@ -57,7 +57,7 @@ class ScoringWorker(WorkerBase):
         except TimeoutError:
             log.error("scoring_job.timed_out", extra={"job_id": claimed.job_id})
             await asyncio.to_thread(
-                self.fail_job, claimed.job_id, message("jobFailure.tookTooLong"),
+                self.fail_job, claimed.job_id, message["jobFailure.tookTooLong"](),
                 TIMEOUT_ERROR_TYPE,
             )
 

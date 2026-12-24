@@ -96,9 +96,9 @@ from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, get_job, 
 from songmaker_cli.db.queries.resource_events import create_generation_created_event
 from songmaker_cli.db.queries.songs import create_song, get_song, update_song
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType
-from songmaker_cli.messages import message
 from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import message
 
 GENERATION_ERROR_TYPE = "generation_error"
 # A queued job the stack's music worker must not claim: its run_after lies beyond any e2e run.
@@ -298,9 +298,9 @@ def cmd_set_failed(session: Session, args: argparse.Namespace) -> None:
     of ``jobFailure.workerReported``.
     """
     failure = (
-        message("jobFailure.generationFailed")
+        message["jobFailure.generationFailed"]()
         if args.error_type == GENERATION_ERROR_TYPE
-        else message("jobFailure.workerReported", cause=args.error)
+        else message["jobFailure.workerReported"](cause=args.error)
     )
     updated = update_job_status(
         session,

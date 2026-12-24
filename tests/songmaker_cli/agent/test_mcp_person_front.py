@@ -37,7 +37,7 @@ from support.web_app import sign_in_as
 from songmaker_cli.agent.mcp import collect_route_tools
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.db.models import Album, Generation, Job, Song
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -236,7 +236,7 @@ def test_the_last_failed_generation_tool_names_the_failed_job_until_a_newer_atte
         session.query(Generation).update({"is_archived": True})
         session.add(Job(
             id="job-failed", type="generate", status="failed", song_id="song-alices",
-            error_message=message("jobFailure.workerReported", cause="out of memory"),
+            error_message=message["jobFailure.workerReported"](cause="out of memory"),
             error_type="gpu_out_of_memory",
             started_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
             completed_at=datetime(2025, 1, 1, tzinfo=timezone.utc),

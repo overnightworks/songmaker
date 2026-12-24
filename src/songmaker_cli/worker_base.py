@@ -41,9 +41,9 @@ from songmaker_cli.job_queue import (
 from songmaker_cli.job_timing import OWNER_LEASE_REFRESH_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType, WorkerLivenessSignal
 from songmaker_cli.jobs._runtime import update_job
-from songmaker_cli.messages import Message, message
 from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.settings import Settings, get_settings
+from songmaker_cli.words import Message, message
 from songmaker_cli.worker_liveness import (
     JobOwner,
     keep_owner_lease,
@@ -216,7 +216,7 @@ class WorkerBase:
     def fail_job_without_payload(self, job_id: str) -> None:
         """End a claimed job whose row holds no arguments to run it with."""
         log.error("job_payload.missing", extra={"job_id": job_id})
-        self.fail_job(job_id, message("jobFailure.unexpected"), "setup_error")
+        self.fail_job(job_id, message["jobFailure.unexpected"](), "setup_error")
 
     def claim_next_job(self) -> ClaimedJob | None:
         """Claim the job of this worker's types that is due first for this process, or none.

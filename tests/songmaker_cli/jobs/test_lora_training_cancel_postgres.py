@@ -51,8 +51,8 @@ from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs import lora_training
 from songmaker_cli.jobs._runtime import defer_job
 from songmaker_cli.lifecycle import run_stale_job_reaper_tick
-from songmaker_cli.messages import message
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -86,7 +86,7 @@ def _assert_the_cancel_gave_the_voice_back(
     voice = _voice(db_factory, seeded)
     assert voice.status == (LoraStatus.READY if trained_before else LoraStatus.DRAFT)
     assert voice.model_mode == ("turbo" if trained_before else MODEL_DEFAULT_MODE)
-    assert voice.error_message == message("voiceFailure.cancelled")
+    assert voice.error_message == message["voiceFailure.cancelled"]()
     assert voice.completed_at is None
     assert _job_status(db_factory, job_id) == JobStatus.CANCELLED
     voice_dir = _voice_dir(seeded)
@@ -369,7 +369,7 @@ def _claimed_before_the_cancel_writes(run_claimed: list, worker, _db, _job_id) -
 
 def _deferred_before_the_cancel_writes(run_claimed: list, worker, db_factory, job_id) -> None:
     del run_claimed, worker
-    assert defer_job(db_factory, job_id, message("jobWait.queuedGenerations"))
+    assert defer_job(db_factory, job_id, message["jobWait.queuedGenerations"]())
 
 
 @pytest.mark.parametrize(
@@ -691,5 +691,5 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
         assert (job.status, job.error_type) == (JobStatus.FAILED, "timeout")
     voice = _voice(pg_factory, seeded)
     assert (voice.status, voice.error_message) == (
-        LoraStatus.FAILED, message("voiceFailure.cancelled"),
+        LoraStatus.FAILED, message["voiceFailure.cancelled"](),
     )

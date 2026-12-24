@@ -87,8 +87,8 @@ from songmaker_cli.db.queries.settings import get_cowriter_tail_token_budget
 from songmaker_cli.health_types import BackgroundLoopRegistry
 from songmaker_cli.job_timing import JOB_HEARTBEAT_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.messages import Message, message
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.words import SOURCE_LANGUAGE, Message, message, message_text
 
 log = logging.getLogger(__name__)
 
@@ -183,9 +183,9 @@ class ChatTurnLifecycle:
         if cancelled:
             # A turn cancelled during the shutdown was cut by the restart, not by its client.
             if self.background_loops.shutting_down:
-                failure, error_type = message("chatFailure.serverRestarted"), "server_restarted"
+                failure, error_type = message["chatFailure.serverRestarted"](), "server_restarted"
             else:
-                failure, error_type = message("chatFailure.clientCancelled"), "cancelled"
+                failure, error_type = message["chatFailure.clientCancelled"](), "cancelled"
             await cancel_chat_job(
                 self.session, self.heartbeat_task, self.job_id, failure, error_type,
             )
@@ -389,7 +389,7 @@ def _prepare_chat_messages(
         )
         prepared = PreparedChatTurn(
             history=tuple(
-                HistoryMessage(message.id, message.role, message.content) for message in history
+                HistoryMessage(earlier.id, earlier.role, earlier.content) for earlier in history
             ),
             stored_summary=(
                 StoredSummary(stored.summary_text, stored.last_summarized_message_id)
@@ -404,18 +404,18 @@ def _prepare_chat_messages(
         )
         session.commit()
     except asyncio.CancelledError:
-        fail_chat_job(session, job_id, message("chatFailure.requestCancelled"), "cancelled")
+        fail_chat_job(session, job_id, message["chatFailure.requestCancelled"](), "cancelled")
         raise
     except Exception:
         log.exception("chat_setup.failed")
-        fail_chat_job(session, job_id, message("chatFailure.setupFailed"), "setup_error")
+        fail_chat_job(session, job_id, message["chatFailure.setupFailed"](), "setup_error")
         raise
     return prepared
 
 
 def _unanswered_message_sent_again(
     history: Sequence[ChatMessage],
-    message: str,
+    sent_text: str,
 ) -> ChatMessage | None:
     """Return the conversation's unanswered last message when this turn sends it again.
 
@@ -425,7 +425,7 @@ def _unanswered_message_sent_again(
     answering it: a turn only starts while none runs.
     """
     last = history[-1] if history else None
-    if last is not None and last.role == "user" and last.content == message:
+    if last is not None and last.role == "user" and last.content == sent_text:
         return last
     return None
 
@@ -549,7 +549,7 @@ async def _chat_event_generator(
                 yield _fail_turn_event(
                     session,
                     prepared.job_id,
-                    message("chatFailure.completionFailed"),
+                    message["chatFailure.completionFailed"](),
                     "completion_error",
                 )
                 return
@@ -582,7 +582,7 @@ def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem
     fail_chat_job(
         session,
         job_id,
-        message("chatFailure.problem", problem=problem.value, detail=turn_problem.detail),
+        message["chatFailure.problem"](problem=problem.value, detail=turn_problem.detail),
         problem.value,
     )
     return sse_format(
@@ -596,13 +596,15 @@ def _turn_problem_event(session: Session, job_id: str, turn_problem: TurnProblem
 
 def _chat_failure_event(session: Session, job_id: str, exc: Exception) -> str:
     log.error("chat_turn.failed", extra={"error_type": type(exc).__name__, "job_id": job_id})
-    return _fail_turn_event(session, job_id, message("chatFailure.requestFailed"), "chat_error")
+    return _fail_turn_event(session, job_id, message["chatFailure.requestFailed"](), "chat_error")
 
 
 def _fail_turn_event(session: Session, job_id: str, failure: Message, error_type: str) -> str:
     fail_chat_job(session, job_id, failure, error_type)
     return sse_format(
-        ChatTurnFailureFrame(status=_TURN_FAILED_STATUS, message=failure.sentence()),
+        ChatTurnFailureFrame(
+            status=_TURN_FAILED_STATUS, message=message_text(SOURCE_LANGUAGE, failure),
+        ),
     )
 
 

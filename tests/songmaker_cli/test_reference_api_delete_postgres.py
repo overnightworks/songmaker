@@ -15,6 +15,7 @@ from songmaker_cli.constants import REFERENCE_AUDIO_DIR
 from songmaker_cli.db.models import Generation, ReferenceRecording
 from songmaker_cli.jobs._runtime import REFERENCE_DELETED_DURING_TAKE
 from songmaker_cli.reference_audio import RemovalOutcome
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text
 
 pytestmark = pytest.mark.integration
 
@@ -86,7 +87,7 @@ def test_a_take_waits_for_a_delete_of_the_row_and_then_fails_with_the_deleted_me
     answers = race(pg_factory, world.delete_reference, world.persist_take, delete_pause)
 
     assert answers["first"].status_code == 204
-    assert answers["second"] == REFERENCE_DELETED_DURING_TAKE.sentence()
+    assert answers["second"] == message_text(SOURCE_LANGUAGE, REFERENCE_DELETED_DURING_TAKE)
     assert world.reference_rows() == 0
     assert world.take_rows() == 0
 

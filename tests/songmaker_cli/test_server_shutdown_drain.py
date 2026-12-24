@@ -18,8 +18,8 @@ from songmaker_cli.constants import RESOURCE_EVENT_STREAM_PATH
 from songmaker_cli.db.models import Job
 from songmaker_cli.job_types import JobStatus, JobType
 from songmaker_cli.jobs_api import SSE_POLL_INTERVAL_SECONDS
-from songmaker_cli.messages import message
 from songmaker_cli.settings import Settings
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -81,7 +81,7 @@ def _turn_frames(web_process: WebProcess, cookies: dict[str, str]) -> list[dict]
     [
         pytest.param(True, JobStatus.COMPLETED, None, id="a-turn-released-in-time-completes"),
         pytest.param(
-            False, JobStatus.FAILED, message("chatFailure.serverRestarted"),
+            False, JobStatus.FAILED, message["chatFailure.serverRestarted"](),
             id="a-turn-held-at-the-bound-fails-as-a-restart",
         ),
     ],

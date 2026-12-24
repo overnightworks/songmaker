@@ -53,8 +53,8 @@ def test_job_status_reads_the_status_of_the_jobs_row(
 def test_fail_job_ends_the_row_failed_after_a_transient_database_error(
     job_rows, monkeypatch, readiness_file: Path,
 ) -> None:
-    from songmaker_cli.messages import message
     from songmaker_cli.settings import get_settings
+    from songmaker_cli.words import message
 
     job_id = job_rows(JobStatus.RUNNING)
     worker = MusicWorker(get_settings(), readiness_file=readiness_file)
@@ -69,7 +69,7 @@ def test_fail_job_ends_the_row_failed_after_a_transient_database_error(
 
     monkeypatch.setattr(worker, "get_db_factory", lambda: flaky_factory)
 
-    worker.fail_job(job_id, message("jobFailure.unexpected"), "setup_error")
+    worker.fail_job(job_id, message["jobFailure.unexpected"](), "setup_error")
 
     assert worker.job_status(job_id) is JobStatus.FAILED
 

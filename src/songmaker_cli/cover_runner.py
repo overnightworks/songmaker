@@ -45,7 +45,7 @@ from songmaker_cli.health_types import BackgroundLoopName, BackgroundLoopRegistr
 from songmaker_cli.job_timing import JOB_HEARTBEAT_INTERVAL_SECONDS
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.jobs._runtime import touch_heartbeat, update_job
-from songmaker_cli.messages import Message, message
+from songmaker_cli.words import Message, message
 from songmaker_cli.worker_liveness import JobOwner
 
 log = logging.getLogger(__name__)
@@ -58,11 +58,11 @@ class CoverSuggestionJobError(Exception):
 COVER_RUNNER_POLL_INTERVAL_SECONDS = 1.0
 # The job's ``error`` is a closed message per problem; the editor words ``error_type`` itself.
 _PROBLEM_MESSAGES: Final[dict[AgentProblem, Message]] = {
-    AgentProblem.UNAVAILABLE: message("coverProblem.unavailable"),
-    AgentProblem.BUSY: message("coverProblem.busy"),
-    AgentProblem.BUDGET_SPENT: message("coverProblem.budgetSpent"),
-    AgentProblem.NOT_ENABLED: message("coverProblem.notEnabled"),
-    AgentProblem.SIGN_IN_AGAIN: message("coverProblem.signInAgain"),
+    AgentProblem.UNAVAILABLE: message["coverProblem.unavailable"](),
+    AgentProblem.BUSY: message["coverProblem.busy"](),
+    AgentProblem.BUDGET_SPENT: message["coverProblem.budgetSpent"](),
+    AgentProblem.NOT_ENABLED: message["coverProblem.notEnabled"](),
+    AgentProblem.SIGN_IN_AGAIN: message["coverProblem.signInAgain"](),
 }
 _PICTURE_REJECTED: Final = TurnProblem(AgentProblem.UNAVAILABLE, "picture_rejected")
 _RUN_FAILED: Final = TurnProblem(AgentProblem.UNAVAILABLE, "cover run failed")

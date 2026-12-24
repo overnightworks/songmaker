@@ -10,7 +10,7 @@ from songmaker_cli.conversation_api import ChatTurnLifecycle
 from songmaker_cli.db.models import Job
 from songmaker_cli.health_types import BackgroundLoopRegistry
 from songmaker_cli.job_types import JobStatus, JobType
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
@@ -22,11 +22,11 @@ JOB_ID = "job-1"
     ("shutting_down", "failure", "error_type"),
     [
         pytest.param(
-            True, message("chatFailure.serverRestarted"), "server_restarted",
+            True, message["chatFailure.serverRestarted"](), "server_restarted",
             id="a-turn-cancelled-in-the-shutdown-fails-as-a-restart",
         ),
         pytest.param(
-            False, message("chatFailure.clientCancelled"), "cancelled",
+            False, message["chatFailure.clientCancelled"](), "cancelled",
             id="a-turn-cancelled-by-its-client-fails-as-cancelled",
         ),
     ],

@@ -35,9 +35,9 @@ from songmaker_cli.lifecycle import (
     run_stale_job_reaper_tick,
     stale_job_reaper_loop,
 )
-from songmaker_cli.messages import Message, message
 from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import Message, message
 from songmaker_cli.worker_liveness import (
     ACESTEP_LAST_ALIVE_KEY,
     WORKER_KINDS,
@@ -147,7 +147,7 @@ class TestLifecycleReaper:
             ctx, job_id="chat-1", job_type=JobType.CHAT, status=JobStatus.QUEUED,
             started_at=dead,
             heartbeat_at=dead,
-            queue_reason_message=message("jobWait.voiceTraining"),
+            queue_reason_message=message["jobWait.voiceTraining"](),
         )
 
         recovered = reap_stale_jobs(ctx, now=now)
@@ -156,7 +156,7 @@ class TestLifecycleReaper:
         with ctx.db() as session:
             job = session.query(Job).filter_by(id="chat-1").one()
             assert job.status == JobStatus.FAILED
-            assert job.error_message == message("jobFailure.queuedTooLong")
+            assert job.error_message == message["jobFailure.queuedTooLong"]()
             assert job.error_type == "queued_too_long"
             assert job.queue_reason_message is None
 
@@ -193,7 +193,7 @@ class TestLifecycleReaper:
         with ctx.db() as session:
             job = session.query(Job).filter_by(id="chat-running").one()
             assert job.status == JobStatus.FAILED
-            assert job.error_message == message("jobFailure.tookTooLong")
+            assert job.error_message == message["jobFailure.tookTooLong"]()
             assert job.error_type == "heartbeat_lost"
 
     def test_leaves_a_fresh_chat_job_alone(self, ctx) -> None:
@@ -246,7 +246,7 @@ class TestLifecycleReaper:
         with ctx.db() as session:
             job = session.query(Job).filter_by(id=f"{job_type}-queued-dead").one()
             assert job.error_type == "no_worker_alive"
-            assert job.error_message == message("jobFailure.noWorkerAlive")
+            assert job.error_message == message["jobFailure.noWorkerAlive"]()
 
     @pytest.mark.parametrize(
         ("seconds_since_alive", "expected_status"),
@@ -303,7 +303,7 @@ class TestLifecycleReaper:
         assert recovered == 1
         with ctx.db() as session:
             job = session.query(Job).filter_by(id=f"{job_type}-queued-old").one()
-            assert job.error_message == message("jobFailure.queuedTooLong")
+            assert job.error_message == message["jobFailure.queuedTooLong"]()
             assert job.error_type == "queued_too_long"
 
     @pytest.mark.parametrize(
@@ -347,7 +347,7 @@ class TestLifecycleReaper:
         ) == 1
         with ctx.db() as session:
             job = session.query(Job).filter_by(id=f"{job_type}-alive").one()
-            assert job.error_message == message("jobFailure.queuedFullQueueBound")
+            assert job.error_message == message["jobFailure.queuedFullQueueBound"]()
             assert job.error_type == "queued_full_queue_bound"
 
     @pytest.mark.parametrize("liveness", [WorkerLiveness.ALIVE, WorkerLiveness.UNKNOWN])

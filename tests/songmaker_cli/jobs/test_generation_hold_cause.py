@@ -16,14 +16,14 @@ from songmaker_acestep_worker.model_cache import LoadedModel
 from songmaker_cli.acestep_state import GpuHoldCause, gpu_hold_locks
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs import run_generation_job
-from songmaker_cli.messages import message
+from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
 
 WAIT_OF_CAUSE = {
-    GpuHoldCause.LIVE: message("jobWait.voiceTraining"),
-    GpuHoldCause.UNSETTLED: message("jobWait.gpuStateUnsettled"),
+    GpuHoldCause.LIVE: message["jobWait.voiceTraining"](),
+    GpuHoldCause.UNSETTLED: message["jobWait.gpuStateUnsettled"](),
 }
 EVERY_CAUSE = pytest.mark.parametrize("cause", list(GpuHoldCause), ids=lambda cause: cause.value)
 

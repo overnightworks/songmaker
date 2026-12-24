@@ -7,14 +7,14 @@ from typing import Final
 from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_cli.acestep_state import GpuHoldCause
-from songmaker_cli.messages import Message, message
+from songmaker_cli.words import Message, message
 
 from ._runtime import defer_job
 from .generation_request import GenerationJobRequest
 
 WAIT_REASON_OF_HOLD: Final[dict[GpuHoldCause, Message]] = {
-    GpuHoldCause.LIVE: message("jobWait.voiceTraining"),
-    GpuHoldCause.UNSETTLED: message("jobWait.gpuStateUnsettled"),
+    GpuHoldCause.LIVE: message["jobWait.voiceTraining"](),
+    GpuHoldCause.UNSETTLED: message["jobWait.gpuStateUnsettled"](),
 }
 
 

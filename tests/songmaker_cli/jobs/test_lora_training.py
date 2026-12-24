@@ -56,10 +56,10 @@ from songmaker_cli.jobs.lora_training import (
     worker_training_started_at,
 )
 from songmaker_cli.lifecycle import reap_stale_jobs
-from songmaker_cli.messages import message
 from songmaker_cli.scheduler import AllWorkersHeld, WorkerProtocolError
 from songmaker_cli.settings import Settings
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.words import SOURCE_LANGUAGE, message, message_text
 from songmaker_cli.worker_liveness import WorkerLiveness
 
 pytestmark = pytest.mark.integration
@@ -356,7 +356,7 @@ def test_invalid_worker_completion_mode_fails_without_readying_the_voice(
         job = get_job(session, "job-1")
         assert lora.status == LoraStatus.FAILED
         assert lora.model_mode == "sft"
-        assert lora.error_message.sentence() == expected_error
+        assert message_text(SOURCE_LANGUAGE, lora.error_message) == expected_error
         assert job.status == JobStatus.FAILED
         assert job.error_message == lora.error_message
         assert job.error_type == expected_error_type
@@ -560,9 +560,9 @@ def test_worker_training_failure_keeps_a_training_specific_reason(
         lora = get_user_lora(session, seeded["lora_id"])
         job = get_job(session, "job-1")
         assert lora.status == LoraStatus.FAILED
-        assert lora.error_message == message("voiceFailure.workerTrainingFailed")
+        assert lora.error_message == message["voiceFailure.workerTrainingFailed"]()
         assert job.status == JobStatus.FAILED
-        assert job.error_message == message("voiceFailure.workerTrainingFailed")
+        assert job.error_message == message["voiceFailure.workerTrainingFailed"]()
 
 
 def _worker_answers_error(error_kind: str):
@@ -626,7 +626,7 @@ def test_a_training_failure_songmaker_can_name_is_said_on_the_voice_and_the_job(
         assert job.status == JobStatus.FAILED
         assert job.error_type == error_type
         for said in (lora.error_message, job.error_message):
-            assert (said.key, dict(said.values)) == (key, gaps)
+            assert said == {"key": key, "values": gaps}
 
 
 async def _events_without_weights(*_args, **_kwargs):
@@ -688,7 +688,7 @@ def test_a_failed_retraining_leaves_the_voice_ready_with_its_old_model_and_says_
         job = get_job(session, "job-1")
         assert lora.status == LoraStatus.READY
         assert lora.model_mode == "turbo"
-        assert lora.error_message.key == key
+        assert lora.error_message["key"] == key
         assert job.status == JobStatus.FAILED
         assert job.error_message == lora.error_message
 
@@ -780,7 +780,7 @@ def test_reconciliation_keeps_a_voice_that_sang_before_ready_and_says_the_retrai
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.READY
         assert lora.model_mode == "turbo"
-        assert lora.error_message == message("voiceFailure.crashed")
+        assert lora.error_message == message["voiceFailure.crashed"]()
 
 
 def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
@@ -815,7 +815,7 @@ def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
             yield
 
     with db_factory() as session:
-        get_job(session, "job-1").queue_reason_message = message("jobWait.voiceTraining")
+        get_job(session, "job-1").queue_reason_message = message["jobWait.voiceTraining"]()
         session.commit()
 
     with patches():
@@ -833,9 +833,9 @@ def test_cancellation_triggers_cleanup(seeded, db_factory) -> None:
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.FAILED
-        assert lora.error_message == message("voiceFailure.cancelled")
+        assert lora.error_message == message["voiceFailure.cancelled"]()
         job = get_job(session, "job-1")
-        assert job.error_message == message("voiceFailure.cancelled")
+        assert job.error_message == message["voiceFailure.cancelled"]()
         assert job.queue_reason_message is None
 
 
@@ -854,7 +854,7 @@ def test_path_traversal_in_adapter_dir_rejected(seeded, db_factory) -> None:
         )
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
-        assert lora.error_message == message("jobFailure.internal")
+        assert lora.error_message == message["jobFailure.internal"]()
         assert lora.status == LoraStatus.FAILED
 
 
@@ -871,7 +871,7 @@ def test_cleanup_failed_lora_removes_dirs(seeded, db_factory) -> None:
         user_id=seeded["user_id"],
         audio_dir=audio_dir,
         db_factory=db_factory,
-        error_message=message("voiceFailure.recorded", cause="testing"),
+        error_message=message["voiceFailure.recorded"](cause="testing"),
         job_id="job-1",
         error_type="lora_training_error",
     )
@@ -882,7 +882,7 @@ def test_cleanup_failed_lora_removes_dirs(seeded, db_factory) -> None:
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.FAILED
-        assert lora.error_message.sentence() == "testing"
+        assert message_text(SOURCE_LANGUAGE, lora.error_message) == "testing"
         audit = session.query(AuditLog).filter_by(resource_id=seeded["lora_id"]).all()
         assert [a.detail for a in audit if "failed" in (a.detail or "")] == ["failed: testing"]
 
@@ -1078,7 +1078,7 @@ def test_deleted_lora_rejected(seeded, db_factory) -> None:
     with db_factory() as session:
         job = get_job(session, "job-1")
         assert job.status == JobStatus.FAILED
-        assert job.error_message == message("voiceFailure.deleted")
+        assert job.error_message == message["voiceFailure.deleted"]()
 
 
 def test_missing_lora_fails_job(seeded, db_factory) -> None:
@@ -1217,10 +1217,10 @@ def test_a_wait_for_generations_is_bounded_from_the_last_training_end(
         lora = get_user_lora(session, seeded["lora_id"])
         assert job.status == expected_status
         if expected_status == JobStatus.FAILED:
-            assert job.error_message == message("voiceFailure.drainTimeout")
-            assert lora.error_message == message("voiceFailure.drainTimeout")
+            assert job.error_message == message["voiceFailure.drainTimeout"]()
+            assert lora.error_message == message["voiceFailure.drainTimeout"]()
         else:
-            assert job.queue_reason_message == message("jobWait.queuedGenerations")
+            assert job.queue_reason_message == message["jobWait.queuedGenerations"]()
             assert lora.status == LoraStatus.QUEUED
 
 
@@ -1247,7 +1247,7 @@ def test_a_training_waits_behind_a_running_one_however_long_it_takes(
         job = get_job(session, "job-1")
         assert job.status == JobStatus.QUEUED
         assert job.run_after > utcnow()
-        assert job.queue_reason_message == message(wait_reason)
+        assert job.queue_reason_message == message[wait_reason]()
         assert get_user_lora(session, seeded["lora_id"]).status == LoraStatus.QUEUED
     dataset_dir = (
         seeded["audio_dir"]
@@ -1292,7 +1292,7 @@ def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
     with db_factory() as session:
         job = get_job(session, "job-1")
         assert job.status == JobStatus.QUEUED
-        assert job.queue_reason_message == message("jobWait.queuedGenerations")
+        assert job.queue_reason_message == message["jobWait.queuedGenerations"]()
         assert get_user_lora(session, seeded["lora_id"]).status == LoraStatus.QUEUED
 
 
