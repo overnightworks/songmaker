@@ -1,8 +1,0 @@
-claim_id = "a4c61b3ceafe4785bd7777186970ffc2"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "aadfe16453c3d9b568ee20051f1ce0df10443b07"
-branch = "claude/issue-3910-the-voice-card-offers-every-model-for-a"
-scope = ["docs/acestep.md", "docs/architecture.md", "docs/generation.md", "docs/mockups", "frontend/e2e", "frontend/src/lib/api", "frontend/src/lib/catalogs", "frontend/src/lib/components", "frontend/src/lib/stores", "frontend/src/lib/words", "quality/baseline.toml", "scripts/dead-symbols.allow", "scripts/gpu_job_kinds_probe.sh", "src/songmaker_cli/api_models/loras.py", "src/songmaker_cli/api_models/songs.py", "src/songmaker_cli/constants.py", "src/songmaker_cli/db/queries", "src/songmaker_cli/generation_api.py", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/lora_api.py", "src/songmaker_cli/words.py", "tests/songmaker_cli", "tests/support"]
-opened_commit = "4c899ed7f785b9a0f2e715bc229c6d16c766bf7e"
-whole_reason = "The request, the answer and the card are one choice; without the card the route would refuse every training."
