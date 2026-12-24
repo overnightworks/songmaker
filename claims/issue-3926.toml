@@ -1,0 +1,8 @@
+claim_id = "a3364bc3193b4a0596457e93109102d2"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "4b293e3bf66ab8151c1b4758d9c9a4da5718267c"
+branch = "claude/issue-3926-entry-165-the-question-before-a-version"
+scope = ["frontend/e2e/song-versions.spec.ts", "frontend/src/lib/components/SongDetailView.svelte", "frontend/src/lib/components/SongDetailView.test.ts", "frontend/src/lib/components/SongDetailViewVersions.test.ts", "frontend/src/lib/components/editor/VersionsSheet.svelte", "frontend/src/lib/components/editor/VersionsSheet.test.ts", "frontend/src/lib/components/editor/WriteColumn.svelte", "frontend/src/lib/components/editor/WriteColumn.test.ts"]
+opened_commit = "de9c4a0d6405be9c89b9365d81e61f5f56e884b8"
+whole_reason = "The state passes through one parent and one child to the button; the parts mean nothing alone."
