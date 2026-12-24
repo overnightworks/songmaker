@@ -550,9 +550,17 @@ describe('LoraDetail', () => {
 	);
 
 	it('gives the focus back to the train button when the server refuses a retraining', async () => {
-		trainLora.mockRejectedValueOnce(
-			refused(409, '/api/loras/l1/train', { key: 'voiceRefusal.alreadyTraining', values: {} })
-		);
+		trainLora.mockImplementationOnce(async () => {
+			await tick();
+			// A browser drops the focus of a control that turns disabled; jsdom keeps it there.
+			const elsewhere = document.body.appendChild(document.createElement('input'));
+			elsewhere.focus();
+			elsewhere.remove();
+			throw refused(409, '/api/loras/l1/train', {
+				key: 'voiceRefusal.alreadyTraining',
+				values: {}
+			});
+		});
 		const target = await render(
 			lora({ status: 'ready', training_model: 'sft', samples: threeSamples })
 		);
