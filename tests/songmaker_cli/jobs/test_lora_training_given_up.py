@@ -21,6 +21,8 @@ from support.lora_training_world import (
 from support.worker_http_peer import WorkerReply, WorkerScenario, load_peer_model
 
 from songmaker_acestep_worker.model_cache import LoadedModel
+from songmaker_cli.constants import LoraStatus
+from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.lifecycle import run_stale_job_reaper_tick
@@ -140,6 +142,8 @@ def test_a_person_cancel_counts_when_the_worker_cannot_be_reached(
 
     assert response.status_code == 200
     assert stored_status(pg_factory, job_id) == JobStatus.CANCELLED
+    with pg_factory() as session:
+        assert get_user_lora(session, seeded["lora_id"]).status == LoraStatus.DRAFT
     assert "unreachable-worker" in [
         getattr(record, "worker_id", None) for record in caplog.records
     ]
