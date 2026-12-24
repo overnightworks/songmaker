@@ -655,6 +655,13 @@ The reconciliation still ends what no job does: a killed music worker's training
 payload or cut before its body ran, and a voice whose end could not be written. Its tick may free a
 voice whose training is still stopping; the next training then waits for the card.
 
+The voices page follows its voices by reading the list on an interval while it is visible, whether or
+not one trains, and at once when it is shown again or back online (`createPollingStore`); no resource
+event carries a voice. A list answer that began before the tab changed a voice is dropped
+(`stores/loras.ts`). A voice says whether its last training was cancelled (`training_cancelled`, from
+that job's status), and the card derives what it shows from the voice alone: a cancelled voice that is
+still active is stopping, one that is not keeps the cancelled line until the next training.
+
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album
 cover editor, Edit details, the co-writer's Memory. `lib/stores/layers.ts`
@@ -1392,8 +1399,8 @@ reason otherwise) and schedules the reload a failure calls for
 (`afterLoadFailure`); the reload itself belongs to the load's owner, so the
 album list's bounded reload lives in `stores/libraryData.ts`, which the rail and
 the wall only read. The Admin, My Voices and cleanup pages read through it, and
-a list that never loaded claims no empty state; the admin panels' polling
-(`stores/adminPolling.ts`) resumes once back online. An address page with
+a list that never loaded claims no empty state; the polling of the admin panels and of the voices
+page (`stores/adminPolling.ts`) reads again once back online. An address page with
 nothing loaded (playlist, album, song, take) keeps its one line
 with Try again under the strip and opens by itself once back online. The audio
 player words a lost network as its generic "Playback failed". Such a self-healing failed refresh retries on the streams'
