@@ -1,0 +1,8 @@
+claim_id = "9326f92e995c4c9db13acb379a973e67"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "4db6eb4771db1c418f7e7463df698efbe5b69be3"
+branch = "claude/issue-3424-browser-tests-wait-until-the-page-is-usa"
+scope = ["frontend/e2e/helpers.ts", "frontend/e2e/share-album-player.spec.ts", "frontend/e2e/share-playlist-fixtures.ts", "frontend/e2e/share-playlist-player.spec.ts", "frontend/e2e/song-move.spec.ts"]
+opened_commit = "b9087d94dab32ccc01437e168f24f9c2075f9c31"
+whole_reason = "Four tests with two causes, one helper file; the same run proves them."
