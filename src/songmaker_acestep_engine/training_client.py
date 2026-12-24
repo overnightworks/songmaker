@@ -27,7 +27,11 @@ from pydantic import ValidationError as PydanticValidationError
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
 from songmaker_acestep_engine.errors import AceStepError
-from songmaker_acestep_engine.http_transport import HttpRequest, open_http
+from songmaker_acestep_engine.http_transport import (
+    HttpRequest,
+    open_http,
+    plain_http_base_url,
+)
 from songmaker_acestep_engine.models import LoraTrainingConfig
 
 log = logging.getLogger(__name__)
@@ -170,7 +174,7 @@ class AceStepTrainingClient:
         port: int,
         timeout_seconds: float = TRAINING_DEFAULT_TIMEOUT_SECONDS,
     ) -> None:
-        self.base_url = f"http://{host}:{port}"  # NOSONAR(S5332) Loopback child without TLS.
+        self.base_url = plain_http_base_url(host, port)
         self.timeout = timeout_seconds
 
     def _url(self, path: str) -> str:

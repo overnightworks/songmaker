@@ -28,7 +28,11 @@ from songmaker_acestep_engine.errors import (
     GpuOutOfMemoryError,
     TaskSubmissionError,
 )
-from songmaker_acestep_engine.http_transport import HttpRequest, open_http
+from songmaker_acestep_engine.http_transport import (
+    HttpRequest,
+    open_http,
+    plain_http_base_url,
+)
 from songmaker_acestep_engine.models import (
     AceStepConfig,
     AceStepResult,
@@ -319,7 +323,7 @@ class AceStepClient:
     """
 
     def __init__(self, host: str, port: int) -> None:
-        self.base_url = f"http://{host}:{port}"  # NOSONAR(S5332) Loopback child without TLS.
+        self.base_url = plain_http_base_url(host, port)
 
     def generate(
         self, config: AceStepConfig,
