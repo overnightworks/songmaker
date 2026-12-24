@@ -29,6 +29,7 @@ import {
 	fakePage,
 	followBeforeNavigate,
 	holdRouteLoads,
+	holdShallowWrites,
 	landed,
 	reportedNavigations,
 	startFakeRouter
@@ -786,6 +787,45 @@ describe('route convergence after a landing', () => {
 		routesLoaded();
 		await Promise.all([albumMounted, albumBMounted]);
 		expect(fakePage.url.pathname).toBe('/album/b');
+		expect(standingHistoryEntry()).toEqual(albumB);
+	});
+
+	// The router may load a route the moment the write behind it has landed: the
+	// mount over that write is the router's by then, so the older one writes
+	// nothing.
+	it('an older mount that loads as soon as a write lands leaves that entry alone', async () => {
+		const olderRouteLoaded = holdRouteLoads();
+		const olderMounted = navigateTo(location.href, { replace: true, reset: false, state: {} });
+		const newerRouteLoaded = holdRouteLoads();
+
+		const dialog = pushEntry(location.href, {}, 'confirm-dialog');
+		const newerMounted = remountOverStandingEntry(location.href, {});
+		olderRouteLoaded();
+		await olderMounted;
+
+		expect(standingHistoryEntry()).toEqual(dialog);
+		newerRouteLoaded();
+		await newerMounted;
+		expect(standingHistoryEntry()).toEqual(dialog);
+	});
+
+	it('a mount behind a write still queued waits for it, leaving the entries below as they are', async () => {
+		const albumA = standingHistoryEntry();
+		const olderMounted = navigateTo(location.href, { replace: true, reset: false, state: {} });
+		const releaseWrites = holdShallowWrites();
+		const albumB = pushEntry('/album/b', {});
+		const dialog = pushEntry('/album/b', {}, 'confirm-dialog');
+		vi.mocked(goto).mockClear();
+
+		const newerMounted = remountOverStandingEntry('/album/b', {});
+		await olderMounted;
+
+		expect(goto).not.toHaveBeenCalled();
+		expect(standingHistoryEntry()).toEqual(albumA);
+		await releaseWrites();
+		await newerMounted;
+		expect(standingHistoryEntry()).toEqual(dialog);
+		await pressBack();
 		expect(standingHistoryEntry()).toEqual(albumB);
 	});
 
