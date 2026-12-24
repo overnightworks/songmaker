@@ -159,6 +159,20 @@ async def _queued_generate_runner(
     )
 
 
+async def _report_epochs(
+    task_store: TaskStore, task_id: str, train_epochs: int, *, held: bool, pause_seconds: float,
+) -> None:
+    """Report the start, middle and end epoch; a held training never leaves the middle one."""
+    middle_epoch = train_epochs // 2
+    for current_epoch in (0, middle_epoch, train_epochs):
+        await task_store.update_progress(
+            task_id, current_epoch / train_epochs, current_epoch=current_epoch,
+        )
+        if held and current_epoch == middle_epoch:
+            await asyncio.Event().wait()
+        await asyncio.sleep(pause_seconds)
+
+
 async def _fake_train_lora_runner(
     task_store: TaskStore,
     task_id: str,
@@ -191,16 +205,10 @@ async def _fake_train_lora_runner(
                 error_kind="gpu_out_of_memory",
             )
             return
-        middle_epoch = request.train_epochs // 2
-        for current_epoch in (0, middle_epoch, request.train_epochs):
-            await task_store.update_progress(
-                task_id,
-                current_epoch / request.train_epochs,
-                current_epoch=current_epoch,
-            )
-            if held and current_epoch == middle_epoch:
-                await asyncio.Event().wait()
-            await asyncio.sleep(progress_pause_seconds)
+        await _report_epochs(
+            task_store, task_id, request.train_epochs,
+            held=held, pause_seconds=progress_pause_seconds,
+        )
         result_file = None
         if shared is None:
             result_file = write_result_file(

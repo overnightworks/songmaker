@@ -476,7 +476,7 @@
 					</button>
 				{/if}
 			</div>
-			{#if cancelled}
+			{#if cancelled || !trainingJob}
 				<p class="training-said">{pageText('voiceDetail.trainingCancelled')}</p>
 				{#if stopping}
 					<p class="cancel-wait">
@@ -865,7 +865,7 @@
 		align-items: flex-start;
 		gap: 0.55rem;
 		margin-top: 0.45rem;
-		font-size: 0.85rem;
+		font-size: var(--label-font-size);
 	}
 
 	.wait-ring {

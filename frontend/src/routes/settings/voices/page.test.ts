@@ -382,6 +382,7 @@ describe('voices page', () => {
 			status: 'failed',
 			model_mode: 'sft',
 			training_model: 'sft',
+			training_cancelled: false,
 			error: failureReason,
 			error_message: { key: 'voiceFailure.recorded', values: { cause: failureReason } },
 			created_at: '2026-09-05T00:00:00Z',

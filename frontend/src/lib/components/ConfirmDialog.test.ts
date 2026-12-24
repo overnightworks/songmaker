@@ -94,13 +94,10 @@ describe('ConfirmDialog', () => {
 		const opener = document.createElement('button');
 		document.body.append(opener);
 		opener.focus();
-		let shown: ReturnType<typeof mount> | undefined;
-		const oncancel = () => {
-			if (shown) void unmount(shown);
-		};
 		const target = document.createElement('div');
 		document.body.append(target);
-		shown = mount(ConfirmDialog, { target, props: { ...defaultProps(), oncancel } });
+		const oncancel = (): void => void unmount(shown);
+		const shown = mount(ConfirmDialog, { target, props: { ...defaultProps(), oncancel } });
 		await tick();
 		await tick();
 		expect(document.activeElement).not.toBe(opener);
