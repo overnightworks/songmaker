@@ -359,25 +359,25 @@ def _move_and_take_it_back(config, _engine) -> None:
 
 
 @pytest.mark.parametrize(
-    ("before_the_move", "ended_as"),
+    ("before_the_move", "status", "error_type"),
     [
-        pytest.param(_stay_signed_in, (JobStatus.COMPLETED, None), id="a live session"),
+        pytest.param(_stay_signed_in, JobStatus.COMPLETED, None, id="a live session"),
         pytest.param(
-            _sign_out_before_the_move, (JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value),
+            _sign_out_before_the_move, JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value,
             id="a session signed out before the move",
         ),
         pytest.param(
-            _expire_before_the_move, (JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value),
+            _expire_before_the_move, JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value,
             id="a session past its lifetime at the move",
         ),
         pytest.param(
-            _move_and_take_it_back, (JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value),
+            _move_and_take_it_back, JobStatus.FAILED, AgentProblem.SIGN_IN_AGAIN.value,
             id="a session the downgrade dropped",
         ),
     ],
 )
 def test_a_cover_queued_before_the_sessions_moved_runs_as_the_session_that_asked(
-    reference_link_database, tmp_path, before_the_move, ended_as,
+    reference_link_database, tmp_path, before_the_move, status, error_type,
 ):
     """The same person holds a second, live session: only the asking one may draw."""
     config, engine = reference_link_database
@@ -391,7 +391,7 @@ def test_a_cover_queued_before_the_sessions_moved_runs_as_the_session_that_asked
     assert world.run_next() is True
 
     job = world.job("waiting-cover")
-    assert (job.status, job.error_type) == ended_as
+    assert (job.status, job.error_type) == (status, error_type)
 
 
 # 13-17 and 23: what the gateway answers ends the job as one of the agent's problems.
