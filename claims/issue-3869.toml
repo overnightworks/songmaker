@@ -1,0 +1,8 @@
+claim_id = "25eba43760cc444ea578567077ca36ed"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "4db6eb4771db1c418f7e7463df698efbe5b69be3"
+branch = "claude/issue-3869-a-jump-far-ahead-in-a-take-lands-at-the"
+scope = ["docs/architecture.md", "frontend/e2e/playback-restore.spec.ts", "frontend/e2e/queue-continuity.spec.ts", "frontend/e2e/share-album-player.spec.ts", "frontend/e2e/share-playlist-fixtures.ts", "frontend/e2e/share-playlist-player.spec.ts", "frontend/src/lib/services/audioPlayer-test-fixtures.ts", "frontend/src/lib/services/audioPlayer.deck.test.ts", "frontend/src/lib/services/audioPlayer.svelte.ts", "frontend/src/lib/services/audioPlayer.test.ts", "frontend/src/lib/services/continuousDeck-test-fixtures.ts", "frontend/src/lib/services/continuousDeck.test.ts", "frontend/src/lib/services/continuousDeck.ts", "quality/baseline.toml"]
+opened_commit = "3246d3cd9d4640036ea1525b97f85bc4bdeef1fc"
+whole_reason = "The deck's one way to move the playhead and the player's use of it change together; a cut would leave two ways."
