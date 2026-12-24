@@ -10,6 +10,7 @@
 	import { SharePlayback } from '#lib/share/sharePlayback.svelte.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 	import { formatTime, titleInitials } from '#lib/utils/format.ts';
+	import { preferredScrollBehavior } from '#lib/utils/motion.ts';
 	import { subscribeCompactLayout } from '#lib/utils/compact-layout.ts';
 	import PlaylistCover from '#lib/components/PlaylistCover.svelte';
 	import TransportBarFrame from '#lib/components/TransportBarFrame.svelte';
@@ -122,7 +123,9 @@
 	});
 
 	function scrollBackToPlayer(): void {
-		pageElement?.querySelector('.now-playing.page')?.scrollIntoView({ behavior: 'smooth' });
+		pageElement
+			?.querySelector('.now-playing.page')
+			?.scrollIntoView({ behavior: preferredScrollBehavior() });
 	}
 </script>
 
