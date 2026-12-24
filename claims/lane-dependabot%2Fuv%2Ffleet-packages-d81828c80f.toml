@@ -1,8 +1,0 @@
-claim_id = "ab6c55a4eb5545108b8336c8bab1942b"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "16b3155223a6a0a2e1bc39bbc81ceaf5a9ba5aae"
-branch = "dependabot/uv/fleet-packages-d81828c80f"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "ab520c4377363443960108b7630da38d2dc9a69f"
-whole_reason = "One version pin of a library and its lock entry."
