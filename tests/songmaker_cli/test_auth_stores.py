@@ -175,6 +175,12 @@ def _fail_the_audit_write(stores, session_id: str) -> None:
     ))
 
 
+def _sign_in_up_to_the_failure(pg_factory, fail, session_id: str) -> None:
+    with DatabaseSignInTransaction(pg_factory)() as stores:
+        stores.accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
+        fail(stores, session_id)
+
+
 @pytest.mark.parametrize(
     "fail",
     [
@@ -186,9 +192,7 @@ def test_a_sign_in_that_fails_keeps_nothing_and_names_no_id_key_or_token(pg_fact
     session_id = new_session_id()
 
     with pytest.raises(SessionStoreError) as failure:
-        with DatabaseSignInTransaction(pg_factory)() as stores:
-            stores.accounts.create_for_subject(_SUBJECT, "nina", "user", AccountKind.PERSON)
-            fail(stores, session_id)
+        _sign_in_up_to_the_failure(pg_factory, fail, session_id)
 
     formatted = "".join(traceback.format_exception(failure.value))
     secrets = (session_id, reference_of(session_id), "rt-in-a-refused-sign-in",
