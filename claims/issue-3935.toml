@@ -1,8 +1,0 @@
-claim_id = "7c9856bd8484470aa14a81750431c02a"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "9956cf40ae8daf435baa1efd3713e40a9bee9980"
-branch = "claude/issue-3935-a-cancelled-training-shows-at-once-on-th"
-scope = ["docs/architecture.md", "docs/mockups/voice-model-choice.html", "docs/testing.md", "frontend/e2e/voices.spec.ts", "frontend/src/lib/api/types.ts", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/components/ConfirmDeleteDialog.svelte", "frontend/src/lib/components/ConfirmDeleteDialog.test.ts", "frontend/src/lib/components/ConfirmDialog.svelte", "frontend/src/lib/components/ConfirmDialog.test.ts", "frontend/src/lib/components/LoraDetail.svelte", "frontend/src/lib/components/LoraDetail.test.ts", "frontend/src/lib/stores/jobs.end.test.ts", "frontend/src/lib/stores/jobs.ts", "frontend/src/lib/stores/loras.test.ts", "frontend/src/lib/stores/loras.ts", "frontend/src/lib/utils/focus-trap.test.ts", "frontend/src/lib/utils/focus-trap.ts", "frontend/src/lib/words", "frontend/src/routes/settings/voices/+page.svelte", "frontend/src/routes/settings/voices/page.test.ts", "src/songmaker_cli/api_models/loras.py", "src/songmaker_cli/db/queries/loras.py", "src/songmaker_cli/lora_api.py", "src/songmaker_cli/words.py", "tests/songmaker_acestep_worker/test_wrapper_fake_training_worker.py", "tests/songmaker_cli/test_api_models_loras.py", "tests/songmaker_cli/test_lora_api.py", "tests/support/fake_training_worker.py"]
-opened_commit = "fa465c64abfc2dc041714ed643919f0374694bb7"
-whole_reason = "One card and its page tell one state from one source; a cut would share the card, the page and both catalogs."
