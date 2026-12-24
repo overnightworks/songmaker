@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from songmaker_acestep_engine.http_transport import plain_http_base_url
 from songmaker_cli.job_types import JobStatus
 from songmaker_cli.worker_liveness import JobOwner
 
@@ -47,7 +48,7 @@ async def load_model_on_worker(
         )
         return
 
-    url = f"http://{worker.host}:{worker.port}/load_model"  # NOSONAR(S5332) Compose network only.
+    url = f"{plain_http_base_url(worker.host, worker.port)}/load_model"
 
     try:
         async with httpx.AsyncClient(timeout=960) as client:

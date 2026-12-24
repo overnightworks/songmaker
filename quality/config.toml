@@ -82,3 +82,11 @@ until = 2027-01-31
 date = 2026-12-22
 item = "overnightworks/quality#1433"
 reason = "no fixed Pillow release exists, and nothing in this lock calls ImageMath, the only code the advisory affects"
+
+[[sonar.allow]]
+path = "src/songmaker_acestep_engine/http_transport.py"
+rule = "python:S5332"
+until = 2027-06-30
+item = "#3740"
+date = 2026-12-07
+reason = "the ACE-Step workers and the child inside the worker answer on the internal network and on loopback, where no TLS ends"

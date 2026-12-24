@@ -172,7 +172,7 @@ def test_pick_worker_skips_offline(db_session) -> None:
     _set_state(redis, "online-w", {"loaded": [{"mode": "sft", "size_gb": 0}]})
 
     picked = _run(pick_worker(db_session, redis, "sft"))
-    assert picked.id == "online-w"
+    assert (picked.id, picked.base_url) == ("online-w", "http://h1:8001")
 
 
 def test_pick_worker_no_online_raises(db_session) -> None:

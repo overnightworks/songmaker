@@ -1,4 +1,4 @@
-"""The one way this package reaches an ACE-Step child: plain HTTP, proven by the request."""
+"""Plain HTTP inside the pod and the internal network: the address, and the request to a child."""
 
 from __future__ import annotations
 
@@ -6,6 +6,11 @@ from http.client import HTTPResponse
 from urllib.request import Request, build_opener
 
 _OPENER = build_opener()
+
+
+def plain_http_base_url(host: str, port: int) -> str:
+    """The base URL of a host inside the pod or the internal network, never of an outside one."""
+    return f"http://{host}:{port}"
 
 
 class HttpRequest(Request):
