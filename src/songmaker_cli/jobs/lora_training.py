@@ -429,7 +429,7 @@ async def pick_and_call_worker(
             submission,
         )
         handover.complete = True
-    except BaseException:
+    except BaseException as error:
         task_id = await _recover_lora_submission(
             worker,
             hold_token,
@@ -437,7 +437,8 @@ async def pick_and_call_worker(
             task_id,
             submission.transmission_started,
         )
-        if task_id is None:
+        # A time limit and a drain end the job even when the worker holds its task.
+        if task_id is None or not isinstance(error, Exception):
             raise
     finally:
         await _cancel_child_task(renew_task, suppress_failure=handover.complete)
