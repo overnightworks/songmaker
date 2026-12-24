@@ -79,6 +79,38 @@ describe('ConfirmDialog', () => {
 		expect(props.oncancel).toHaveBeenCalledOnce();
 	});
 
+	it.each([
+		{
+			way: words['dialog.cancel'],
+			press: (target: HTMLElement) =>
+				target.querySelector<HTMLButtonElement>('.cancel-btn')?.click()
+		},
+		{
+			way: 'Escape',
+			press: () =>
+				window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+		}
+	])('gives the focus back to the control that opened it, closed by $way', async ({ press }) => {
+		const opener = document.createElement('button');
+		document.body.append(opener);
+		opener.focus();
+		let shown: ReturnType<typeof mount> | undefined;
+		const oncancel = () => {
+			if (shown) void unmount(shown);
+		};
+		const target = document.createElement('div');
+		document.body.append(target);
+		shown = mount(ConfirmDialog, { target, props: { ...defaultProps(), oncancel } });
+		await tick();
+		await tick();
+		expect(document.activeElement).not.toBe(opener);
+
+		press(target);
+		await tick();
+
+		expect(document.activeElement).toBe(opener);
+	});
+
 	it('omits the secondary action when none is given', async () => {
 		const { target } = await render({ secondaryLabel: undefined, onsecondary: undefined });
 		expect(target.querySelector('.secondary-btn')).toBeNull();

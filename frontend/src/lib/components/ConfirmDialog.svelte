@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { dialogHistoryLayer } from '#lib/utils/dialog-history-layer.ts';
-	import { focusFirstIn, handleFocusTrapKeydown } from '#lib/utils/focus-trap.ts';
+	import { handleFocusTrapKeydown, holdDialogFocus } from '#lib/utils/focus-trap.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 
 	let {
@@ -26,12 +25,6 @@
 
 	let dialog: HTMLDivElement | undefined = $state();
 
-	$effect(() => {
-		void tick().then(() => {
-			if (dialog) focusFirstIn(dialog);
-		});
-	});
-
 	const historyLayer = dialogHistoryLayer('confirm-dialog', () => oncancel());
 	const cancel = historyLayer.answer(() => oncancel());
 
@@ -52,6 +45,7 @@
 	></button>
 	<div
 		bind:this={dialog}
+		{@attach holdDialogFocus}
 		class="dialog"
 		role="dialog"
 		aria-modal="true"

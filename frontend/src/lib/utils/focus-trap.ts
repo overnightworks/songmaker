@@ -1,3 +1,5 @@
+import { tick } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
 import { closeTopLayer } from '#lib/stores/layers.ts';
 
 const FOCUSABLE_SELECTOR = [
@@ -25,6 +27,23 @@ export function focusFirstIn(container: HTMLElement): void {
 	const first = focusableElements(container)[0];
 	(first ?? container).focus();
 }
+
+// A dialog takes the focus when it opens and gives it back to its opener when it goes. A menu
+// that opens a dialog hands focus to its own trigger in a microtask queued behind the mount, so the
+// opener is read after that.
+export const holdDialogFocus: Attachment<HTMLElement> = (dialog) => {
+	let opener: Element | null = null;
+	let closed = false;
+	void tick().then(() => {
+		if (closed) return;
+		opener = document.activeElement;
+		focusFirstIn(dialog);
+	});
+	return () => {
+		closed = true;
+		if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+	};
+};
 
 function trapTabKey(container: HTMLElement, event: KeyboardEvent): void {
 	const focusable = focusableElements(container);
