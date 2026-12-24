@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import gc
+import json
 import logging
 import threading
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from support.app_processes import JOB_ENDED_EVENT
 from support.generation_job_world import (
     job_outcome,
     patch_generation_dispatch,
-    seed_healthy_worker,
 )
 from support.job_owner import given_owner_redis
 from support.lora_training_world import (
@@ -30,6 +29,8 @@ from support.lora_training_world import (
 )
 from support.web_app import SettledFakeAsyncRedis, make_fake_async_redis, settle_owner_leases
 
+from songmaker_acestep_engine.constants import worker_state_key
+from songmaker_acestep_worker.downloads import background_tasks
 from songmaker_cli import music_worker as music_worker_module
 from songmaker_cli.acestep_state import single_flight_download
 from songmaker_cli.constants import LORA_ACTIVE_STATUSES, LoraStatus
@@ -164,37 +165,38 @@ def test_a_cut_generation_ends_as_its_cause_decides(
 
 @pytest.mark.parametrize(("cut", "row"), _every_cut((TOOK_TOO_LONG, STILL_RUNNING)))
 def test_a_cut_download_ends_as_its_cause_decides_and_frees_its_lock(
-    cut: Cut, row: tuple, worker, pg_factory,
+    cut: Cut, row: tuple, worker, pg_factory, generation_worker_peer,
 ) -> None:
     redis = SettledFakeAsyncRedis()
     given_owner_redis(worker, redis)
     claimed = _claimed_job(
         worker, pg_factory, JobType.DOWNLOAD_MODEL_ON_WORKER, DownloadModelPayload(mode="sft"),
     )
-    under_way = asyncio.Event()
-    admitted = MagicMock(status_code=200)
-    admitted.json.return_value = {"task_id": "task-1"}
-    client = AsyncMock()
-    client.post.return_value = admitted
-    client.__aenter__.return_value = client
-
-    async def transfer(*_args, **_kwargs) -> None:
-        await _runs_until_cut(under_way)
 
     async def proof() -> None:
-        await seed_healthy_worker(redis, pg_factory)
-        with captured_time_limits() as limits:
-            job = asyncio.create_task(worker.run_claimed(claimed))
-            await _reached(job, under_way)
-            await cut(job, limits)
+        release = asyncio.Event()
+
+        async def transfer(_repo_id: str, _local_dir: Path) -> None:
+            await release.wait()
+
+        async with generation_worker_peer(db_factory=pg_factory) as peer:
+            peer.deps.download_fn = transfer
+            await redis.set(
+                worker_state_key(peer.settings.worker_id),
+                json.dumps({"loaded": [], "gpu_healthy": True}),
+            )
+            with captured_time_limits() as limits:
+                job = asyncio.create_task(worker.run_claimed(claimed))
+                try:
+                    await _reached(job, peer.stream_requested)
+                    await cut(job, limits)
+                finally:
+                    release.set()
+                    await asyncio.gather(*background_tasks)
         async with single_flight_download(redis, "sft", "the-next-download"):
             pass
 
-    with (
-        patch("httpx.AsyncClient", return_value=client),
-        patch("songmaker_cli.scheduler.consume_download_task_stream", transfer),
-    ):
-        asyncio.run(proof())
+    asyncio.run(proof())
 
     assert job_outcome(pg_factory, claimed.job_id) == row
 
