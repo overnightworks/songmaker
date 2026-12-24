@@ -186,6 +186,11 @@ def test_a_call_with_a_plain_key_and_its_gaps_passes(
         ("from songmaker_cli import refusals\nbuild = refusals.message_of\n", "message_of"),
         (MESSAGE_TYPE_IMPORT + "token = Message(key=key, values={})\n", "Message(...)"),
         (WORDS_MODULE_IMPORT + "token = words.Message(key=key, values={})\n", "Message(...)"),
+        (
+            "from songmaker_cli.refusals import Message\ntoken = Message(key=key, values={})\n",
+            "Message(...)",
+        ),
+        ("from songmaker_cli.refusals import message\nmessage[key]()\n", MESSAGE_FORM),
         ('x = 1\ntoken = {"key": key, "values": {}}\n', "dict of exactly 'key' and 'values'"),
     ],
     ids=[
@@ -222,6 +227,8 @@ def test_a_call_with_a_plain_key_and_its_gaps_passes(
         "message-of-on-the-refusals-module",
         "message-type-called",
         "message-type-called-on-the-words-module",
+        "message-type-imported-from-the-refusals",
+        "message-imported-from-the-refusals",
         "token-as-a-dict-literal",
     ],
 )

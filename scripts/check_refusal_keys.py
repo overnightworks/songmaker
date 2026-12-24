@@ -64,7 +64,7 @@ import subprocess
 import sys
 import tokenize
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Formatter
@@ -185,11 +185,17 @@ def _imported_module(node: ast.ImportFrom) -> str | None:
     return f"{PACKAGE_MODULE}.{node.module}" if node.module else PACKAGE_MODULE
 
 
-def _from_import_names(tree: ast.Module, module: str, name: str) -> set[str]:
+def _is_package_module(module: str | None) -> bool:
+    return f"{module}.".startswith(f"{PACKAGE_MODULE}.")
+
+
+def _from_import_names(
+    tree: ast.Module, is_source: Callable[[str | None], bool], name: str
+) -> set[str]:
     return {
         alias.asname or alias.name
         for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and _imported_module(node) == module
+        if isinstance(node, ast.ImportFrom) and is_source(_imported_module(node))
         for alias in node.names
         if alias.name == name
     }
@@ -206,13 +212,16 @@ def _import_names(tree: ast.Module, module: str) -> set[str]:
 
 
 def function_bindings(tree: ast.Module, leaf: str, function: str) -> FunctionBindings:
-    """The bindings of `songmaker_cli.<leaf>.<function>` in a module."""
+    """The bindings of `songmaker_cli.<leaf>.<function>` in a module.
+
+    The function counts from any module of the package, since a module that imports it hands it on.
+    """
     module = f"{PACKAGE_MODULE}.{leaf}"
     return FunctionBindings(
         function=function,
-        functions=frozenset(_from_import_names(tree, module, function)),
+        functions=frozenset(_from_import_names(tree, _is_package_module, function)),
         modules=frozenset(
-            _from_import_names(tree, PACKAGE_MODULE, leaf) | _import_names(tree, module)
+            _from_import_names(tree, PACKAGE_MODULE.__eq__, leaf) | _import_names(tree, module)
         ),
     )
 
