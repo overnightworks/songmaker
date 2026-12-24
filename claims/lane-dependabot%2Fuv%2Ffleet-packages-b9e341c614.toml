@@ -1,0 +1,8 @@
+claim_id = "7b67afb1a65a4a22a11430dcbe5056ce"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "de2dad839e779812ddf9f755bd3b3d94243e78ac"
+branch = "dependabot/uv/fleet-packages-b9e341c614"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "6c0cbec08bab208576a19fda471388024688bc49"
+whole_reason = "One dependency update moves together."
