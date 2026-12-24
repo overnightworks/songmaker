@@ -9,6 +9,7 @@ import { trackPlaybackInfo, type SharedCollectionView } from '#lib/share/sharedC
 type SharedTrack = SharedCollectionView['tracks'][number];
 import { accessibleName, getByRoleButton } from '#lib/test-utils/accessible-name.ts';
 import { LEGAL_SECTIONS } from '#lib/constants/legal.ts';
+import { REDUCED_MOTION_MEDIA } from '#lib/constants/media.ts';
 import nowPlayingFrameSource from '../NowPlayingFrame.svelte?raw';
 import sharedCollectionSource from './SharedCollection.svelte?raw';
 import SharedCollection from './SharedCollection.svelte';
@@ -98,10 +99,14 @@ function sharedTrack(key: string, title: string, media: Partial<SharedTrack> = {
 	};
 }
 
-function stubLayout(stacked: boolean): void {
+function stubLayout(stacked: boolean, reducedMotion = false): void {
 	vi.stubGlobal(
 		'matchMedia',
-		vi.fn(() => ({ matches: stacked, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+		vi.fn((query: string) => ({
+			matches: query === REDUCED_MOTION_MEDIA ? reducedMotion : stacked,
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn()
+		}))
 	);
 }
 
@@ -558,10 +563,16 @@ describe.each(['album', 'playlist'] as const)('Shared %s player page', (kind) =>
 });
 
 describe('Shared collection scroll bar', () => {
-	it.each(['album', 'playlist', 'song', 'take'] as const)(
-		'1374_rule_16 E5 reserves room and follows transport visibility for collections (%s)',
-		async (kind) => {
-			stubLayout(true);
+	it.each([
+		{ kind: 'album', reducedMotion: false, behavior: 'smooth' },
+		{ kind: 'album', reducedMotion: true, behavior: 'auto' },
+		{ kind: 'playlist', reducedMotion: false, behavior: 'smooth' },
+		{ kind: 'song', reducedMotion: false, behavior: 'smooth' },
+		{ kind: 'take', reducedMotion: false, behavior: 'smooth' }
+	] as const)(
+		"1374_rule_16 E5 reserves room and follows transport visibility for collections and returns to the player by the reader's motion preference ($kind, reduced motion $reducedMotion)",
+		async ({ kind, reducedMotion, behavior }) => {
+			stubLayout(true, reducedMotion);
 			const observed = observeTransports();
 			const scrollIntoView = vi.fn();
 			Object.defineProperty(Element.prototype, 'scrollIntoView', {
@@ -594,7 +605,7 @@ describe('Shared collection scroll bar', () => {
 				expect(document.querySelector('footer.player-bar')).not.toBeNull();
 				expect(document.querySelector('footer.player-bar')?.textContent).toContain('Ebb');
 				document.querySelector<HTMLButtonElement>('footer.player-bar .open-now-playing')?.click();
-				expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth' });
+				expect(scrollIntoView).toHaveBeenCalledWith({ behavior });
 				await reportVisibility(true);
 				expect(document.querySelector('footer.player-bar')).toBeNull();
 			}

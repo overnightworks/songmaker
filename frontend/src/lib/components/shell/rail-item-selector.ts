@@ -1,6 +1,6 @@
 import { tick } from 'svelte';
 import type { Action } from 'svelte/action';
-import { REDUCED_MOTION_MEDIA } from '#lib/constants/media.ts';
+import { preferredScrollBehavior } from '#lib/utils/motion.ts';
 
 export const RAIL_ALBUM_ITEM_CLASS = 'album-label';
 export const RAIL_PLAYLIST_ITEM_CLASS = 'playlist-label';
@@ -13,10 +13,6 @@ function animationsAround(row: HTMLElement): Animation[] {
 		animations.push(...ancestor.getAnimations());
 	}
 	return animations;
-}
-
-function revealScrollBehavior(): ScrollBehavior {
-	return window.matchMedia(REDUCED_MOTION_MEDIA).matches ? 'auto' : 'smooth';
 }
 
 // The open row scrolls into the rail's view the moment it becomes shown -- a
@@ -35,7 +31,7 @@ export const revealOpenRailItem: Action<HTMLElement, boolean> = (row, shown) => 
 		await tick();
 		await Promise.allSettled(animationsAround(row).map((animation) => animation.finished));
 		if (request !== latestRequest) return;
-		row.scrollIntoView({ block: 'nearest', behavior: revealScrollBehavior() });
+		row.scrollIntoView({ block: 'nearest', behavior: preferredScrollBehavior() });
 	}
 
 	function cancelReveal(): void {
