@@ -222,6 +222,9 @@ let routerStarting = false;
 let unlandedWrite: { readonly href: string; readonly state: App.PageState } | null = null;
 let writesUnderway = 0;
 let writesLanded: Promise<void> = Promise.resolve();
+// The writes the latest one waits for before the router gets it, null where
+// the router got it at once or has landed it.
+let latestWriteBehind: Promise<void> | null = null;
 
 function readStateOnLoad(): unknown {
 	countEntryMet(historyStorage, entryOfHistoryState(history.state));
@@ -254,22 +257,37 @@ function newPageEntryOver(below: string): HistoryEntry {
 	return { ...newEntry(), below };
 }
 
-// A move starts once the writes before it landed, never in front of them.
-function afterWritesLanded<T>(move: () => Promise<T> | T): Promise<T> {
-	return writesUnderway === 0 ? Promise.resolve(move()) : writesLanded.then(move);
+type MoveStart = (move: () => unknown) => Promise<unknown>;
+
+function moveBehind(writes: Promise<void> | null, move: () => unknown): Promise<unknown> {
+	return writes === null ? Promise.resolve(move()) : writes.then(move);
 }
+
+// A move starts once the writes before it landed, never in front of them.
+const afterWritesLanded: MoveStart = (move) =>
+	moveBehind(writesUnderway === 0 ? null : writesLanded, move);
+
+// A route mount moves nothing in history, so the router gets it together with
+// the latest write, not once that has landed: a write and a `goto` both resolve
+// their route first, so the entry is written and then an older mount still
+// loading is superseded at once, however early its route is there.
+const withLatestWrite: MoveStart = (move) => moveBehind(latestWriteBehind, move);
 
 // The one caller of the router's shallow writes. Each write counts as underway
 // until the promise its call returns settles; one issued meanwhile waits.
 function writeShallowEntry(url: string, state: App.PageState, replace: boolean): void {
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- static SPA with no base path; callers pass resolved addresses
 	const write = (): unknown => (replace ? replaceState(url, state) : pushState(url, state));
-	const landing = writesUnderway === 0 ? Promise.resolve(write()) : writesLanded.then(write);
+	latestWriteBehind = writesUnderway === 0 ? null : writesLanded;
+	const landing = moveBehind(latestWriteBehind, write);
 	unlandedWrite = { href: new URL(url, standingAddress()).href, state };
 	writesUnderway += 1;
 	const settled = landing.finally(() => {
 		writesUnderway -= 1;
-		if (writesUnderway === 0) unlandedWrite = null;
+		if (writesUnderway === 0) {
+			unlandedWrite = null;
+			latestWriteBehind = null;
+		}
 		lookAtStandingEntry();
 	});
 	writesLanded = settled.then(
@@ -376,7 +394,7 @@ export async function navigateTo(url: string, options: NavigateOptions): Promise
 	if (mount === null) navigationsUnderway += 1;
 	else loadingMount = mount;
 	try {
-		await startNavigation(url, {
+		await startNavigation(mount === null ? afterWritesLanded : withLatestWrite, url, {
 			replace: options.replace,
 			reset: options.reset,
 			state: stampedPageState(options.state, entry)
@@ -452,10 +470,13 @@ function mountStandingAddress(): void {
 // aborts another is known to have started only here.
 let navigationsStarted = 0;
 
-function startNavigation(...navigation: Parameters<typeof goto>): Promise<void> {
+async function startNavigation(
+	start: MoveStart,
+	...navigation: Parameters<typeof goto>
+): Promise<void> {
 	navigationsStarted += 1;
 	// eslint-disable-next-line svelte/no-navigation-without-resolve -- static SPA with no base path; callers pass resolved addresses
-	return afterWritesLanded(() => goto(...navigation));
+	await start(() => goto(...navigation));
 }
 
 // A Back or Forward that navigates mounts the address it lands on before the
@@ -602,7 +623,7 @@ export function stepBackOr(openList: () => Promise<void>): Promise<void> {
 
 // The same Back for a page whose list is a plain route, written over it.
 export function stepBackOrGoTo(fallback: string): Promise<void> {
-	return stepBackOr(() => startNavigation(fallback, { replace: true }));
+	return stepBackOr(() => startNavigation(afterWritesLanded, fallback, { replace: true }));
 }
 
 // From an entry with an id, any landing below it is the step's; from a
@@ -921,6 +942,7 @@ export function resetHistoryControllerForTests(): void {
 	unlandedWrite = null;
 	writesUnderway = 0;
 	writesLanded = Promise.resolve();
+	latestWriteBehind = null;
 	addressMountedUnderKeptPage = null;
 	navigationsStarted = 0;
 	entryOfLayer.clear();

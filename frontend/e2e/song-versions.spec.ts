@@ -224,9 +224,13 @@ function boxesOverlap(a: Box | null, b: Box | null): boolean {
 }
 
 // The phone shows the takes on their own tab, the desktop beside the editor; every folded version unfolds.
+// The takes arrive after the editor, as rows or as folds, and neither `isVisible` nor `all` waits.
 async function showTakes(page: Page): Promise<void> {
 	const takesTab = page.getByRole('tab', { name: nameStartingWith(words['songTabs.takes']) });
+	const takes = workspace(page).locator('.take-row, .version-toggle');
+	await expect(takesTab.or(takes).first()).toBeVisible();
 	if (await takesTab.isVisible()) await takesTab.click();
+	await expect(takes.first()).toBeVisible();
 	for (const fold of await page.locator('.version-toggle[aria-expanded=false]').all())
 		await fold.click();
 }
