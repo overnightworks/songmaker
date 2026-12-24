@@ -1,8 +1,0 @@
-claim_id = "18725797314245bcbd8c12a9d04e1e12"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "2edbd558741ff6bb380918d0d913d425bf0d85fd"
-branch = "fix/scrolls-respect-reduced-motion"
-scope = ["frontend/src/lib/actions/kineticScroll.test.ts", "frontend/src/lib/actions/kineticScroll.ts", "frontend/src/lib/components/share/SharedCollection.svelte", "frontend/src/lib/components/share/SharedCollection.test.ts", "frontend/src/lib/components/shell/rail-item-selector.ts", "frontend/src/lib/utils/motion.ts"]
-opened_commit = "dfdf40acc235af809e9c90ebc4153ccc3780705d"
-whole_reason = "Three scrolls ask the one owner of the reduced-motion choice; a cut would leave a copy of the rule."
