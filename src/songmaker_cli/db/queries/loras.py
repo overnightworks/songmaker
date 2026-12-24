@@ -185,6 +185,7 @@ def list_active_user_loras(
     *,
     reconcilable_only: bool = False,
     excluded_ids: set[str] | None = None,
+    training_job_id: str | None = None,
 ) -> list[UserLora]:
     """Return active LoRAs, optionally locking one eligible crash-recovery row.
 
@@ -192,6 +193,7 @@ def list_active_user_loras(
     callers request ``reconcilable_only`` to select an unlocked LoRA whose
     training job is missing or terminal; PostgreSQL then locks that LoRA row
     with ``SKIP LOCKED`` so one process owns its failure audit.
+    ``training_job_id`` narrows recovery to the voice of that job.
     """
     query = (
         session.query(UserLora)
@@ -212,10 +214,28 @@ def list_active_user_loras(
     )
     if excluded_ids:
         query = query.filter(UserLora.id.notin_(excluded_ids))
+    if training_job_id is not None:
+        query = query.filter(UserLora.training_job_id == training_job_id)
     query = query.order_by(UserLora.id).with_for_update(
         of=UserLora, skip_locked=True,
     )
     return query.limit(1).all()
+
+
+def user_lora_id_of_training_job(session: Session, training_job_id: str) -> str | None:
+    """The voice, deleted or not, whose last training is this job."""
+    return session.scalar(select(UserLora.id).where(UserLora.training_job_id == training_job_id))
+
+
+def lock_user_lora(session: Session, lora_id: str) -> UserLora | None:
+    """The voice, deleted or not, its row locked against writes until the transaction ends.
+
+    The lock leaves the row's key alone, so it neither waits for a sample that is being added
+    nor holds one up.
+    """
+    return session.scalar(
+        select(UserLora).where(UserLora.id == lora_id).with_for_update(key_share=True),
+    )
 
 
 def count_user_lora_samples(session: Session, lora_id: str) -> int:

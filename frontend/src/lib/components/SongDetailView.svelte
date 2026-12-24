@@ -91,7 +91,7 @@
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import SongDeleteDialog from './SongDeleteDialog.svelte';
 	import ShareLinkChip from './ShareLinkChip.svelte';
-	import { songTakesLoaded } from '#lib/utils/playable.ts';
+	import { songTakesLoaded, type TakesLoadStatus } from '#lib/utils/playable.ts';
 
 	let showDeleteConfirm = $state(false);
 	let versionAwaitingReplace = $state<{
@@ -101,7 +101,7 @@
 	let detailPanel = $state<HTMLElement>();
 	let compact = $state(false);
 	let songRail = $state(false);
-	let takesStatus = $state<'loading' | 'ready' | 'error'>('ready');
+	let takesStatus = $state<TakesLoadStatus>('ready');
 	let takesError = $state<string | null>(null);
 	let coverFailed = $state(false);
 	let coverBusy = $state(false);
@@ -590,7 +590,7 @@
 			{#if !compact}
 				{@render saveAction()}
 			{/if}
-			<WriteColumn song={current} />
+			<WriteColumn song={current} {takesStatus} />
 		</div>
 	{/snippet}
 

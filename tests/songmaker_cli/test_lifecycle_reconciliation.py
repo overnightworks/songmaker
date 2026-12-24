@@ -110,12 +110,20 @@ def test_a_voice_whose_adapter_is_a_stored_object_stays_ready_with_that_adapter(
 
 
 @pytest.mark.parametrize(
-    ("trained_before", "voice_status"),
-    [(True, LoraStatus.READY), (False, LoraStatus.FAILED)],
-    ids=["a-cancelled-retraining-stays-ready", "a-cancelled-first-training-fails"],
+    ("trained_before", "adapter_kept", "voice_status"),
+    [
+        (True, True, LoraStatus.READY),
+        (True, False, LoraStatus.FAILED),
+        (False, False, LoraStatus.DRAFT),
+    ],
+    ids=[
+        "a-cancelled-retraining-stays-ready",
+        "a-cancelled-retraining-without-its-adapter-fails",
+        "a-cancelled-first-training-is-a-draft-again",
+    ],
 )
 def test_a_voice_whose_training_was_cancelled_says_so_instead_of_crashed(
-    ctx, object_store, trained_before: bool, voice_status: LoraStatus,
+    ctx, object_store, trained_before: bool, adapter_kept: bool, voice_status: LoraStatus,
 ) -> None:
     claim = lora_relative_root("u1", "L-cancelled") / USER_LORA_OUTPUT_DIRNAME
     _create_stuck_lora(
@@ -123,7 +131,7 @@ def test_a_voice_whose_training_was_cancelled_says_so_instead_of_crashed(
         job_status=JobStatus.CANCELLED,
         storage_path=str(claim) if trained_before else None,
     )
-    if trained_before:
+    if adapter_kept:
         (ctx.audio_dir / claim).mkdir(parents=True)
 
     assert reconcile_crashed_loras(ctx) == 1
@@ -132,6 +140,7 @@ def test_a_voice_whose_training_was_cancelled_says_so_instead_of_crashed(
         lora = get_user_lora(session, "L-cancelled", include_deleted_rows=True)
     assert lora.status == voice_status
     assert lora.error_message == message["voiceFailure.cancelled"]()
+    assert (lora.completed_at is None) == (voice_status != LoraStatus.FAILED)
 
 
 def test_a_voice_whose_adapter_key_names_no_object_and_no_claim_fails(ctx, object_store) -> None:

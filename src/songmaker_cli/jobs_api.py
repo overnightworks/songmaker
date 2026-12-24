@@ -50,6 +50,7 @@ from songmaker_cli.job_types import (
     JobStatus,
     JobType,
 )
+from songmaker_cli.jobs.lora_training import end_voice_of_ended_training
 from songmaker_cli.redis_client import StreamSlotFamily, hold_stream_slot, open_stream_slot
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.scheduler import cancel_worker_training
@@ -272,10 +273,15 @@ def api_cancel_job(
     # Read before the commit expires the row: a reload would hold a pooled connection
     # through the blocking worker calls below.
     job_type = job.type
+    # A claim names the job's owner and a requeue clears it: a job without one runs nowhere.
+    runs_nowhere = job.owner_id is None
     session.commit()
     if job_type in _SIGNALLED_JOB_TYPES:
         from_thread.run(publish_cover_cancel, ctx.wake_channel, job_id)
     if job_type == JobType.LORA_TRAINING:
+        # A running training's voice stays with the music worker until the training stopped.
+        if runs_nowhere:
+            end_voice_of_ended_training(ctx.db, ctx.audio_dir, job_id)
         cancel_worker_training(ctx.db, job_id)
     job = get_job(session, job_id)
     return JobResponse.from_orm(job)

@@ -31,6 +31,7 @@
 	import { bulkDeleteGenerations } from '#lib/api/client.ts';
 	import { describeFailure } from '#lib/api/fetch.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
+	import type { TakesLoadStatus } from '#lib/utils/playable.ts';
 	import Icon from '../Icon.svelte';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import GenerationStatusSlot from './GenerationStatusSlot.svelte';
@@ -44,7 +45,7 @@
 	interface Props {
 		song: SongItem;
 		voices?: UserLoraItem[];
-		loadStatus?: 'loading' | 'ready' | 'error';
+		loadStatus?: TakesLoadStatus;
 		loadError?: string | null;
 		dirty: boolean;
 		draftVersionNumber: number;
