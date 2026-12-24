@@ -155,7 +155,7 @@ overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", ta
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.119.0" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.22.0" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
-overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.55.0" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.54.1" }
 
 # ---------------------------------------------------------------
 # Tool configuration
