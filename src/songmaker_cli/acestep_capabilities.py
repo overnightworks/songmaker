@@ -13,7 +13,8 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from songmaker_cli.constants import DEFAULT_MAX_INFERENCE_STEPS
+# The ceiling of the inference steps where a model names none of its own.
+DEFAULT_MAX_INFERENCE_STEPS: Final[int] = 200
 
 
 class ParamSupport(BaseModel):
