@@ -105,15 +105,15 @@ async def _start_a_new_training(client: TestClient, seeded: dict) -> str:
     return response.json()["training_job_id"]
 
 
-def _the_work_of_a_new_training(seeded: dict) -> list[Path]:
-    """The files a training that started now has written to the voice's folders."""
+def _write_into_the_training_folders(seeded: dict) -> list[Path]:
+    """Files in the voice's work folders, as a training that still works writes them."""
     written = [
-        _voice_dir(seeded) / folder / "written-by-the-new-training"
+        _voice_dir(seeded) / folder / "written-by-a-training"
         for folder in (USER_LORA_DATASET_DIRNAME, USER_LORA_TRAINING_TMP_DIRNAME)
     ]
     for path in written:
         path.parent.mkdir(exist_ok=True)
-        path.write_text("new")
+        path.write_text("written")
     return written
 
 
@@ -418,13 +418,41 @@ def test_a_cancelled_trainings_late_end_leaves_a_new_trainings_folders_alone(
             )
             await _reaper_tick(ctx)
             new_job_id = await _start_a_new_training(client, seeded)
-            new_work = _the_work_of_a_new_training(seeded)
+            new_work = _write_into_the_training_folders(seeded)
             model_loader.released.set()
             await training.ended()
-            assert [path.read_text() for path in new_work] == ["new", "new"]
+            assert [path.read_text() for path in new_work] == ["written", "written"]
             _assert_the_new_training_holds_the_voice(pg_factory, seeded, new_job_id)
 
     asyncio.run(proof())
+
+
+def test_a_cancelled_trainings_end_removes_the_folders_of_a_voice_deleted_meanwhile(
+    seeded, pg_factory, tmp_path, generation_worker_peer, monkeypatch, caplog,
+    trained_before: bool,
+) -> None:
+    job_id = queued_training_job(seeded, pg_factory)
+    ctx, client = web_of_the_person(seeded, pg_factory, tmp_path)
+
+    async def proof() -> None:
+        model_loader = _HeldModelLoader()
+        scenario = WorkerScenario(model_loader=model_loader)
+        async with generation_worker_peer(scenario, db_factory=pg_factory) as peer:
+            training = HandedOverTraining(peer, job_id, ctx, client, caplog)
+            await _held_in_the_model_load(
+                _Run(training, seeded, pg_factory, monkeypatch, model_loader),
+            )
+            await _reaper_tick(ctx)
+            deleted = await asyncio.to_thread(client.delete, f"/api/loras/{seeded['lora_id']}")
+            assert deleted.status_code == 200, deleted.text
+            _write_into_the_training_folders(seeded)
+            model_loader.released.set()
+            await training.ended()
+
+    asyncio.run(proof())
+
+    kept = {"samples", USER_LORA_OUTPUT_DIRNAME} if trained_before else {"samples"}
+    assert {path.name for path in _voice_dir(seeded).iterdir()} == kept
 
 
 async def _reconcile_and_meanwhile(
@@ -458,11 +486,11 @@ def test_the_reconciliations_late_removal_leaves_a_new_trainings_folders_alone(
 
     async def start_again() -> None:
         new_job_ids.append(await _start_a_new_training(client, seeded))
-        new_work.extend(_the_work_of_a_new_training(seeded))
+        new_work.extend(_write_into_the_training_folders(seeded))
 
     asyncio.run(_reconcile_and_meanwhile(seeded, pg_factory, ctx, start_again))
 
-    assert [path.read_text() for path in new_work] == ["new", "new"]
+    assert [path.read_text() for path in new_work] == ["written", "written"]
     _assert_the_new_training_holds_the_voice(pg_factory, seeded, new_job_ids[0])
 
 
@@ -471,7 +499,7 @@ def test_a_sample_being_added_does_not_hold_up_the_removal_of_a_trainings_folder
 ) -> None:
     queued_training_job(seeded, pg_factory)
     ctx, _ = web_of_the_person(seeded, pg_factory, tmp_path)
-    left_over = _the_work_of_a_new_training(seeded)
+    left_over = _write_into_the_training_folders(seeded)
     adding = pg_factory()
 
     async def add_a_sample_without_committing() -> None:
