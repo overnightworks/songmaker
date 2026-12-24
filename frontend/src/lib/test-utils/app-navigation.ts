@@ -10,8 +10,9 @@ import { stateProxy } from '../../tests/reactive-fixtures.svelte';
 //   vi.mock('$app/state', async () =>
 //     (await import('#lib/test-utils/app-navigation.ts')).fakeAppState());
 // It writes history the way SvelteKit does: `goto` adds (or, with
-// `replace`, rewrites) a router entry once its route has loaded -- at
-// once, unless a test holds route loads -- and tells every mounted
+// `replace`, rewrites) a router entry once its route has loaded -- never
+// within the call itself, and no sooner than a test that holds route loads
+// releases it -- and tells every mounted
 // `afterNavigate` callback; a Back or Forward that navigates tells every
 // mounted `beforeNavigate` callback first, and a `goto` one of them starts
 // supersedes it before it loads anything; `pushState` and `replaceState` are
@@ -96,7 +97,7 @@ const beforeNavigateCallbacks = new Set<(navigation: BeforeNavigate) => void>();
 // way SvelteKit's navigation token does.
 let navigationsStarted = 0;
 // The route a `goto` loads before it writes its entry, while a test holds it;
-// otherwise the route is there at once.
+// otherwise the route is there a microtask later.
 let heldRouteLoad: Promise<void> | null = null;
 // The same for the shallow writes: held, none lands until a test releases them.
 let heldShallowWrites: Promise<void> | null = null;
@@ -206,10 +207,8 @@ async function fakeGoto(url: string | URL, options: GotoOptions = {}): Promise<v
 	navigationsStarted += 1;
 	fakeNavigating.to = navigationTarget(new URL(url, location.href));
 	const navigation = navigationsStarted;
-	if (heldRouteLoad !== null) {
-		await heldRouteLoad;
-		if (navigation !== navigationsStarted) return;
-	}
+	await heldRouteLoad;
+	if (navigation !== navigationsStarted) return;
 	if (!options.replace) {
 		stepHistoryIndexUp();
 		currentNavigationIndex += 1;

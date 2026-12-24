@@ -271,7 +271,9 @@ supersedes it and a Back aborts it, so a song tapped while its album's route
 still loads installs its own entry at once too, a crossing queued behind a
 step back (Go to song leaving a history layer)
 installs its entry the moment that step lands, and a write that keeps the
-route meanwhile re-issues the mount for the entry now standing. Such an entry
+route meanwhile re-issues the mount for the entry now standing. The router
+gets such a mount together with the write, so the older one is superseded
+before it can write over the new entry. Such an entry
 shares the navigation index of the library entry under it, so Back and
 Forward between the two are shallow and keep the mounted route. An address
 its route states as unknown or unreachable, or one still loading, has written
@@ -288,7 +290,9 @@ there is no reroute hook (a hook or server-side resolution would break that,
 and with it #1263). Until
 then the history controller answers where history stands from what it wrote,
 and it issues its next write, navigation or step back only after the write
-landed. `libraryRouteShape`
+landed; a route mount moves nothing and goes with the write, which the router
+lands first because a write and a `goto` both resolve their route before they
+act. `libraryRouteShape`
 (home / library / playlists / album / album-song / album-song-take / playlist / external) is what
 the crossing check compares — only the route-file depth decides a crossing,
 never which resource the address names, and `/playlist/[slug]` is one route
