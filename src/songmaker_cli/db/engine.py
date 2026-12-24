@@ -8,9 +8,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
+from sqlalchemy.engine import URL, Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from songmaker_cli.constants import (
     STORE_STARTUP_CONNECT_TIMEOUT_SECONDS,
@@ -66,10 +67,20 @@ def _is_connection_level_failure(error: OperationalError) -> bool:
     return any(fragment in message for fragment in _RETRIED_SERVER_FATALS)
 
 
-def _probe_database(url: URL | str) -> None:
-    engine = create_engine(
-        url, connect_args={"connect_timeout": STORE_STARTUP_CONNECT_TIMEOUT_SECONDS}
+def create_startup_engine(url: URL | str) -> Engine:
+    """An unpooled PostgreSQL engine for a process start, whose every connect is limited.
+
+    The limit covers opening the connection alone, never a statement on it.
+    """
+    return create_engine(
+        url,
+        poolclass=NullPool,
+        connect_args={"connect_timeout": STORE_STARTUP_CONNECT_TIMEOUT_SECONDS},
     )
+
+
+def _probe_database(url: URL | str) -> None:
+    engine = create_startup_engine(url)
     try:
         with engine.connect() as connection:
             connection.exec_driver_sql("SELECT 1")

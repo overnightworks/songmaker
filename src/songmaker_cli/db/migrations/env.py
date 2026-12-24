@@ -11,10 +11,11 @@ from __future__ import annotations
 import os
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool, text
+from sqlalchemy import create_engine, pool, text
+from sqlalchemy.engine import make_url
 
 from songmaker_cli.db.database_url import database_url_from_environment
-from songmaker_cli.db.engine import MIGRATION_LOCK_ID
+from songmaker_cli.db.engine import MIGRATION_LOCK_ID, create_startup_engine, wait_for_database
 from songmaker_cli.db.migration_logging import configure_migration_logging
 from songmaker_cli.db.models import Base
 
@@ -53,15 +54,15 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = _resolve_db_url()
-    connectable = engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
+    url = _resolve_db_url()
+    is_postgres = make_url(url).get_backend_name() == "postgresql"
+    if is_postgres:
+        wait_for_database(url)
+        # The answered probe promises nothing to the next connection, so this one is limited too.
+        connectable = create_startup_engine(url)
+    else:
+        connectable = create_engine(url, poolclass=pool.NullPool)
     with connectable.connect() as connection:
-        is_postgres = connection.dialect.name == "postgresql"
         if is_postgres:
             connection.execute(text(f"SELECT pg_advisory_lock({MIGRATION_LOCK_ID})"))
             connection.commit()

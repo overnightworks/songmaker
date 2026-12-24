@@ -39,7 +39,7 @@ ALEMBIC_WITH_WAIT_BOUND = (
 
 
 @contextmanager
-def _upgrade(
+def _alembic_upgrade(
     url: URL, *, program: tuple[str, ...] = ALEMBIC,
 ) -> Iterator[subprocess.Popen[str]]:
     environment = {
@@ -61,7 +61,7 @@ def _upgrade(
         process.communicate()
 
 
-def _finish(process: subprocess.Popen[str]) -> tuple[int, str]:
+def _exit_of(process: subprocess.Popen[str]) -> tuple[int, str]:
     _, errors = process.communicate(timeout=PROCESS_TIMEOUT_SECONDS)
     return process.returncode, errors
 
@@ -75,8 +75,8 @@ def _proxied(url: URL) -> Iterator[tuple[TcpProxy, URL]]:
 def test_a_first_connection_without_an_answer_is_tried_again(empty_postgresql_url: URL) -> None:
     with _proxied(empty_postgresql_url) as (proxy, url):
         proxy.leave_unanswered(1)
-        with _upgrade(url) as process:
-            status, errors = _finish(process)
+        with _alembic_upgrade(url) as process:
+            status, errors = _exit_of(process)
 
     assert status == 0, errors
     require_database_at_head(empty_postgresql_url)
@@ -87,8 +87,8 @@ def test_the_migrations_own_connection_without_an_answer_ends_the_process(
 ) -> None:
     with _proxied(empty_postgresql_url) as (proxy, url):
         proxy.leave_unanswered(2)
-        with _upgrade(url) as process:
-            status, errors = _finish(process)
+        with _alembic_upgrade(url) as process:
+            status, errors = _exit_of(process)
 
     assert status != 0
     assert "connection timeout expired" in errors
@@ -101,8 +101,8 @@ def test_a_database_that_never_answers_ends_the_process_after_the_bound(
         silent.bind((LOOPBACK, 0))
         silent.listen()
         url = empty_postgresql_url.set(host=LOOPBACK, port=silent.getsockname()[1])
-        with _upgrade(url, program=(*ALEMBIC_WITH_WAIT_BOUND, "0")) as process:
-            status, errors = _finish(process)
+        with _alembic_upgrade(url, program=(*ALEMBIC_WITH_WAIT_BOUND, "0")) as process:
+            status, errors = _exit_of(process)
 
     assert status != 0
     assert "connection timeout expired" in errors
@@ -116,7 +116,7 @@ def test_the_wait_for_the_migration_lock_has_no_limit(empty_postgresql_url: URL)
     )
     with holder.connect() as connection:
         connection.execute(text("SELECT pg_advisory_lock(:lock)"), lock)
-        with _upgrade(empty_postgresql_url) as process:
+        with _alembic_upgrade(empty_postgresql_url) as process:
             deadline = time.monotonic() + PROCESS_TIMEOUT_SECONDS
             while not connection.scalar(waiting):
                 assert process.poll() is None and time.monotonic() < deadline
@@ -124,7 +124,7 @@ def test_the_wait_for_the_migration_lock_has_no_limit(empty_postgresql_url: URL)
             with pytest.raises(subprocess.TimeoutExpired):
                 process.wait(timeout=STORE_STARTUP_CONNECT_TIMEOUT_SECONDS + 1)
             connection.execute(text("SELECT pg_advisory_unlock(:lock)"), lock)
-            status, errors = _finish(process)
+            status, errors = _exit_of(process)
 
     assert status == 0, errors
     require_database_at_head(empty_postgresql_url)
