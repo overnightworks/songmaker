@@ -15,7 +15,11 @@ from pathlib import Path
 from typing import IO, Final, cast
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS
-from songmaker_acestep_engine.http_transport import HttpRequest, open_http
+from songmaker_acestep_engine.http_transport import (
+    HttpRequest,
+    open_http,
+    plain_http_base_url,
+)
 from songmaker_acestep_engine.processes import (
     environment_without_secrets,
     run_process,
@@ -112,7 +116,7 @@ def build_env(
 
 
 def _health_url(port: int) -> str:
-    return f"http://{SUBPROCESS_BIND_HOST}:{port}/health"  # NOSONAR(S5332) Loopback, no TLS.
+    return f"{plain_http_base_url(SUBPROCESS_BIND_HOST, port)}/health"
 
 
 def is_acestep_healthy(port: int, timeout: float = 5.0) -> bool:
