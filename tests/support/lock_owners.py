@@ -21,17 +21,11 @@ from songmaker_cli.api_helpers import (
     unique_playlist_slug,
     unique_song_slug,
 )
-from songmaker_cli.auth_stores import DatabaseWriteLock
 from songmaker_cli.db.models import Album, User
 from songmaker_cli.job_types import JobType
 from songmaker_cli.worker_liveness import every_worker_kind_leases, owner_leases
 
 OWNER_ID = "owner"
-
-
-def _hold_the_write_lock(session: Session) -> None:
-    with DatabaseWriteLock(session).hold():
-        pass
 
 
 LOCK_OWNERS: dict[str, Callable[[Session], object]] = {
@@ -44,7 +38,6 @@ LOCK_OWNERS: dict[str, Callable[[Session], object]] = {
     "unique_album_id": lambda session: unique_album_id(session, "Title"),
     "unique_song_slug": lambda session: unique_song_slug(session, "album", "Title"),
     "unique_playlist_slug": lambda session: unique_playlist_slug(session, "Title"),
-    "DatabaseWriteLock": _hold_the_write_lock,
 }
 
 

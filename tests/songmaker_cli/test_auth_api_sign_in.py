@@ -19,6 +19,7 @@ from support.issuer_slot import Person
 from support.mcp_world import MCP_ENVIRONMENT
 from support.oidc_client import TEST_CLIENT_SECRET
 from support.oidc_world import World
+from support.postgres_lock_harness import wrote_to_tables
 from support.realm import REALM_ENVIRONMENT
 from support.stored_sessions import change_session, sessions_in
 from support.web_app import TEST_ORIGIN, make_test_app, sign_in_as, web_client
@@ -190,20 +191,13 @@ def test_a_callback_without_a_pending_login_gets_the_failure_page(oidc_world: Wo
 def test_a_commit_failure_leaves_no_cookie_account_or_session(
     oidc_world: World, session_commit_failure,
 ) -> None:
-    commits = 0
-
-    def fail_the_commit_that_would_persist_the_account(_session) -> bool:
-        nonlocal commits
-        commits += 1
-        return commits == 2
-
     failing = oidc_world.in_a_new_browser(raise_server_exceptions=False)
     started = failing.start()
     query = failing.authorized(_member(), started)
 
     with session_commit_failure(
         oidc_world.factory, message="commit failed",
-        when=fail_the_commit_that_would_persist_the_account,
+        when=lambda session: wrote_to_tables(session, "sessions"),
     ):
         response = failing.client.get("/auth/callback", params=query, follow_redirects=False)
 

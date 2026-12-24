@@ -14,6 +14,7 @@ from webauth.config import installed_web_auth_config
 from webauth.dependencies import admin_user, current_user, session_id_from_request
 from webauth.middleware import is_resource_admission
 from webauth.ports import AuthenticatedUser
+from webauth.postgres import stored_key
 
 from songmaker_cli.refusals import Refusal
 
@@ -23,7 +24,8 @@ require_admin = admin_user
 
 def asking_session_key(request: Request) -> str | None:
     """The key the asking browser session's row is found by; None without a session cookie."""
-    return session_id_from_request(request, installed_web_auth_config(request.app))
+    session_id = session_id_from_request(request, installed_web_auth_config(request.app))
+    return None if session_id is None else stored_key(session_id)
 
 
 def require_sharing_caller(

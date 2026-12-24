@@ -7,6 +7,8 @@ Create Date: 2026-11-04 00:00:00.000000
 """
 from typing import Sequence
 
+import sqlalchemy as sa
+
 from songmaker_cli.db.migrations.indexed_foreign_key import (
     add_indexed_foreign_key,
     drop_indexed_foreign_key,
@@ -24,7 +26,9 @@ SESSION_ID_LENGTH = 43
 
 
 def upgrade() -> None:
-    add_indexed_foreign_key(TABLE, COLUMN, REFERENT_TABLE, length=SESSION_ID_LENGTH)
+    add_indexed_foreign_key(
+        TABLE, COLUMN, REFERENT_TABLE, column_type=sa.String(SESSION_ID_LENGTH),
+    )
 
 
 def downgrade() -> None:

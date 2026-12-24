@@ -12,14 +12,19 @@ import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, TypedDict, Unpack
 
-from songmaker_cli.db.models import UserSession
+from pydantic import SecretStr
+from sqlalchemy import Select, delete, func, insert, select, update
+from webauth.ports import AccountTheme
+from webauth.postgres import stored_key
+
+from songmaker_cli.db.models import sessions_table
+from songmaker_cli.timestamps import utcnow
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from pydantic import SecretStr
-    from sqlalchemy.orm import Query, Session, sessionmaker
-    from webauth.ports import AccountTheme
+    from sqlalchemy import Row
+    from sqlalchemy.orm import Session, sessionmaker
 
 
 @dataclass(frozen=True)
@@ -41,9 +46,6 @@ class SessionChanges(TypedDict, total=False):
     account_language: str
 
 
-_ATTRIBUTE_OF_CHANGE = {"id_token": "stored_id_token"}
-
-
 def a_session_id() -> str:
     """An id for a test that stores a session itself; webauth mints the real ones at sign-in."""
     return f"session-{uuid.uuid4().hex}"
@@ -51,7 +53,7 @@ def a_session_id() -> str:
 
 def reference_of(session_id: str) -> str:
     """The key of the session with this raw id: what a job holds and the other functions take."""
-    return session_id
+    return stored_key(session_id)
 
 
 def store_session(
@@ -62,21 +64,26 @@ def store_session(
     expires_at: datetime,
     created_at: datetime | None = None,
 ) -> None:
-    row = UserSession(id=reference_of(session_id), user_id=user_id, expires_at=expires_at)
-    if created_at is not None:
-        row.created_at = created_at
-    session.add(row)
     session.flush()
+    session.execute(insert(sessions_table).values(
+        id_hash=reference_of(session_id),
+        account_id=user_id,
+        created_at=utcnow() if created_at is None else created_at,
+        expires_at=expires_at,
+    ))
 
 
 def read_session(session: Session, key: str) -> StoredSession | None:
-    row = session.get(UserSession, key)
+    row = session.execute(
+        select(sessions_table).where(sessions_table.c.id_hash == key),
+    ).one_or_none()
     return None if row is None else _as_stored_session(row)
 
 
 def stored_sessions(session: Session, user_id: str | None = None) -> list[StoredSession]:
     """Every session, or those of ``user_id``."""
-    return [_as_stored_session(row) for row in _session_rows(session, user_id)]
+    rows = _of_user(select(sessions_table), user_id)
+    return [_as_stored_session(row) for row in session.execute(rows)]
 
 
 def sessions_in(factory: sessionmaker[Session]) -> list[StoredSession]:
@@ -86,33 +93,36 @@ def sessions_in(factory: sessionmaker[Session]) -> list[StoredSession]:
 
 
 def count_sessions(session: Session, user_id: str | None = None) -> int:
-    return _session_rows(session, user_id).count()
+    rows = _of_user(select(func.count()).select_from(sessions_table), user_id)
+    return session.execute(rows).scalar_one()
 
 
 def change_session(session: Session, key: str, **changes: Unpack[SessionChanges]) -> None:
-    row = session.get(UserSession, key)
-    for name, value in changes.items():
-        setattr(row, _ATTRIBUTE_OF_CHANGE.get(name, name), value)
-    session.flush()
+    session.execute(
+        update(sessions_table).where(sessions_table.c.id_hash == key).values(**changes),
+    )
 
 
 def end_session(session: Session, key: str) -> None:
-    session.query(UserSession).filter_by(id=key).delete()
+    session.execute(delete(sessions_table).where(sessions_table.c.id_hash == key))
 
 
-def _session_rows(session: Session, user_id: str | None) -> Query[UserSession]:
-    rows = session.query(UserSession)
-    return rows if user_id is None else rows.filter_by(user_id=user_id)
+def _of_user(rows: Select, user_id: str | None) -> Select:
+    return rows if user_id is None else rows.where(sessions_table.c.account_id == user_id)
 
 
-def _as_stored_session(row: UserSession) -> StoredSession:
+def _secret(token: str | None) -> SecretStr | None:
+    return None if token is None else SecretStr(token)
+
+
+def _as_stored_session(row: Row) -> StoredSession:
     return StoredSession(
-        key=row.id,
-        user_id=row.user_id,
+        key=row.id_hash,
+        user_id=row.account_id,
         created_at=row.created_at,
         expires_at=row.expires_at,
-        refresh_token=row.refresh_token,
-        id_token=row.id_token,
+        refresh_token=_secret(row.refresh_token),
+        id_token=_secret(row.id_token),
         account_language=row.account_language,
-        account_theme=row.account_theme,
+        account_theme=AccountTheme.read(row.account_theme),
     )

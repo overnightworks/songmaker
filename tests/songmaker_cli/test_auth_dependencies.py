@@ -310,7 +310,7 @@ def test_failed_session_renewal_refuses_authentication(_db, tmp_path) -> None:
     engine = _db.kw["bind"]
 
     def remove_before_renewal(conn, cursor, statement, parameters, context, executemany):
-        if statement.lstrip().upper().startswith("UPDATE USER_SESSIONS"):
+        if statement.lstrip().upper().startswith("UPDATE SESSIONS"):
             with Session(bind=conn) as other:
                 end_session(other, reference_of(sid))
 

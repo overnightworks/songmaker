@@ -46,7 +46,7 @@ from songmaker_cli.api_models import (
     ToolCallEvent,
     ToolResultEvent,
 )
-from songmaker_cli.auth_stores import DatabaseSessionTransaction
+from songmaker_cli.auth_stores import DatabaseStoredKeyTransaction
 from songmaker_cli.oidc_client import normalised_oidc_issuer
 from songmaker_cli.settings import RealmSettings, Settings, get_settings
 
@@ -261,7 +261,7 @@ def _read_groups(caller: TurnCaller) -> frozenset[str]:
     found = current_groups(
         app.state.web_auth.relying_party,
         caller.session_key,
-        session_transaction=DatabaseSessionTransaction(app.state.ctx.db),
+        session_transaction=DatabaseStoredKeyTransaction(app.state.ctx.db),
         config=installed_web_auth_config(app),
     )
     if isinstance(found, AccessTokenRefusal):
