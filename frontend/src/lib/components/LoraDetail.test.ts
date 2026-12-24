@@ -498,6 +498,74 @@ describe('LoraDetail', () => {
 		);
 	});
 
+	async function pressTrain(target: HTMLElement): Promise<HTMLButtonElement> {
+		const train = target.querySelector<HTMLButtonElement>('.train-btn');
+		if (!train) throw new Error('Expected the train button');
+		train.focus();
+		train.click();
+		await tick();
+		return train;
+	}
+
+	async function confirmRetrain(): Promise<void> {
+		const confirm = Array.from(
+			document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')
+		).find((button) => button.textContent?.trim() === words['voiceDetail.trainAgain']);
+		if (!confirm) throw new Error('Expected the retrain question');
+		confirm.focus();
+		confirm.click();
+		await tick();
+	}
+
+	it.each([
+		{ training: 'a retraining', status: 'ready' as const, answer: confirmRetrain },
+		{ training: 'a first training', status: 'draft' as const, answer: async () => {} }
+	])(
+		'moves the focus to the training section after $training starts',
+		async ({ status, answer }) => {
+			const voice = lora({ status, training_model: 'sft', samples: threeSamples });
+			const props = reactiveProps({ lora: voice });
+			const queued = lora({ ...voice, status: 'queued', training_job_id: 'training-job' });
+			trainLora.mockImplementationOnce(async () => {
+				props.lora = queued;
+				return queued;
+			});
+			fetchJob.mockResolvedValueOnce(job());
+			trackJob.mockImplementationOnce((started) => jobStore.activeJobs.set([{ job: started }]));
+			const target = await renderProps(props);
+
+			await pressTrain(target);
+			await answer();
+
+			await vi.waitFor(() => {
+				const section = target.querySelector('.training-progress');
+				expect(section).not.toBeNull();
+				expect(document.activeElement).toBe(section);
+			});
+			const heading = document.activeElement?.getAttribute('aria-labelledby') ?? '';
+			expect(document.getElementById(heading)?.textContent?.trim()).toBe(
+				words['voiceDetail.training']
+			);
+		}
+	);
+
+	it('gives the focus back to the train button when the server refuses a retraining', async () => {
+		trainLora.mockRejectedValueOnce(
+			refused(409, '/api/loras/l1/train', { key: 'voiceRefusal.alreadyTraining', values: {} })
+		);
+		const target = await render(
+			lora({ status: 'ready', training_model: 'sft', samples: threeSamples })
+		);
+
+		const train = await pressTrain(target);
+		await confirmRetrain();
+
+		await vi.waitFor(() => {
+			expect(target.querySelector('.training-error')).not.toBeNull();
+			expect(document.activeElement).toBe(train);
+		});
+	});
+
 	it('words a failed voice reason from its message and keeps the heading', async () => {
 		const target = await render(
 			lora({
