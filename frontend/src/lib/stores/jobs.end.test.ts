@@ -42,7 +42,7 @@ function jobStatus(overrides: Partial<JobStatus>): JobStatus {
 
 async function endJob(overrides: Partial<JobStatus>): Promise<string[]> {
 	toasts.set([]);
-	trackJob(jobStatus({ type: overrides.type }), { albumId: 'album-1' });
+	trackJob(jobStatus({ type: overrides.type }), { albumId: 'album-1', voiceName: 'My Tenor' });
 	FakeJobEventSource.latest().emit(jobStatus(overrides));
 	await vi.advanceTimersByTimeAsync(0);
 	return get(toasts).map((toast) => toast.message);
@@ -69,18 +69,8 @@ const ENDS = [
 
 describe('the sentence a tracked job shows when it ends', () => {
 	it.each(
-		(
-			[
-				'generate',
-				'score',
-				'lora_training',
-				'load_model_on_worker',
-				'download_model_on_worker'
-			] as const
-		).flatMap((type) =>
-			ENDS.filter(([status]) => !(type === 'lora_training' && status === 'cancelled')).map(
-				([status, words]) => ({ type, status, sentence: `${type} ${words}` })
-			)
+		(['generate', 'score', 'load_model_on_worker', 'download_model_on_worker'] as const).flatMap(
+			(type) => ENDS.map(([status, words]) => ({ type, status, sentence: `${type} ${words}` }))
 		)
 	)(
 		'$type $status shows "$sentence" without a stored error',
@@ -151,6 +141,27 @@ describe('the sentence a tracked job shows when it ends', () => {
 			unavailable: false
 		});
 	});
+
+	it.each([
+		['completed', 'My Tenor: training completed'],
+		['partial', 'My Tenor: training partially completed'],
+		['failed', 'My Tenor: training failed']
+	] as const)('a %s voice training names the voice', async (status, sentence) => {
+		expect(await endJob({ type: 'lora_training', status })).toEqual([sentence]);
+	});
+
+	it.each(['partial', 'failed'] as const)(
+		'a %s voice training names the voice before its stored cause',
+		async (status) => {
+			const failure: Message = {
+				key: 'jobFailure.workerReported',
+				values: { cause: 'worker said no' }
+			};
+			expect(await endJob({ type: 'lora_training', status, error_message: failure })).toEqual([
+				'My Tenor: The worker reported: worker said no'
+			]);
+		}
+	);
 
 	it('a cancelled voice training raises no toast, the voice page says so in place', async () => {
 		expect(await endJob({ type: 'lora_training', status: 'cancelled' })).toEqual([]);

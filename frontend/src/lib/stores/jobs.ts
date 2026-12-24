@@ -28,14 +28,14 @@ import { messageText, pageText, type TextKey } from '#lib/utils/page-words.ts';
 // Each job's update changes only that job, and cancelling one job's reconnect
 // leaves the other jobs' timers running.
 
-// A cover's end is shown in place and a chat is never tracked, so neither has a toast.
-type TrackedJobType = Exclude<JobStatus['type'], typeof JOB_TYPE_COVER | typeof JOB_TYPE_CHAT>;
+// A cover's end is shown in place and a chat is never tracked, so neither has a toast. A voice
+// training is announced under its voice's name instead of by its type.
+type TrackedJobType = Exclude<
+	JobStatus['type'],
+	typeof JOB_TYPE_COVER | typeof JOB_TYPE_CHAT | typeof JOB_TYPE_LORA_TRAINING
+>;
 type JobEnd = 'completed' | 'partial' | 'failed';
-// A cancelled voice training says nothing, so it has no cancelled text.
-type CancellableJobType = Exclude<TrackedJobType, typeof JOB_TYPE_LORA_TRAINING>;
-type JobEndTexts = { [T in TrackedJobType]: Record<JobEnd, TextKey> } & {
-	[T in CancellableJobType]: { cancelled: TextKey };
-};
+type JobEndTexts = Record<TrackedJobType, Record<JobEnd | 'cancelled', TextKey>>;
 
 const JOB_END_TEXT = {
 	generate: {
@@ -49,11 +49,6 @@ const JOB_END_TEXT = {
 		partial: 'jobEnd.scorePartial',
 		cancelled: 'jobEnd.scoreCancelled',
 		failed: 'jobEnd.scoreFailed'
-	},
-	lora_training: {
-		completed: 'jobEnd.voiceTrainingCompleted',
-		partial: 'jobEnd.voiceTrainingPartial',
-		failed: 'jobEnd.voiceTrainingFailed'
 	},
 	load_model_on_worker: {
 		completed: 'jobEnd.modelLoadCompleted',
@@ -73,7 +68,7 @@ function jobEndText(type: TrackedJobType, end: JobEnd): string {
 	return pageText(JOB_END_TEXT[type][end]);
 }
 
-function jobCancelledText(type: CancellableJobType): string {
+function jobCancelledText(type: TrackedJobType): string {
 	return pageText(JOB_END_TEXT[type].cancelled);
 }
 
@@ -84,6 +79,8 @@ export interface ActiveJob {
 	genId?: string;
 	workerId?: string;
 	mode?: string;
+	/** The voice a training job trains. */
+	voiceName?: string;
 	/** A generate job that ended with takes, held until they are in its song's list. */
 	awaitingTakes?: boolean;
 	/**
@@ -92,6 +89,11 @@ export interface ActiveJob {
 	 */
 	streamStale?: boolean;
 }
+
+type JobContext = Pick<
+	ActiveJob,
+	'songId' | 'albumId' | 'genId' | 'workerId' | 'mode' | 'voiceName'
+>;
 
 export const activeJobs = writable<ActiveJob[]>([]);
 
@@ -259,12 +261,42 @@ function endedWithTakes(job: JobStatus): boolean {
 	return job.status === 'completed' || job.status === 'partial';
 }
 
+function voiceNameOf(jobId: string, voiceName: string | undefined): string {
+	if (voiceName === undefined) {
+		throw new Error(`The voice training ${jobId} is tracked without its voice's name`);
+	}
+	return voiceName;
+}
+
+/** A cancelled voice training says nothing: the voice page shows it. */
+function announceVoiceTraining(job: JobStatus, voiceName: string | undefined): void {
+	if (job.status === 'cancelled') return;
+	const name = voiceNameOf(job.id, voiceName);
+	if (job.status === 'completed') {
+		addToast(pageText('jobEnd.voiceTrainingCompleted', { name }), 'success');
+		return;
+	}
+	const tone = job.status === 'partial' ? 'info' : 'error';
+	const cause = messageText(job.error_message);
+	if (cause) {
+		addToast(pageText('jobEnd.voiceTrainingFailedCause', { name, cause }), tone);
+		return;
+	}
+	const key =
+		job.status === 'partial' ? 'jobEnd.voiceTrainingPartial' : 'jobEnd.voiceTrainingFailed';
+	addToast(pageText(key, { name }), tone);
+}
+
 // A cover job's end is shown in place -- by the cover editor, or by the closed
 // cover's mark, which coverActivity rereads when the run leaves activeJobs --
-// so a toast would only announce the same outcome a second time. A cancelled
-// voice training is silent too: the voice page shows it.
-function notifyTerminalJob(job: JobStatus, songId: string | undefined): void {
+// so a toast would only announce the same outcome a second time.
+function notifyTerminalJob(job: JobStatus, tracked: JobContext | undefined): void {
 	if (job.type === JOB_TYPE_COVER || job.type === JOB_TYPE_CHAT) return;
+	if (job.type === JOB_TYPE_LORA_TRAINING) {
+		announceVoiceTraining(job, tracked?.voiceName);
+		return;
+	}
+	const songId = tracked?.songId;
 	if (job.status === 'completed') {
 		addToast(jobEndText(job.type, 'completed'), 'success');
 		return;
@@ -274,7 +306,6 @@ function notifyTerminalJob(job: JobStatus, songId: string | undefined): void {
 		return;
 	}
 	if (job.status === 'cancelled') {
-		if (job.type === JOB_TYPE_LORA_TRAINING) return;
 		addToast(jobCancelledText(job.type), 'info');
 		return;
 	}
@@ -307,7 +338,7 @@ function keepUntilSongRefreshed(
 	);
 	const letGo = (): void => {
 		removeJob(jobId);
-		notifyTerminalJob(job, songId);
+		notifyTerminalJob(job, { songId });
 	};
 	let bound: ReturnType<typeof setTimeout> | undefined;
 	const stopWatchingConnectivity = offline.subscribe((isOffline) => {
@@ -356,7 +387,8 @@ function backOnline(): Promise<void> {
 // already has.
 function completeTrackedJob(jobId: string, job: JobStatus): void {
 	closeStream(jobId);
-	const songId = get(activeJobs).find((active) => active.job.id === jobId)?.songId;
+	const tracked = get(activeJobs).find((active) => active.job.id === jobId);
+	const songId = tracked?.songId;
 	if (songId && endedWithTakes(job)) {
 		const songRefresh = requestSongRefresh(songId);
 		if (job.type === JOB_TYPE_GENERATE) {
@@ -364,14 +396,11 @@ function completeTrackedJob(jobId: string, job: JobStatus): void {
 			return;
 		}
 	}
-	notifyTerminalJob(job, songId);
+	notifyTerminalJob(job, tracked);
 	activeJobs.update((jobs) => jobs.filter((active) => active.job.id !== jobId));
 }
 
-export function trackJob(
-	job: JobStatus,
-	context: { songId?: string; albumId?: string; genId?: string; workerId?: string; mode?: string }
-): void {
+export function trackJob(job: JobStatus, context: JobContext): void {
 	const existing = get(activeJobs).some((active) => active.job.id === job.id);
 	if (existing) {
 		activeJobs.update((jobs) =>
