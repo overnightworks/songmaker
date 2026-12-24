@@ -1,0 +1,7 @@
+claim_id = "511e918d11ca4fd2a6862d94c987d731"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "9956cf40ae8daf435baa1efd3713e40a9bee9980"
+branch = "docs/way-back-from-the-session-move"
+scope = ["docs/security.md"]
+opened_commit = "f89486a4e1244c0788c8bc84331319df8ce50bea"
