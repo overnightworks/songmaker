@@ -645,11 +645,12 @@ voice ready with that adapter under its model's name.
 
 A cancelled or otherwise ended training frees its voice as soon as the training has stopped. The
 training job ends the voice on every way out once its row has ended, and the cancel route ends it
-for a job no worker runs, a queued or deferred one (`end_voice_of_ended_training`). Neither has a
-store to ask, and both leave a voice whose completed-mode record names the job to the
-reconciliation, which alone recovers that adapter. The work directories are the voice's and not the
-job's, so they go only under the voice's row lock while it still names the ended job and does not
-train (`remove_training_dirs_of_ended_voice`): a late removal never takes a newer training's files.
+for a job no worker runs, a queued or deferred one (`end_voice_of_ended_training`). That step asks
+no store, because the music worker has none, and leaves a voice whose completed-mode record names
+the job to the reconciliation, which alone recovers that adapter. The work directories are the
+voice's and not the job's, so they go only under the voice's row lock while it still names the ended
+job and does not train (`remove_training_dirs_of_ended_voice`): a late removal never takes a newer
+training's files.
 The reconciliation still ends what no job does: a killed music worker's training, a job without a
 payload or cut before its body ran, and a voice whose end could not be written. Its tick may free a
 voice whose training is still stopping; the next training then waits for the card.
