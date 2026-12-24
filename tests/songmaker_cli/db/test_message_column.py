@@ -196,7 +196,8 @@ def test_a_failed_voice_row_written_before_is_answered_with_the_same_json(pg_fac
     assert response.model_dump_json() == (
         '{"id":"old","user_id":"owner","name":"Voice","slug":"voice","status":"failed",'
         '"model_mode":"turbo","training_model":null,"storage_path":null,"tensor_path":null,'
-        '"training_job_id":null,"error":"Training crashed or was interrupted",'
+        '"training_job_id":null,"training_cancelled":false,'
+        '"error":"Training crashed or was interrupted",'
         '"error_message":{"key":"voiceFailure.crashed","values":{}},'
         '"created_at":"2026-10-24T10:00:00+00:00","completed_at":null,"deleted_at":null,'
         '"samples":[]}'

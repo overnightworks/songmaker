@@ -533,9 +533,9 @@ export type Words = {
     readonly "paramField.resetTitle": string;
     readonly "paramField.resetLabel": (gaps: { readonly field: string }) => string;
     readonly "voiceRefusal.deleted": string;
-    readonly "voiceRefusal.modifyDuringTraining": (gaps: { readonly status: string }) => string;
-    readonly "voiceRefusal.deleteDuringTraining": (gaps: { readonly status: string }) => string;
-    readonly "voiceRefusal.alreadyTraining": (gaps: { readonly status: string }) => string;
+    readonly "voiceRefusal.modifyDuringTraining": string;
+    readonly "voiceRefusal.deleteDuringTraining": string;
+    readonly "voiceRefusal.alreadyTraining": string;
     readonly "voiceRefusal.notReady": (gaps: { readonly status: string }) => string;
     readonly "voiceRefusal.nameRequired": string;
     readonly "voiceRefusal.limit": (gaps: { readonly limit: string }) => string;
@@ -1074,6 +1074,7 @@ export type Words = {
     readonly "voicesPage.statusExporting": string;
     readonly "voicesPage.statusReady": string;
     readonly "voicesPage.statusFailed": string;
+    readonly "voicesPage.statusCancelled": string;
     readonly "voicesPage.created": string;
     readonly "voicesPage.createFailed": string;
     readonly "voicesPage.deletedToast": (gaps: { readonly name: string }) => string;
@@ -1082,6 +1083,7 @@ export type Words = {
     readonly "voicesPage.deleteWarning": (gaps: { readonly name: string }) => string;
     readonly "voiceDetail.deletedBanner": string;
     readonly "voiceDetail.trainingCancelled": string;
+    readonly "voiceDetail.cancelWait": string;
     readonly "voiceDetail.lockedQueued": string;
     readonly "voiceDetail.lockedPreprocessing": string;
     readonly "voiceDetail.lockedTraining": string;
@@ -1298,9 +1300,10 @@ export type Words = {
     readonly "jobEnd.scorePartial": string;
     readonly "jobEnd.scoreCancelled": string;
     readonly "jobEnd.scoreFailed": string;
-    readonly "jobEnd.voiceTrainingCompleted": string;
-    readonly "jobEnd.voiceTrainingPartial": string;
-    readonly "jobEnd.voiceTrainingFailed": string;
+    readonly "jobEnd.voiceTrainingCompleted": (gaps: { readonly name: string }) => string;
+    readonly "jobEnd.voiceTrainingPartial": (gaps: { readonly name: string }) => string;
+    readonly "jobEnd.voiceTrainingFailed": (gaps: { readonly name: string }) => string;
+    readonly "jobEnd.voiceTrainingFailedCause": (gaps: { readonly cause: string; readonly name: string }) => string;
     readonly "jobEnd.modelLoadCompleted": string;
     readonly "jobEnd.modelLoadPartial": string;
     readonly "jobEnd.modelLoadCancelled": string;
@@ -2083,9 +2086,9 @@ export const words: Words = {
     "paramField.resetTitle": "Back to the model's default",
     "paramField.resetLabel": (gaps: { readonly field: string }) => gaps.field + ": Back to the model's default",
     "voiceRefusal.deleted": "LoRA is deleted",
-    "voiceRefusal.modifyDuringTraining": (gaps: { readonly status: string }) => "LoRA is " + gaps.status + " — cannot modify during training",
-    "voiceRefusal.deleteDuringTraining": (gaps: { readonly status: string }) => "LoRA is " + gaps.status + " — cannot delete during training",
-    "voiceRefusal.alreadyTraining": (gaps: { readonly status: string }) => "LoRA is " + gaps.status + " — already training",
+    "voiceRefusal.modifyDuringTraining": "The voice is in training and cannot be changed now.",
+    "voiceRefusal.deleteDuringTraining": "The voice is in training and cannot be deleted now.",
+    "voiceRefusal.alreadyTraining": "This voice is already in training.",
     "voiceRefusal.notReady": (gaps: { readonly status: string }) => "LoRA is not ready (status=" + gaps.status + ")",
     "voiceRefusal.nameRequired": "Name is required",
     "voiceRefusal.limit": (gaps: { readonly limit: string }) => "Could not create voice\nYou have reached the limit of " + gaps.limit + " voices. Delete a voice before creating another.",
@@ -2736,6 +2739,7 @@ export const words: Words = {
     "voicesPage.statusExporting": "exporting",
     "voicesPage.statusReady": "ready",
     "voicesPage.statusFailed": "failed",
+    "voicesPage.statusCancelled": "cancelled",
     "voicesPage.created": "Voice created",
     "voicesPage.createFailed": "Could not create voice",
     "voicesPage.deletedToast": (gaps: { readonly name: string }) => "Deleted " + gaps.name,
@@ -2744,6 +2748,7 @@ export const words: Words = {
     "voicesPage.deleteWarning": (gaps: { readonly name: string }) => gaps.name + " will be hidden from new generations. Existing takes keep their audio and remain playable; they will show “voice deleted”.",
     "voiceDetail.deletedBanner": "This voice has been deleted. Editing is disabled.",
     "voiceDetail.trainingCancelled": "Training cancelled",
+    "voiceDetail.cancelWait": "You can train the voice again as soon as the training has stopped.",
     "voiceDetail.lockedQueued": "Voice is queued — editing is locked until training finishes.",
     "voiceDetail.lockedPreprocessing": "Voice is preprocessing — editing is locked until training finishes.",
     "voiceDetail.lockedTraining": "Voice is training — editing is locked until training finishes.",
@@ -2995,9 +3000,10 @@ export const words: Words = {
     "jobEnd.scorePartial": "score partially completed",
     "jobEnd.scoreCancelled": "score cancelled",
     "jobEnd.scoreFailed": "score failed",
-    "jobEnd.voiceTrainingCompleted": "lora_training completed",
-    "jobEnd.voiceTrainingPartial": "lora_training partially completed",
-    "jobEnd.voiceTrainingFailed": "lora_training failed",
+    "jobEnd.voiceTrainingCompleted": (gaps: { readonly name: string }) => gaps.name + ": training completed",
+    "jobEnd.voiceTrainingPartial": (gaps: { readonly name: string }) => gaps.name + ": training partially completed",
+    "jobEnd.voiceTrainingFailed": (gaps: { readonly name: string }) => gaps.name + ": training failed",
+    "jobEnd.voiceTrainingFailedCause": (gaps: { readonly cause: string; readonly name: string }) => gaps.name + ": " + gaps.cause,
     "jobEnd.modelLoadCompleted": "load_model_on_worker completed",
     "jobEnd.modelLoadPartial": "load_model_on_worker partially completed",
     "jobEnd.modelLoadCancelled": "load_model_on_worker cancelled",

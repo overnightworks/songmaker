@@ -60,15 +60,14 @@ vi.mock('#lib/api/loras.ts', () => ({
 	addLoraSampleFromGeneration: (...args: unknown[]) => addLoraSampleFromGeneration(...args)
 }));
 
-vi.mock('#lib/stores/loras.ts', async () => ({
+vi.mock('#lib/stores/loras.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/stores/loras.ts')>()),
 	voiceModels: (await import('svelte/store')).writable([
 		{ id: 'sft', is_active: true },
 		{ id: 'xl-turbo', is_active: false }
 	]),
 	refreshLora: (...args: unknown[]) => refreshLora(...args),
-	trainLora: (...args: unknown[]) => trainLora(...args),
-	isLoraActive: (status: string) =>
-		['queued', 'preprocessing', 'training', 'exporting'].includes(status)
+	trainLora: (...args: unknown[]) => trainLora(...args)
 }));
 
 vi.mock('#lib/api/jobs.ts', () => ({
@@ -103,6 +102,7 @@ function lora(overrides: Partial<UserLoraItem> = {}): UserLoraItem {
 		created_at: '2026-09-05T00:00:00Z',
 		deleted_at: null,
 		samples: [],
+		training_cancelled: false,
 		...overrides
 	};
 }
@@ -158,7 +158,7 @@ beforeEach(() => {
 	deleteLoraSample.mockReset();
 	listOwnPlayableTakes.mockReset();
 	addLoraSampleFromGeneration.mockReset();
-	refreshLora.mockReset();
+	refreshLora.mockReset().mockResolvedValue(lora());
 	trainLora.mockReset();
 	addToast.mockReset();
 	fetchJob.mockReset();
@@ -313,7 +313,9 @@ describe('LoraDetail', () => {
 		expect(target.textContent).toContain(words['voiceDetail.waiting']);
 		expect(target.textContent).toContain(words['jobWait.queuedGenerations']);
 		expect(target.textContent).toContain(words['voiceDetail.queuePosition']({ position: '2' }));
-		await vi.waitFor(() => expect(trackJob).toHaveBeenCalledWith(queuedJob, {}));
+		await vi.waitFor(() =>
+			expect(trackJob).toHaveBeenCalledWith(queuedJob, { voiceName: 'My Tenor' })
+		);
 	});
 
 	it('words a queue wait the page has no key for as the default wait and reports the key', async () => {
@@ -388,38 +390,112 @@ describe('LoraDetail', () => {
 		expect(target.textContent).toContain(words['voiceDetail.remainingCalculating']);
 	});
 
-	it('cancels the training job and says the cancelled state once in the training section', async () => {
-		const runningJob = job({ status: 'running', current_epoch: 31, train_epochs: 50 });
-		const cancelledJob = job({ status: 'cancelled', completed_at: '2026-09-05T12:00:00Z' });
-		fetchJob.mockResolvedValueOnce(runningJob);
-		cancelJob.mockResolvedValueOnce(cancelledJob);
-		const target = await render(lora({ status: 'training', training_job_id: runningJob.id }));
+	const threeSamples = [0, 1, 2].map((position) =>
+		sample(`s${position}`, 'caption', 'lyrics', position)
+	);
+	const cancelledVoice = (overrides: Partial<UserLoraItem> = {}) =>
+		lora({
+			training_cancelled: true,
+			training_job_id: 'training-job',
+			training_model: 'sft',
+			samples: threeSamples,
+			...overrides
+		});
 
+	it.each(['queued', 'preprocessing', 'training', 'exporting'] as const)(
+		'says a cancelled %s training is cancelled and when the voice can be trained again',
+		async (status) => {
+			jobStore.activeJobs.set([{ job: job({ status: 'running' }) }]);
+			const target = await render(cancelledVoice({ status, storage_path: 'old/model' }));
+
+			const section = target.querySelector('.training-progress');
+			expect(section?.textContent).toContain(words['voiceDetail.trainingCancelled']);
+			expect(section?.textContent).toContain(words['voiceDetail.cancelWait']);
+			expect(target.querySelector('.cancel-training-btn')).toBeNull();
+			expect(target.querySelector('.progress-track')).toBeNull();
+			expect(target.querySelector('.banner')).toBeNull();
+			const train = target.querySelector<HTMLButtonElement>('.train-btn');
+			expect(train?.textContent?.trim()).toBe(words['voiceDetail.trainVoice']);
+			expect(train).toBeDisabled();
+			expect(fetchJob).not.toHaveBeenCalled();
+		}
+	);
+
+	it.each([
+		{ status: 'draft' as const, button: words['voiceDetail.trainVoice'] },
+		{ status: 'ready' as const, button: words['voiceDetail.trainAgain'] },
+		{ status: 'failed' as const, button: words['voiceDetail.trainAgain'] }
+	])(
+		'keeps the neutral cancelled line on a stopped $status voice and offers to train it',
+		async ({ status, button }) => {
+			const target = await render(
+				cancelledVoice({
+					status,
+					error_message: { key: 'voiceFailure.crashed', values: {} }
+				})
+			);
+
+			const section = target.querySelector('.training-progress');
+			expect(section?.textContent).toContain(words['voiceDetail.trainingCancelled']);
+			expect(section?.textContent).not.toContain(words['voiceDetail.cancelWait']);
+			expect(target.querySelector('.banner')).toBeNull();
+			const train = target.querySelector<HTMLButtonElement>('.train-btn');
+			expect(train?.textContent?.trim()).toBe(button);
+			expect(train).not.toBeDisabled();
+		}
+	);
+
+	it('reads the voice again as soon as its training is cancelled', async () => {
+		const runningJob = job({ status: 'running', current_epoch: 31, train_epochs: 50 });
+		const training = lora({ status: 'training', training_job_id: runningJob.id });
+		const props = reactiveProps({ lora: training });
+		fetchJob.mockResolvedValueOnce(runningJob);
+		cancelJob.mockResolvedValueOnce(job({ status: 'cancelled' }));
+		refreshLora.mockImplementationOnce(async () => {
+			props.lora = cancelledVoice({ status: 'training' });
+			return props.lora;
+		});
+		const target = await renderProps(props);
 		jobStore.activeJobs.set([{ job: runningJob }]);
 		await tick();
+
 		target.querySelector<HTMLButtonElement>('.cancel-training-btn')?.click();
 
-		await vi.waitFor(() => expect(cancelJob).toHaveBeenCalledWith(runningJob.id));
 		await vi.waitFor(() => expect(removeJob).toHaveBeenCalledWith(runningJob.id));
-		const cancelledLine = words['voiceDetail.trainingCancelled'];
-		expect(target.textContent?.split(cancelledLine).length).toBe(2);
-		expect(target.querySelector('.training-progress')?.textContent).toContain(cancelledLine);
+		expect(refreshLora).toHaveBeenCalledWith('l1');
+		expect(target.querySelector('.training-progress')?.textContent).toContain(
+			words['voiceDetail.cancelWait']
+		);
 	});
 
-	it('shows no failure banner next to the cancelled line when the reconciler marks the cancelled voice failed', async () => {
-		const cancelledJob = job({ status: 'cancelled', completed_at: '2026-09-05T12:00:00Z' });
-		jobStore.activeJobs.set([{ job: cancelledJob }]);
-		const target = await render(
-			lora({
-				status: 'failed',
-				training_job_id: cancelledJob.id,
-				error_message: { key: 'voiceFailure.crashed', values: {} }
-			})
+	it('reads the voice again when the server refuses the cancel', async () => {
+		const runningJob = job({ status: 'running' });
+		fetchJob.mockResolvedValueOnce(runningJob);
+		cancelJob.mockRejectedValueOnce(
+			refused(409, '/api/jobs/training-job/cancel', { key: 'jobRefusal.notFound', values: {} })
 		);
+		const target = await render(lora({ status: 'training', training_job_id: runningJob.id }));
+		jobStore.activeJobs.set([{ job: runningJob }]);
+		await tick();
 
-		expect(target.textContent).toContain(words['voiceDetail.trainingCancelled']);
-		expect(target.textContent).not.toContain(words['voiceFailure.crashed']);
-		expect(target.querySelector('.banner.error')).toBeNull();
+		target.querySelector<HTMLButtonElement>('.cancel-training-btn')?.click();
+
+		await vi.waitFor(() => expect(refreshLora).toHaveBeenCalledWith('l1'));
+		expect(removeJob).not.toHaveBeenCalled();
+	});
+
+	it('reads the voice again when the server refuses to start a training', async () => {
+		trainLora.mockRejectedValueOnce(
+			refused(409, '/api/loras/l1/train', { key: 'voiceRefusal.alreadyTraining', values: {} })
+		);
+		const target = await render(lora({ training_model: 'sft', samples: threeSamples }));
+
+		target.querySelector<HTMLButtonElement>('.train-btn')?.click();
+
+		await vi.waitFor(() => expect(refreshLora).toHaveBeenCalledWith('l1'));
+		expect(target.querySelector('.training-error')?.textContent).toBe(
+			words['voiceRefusal.alreadyTraining']
+		);
 	});
 
 	it('words a failed voice reason from its message and keeps the heading', async () => {

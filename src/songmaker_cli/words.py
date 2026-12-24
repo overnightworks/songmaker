@@ -1075,6 +1075,7 @@ type Key = Literal[
     'voicesPage.statusExporting',
     'voicesPage.statusReady',
     'voicesPage.statusFailed',
+    'voicesPage.statusCancelled',
     'voicesPage.created',
     'voicesPage.createFailed',
     'voicesPage.deletedToast',
@@ -1083,6 +1084,7 @@ type Key = Literal[
     'voicesPage.deleteWarning',
     'voiceDetail.deletedBanner',
     'voiceDetail.trainingCancelled',
+    'voiceDetail.cancelWait',
     'voiceDetail.lockedQueued',
     'voiceDetail.lockedPreprocessing',
     'voiceDetail.lockedTraining',
@@ -1302,6 +1304,7 @@ type Key = Literal[
     'jobEnd.voiceTrainingCompleted',
     'jobEnd.voiceTrainingPartial',
     'jobEnd.voiceTrainingFailed',
+    'jobEnd.voiceTrainingFailedCause',
     'jobEnd.modelLoadCompleted',
     'jobEnd.modelLoadPartial',
     'jobEnd.modelLoadCancelled',
@@ -2493,6 +2496,7 @@ type MessageKey = Literal[
     'voicesPage.statusExporting',
     'voicesPage.statusReady',
     'voicesPage.statusFailed',
+    'voicesPage.statusCancelled',
     'voicesPage.created',
     'voicesPage.createFailed',
     'voicesPage.deletedToast',
@@ -2501,6 +2505,7 @@ type MessageKey = Literal[
     'voicesPage.deleteWarning',
     'voiceDetail.deletedBanner',
     'voiceDetail.trainingCancelled',
+    'voiceDetail.cancelWait',
     'voiceDetail.lockedQueued',
     'voiceDetail.lockedPreprocessing',
     'voiceDetail.lockedTraining',
@@ -2719,6 +2724,7 @@ type MessageKey = Literal[
     'jobEnd.voiceTrainingCompleted',
     'jobEnd.voiceTrainingPartial',
     'jobEnd.voiceTrainingFailed',
+    'jobEnd.voiceTrainingFailedCause',
     'jobEnd.modelLoadCompleted',
     'jobEnd.modelLoadPartial',
     'jobEnd.modelLoadCancelled',
@@ -3446,9 +3452,9 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'paramField.resetTitle': "Back to the model's default",
         'paramField.resetLabel': "{field}: Back to the model's default",
         'voiceRefusal.deleted': 'LoRA is deleted',
-        'voiceRefusal.modifyDuringTraining': 'LoRA is {status} — cannot modify during training',
-        'voiceRefusal.deleteDuringTraining': 'LoRA is {status} — cannot delete during training',
-        'voiceRefusal.alreadyTraining': 'LoRA is {status} — already training',
+        'voiceRefusal.modifyDuringTraining': 'The voice is in training and cannot be changed now.',
+        'voiceRefusal.deleteDuringTraining': 'The voice is in training and cannot be deleted now.',
+        'voiceRefusal.alreadyTraining': 'This voice is already in training.',
         'voiceRefusal.notReady': 'LoRA is not ready (status={status})',
         'voiceRefusal.nameRequired': 'Name is required',
         'voiceRefusal.limit': 'Could not create voice\nYou have reached the limit of {limit} voices. Delete a voice before creating another.',
@@ -4035,6 +4041,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'voicesPage.statusExporting': 'exporting',
         'voicesPage.statusReady': 'ready',
         'voicesPage.statusFailed': 'failed',
+        'voicesPage.statusCancelled': 'cancelled',
         'voicesPage.created': 'Voice created',
         'voicesPage.createFailed': 'Could not create voice',
         'voicesPage.deletedToast': 'Deleted {name}',
@@ -4043,6 +4050,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'voicesPage.deleteWarning': '{name} will be hidden from new generations. Existing takes keep their audio and remain playable; they will show “voice deleted”.',
         'voiceDetail.deletedBanner': 'This voice has been deleted. Editing is disabled.',
         'voiceDetail.trainingCancelled': 'Training cancelled',
+        'voiceDetail.cancelWait': 'You can train the voice again as soon as the training has stopped.',
         'voiceDetail.lockedQueued': 'Voice is queued — editing is locked until training finishes.',
         'voiceDetail.lockedPreprocessing': 'Voice is preprocessing — editing is locked until training finishes.',
         'voiceDetail.lockedTraining': 'Voice is training — editing is locked until training finishes.',
@@ -4274,9 +4282,10 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'jobEnd.scorePartial': 'score partially completed',
         'jobEnd.scoreCancelled': 'score cancelled',
         'jobEnd.scoreFailed': 'score failed',
-        'jobEnd.voiceTrainingCompleted': 'lora_training completed',
-        'jobEnd.voiceTrainingPartial': 'lora_training partially completed',
-        'jobEnd.voiceTrainingFailed': 'lora_training failed',
+        'jobEnd.voiceTrainingCompleted': '{name}: training completed',
+        'jobEnd.voiceTrainingPartial': '{name}: training partially completed',
+        'jobEnd.voiceTrainingFailed': '{name}: training failed',
+        'jobEnd.voiceTrainingFailedCause': '{name}: {cause}',
         'jobEnd.modelLoadCompleted': 'load_model_on_worker completed',
         'jobEnd.modelLoadPartial': 'load_model_on_worker partially completed',
         'jobEnd.modelLoadCancelled': 'load_model_on_worker cancelled',
@@ -4992,9 +5001,9 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'paramField.resetTitle': 'Zurück zum Standardwert des Modells',
         'paramField.resetLabel': '{field}: zurück zum Standardwert des Modells',
         'voiceRefusal.deleted': 'Die LoRA ist gelöscht',
-        'voiceRefusal.modifyDuringTraining': 'Die LoRA ist {status} – während des Trainings nicht änderbar',
-        'voiceRefusal.deleteDuringTraining': 'Die LoRA ist {status} – während des Trainings nicht löschbar',
-        'voiceRefusal.alreadyTraining': 'Die LoRA ist {status} – das Training läuft bereits',
+        'voiceRefusal.modifyDuringTraining': 'Die Stimme ist im Training und kann jetzt nicht geändert werden.',
+        'voiceRefusal.deleteDuringTraining': 'Die Stimme ist im Training und kann jetzt nicht gelöscht werden.',
+        'voiceRefusal.alreadyTraining': 'Die Stimme ist schon im Training.',
         'voiceRefusal.notReady': 'Die LoRA ist nicht bereit (Status={status})',
         'voiceRefusal.nameRequired': 'Ein Name ist erforderlich',
         'voiceRefusal.limit': 'Stimme konnte nicht angelegt werden\nDu hast die Grenze von {limit} Stimmen erreicht. Lösch eine Stimme, bevor du eine weitere anlegst.',
@@ -5581,6 +5590,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'voicesPage.statusExporting': 'Export',
         'voicesPage.statusReady': 'bereit',
         'voicesPage.statusFailed': 'fehlgeschlagen',
+        'voicesPage.statusCancelled': 'abgebrochen',
         'voicesPage.created': 'Stimme angelegt',
         'voicesPage.createFailed': 'Stimme konnte nicht angelegt werden',
         'voicesPage.deletedToast': '{name} gelöscht',
@@ -5589,6 +5599,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'voicesPage.deleteWarning': '{name} wird für neue Generierungen ausgeblendet. Vorhandene Takes behalten ihr Audio und bleiben abspielbar; sie zeigen „Stimme gelöscht“.',
         'voiceDetail.deletedBanner': 'Diese Stimme wurde gelöscht. Bearbeiten ist nicht möglich.',
         'voiceDetail.trainingCancelled': 'Training abgebrochen',
+        'voiceDetail.cancelWait': 'Du kannst die Stimme wieder trainieren, sobald das Training angehalten hat.',
         'voiceDetail.lockedQueued': 'Die Stimme wartet – Bearbeiten ist gesperrt, bis das Training fertig ist.',
         'voiceDetail.lockedPreprocessing': 'Die Stimme wird vorverarbeitet – Bearbeiten ist gesperrt, bis das Training fertig ist.',
         'voiceDetail.lockedTraining': 'Die Stimme wird trainiert – Bearbeiten ist gesperrt, bis das Training fertig ist.',
@@ -5820,9 +5831,10 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'jobEnd.scorePartial': 'Bewertung teilweise abgeschlossen',
         'jobEnd.scoreCancelled': 'Bewertung abgebrochen',
         'jobEnd.scoreFailed': 'Bewertung fehlgeschlagen',
-        'jobEnd.voiceTrainingCompleted': 'LoRA-Training abgeschlossen',
-        'jobEnd.voiceTrainingPartial': 'LoRA-Training teilweise abgeschlossen',
-        'jobEnd.voiceTrainingFailed': 'LoRA-Training fehlgeschlagen',
+        'jobEnd.voiceTrainingCompleted': '{name}: Training abgeschlossen',
+        'jobEnd.voiceTrainingPartial': '{name}: Training teilweise abgeschlossen',
+        'jobEnd.voiceTrainingFailed': '{name}: Training fehlgeschlagen',
+        'jobEnd.voiceTrainingFailedCause': '{name}: {cause}',
         'jobEnd.modelLoadCompleted': 'Modell auf dem Worker geladen',
         'jobEnd.modelLoadPartial': 'Modell auf dem Worker teilweise geladen',
         'jobEnd.modelLoadCancelled': 'Laden des Modells auf dem Worker abgebrochen',
@@ -7006,8 +7018,8 @@ class _Constructor113(Protocol):
 
 
 class _Values114(TypedDict):
-    length: str
-    position: str
+    cause: str
+    name: str
 
 
 class _Constructor114(Protocol):
@@ -7015,7 +7027,8 @@ class _Constructor114(Protocol):
 
 
 class _Values115(TypedDict):
-    source: str
+    length: str
+    position: str
 
 
 class _Constructor115(Protocol):
@@ -7023,7 +7036,7 @@ class _Constructor115(Protocol):
 
 
 class _Values116(TypedDict):
-    sheet: str
+    source: str
 
 
 class _Constructor116(Protocol):
@@ -7031,12 +7044,20 @@ class _Constructor116(Protocol):
 
 
 class _Values117(TypedDict):
-    album: str
-    count: int
+    sheet: str
 
 
 class _Constructor117(Protocol):
     def __call__(self, /, **values: Unpack[_Values117]) -> Message: ...
+
+
+class _Values118(TypedDict):
+    album: str
+    count: int
+
+
+class _Constructor118(Protocol):
+    def __call__(self, /, **values: Unpack[_Values118]) -> Message: ...
 
 
 _Messages = TypedDict('_Messages', {
@@ -7567,9 +7588,9 @@ _Messages = TypedDict('_Messages', {
     'paramField.resetTitle': ReadOnly[_Constructor1],
     'paramField.resetLabel': ReadOnly[_Constructor37],
     'voiceRefusal.deleted': ReadOnly[_Constructor1],
-    'voiceRefusal.modifyDuringTraining': ReadOnly[_Constructor38],
-    'voiceRefusal.deleteDuringTraining': ReadOnly[_Constructor38],
-    'voiceRefusal.alreadyTraining': ReadOnly[_Constructor38],
+    'voiceRefusal.modifyDuringTraining': ReadOnly[_Constructor1],
+    'voiceRefusal.deleteDuringTraining': ReadOnly[_Constructor1],
+    'voiceRefusal.alreadyTraining': ReadOnly[_Constructor1],
     'voiceRefusal.notReady': ReadOnly[_Constructor38],
     'voiceRefusal.nameRequired': ReadOnly[_Constructor1],
     'voiceRefusal.limit': ReadOnly[_Constructor39],
@@ -8104,6 +8125,7 @@ _Messages = TypedDict('_Messages', {
     'voicesPage.statusExporting': ReadOnly[_Constructor1],
     'voicesPage.statusReady': ReadOnly[_Constructor1],
     'voicesPage.statusFailed': ReadOnly[_Constructor1],
+    'voicesPage.statusCancelled': ReadOnly[_Constructor1],
     'voicesPage.created': ReadOnly[_Constructor1],
     'voicesPage.createFailed': ReadOnly[_Constructor1],
     'voicesPage.deletedToast': ReadOnly[_Constructor30],
@@ -8112,6 +8134,7 @@ _Messages = TypedDict('_Messages', {
     'voicesPage.deleteWarning': ReadOnly[_Constructor30],
     'voiceDetail.deletedBanner': ReadOnly[_Constructor1],
     'voiceDetail.trainingCancelled': ReadOnly[_Constructor1],
+    'voiceDetail.cancelWait': ReadOnly[_Constructor1],
     'voiceDetail.lockedQueued': ReadOnly[_Constructor1],
     'voiceDetail.lockedPreprocessing': ReadOnly[_Constructor1],
     'voiceDetail.lockedTraining': ReadOnly[_Constructor1],
@@ -8327,9 +8350,10 @@ _Messages = TypedDict('_Messages', {
     'jobEnd.scorePartial': ReadOnly[_Constructor1],
     'jobEnd.scoreCancelled': ReadOnly[_Constructor1],
     'jobEnd.scoreFailed': ReadOnly[_Constructor1],
-    'jobEnd.voiceTrainingCompleted': ReadOnly[_Constructor1],
-    'jobEnd.voiceTrainingPartial': ReadOnly[_Constructor1],
-    'jobEnd.voiceTrainingFailed': ReadOnly[_Constructor1],
+    'jobEnd.voiceTrainingCompleted': ReadOnly[_Constructor30],
+    'jobEnd.voiceTrainingPartial': ReadOnly[_Constructor30],
+    'jobEnd.voiceTrainingFailed': ReadOnly[_Constructor30],
+    'jobEnd.voiceTrainingFailedCause': ReadOnly[_Constructor114],
     'jobEnd.modelLoadCompleted': ReadOnly[_Constructor1],
     'jobEnd.modelLoadPartial': ReadOnly[_Constructor1],
     'jobEnd.modelLoadCancelled': ReadOnly[_Constructor1],
@@ -8345,7 +8369,7 @@ _Messages = TypedDict('_Messages', {
     'transport.next': ReadOnly[_Constructor1],
     'transport.nowPlaying': ReadOnly[_Constructor1],
     'transport.seek': ReadOnly[_Constructor1],
-    'transport.seekPosition': ReadOnly[_Constructor114],
+    'transport.seekPosition': ReadOnly[_Constructor115],
     'transport.waitingForNetwork': ReadOnly[_Constructor1],
     'transport.playbackFailed': ReadOnly[_Constructor1],
     'transport.fileNotFound': ReadOnly[_Constructor1],
@@ -8365,7 +8389,7 @@ _Messages = TypedDict('_Messages', {
     'player.openNowPlaying': ReadOnly[_Constructor2],
     'player.loading': ReadOnly[_Constructor1],
     'player.nothingToPlay': ReadOnly[_Constructor1],
-    'player.startFailed': ReadOnly[_Constructor115],
+    'player.startFailed': ReadOnly[_Constructor116],
     'player.pressPlayToRetry': ReadOnly[_Constructor1],
     'player.startBlocked': ReadOnly[_Constructor1],
     'player.play': ReadOnly[_Constructor1],
@@ -8395,10 +8419,10 @@ _Messages = TypedDict('_Messages', {
     'nowPlaying.previousSong': ReadOnly[_Constructor1],
     'nowPlaying.nextSong': ReadOnly[_Constructor1],
     'nowPlaying.rightPanel': ReadOnly[_Constructor1],
-    'nowPlaying.closeSheet': ReadOnly[_Constructor116],
+    'nowPlaying.closeSheet': ReadOnly[_Constructor117],
     'nowPlaying.queueTab': ReadOnly[_Constructor1],
     'nowPlaying.takeTab': ReadOnly[_Constructor1],
-    'nowPlaying.queueHeading': ReadOnly[_Constructor115],
+    'nowPlaying.queueHeading': ReadOnly[_Constructor116],
     'nowPlaying.upNext': ReadOnly[_Constructor2],
     'nowPlaying.fromSource': ReadOnly[_Constructor2],
     'nowPlaying.queueAgain': ReadOnly[_Constructor2],
@@ -8433,7 +8457,7 @@ _Messages = TypedDict('_Messages', {
     'deleteDialog.warning': ReadOnly[_Constructor1],
     'deleteDialog.confirm': ReadOnly[_Constructor1],
     'deleteDialog.cancel': ReadOnly[_Constructor1],
-    'songHeader.albumLine': ReadOnly[_Constructor117],
+    'songHeader.albumLine': ReadOnly[_Constructor118],
     'cowriter.versionChip': ReadOnly[_Constructor5],
     'albumPage.undo': ReadOnly[_Constructor1],
     'versions.loadFailed': ReadOnly[_Constructor1],

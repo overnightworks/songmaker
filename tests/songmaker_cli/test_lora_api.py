@@ -33,6 +33,7 @@ from songmaker_cli.db.models import (
     UserLora,
     UserLoraSample,
 )
+from songmaker_cli.db.queries.jobs import JobStatusUpdate, update_job_status
 from songmaker_cli.db.queries.loras import add_user_lora_sample, create_user_lora, update_user_lora
 from songmaker_cli.db.queries.settings import toggle_model
 from songmaker_cli.job_queue import JobQueue
@@ -306,20 +307,6 @@ def test_delete_lora_soft_deletes(
 
     resp = client.get("/api/loras")
     assert lora_id not in {r["id"] for r in resp.json()["loras"]}
-
-
-def test_delete_lora_rejected_if_active(
-    client_and_ctx: tuple[TestClient, AppContext],
-) -> None:
-    client, ctx = client_and_ctx
-    with ctx.db() as session:
-        lora = create_user_lora(session, USER_A, "Busy", "busy")
-        update_user_lora(session, lora.id, status=LoraStatus.TRAINING)
-        session.commit()
-        lora_id = lora.id
-
-    resp = client.delete(f"/api/loras/{lora_id}")
-    assert resp.status_code == 409
 
 
 def test_delete_lora_missing_returns_404(client_a: TestClient) -> None:
@@ -854,26 +841,6 @@ def test_patch_sample_lora_mismatch_404(
     assert resp.status_code == 404
 
 
-def test_patch_sample_active_parent_rejected(
-    client_and_ctx: tuple[TestClient, AppContext],
-) -> None:
-    client, ctx = client_and_ctx
-    lora_id = make_lora(ctx)
-    with ctx.db() as session:
-        sample = add_user_lora_sample(
-            session, lora_id, "a/1.wav", caption="c", lyrics="l",
-        )
-        update_user_lora(session, lora_id, status=LoraStatus.QUEUED)
-        session.commit()
-        sample_id = sample.id
-
-    resp = client.patch(
-        f"/api/loras/{lora_id}/samples/{sample_id}",
-        json={"caption": "x"},
-    )
-    assert resp.status_code == 409
-
-
 def test_patch_sample_missing_404(client_a: TestClient) -> None:
     resp = client_a.patch(
         "/api/loras/any/samples/missing",
@@ -1098,6 +1065,75 @@ def test_each_voice_names_the_model_of_its_last_training(
     } == expected
 
 
+@pytest.mark.parametrize("status", [LoraStatus.QUEUED, LoraStatus.TRAINING])
+@pytest.mark.parametrize(
+    ("method", "path", "body", "key"),
+    [
+        pytest.param(
+            "PATCH", "/api/loras/{lora}/samples/{sample}", {"caption": "x"},
+            "voiceRefusal.modifyDuringTraining", id="modify",
+        ),
+        pytest.param(
+            "DELETE", "/api/loras/{lora}", None,
+            "voiceRefusal.deleteDuringTraining", id="delete",
+        ),
+        pytest.param(
+            "POST", "/api/loras/{lora}/train", {"model": "sft"},
+            "voiceRefusal.alreadyTraining", id="train",
+        ),
+    ],
+)
+def test_a_voice_in_training_refuses_a_change_without_naming_its_status(
+    client_and_ctx: tuple[TestClient, AppContext],
+    status: LoraStatus, method: str, path: str, body: dict | None, key: str,
+) -> None:
+    client, ctx = client_and_ctx
+    lora_id = make_lora(ctx)
+    with ctx.db() as session:
+        sample_id = add_user_lora_sample(
+            session, lora_id, "a/1.wav", caption="c", lyrics="l",
+        ).id
+        update_user_lora(session, lora_id, status=status)
+        session.commit()
+
+    response = client.request(method, path.format(lora=lora_id, sample=sample_id), json=body)
+
+    assert response.status_code == 409
+    assert response.json()["message"] == {"key": key, "values": {}}
+    assert "LoRA" not in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("job_status", "voice_status", "cancelled"),
+    [
+        pytest.param(JobStatus.CANCELLED, LoraStatus.TRAINING, True, id="cancelled-still-stopping"),
+        pytest.param(JobStatus.CANCELLED, LoraStatus.DRAFT, True, id="cancelled-and-stopped"),
+        pytest.param(JobStatus.CANCELLED, LoraStatus.READY, True, id="cancelled-old-model-kept"),
+        pytest.param(JobStatus.FAILED, LoraStatus.FAILED, False, id="failed"),
+        pytest.param(JobStatus.COMPLETED, LoraStatus.READY, False, id="completed"),
+        pytest.param(None, LoraStatus.DRAFT, False, id="never-trained"),
+    ],
+)
+def test_a_voice_says_whether_its_last_training_was_cancelled(
+    client_and_ctx: tuple[TestClient, AppContext],
+    job_status: JobStatus | None, voice_status: LoraStatus, cancelled: bool,
+) -> None:
+    client, ctx = client_and_ctx
+    lora_id = _seed_trainable_lora(ctx)
+    if job_status is not None:
+        job_id = _train(client, lora_id).json()["training_job_id"]
+        with ctx.db() as session:
+            update_job_status(session, job_id, JobStatusUpdate(job_status))
+            update_user_lora(session, lora_id, status=voice_status)
+            session.commit()
+
+    listed = client.get("/api/loras").json()["loras"]
+    read = client.get(f"/api/loras/{lora_id}").json()
+
+    assert [voice["training_cancelled"] for voice in listed] == [cancelled]
+    assert read["training_cancelled"] is cancelled
+
+
 def test_train_rejects_below_min_samples(
     client_and_ctx: tuple[TestClient, AppContext],
 ) -> None:
@@ -1126,19 +1162,6 @@ def test_train_rejects_when_caption_or_lyrics_empty(
 
     resp = _train(client, lora_id)
     assert resp.status_code == 422
-
-
-def test_train_rejects_when_already_active(
-    client_and_ctx: tuple[TestClient, AppContext],
-) -> None:
-    client, ctx = client_and_ctx
-    lora_id = _seed_trainable_lora(ctx)
-    with ctx.db() as session:
-        update_user_lora(session, lora_id, status=LoraStatus.TRAINING)
-        session.commit()
-
-    resp = _train(client, lora_id)
-    assert resp.status_code == 409
 
 
 def test_train_returns_named_training_queue_limit_error(

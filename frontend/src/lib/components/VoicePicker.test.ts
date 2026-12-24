@@ -74,6 +74,7 @@ function lora(overrides: Partial<UserLoraItem> = {}): UserLoraItem {
 		created_at: '2026-09-05T00:00:00Z',
 		deleted_at: null,
 		samples: [],
+		training_cancelled: false,
 		...overrides
 	};
 }

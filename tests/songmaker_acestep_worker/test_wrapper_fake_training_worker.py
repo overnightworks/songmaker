@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sys
+import time
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -29,6 +30,7 @@ sys.modules[_fixture_spec.name] = _fixture_module
 _fixture_spec.loader.exec_module(_fixture_module)
 
 FAKE_ADAPTER_BYTES = _fixture_module.FAKE_ADAPTER_BYTES
+FAKE_HELD_TRAINING_CAPTION = _fixture_module.FAKE_HELD_TRAINING_CAPTION
 FAKE_WORKER_ID = _fixture_module.FAKE_WORKER_ID
 FakeTrainingWorkerSettings = _fixture_module.FakeTrainingWorkerSettings
 build_fake_worker_deps = _fixture_module.build_fake_worker_deps
@@ -198,6 +200,52 @@ def test_fake_worker_returns_the_adapter_of_uploaded_samples_as_a_result_file(
     done = next(data for event_type, data in _events(stream.text) if event_type == "done")
     assert done["result"]["num_samples"] == 1
     assert (result.status_code, result.content) == (200, FAKE_ADAPTER_BYTES)
+
+
+def test_fake_worker_holds_a_marked_training_until_it_is_cancelled_and_stops_late(
+    tmp_path: Path, internal_token: str,
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    dataset_dir.mkdir()
+    (dataset_dir / "sample.caption.txt").write_text(FAKE_HELD_TRAINING_CAPTION, encoding="utf-8")
+    settings = FakeTrainingWorkerSettings(
+        redis_url="redis://unused",
+        internal_token=internal_token,
+        audio_dir=tmp_path,
+        output_dir=tmp_path / "worker-output",
+        control_plane_url="",
+        progress_pause_seconds=0.0,
+        cancelled_stop_seconds=5.0,
+    )
+    app = create_fake_training_worker_app(settings, redis=settled_fake_redis())
+    headers = {INTERNAL_TOKEN_HEADER: settings.internal_token}
+
+    with TestClient(app) as client:
+        assert client.post("/load_model", json={"mode": "sft"}, headers=headers).status_code == 200
+        hold = client.post("/gpu_hold/reserve", headers=headers)
+        task = client.post(
+            "/tasks/train_lora",
+            json=_training_request(
+                hold.json()["token"],
+                dataset_dir=str(dataset_dir),
+                output_dir=str(tmp_path / "output"),
+            ),
+            headers=headers,
+        )
+        task_url = f"/tasks/{task.json()['task_id']}"
+        deadline = time.monotonic() + 10.0
+        held = client.get(task_url, headers=headers).json()
+        while held["current_epoch"] != 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+            held = client.get(task_url, headers=headers).json()
+        assert client.post(f"{task_url}/cancel", headers=headers).status_code == 204
+        stopping = client.get(task_url, headers=headers).json()
+        events = _events(client.get(f"{task_url}/stream", headers=headers).text)
+
+    assert (held["state"], held["current_epoch"]) == ("running", 2)
+    assert stopping["state"] == "running"
+    assert events[-1][0] == "error"
+    assert events[-1][1]["error"] == "cancelled"
 
 
 def test_fake_generation_wav_is_deterministic_and_binds_every_input() -> None:

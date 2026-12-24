@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type {
-		JobItem,
 		OwnPlayableTakeResponse,
 		UserLoraItem,
 		UserLoraSampleItem
@@ -10,7 +9,13 @@
 	import { cancelJob, fetchJob } from '#lib/api/jobs.ts';
 	import { addLoraSampleFromGeneration, listOwnPlayableTakes } from '#lib/api/loras.ts';
 	import { activeJobs, isActiveJobStatus, removeJob, trackJob } from '#lib/stores/jobs.ts';
-	import { refreshLora, trainLora, isLoraActive, voiceModels } from '#lib/stores/loras.ts';
+	import {
+		refreshLora,
+		trainLora,
+		isLoraActive,
+		isTrainingStopping,
+		voiceModels
+	} from '#lib/stores/loras.ts';
 	import { addToast } from '#lib/stores/toast.ts';
 	import { Marked } from 'overnightworks-design';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -54,7 +59,6 @@
 	let addingGenerationId = $state<string | null>(null);
 	let sampleError = $state<string | null>(null);
 	let cancellingTraining = $state(false);
-	let cancelledTrainingJob = $state<JobItem | null>(null);
 	let fetchedTrainingJobId = $state<string | null>(null);
 	let trainingError = $state<string | null>(null);
 	let pickedModel = $state<string | null>(null);
@@ -64,6 +68,8 @@
 	const active = $derived(isLoraActive(lora.status));
 	const deleted = $derived(lora.deleted_at !== null);
 	const lockedStatus = $derived(isLoraActive(lora.status) ? lora.status : null);
+	const cancelled = $derived(lora.training_cancelled);
+	const stopping = $derived(isTrainingStopping(lora));
 	const atCapacity = $derived(samples.length >= LORA_MAX_SAMPLES);
 	const canAddSample = $derived(!active && !deleted && !atCapacity);
 	const sampleValidationProblems = $derived([
@@ -92,16 +98,13 @@
 	const trainingJob = $derived(
 		$activeJobs.find((entry) => entry.job.id === lora.training_job_id)?.job ?? null
 	);
-	const displayedTrainingJob = $derived(
-		trainingJob ?? (cancelledTrainingJob?.id === lora.training_job_id ? cancelledTrainingJob : null)
-	);
-	const trainingCancelled = $derived(displayedTrainingJob?.status === 'cancelled');
 	const waitingForWorker = $derived(
-		displayedTrainingJob?.status === 'queued' &&
-			(!!displayedTrainingJob.queue_reason_message || displayedTrainingJob.queue_position !== null)
+		!cancelled &&
+			trainingJob?.status === 'queued' &&
+			(!!trainingJob.queue_reason_message || trainingJob.queue_position !== null)
 	);
 	const epochProgress = $derived.by(() => {
-		const job = displayedTrainingJob;
+		const job = trainingJob;
 		if (!job?.train_epochs || job.current_epoch === null || job.current_epoch === undefined)
 			return 0;
 		return Math.min(100, Math.max(0, (job.current_epoch / job.train_epochs) * 100));
@@ -113,7 +116,7 @@
 	});
 
 	$effect(() => {
-		const jobId = active ? lora.training_job_id : null;
+		const jobId = active && !cancelled ? lora.training_job_id : null;
 		if (!jobId || fetchedTrainingJobId === jobId) return;
 		fetchedTrainingJobId = jobId;
 		void beginTrainingJobStream(jobId);
@@ -122,11 +125,7 @@
 	async function beginTrainingJobStream(jobId: string) {
 		try {
 			const job = await fetchJob(jobId);
-			if (job.status === 'cancelled') {
-				cancelledTrainingJob = job;
-				return;
-			}
-			if (isActiveJobStatus(job.status)) trackJob(job, {});
+			if (isActiveJobStatus(job.status)) trackJob(job, { voiceName: lora.name });
 		} catch {
 			addToast(pageText('voiceDetail.progressLoadFailed'), 'error');
 		}
@@ -252,7 +251,6 @@
 		trainingError = null;
 		try {
 			const updated = await trainLora(lora.id, selectedModel);
-			cancelledTrainingJob = null;
 			if (updated.training_job_id) {
 				fetchedTrainingJobId = updated.training_job_id;
 				void beginTrainingJobStream(updated.training_job_id);
@@ -262,9 +260,16 @@
 			const message = describeFailure(e, pageText('voiceDetail.startFailed'));
 			trainingError = message;
 			addToast(message, 'error');
+			void rereadVoice();
 		} finally {
 			training = false;
 		}
+	}
+
+	// The card says what the voice says, so it reads it at once instead of at the page's next read,
+	// which is also what a read that fails here waits for.
+	function rereadVoice(): Promise<unknown> {
+		return refreshLora(lora.id).catch(() => {});
 	}
 
 	async function cancelTraining() {
@@ -272,11 +277,12 @@
 		if (!job) return;
 		cancellingTraining = true;
 		try {
-			const cancelled = await cancelJob(job.id);
-			cancelledTrainingJob = cancelled;
+			await cancelJob(job.id);
+			await rereadVoice();
 			removeJob(job.id);
 		} catch (e) {
 			addToast(describeFailure(e, pageText('voiceDetail.cancelFailed')), 'error');
+			await rereadVoice();
 		} finally {
 			cancellingTraining = false;
 		}
@@ -298,9 +304,9 @@
 <div class="lora-detail" class:deleted>
 	{#if deleted}
 		<p class="banner warn">{pageText('voiceDetail.deletedBanner')}</p>
-	{:else if lockedStatus && !trainingCancelled}
+	{:else if lockedStatus && !cancelled}
 		<p class="banner info">{pageText(ACTIVE_STATUS_KEYS[lockedStatus].banner)}</p>
-	{:else if lora.error_message && !trainingCancelled}
+	{:else if lora.error_message && !cancelled}
 		<p class="banner error">
 			<strong>{pageText('voiceDetail.trainingFailed')}</strong><br />
 			{messageText(lora.error_message)}
@@ -454,13 +460,13 @@
 		{/if}
 	</section>
 
-	{#if displayedTrainingJob}
+	{#if trainingJob || cancelled}
 		<section class="training-progress" aria-live="polite">
 			<div class="training-progress-head">
 				<strong>
 					{pageText(waitingForWorker ? 'voiceDetail.waiting' : 'voiceDetail.training')}
 				</strong>
-				{#if trainingJob}
+				{#if !cancelled}
 					<button
 						class="cancel-training-btn"
 						disabled={cancellingTraining}
@@ -470,15 +476,21 @@
 					</button>
 				{/if}
 			</div>
-			{#if trainingCancelled}
-				<p>{pageText('voiceDetail.trainingCancelled')}</p>
+			{#if cancelled || !trainingJob}
+				<p class="training-said">{pageText('voiceDetail.trainingCancelled')}</p>
+				{#if stopping}
+					<p class="cancel-wait">
+						<span class="wait-ring ring-turn" aria-hidden="true"></span>
+						<span>{pageText('voiceDetail.cancelWait')}</span>
+					</p>
+				{/if}
 			{:else if waitingForWorker}
-				{@const wait = messageText(displayedTrainingJob.queue_reason_message)}
+				{@const wait = messageText(trainingJob.queue_reason_message)}
 				<p>{wait ?? pageText('voiceDetail.waitingDefault')}</p>
-				{#if displayedTrainingJob.queue_position !== null && displayedTrainingJob.queue_position !== undefined}
+				{#if trainingJob.queue_position !== null && trainingJob.queue_position !== undefined}
 					<p class="training-detail">
 						{pageText('voiceDetail.queuePosition', {
-							position: formatDecimal(displayedTrainingJob.queue_position, 0)
+							position: formatDecimal(trainingJob.queue_position, 0)
 						})}
 					</p>
 				{/if}
@@ -487,18 +499,18 @@
 					<span style:width={`${epochProgress}%`}></span>
 				</div>
 				<div class="training-progress-meta">
-					{#if displayedTrainingJob.current_epoch !== null && displayedTrainingJob.current_epoch !== undefined && displayedTrainingJob.train_epochs}
+					{#if trainingJob.current_epoch !== null && trainingJob.current_epoch !== undefined && trainingJob.train_epochs}
 						<strong>
 							{pageText('voiceDetail.epoch', {
-								current: formatDecimal(displayedTrainingJob.current_epoch, 0),
-								total: formatDecimal(displayedTrainingJob.train_epochs, 0)
+								current: formatDecimal(trainingJob.current_epoch, 0),
+								total: formatDecimal(trainingJob.train_epochs, 0)
 							})}
 						</strong>
 					{/if}
-					{#if displayedTrainingJob.remaining_time_estimate === 'calculating'}
+					{#if trainingJob.remaining_time_estimate === 'calculating'}
 						<span>{pageText('voiceDetail.remainingCalculating')}</span>
-					{:else if typeof displayedTrainingJob.remaining_time_estimate === 'number'}
-						<span>{formatRemainingTime(displayedTrainingJob.remaining_time_estimate)}</span>
+					{:else if typeof trainingJob.remaining_time_estimate === 'number'}
+						<span>{formatRemainingTime(trainingJob.remaining_time_estimate)}</span>
 					{/if}
 				</div>
 			{/if}
@@ -531,7 +543,7 @@
 		<button class="train-btn" disabled={!canTrain} onclick={askOrStartTraining}>
 			{training
 				? pageText('voiceDetail.starting')
-				: lockedStatus
+				: lockedStatus && !stopping
 					? pageText(ACTIVE_STATUS_KEYS[lockedStatus].button)
 					: lora.status === 'failed' || lora.status === 'ready'
 						? pageText('voiceDetail.trainAgain')
@@ -841,6 +853,31 @@
 	.training-progress p {
 		margin: 0.6rem 0 0;
 		color: var(--text-muted);
+	}
+
+	.training-progress .training-said {
+		color: var(--text);
+		font-weight: 600;
+	}
+
+	.training-progress .cancel-wait {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.55rem;
+		margin-top: 0.45rem;
+		font-size: var(--label-font-size);
+	}
+
+	.wait-ring {
+		flex: none;
+		width: 14px;
+		height: 14px;
+		margin-top: 2px;
+		box-sizing: border-box;
+		border: 2px solid var(--border);
+		border-top-color: var(--accent);
+		border-radius: 50%;
+		--ring-turn: 1s;
 	}
 
 	.training-detail {

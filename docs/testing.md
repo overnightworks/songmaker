@@ -324,7 +324,10 @@ scripts/voices_e2e_probe.sh
 
 The fake worker uses the same internal worker registration, Redis heartbeat,
 GPU-hold, task-SSE, and adapter-result contracts as the ACE-Step worker, and
-signs in to Redis as `gpu-worker` like it. It
+signs in to Redis as `gpu-worker` like it. A
+training whose sample caption is its `FAKE_HELD_TRAINING_CAPTION` stays at the
+middle epoch until it is cancelled and then takes a few seconds to stop, so the
+browser can cancel a running training and see the voice before it is free. It
 only replaces model training and generation output; worker, job, and database
 handling remain in the application. The two S5 occupancy jobs target one
 dedicated song/version whose existing prompt exactly equals

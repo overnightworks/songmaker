@@ -45,6 +45,10 @@ DEFAULT_PROGRESS_PAUSE_SECONDS = 1.0
 FAKE_GENERATION_OCCUPANCY_SECONDS = 15.0
 FAKE_GENERATION_OCCUPANCY_PROMPT = "E2E voices occupancy prompt"
 FAKE_FAILED_TRAINING_CAPTION = "e2e fake training failure"
+# A training whose sample says this stays at its middle epoch until it is cancelled, and then takes
+# a while to stop, so the browser can see a cancelled training that has not let go of its voice.
+FAKE_HELD_TRAINING_CAPTION = "e2e held training"
+DEFAULT_CANCELLED_STOP_SECONDS = 8.0
 FAKE_WORKER_ID = "voices-e2e-training-worker"
 FAKE_WORKER_HOST = "songmaker-voices-e2e-worker"
 FAKE_WORKER_VRAM_GB = 1.0
@@ -67,6 +71,7 @@ class FakeTrainingWorkerSettings:
     bind_host: str = DEFAULT_WORKER_BIND_HOST
     generation_occupancy_prompt: str = FAKE_GENERATION_OCCUPANCY_PROMPT
     progress_pause_seconds: float = DEFAULT_PROGRESS_PAUSE_SECONDS
+    cancelled_stop_seconds: float = DEFAULT_CANCELLED_STOP_SECONDS
 
     @property
     def input_pool_dir(self) -> Path:
@@ -154,6 +159,20 @@ async def _queued_generate_runner(
     )
 
 
+async def _report_epochs(
+    task_store: TaskStore, task_id: str, train_epochs: int, *, held: bool, pause_seconds: float,
+) -> None:
+    """Report the start, middle and end epoch; a held training never leaves the middle one."""
+    middle_epoch = train_epochs // 2
+    for current_epoch in (0, middle_epoch, train_epochs):
+        await task_store.update_progress(
+            task_id, current_epoch / train_epochs, current_epoch=current_epoch,
+        )
+        if held and current_epoch == middle_epoch:
+            await asyncio.Event().wait()
+        await asyncio.sleep(pause_seconds)
+
+
 async def _fake_train_lora_runner(
     task_store: TaskStore,
     task_id: str,
@@ -164,6 +183,7 @@ async def _fake_train_lora_runner(
     training_workspace_dirname: str,
     uploads: TrainingUploads,
     progress_pause_seconds: float,
+    cancelled_stop_seconds: float,
 ) -> None:
     del port, checkpoint_dir, training_workspace_dirname
     shared = request.shared_directories
@@ -172,10 +192,12 @@ async def _fake_train_lora_runner(
         output_dir.mkdir(parents=True)
         (output_dir / LOKR_WEIGHTS_FILENAME).write_bytes(FAKE_ADAPTER_BYTES)
 
+    held = False
     try:
         await task_store.mark_running(task_id)
         await task_store.mark_training_started(task_id)
         captions = _sample_captions(request)
+        held = any(FAKE_HELD_TRAINING_CAPTION in caption for caption in captions)
         if any(FAKE_FAILED_TRAINING_CAPTION in caption for caption in captions):
             await task_store.fail(
                 task_id,
@@ -183,13 +205,10 @@ async def _fake_train_lora_runner(
                 error_kind="gpu_out_of_memory",
             )
             return
-        for current_epoch in (0, request.train_epochs // 2, request.train_epochs):
-            await task_store.update_progress(
-                task_id,
-                current_epoch / request.train_epochs,
-                current_epoch=current_epoch,
-            )
-            await asyncio.sleep(progress_pause_seconds)
+        await _report_epochs(
+            task_store, task_id, request.train_epochs,
+            held=held, pause_seconds=progress_pause_seconds,
+        )
         result_file = None
         if shared is None:
             result_file = write_result_file(
@@ -205,6 +224,8 @@ async def _fake_train_lora_runner(
             result_file=result_file,
         )
     except asyncio.CancelledError:
+        if held:
+            await asyncio.sleep(cancelled_stop_seconds)
         await task_store.fail(task_id, "cancelled")
         raise
 
@@ -265,7 +286,9 @@ def build_fake_worker_deps(
         internal_token=settings.internal_token,
         shared_audio_root=settings.audio_dir,
         train_lora_runner=partial(
-            _fake_train_lora_runner, progress_pause_seconds=settings.progress_pause_seconds,
+            _fake_train_lora_runner,
+            progress_pause_seconds=settings.progress_pause_seconds,
+            cancelled_stop_seconds=settings.cancelled_stop_seconds,
         ),
         input_pool=InputPool(settings.input_pool_dir),
     )

@@ -16,6 +16,7 @@ import {
 } from './seed';
 
 const FAILED_TRAINING_CAPTION = 'e2e fake training failure';
+const HELD_TRAINING_CAPTION = 'e2e held training';
 const TAKE_FIXTURE = fileURLToPath(new URL('./fixtures/take.mp3', import.meta.url));
 
 // Only the stack with the Voices worker override can train and load a voice.
@@ -101,19 +102,15 @@ async function addUploadedSample(
 	await expect(voice.locator('.sample-list li')).toHaveCount(expectedSampleCount);
 }
 
+/** The last sample's caption tells the test worker how the training ends. */
 async function addThreeSamples(
 	voice: Locator,
 	sourceTitle: string,
-	failed: boolean = false
+	lastCaption: string = 'second uploaded e2e caption'
 ): Promise<void> {
 	await addOwnTake(voice, sourceTitle);
 	await addUploadedSample(voice, 'uploaded e2e caption', 'uploaded e2e lyrics', 2);
-	await addUploadedSample(
-		voice,
-		failed ? FAILED_TRAINING_CAPTION : 'second uploaded e2e caption',
-		failed ? 'failed e2e lyrics' : 'second uploaded e2e lyrics',
-		3
-	);
+	await addUploadedSample(voice, lastCaption, 'second uploaded e2e lyrics', 3);
 }
 
 async function readVoice(request: APIRequestContext, voiceId: string): Promise<VoiceState> {
@@ -229,6 +226,128 @@ async function openAdminVoices(page: Page): Promise<Locator> {
 	return section;
 }
 
+/** Nothing reaches past the screen's side, and nothing is cut off inside the element. */
+async function expectWrapped(element: Locator): Promise<void> {
+	await expect
+		.poll(() =>
+			element.evaluate((node) => {
+				const box = node.getBoundingClientRect();
+				return (
+					box.left >= 0 && box.right <= window.innerWidth && node.scrollWidth <= node.clientWidth
+				);
+			})
+		)
+		.toBe(true);
+}
+
+/** What the card of a cancelled training says while the worker has not let go of the voice. */
+async function expectStopping(voice: Locator): Promise<void> {
+	await expect(voice.locator('.status-badge')).toHaveText(words['voicesPage.statusCancelled']);
+	await expect(voice.getByText(words['voiceDetail.trainingCancelled'])).toBeVisible();
+	await expect(voice.getByText(words['voiceDetail.cancelWait'])).toBeVisible();
+	await expect(
+		voice.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
+	).toBeDisabled();
+	await expect(modelSelect(voice)).toBeDisabled();
+	await expect(voice.locator('.banner')).toHaveCount(0);
+	await expect(voice.locator('.cancel-training-btn')).toHaveCount(0);
+}
+
+/** A cancelled training that has stopped: the voice is a draft again and can be trained. */
+async function expectStopped(voice: Locator): Promise<void> {
+	await expect(voice.locator('.status-badge')).toHaveText(words['voicesPage.statusDraft'], {
+		timeout: 30_000
+	});
+	await expect(voice.getByText(words['voiceDetail.trainingCancelled'])).toBeVisible();
+	await expect(voice.getByText(words['voiceDetail.cancelWait'])).toBeHidden();
+	await expect(
+		voice.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
+	).toBeEnabled();
+	await expect(voice.locator('.banner')).toHaveCount(0);
+}
+
+test('a cancelled training reads as cancelled at once, after a reload and in a second tab, and the voice can be trained once it has stopped', async ({
+	page,
+	context,
+	request,
+	isMobile
+}) => {
+	test.setTimeout(120_000);
+	if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
+	const source = await seedVoiceTake(request);
+	// A name as long as names go without a space to break at.
+	const voiceName = `E2E-${Date.now().toString(36)}-`.padEnd(95, 'x');
+	const voiceIds: string[] = [];
+
+	try {
+		await page.goto('/settings/voices');
+		const created = await createVoice(page, voiceName);
+		voiceIds.push(created.id);
+		const voice = created.card;
+		await addThreeSamples(voice, source.songTitle, HELD_TRAINING_CAPTION);
+
+		const otherPage = await context.newPage();
+		if (isMobile) await otherPage.setViewportSize({ width: 390, height: 844 });
+		await otherPage.goto('/settings/voices');
+		const otherVoice = otherPage.locator('.lora-card').filter({ hasText: voiceName });
+		await expect(otherVoice.locator('.status-badge')).toHaveText(words['voicesPage.statusDraft']);
+
+		await trainVoice(voice, 'sft');
+		for (const card of [voice, otherVoice]) {
+			await expect(card.locator('.status-badge')).toHaveText(words['voicesPage.statusTraining'], {
+				timeout: 30_000
+			});
+		}
+		await expect(
+			voice.getByRole('button', { name: words['voiceDetail.trainButtonTraining'], exact: true })
+		).toBeDisabled();
+		await expandVoice(otherVoice);
+		if (isMobile) {
+			await expectWrapped(voice.locator('.lora-name'));
+			await expect
+				.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+				.toBe(true);
+		}
+
+		await voice.locator('.cancel-training-btn').click();
+		await expectStopping(voice);
+		await keepScreenshot('voice-cancelled-stopping', voice.locator('.training-progress'));
+		await page.reload();
+		await expandVoice(voice);
+		await expectStopping(voice);
+		await expectStopping(otherVoice);
+
+		await expectStopped(voice);
+		await expectStopped(otherVoice);
+		await keepScreenshot('voice-cancelled-stopped', voice.locator('.training-progress'));
+		await expect(page.getByText(words['voiceDetail.trainingFailed'])).toHaveCount(0);
+
+		const deleteButton = voice.getByRole('button', {
+			name: words['voicesPage.delete'],
+			exact: true
+		});
+		await deleteButton.click();
+		const deleteDialog = page.getByRole('dialog');
+		await expect(deleteDialog).toContainText(
+			words['voicesPage.deleteWarning']({ name: voiceName })
+		);
+		if (isMobile) await expectWrapped(deleteDialog);
+		await page.keyboard.press('Escape');
+		await expect(deleteDialog).toBeHidden();
+		await expect(deleteButton).toBeFocused();
+		await deleteButton.click();
+		await deleteDialog
+			.getByRole('button', { name: words['voicesPage.delete'], exact: true })
+			.click();
+		const deletedToast = page.getByText(words['voicesPage.deletedToast']({ name: voiceName }));
+		await expect(deletedToast).toBeVisible();
+		if (isMobile) await expectWrapped(deletedToast);
+		await otherPage.close();
+	} finally {
+		await deleteVoiceProofData(request, voiceIds);
+	}
+});
+
 test('the Voices override proves create, the choice of a model, mode binding, adapter effect, a failed retraining, deletion, waiting, progress, ready, failed, limits and admin visibility at desktop and 375px', async ({
 	page,
 	request,
@@ -296,6 +415,9 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 			voice.getByText(
 				new RegExp(`^${words['voiceDetail.epoch']({ current: '\\d+', total: '\\d+' })}$`)
 			)
+		).toBeVisible({ timeout: 35_000 });
+		await expect(
+			page.getByText(words['jobEnd.voiceTrainingCompleted']({ name: voiceName }))
 		).toBeVisible({ timeout: 35_000 });
 		await expect(voice.getByText(words['voicesPage.statusReady'], { exact: true })).toBeVisible({
 			timeout: 40_000
@@ -367,6 +489,15 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		const sameModel = await askToTrainAgain(retrainedCard, 'sft');
 		await expect(sameModel).toContainText(words['voiceDetail.retrainSameModel']);
 		await answerRetrain(sameModel, words['dialog.cancel']);
+		const trainAgain = retrainedCard.getByRole('button', {
+			name: words['voiceDetail.trainAgain'],
+			exact: true
+		});
+		await expect(trainAgain).toBeFocused();
+		const escaped = await askToTrainAgain(retrainedCard, 'sft');
+		await page.keyboard.press('Escape');
+		await expect(escaped).toBeHidden();
+		await expect(trainAgain).toBeFocused();
 		expect(await readVoice(request, createdVoice.id)).toMatchObject({
 			status: 'ready',
 			training_job_id: readyVoice.training_job_id
@@ -475,7 +606,7 @@ test('the Voices override proves create, the choice of a model, mode binding, ad
 		await page.goto('/settings/voices');
 		const failedVoice = await createVoice(page, failedVoiceName);
 		voiceIds.push(failedVoice.id);
-		await addThreeSamples(failedVoice.card, source.songTitle, true);
+		await addThreeSamples(failedVoice.card, source.songTitle, FAILED_TRAINING_CAPTION);
 		await trainVoice(failedVoice.card, 'xl-sft');
 		await expect(
 			failedVoice.card.getByText(words['voiceDetail.trainingFailed'], { exact: true })

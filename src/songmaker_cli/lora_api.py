@@ -64,9 +64,9 @@ from songmaker_cli.db.queries.loras import (
     delete_user_lora_sample,
     get_user_lora,
     get_user_lora_sample,
+    last_trainings,
     list_user_loras_for_user,
     soft_delete_user_lora,
-    training_job_models,
     update_user_lora,
     update_user_lora_sample,
 )
@@ -104,13 +104,13 @@ def _reject_if_active_or_deleted(lora) -> None:
     if lora.deleted_at is not None:
         raise Refusal(409, "voiceRefusal.deleted")
     if lora.status in LORA_ACTIVE_STATUSES:
-        raise Refusal(409, "voiceRefusal.modifyDuringTraining", status=lora.status)
+        raise Refusal(409, "voiceRefusal.modifyDuringTraining")
 
 
 def _lora_responses(session: Session, loras: list[UserLora]) -> list[UserLoraResponse]:
-    models = training_job_models(session, loras)
+    trainings = last_trainings(session, loras)
     return [
-        UserLoraResponse.from_orm(lora, training_job_model=models.get(lora.id))
+        UserLoraResponse.from_orm(lora, last_training=trainings.get(lora.id))
         for lora in loras
     ]
 
@@ -238,7 +238,7 @@ def api_delete_lora(
     lora = get_user_lora(session, lora_id)
     check_lora_access(lora, user)
     if lora.status in LORA_ACTIVE_STATUSES:
-        raise Refusal(409, "voiceRefusal.deleteDuringTraining", status=lora.status)
+        raise Refusal(409, "voiceRefusal.deleteDuringTraining")
     soft_delete_user_lora(session, lora_id)
     record_audit(session, user.id, AuditAction.DELETE, ResourceType.LORA, lora_id)
     session.commit()
@@ -471,7 +471,7 @@ async def api_train_lora(
     check_lora_access(lora, user)
 
     if lora.status in LORA_ACTIVE_STATUSES:
-        raise Refusal(409, "voiceRefusal.alreadyTraining", status=lora.status)
+        raise Refusal(409, "voiceRefusal.alreadyTraining")
 
     samples = list(lora.samples or [])
     if len(samples) < USER_LORA_MIN_SAMPLES_FOR_TRAINING:

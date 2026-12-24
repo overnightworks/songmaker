@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
 	import { dialogHistoryLayer } from '#lib/utils/dialog-history-layer.ts';
-	import { handleFocusTrapKeydown } from '#lib/utils/focus-trap.ts';
+	import { handleFocusTrapKeydown, holdDialogFocus } from '#lib/utils/focus-trap.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 
 	let {
@@ -22,21 +21,6 @@
 
 	const titleId = $props.id();
 	let dialog: HTMLDivElement;
-	let cancelButton: HTMLButtonElement | undefined;
-
-	// A menu that opens this confirm hands focus back to its trigger in a
-	// microtask queued behind the mount, so the opener is read after that.
-	onMount(() => {
-		let opener: Element | null = null;
-		void tick().then(() => {
-			if (!cancelButton?.isConnected) return;
-			opener = document.activeElement;
-			cancelButton.focus();
-		});
-		return () => {
-			if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-		};
-	});
 
 	const historyLayer = dialogHistoryLayer('confirm-delete-dialog', () => oncancel());
 	const cancel = historyLayer.answer(() => oncancel());
@@ -52,6 +36,7 @@
 	<div
 		class="dialog"
 		bind:this={dialog}
+		{@attach holdDialogFocus}
 		onclick={(e) => e.stopPropagation()}
 		onkeydown={trapKeys}
 		tabindex="-1"
@@ -67,7 +52,7 @@
 		</ul>
 		<p class="warning">{warning}</p>
 		<div class="actions">
-			<button class="cancel-btn" bind:this={cancelButton} onclick={cancel}>
+			<button class="cancel-btn" onclick={cancel}>
 				{pageText('deleteDialog.cancel')}
 			</button>
 			<button class="confirm-btn" onclick={historyLayer.answer(onconfirm)}>{confirmLabel}</button>
@@ -96,6 +81,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
+		overflow-wrap: anywhere;
 	}
 
 	h3 {

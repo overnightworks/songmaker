@@ -8,6 +8,7 @@ import {
 import type { UserLoraItem } from '#lib/api/types.ts';
 import { words } from '#lib/words/en.ts';
 import { HITBOX_FREQUENT_PX } from '#lib/constants/hitbox.ts';
+import { LORA_POLL_INTERVAL_MS } from '#lib/constants/lora.ts';
 import {
 	clearHitboxStyles,
 	clearPointer,
@@ -66,7 +67,8 @@ const VOICE: UserLoraItem = {
 	model_mode: 'sft',
 	created_at: '2026-09-05T00:00:00Z',
 	deleted_at: null,
-	samples: []
+	samples: [],
+	training_cancelled: false
 };
 
 beforeEach(() => {
@@ -88,6 +90,8 @@ afterEach(async () => {
 	clearHitboxStyles();
 	clearPointer();
 	resetConnectivityForTests();
+	vi.restoreAllMocks();
+	vi.useRealTimers();
 });
 
 const NO_VOICES_YET = words['voicesPage.empty'];
@@ -138,6 +142,54 @@ describe('voices page reads', () => {
 
 		await vi.waitFor(() => expect(target.textContent).toContain(NO_VOICES_YET));
 	});
+
+	it('reads the voices again while nothing trains', async () => {
+		vi.useFakeTimers();
+		await renderVoicesPage();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(mocks.loadLoras).toHaveBeenCalledTimes(1);
+
+		await vi.advanceTimersByTimeAsync(LORA_POLL_INTERVAL_MS);
+
+		expect(mocks.loadLoras).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads nothing while hidden and reads at once when it is shown', async () => {
+		vi.useFakeTimers();
+		const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+		await renderVoicesPage();
+		await vi.advanceTimersByTimeAsync(2 * LORA_POLL_INTERVAL_MS);
+		expect(mocks.loadLoras).not.toHaveBeenCalled();
+
+		hidden.mockReturnValue(false);
+		document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(mocks.loadLoras).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the empty page still while it reads again', async () => {
+		vi.useFakeTimers();
+		mocks.loadLoras.mockImplementationOnce(async () => []);
+		mocks.loadLoras.mockImplementation(() => {
+			lorasLoading.set(true);
+			return new Promise(() => {});
+		});
+		const target = await renderVoicesPage();
+		await vi.advanceTimersByTimeAsync(LORA_POLL_INTERVAL_MS);
+
+		expect(target.textContent).toContain(NO_VOICES_YET);
+		expect(target.querySelector('.loading')).toBeNull();
+	});
+
+	it('lists the deleted voices as soon as they are asked for', async () => {
+		const target = await renderVoicesPage();
+		await vi.waitFor(() => expect(mocks.loadLoras).toHaveBeenCalledWith(false));
+
+		target.querySelector<HTMLInputElement>('.toggle-deleted input')?.click();
+
+		await vi.waitFor(() => expect(mocks.loadLoras).toHaveBeenLastCalledWith(true));
+	});
 });
 
 describe('voices page', () => {
@@ -167,7 +219,8 @@ describe('voices page', () => {
 				model_mode: 'sft',
 				created_at: '2026-09-05T00:00:00Z',
 				deleted_at: null,
-				samples: []
+				samples: [],
+				training_cancelled: false
 			},
 			{
 				id: 'ready-turbo',
@@ -178,7 +231,8 @@ describe('voices page', () => {
 				model_mode: 'turbo',
 				created_at: '2026-09-05T00:00:00Z',
 				deleted_at: null,
-				samples: []
+				samples: [],
+				training_cancelled: false
 			},
 			{
 				id: 'draft',
@@ -189,7 +243,8 @@ describe('voices page', () => {
 				model_mode: 'sft',
 				created_at: '2026-09-05T00:00:00Z',
 				deleted_at: null,
-				samples: []
+				samples: [],
+				training_cancelled: false
 			}
 		]);
 		const target = document.createElement('div');
@@ -212,7 +267,8 @@ describe('voices page', () => {
 			model_mode: 'sft',
 			created_at: '2026-09-05T00:00:00Z',
 			deleted_at: null,
-			samples: []
+			samples: [],
+			training_cancelled: false
 		};
 		loras.set([voice]);
 		const target = document.createElement('div');
@@ -242,7 +298,8 @@ describe('voices page', () => {
 			model_mode: 'sft',
 			created_at: '2026-09-05T00:00:00Z',
 			deleted_at: null,
-			samples: []
+			samples: [],
+			training_cancelled: false
 		};
 		const copiedSample = {
 			id: 's1',
@@ -325,6 +382,7 @@ describe('voices page', () => {
 			status: 'failed',
 			model_mode: 'sft',
 			training_model: 'sft',
+			training_cancelled: false,
 			error: failureReason,
 			error_message: { key: 'voiceFailure.recorded', values: { cause: failureReason } },
 			created_at: '2026-09-05T00:00:00Z',
@@ -421,6 +479,23 @@ describe('voices page', () => {
 
 		expect(target.querySelector('.status-badge')?.textContent).toBe(word);
 	});
+
+	it.each([
+		{ status: 'queued' as const, word: words['voicesPage.statusCancelled'], tone: 'neutral' },
+		{ status: 'training' as const, word: words['voicesPage.statusCancelled'], tone: 'neutral' },
+		{ status: 'draft' as const, word: words['voicesPage.statusDraft'], tone: 'neutral' },
+		{ status: 'ready' as const, word: words['voicesPage.statusReady'], tone: 'good' }
+	])(
+		'words a $status voice whose training was cancelled as "$word"',
+		async ({ status, word, tone }) => {
+			loras.set([{ ...VOICE, status, training_cancelled: true }]);
+			const target = await renderVoicesPage();
+
+			const badge = target.querySelector('.status-badge');
+			expect(badge?.textContent).toBe(word);
+			expect(badge?.classList).toContain(tone);
+		}
+	);
 
 	it.each([1, 3])('counts %i samples in the plural of its row', async (count) => {
 		const samples = Array.from({ length: count }, (_, position) => ({
