@@ -18,7 +18,6 @@ vi.mock('#lib/api/loras.ts', () => ({
 
 import {
 	loras,
-	anyLoraActive,
 	isLoraActive,
 	loadLoras,
 	createLora,
@@ -40,6 +39,7 @@ function makeLora(over: Partial<UserLoraItem> = {}): UserLoraItem {
 		created_at: '2026-01-01',
 		deleted_at: null,
 		samples: [],
+		training_cancelled: false,
 		...over
 	};
 }
@@ -90,13 +90,6 @@ describe('LoRA store', () => {
 		expect(mockListLoras).toHaveBeenCalledWith(true);
 	});
 
-	it('anyLoraActive is true when any is active', () => {
-		loras.set([makeLora({ status: 'draft' })]);
-		expect(get(anyLoraActive)).toBe(false);
-		loras.set([makeLora({ status: 'training' })]);
-		expect(get(anyLoraActive)).toBe(true);
-	});
-
 	it('createLora appends to the list', async () => {
 		const created = makeLora({ id: 'new' });
 		mockCreateLora.mockResolvedValueOnce(created);
@@ -131,5 +124,41 @@ describe('LoRA store', () => {
 		mockGetLora.mockResolvedValueOnce(makeLora({ id: 'x' }));
 		await refreshLora('x');
 		expect(get(loras)).toHaveLength(1);
+	});
+
+	it.each([
+		{
+			write: 'a training start',
+			arrange: () => mockTrainLora.mockResolvedValueOnce(makeLora({ name: 'Written' })),
+			run: () => trainLora('l1', 'sft')
+		},
+		{
+			write: 'a re-read of the voice',
+			arrange: () => mockGetLora.mockResolvedValueOnce(makeLora({ name: 'Written' })),
+			run: () => refreshLora('l1')
+		},
+		{
+			write: 'a new voice',
+			arrange: () => mockCreateLora.mockResolvedValueOnce(makeLora({ id: 'l2', name: 'Written' })),
+			run: () => createLora('Written')
+		},
+		{
+			write: 'a delete',
+			arrange: () => mockSoftDelete.mockResolvedValueOnce(undefined),
+			run: () => softDeleteLora('l1')
+		}
+	])('drops a list answer that began before $write', async ({ arrange, run }) => {
+		loras.set([makeLora()]);
+		const answer = Promise.withResolvers<{ loras: UserLoraItem[]; models: [] }>();
+		mockListLoras.mockReturnValueOnce(answer.promise);
+		const reading = loadLoras();
+		arrange();
+		await run();
+		const written = get(loras);
+
+		answer.resolve({ loras: [makeLora({ name: 'Read before the write' })], models: [] });
+		await reading;
+
+		expect(get(loras)).toEqual(written);
 	});
 });

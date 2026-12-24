@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { describeFailure } from '#lib/api/fetch.ts';
+	import { createPollingStore } from '#lib/stores/adminPolling.ts';
 	import { reloadWhileUnreachable } from '#lib/stores/connectivity.ts';
 	import {
-		anyLoraActive,
 		createLora,
 		isLoraActive,
+		isTrainingStopping,
 		loadLoras,
 		loras,
 		lorasLoading,
@@ -35,14 +36,12 @@
 	let showDeleted = $state(false);
 	let expandedId = $state<string | null>(null);
 	let loraPendingDelete = $state<UserLoraItem | null>(null);
-	let pollHandle: ReturnType<typeof setInterval> | null = null;
 	let voicesLoaded = $state(false);
 	const voicesReloads = reloadWhileUnreachable(() => void refresh());
 	const loadFailure = voicesReloads.loadFailure;
 
 	const list = $derived($loras);
 	const visible = $derived(showDeleted ? list : list.filter((l) => l.deleted_at === null));
-	const hasActive = $derived($anyLoraActive);
 
 	async function refresh() {
 		try {
@@ -54,33 +53,14 @@
 		}
 	}
 
-	function startPolling() {
-		stopPolling();
-		pollHandle = setInterval(() => {
-			if (hasActive) refresh();
-		}, LORA_POLL_INTERVAL_MS);
-	}
+	// Another tab, the worker or a cancel changes a voice at any time, so a visible page keeps reading.
+	const voicesPolling = createPollingStore(refresh, LORA_POLL_INTERVAL_MS);
 
-	function stopPolling() {
-		if (pollHandle) {
-			clearInterval(pollHandle);
-			pollHandle = null;
-		}
-	}
-
-	onMount(async () => {
-		await refresh();
-		startPolling();
-	});
+	onMount(() => voicesPolling.start());
 
 	onDestroy(() => {
-		stopPolling();
+		voicesPolling.stop();
 		voicesReloads.stop();
-	});
-
-	$effect(() => {
-		void showDeleted;
-		refresh();
 	});
 
 	async function handleCreate() {
@@ -124,11 +104,12 @@
 		}
 	}
 
-	function statusTone(status: string): string {
-		if (status === 'ready') return 'good';
-		if (status === 'failed') return 'bad';
-		if (isLoraActive(status)) return 'active';
-		return 'neutral';
+	function statusChip(lora: UserLoraItem): { word: TextKey; tone: string } {
+		if (isTrainingStopping(lora)) return { word: 'voicesPage.statusCancelled', tone: 'neutral' };
+		const word = STATUS_WORD_KEY[lora.status];
+		if (lora.status === 'ready') return { word, tone: 'good' };
+		if (lora.status === 'failed') return { word, tone: 'bad' };
+		return { word, tone: isLoraActive(lora.status) ? 'active' : 'neutral' };
 	}
 </script>
 
@@ -141,7 +122,7 @@
 		<h1>{pageText('voicesPage.heading')}</h1>
 		<div class="head-actions">
 			<label class="toggle-deleted" data-hitbox="text">
-				<input type="checkbox" bind:checked={showDeleted} />
+				<input type="checkbox" bind:checked={showDeleted} onchange={() => void refresh()} />
 				{pageText('voicesPage.showDeleted')}
 			</label>
 			<button class="pill-action" data-hitbox="text" onclick={() => (showCreate = !showCreate)}>
@@ -179,14 +160,14 @@
 		<p class="error">{$loadFailure}</p>
 	{/if}
 
-	{#if $lorasLoading && list.length === 0}
+	{#if $lorasLoading && !voicesLoaded && list.length === 0}
 		<p class="loading">{pageText('voicesPage.loading')}</p>
 	{:else if visible.length === 0 && voicesLoaded}
 		<p class="empty">{pageText('voicesPage.empty')}</p>
 	{:else if visible.length > 0}
 		<ul class="lora-list">
 			{#each visible as lora (lora.id)}
-				{@const tone = statusTone(lora.status)}
+				{@const chip = statusChip(lora)}
 				<li class="lora-card" class:deleted={lora.deleted_at !== null}>
 					<button
 						class="lora-row"
@@ -194,7 +175,7 @@
 						aria-expanded={expandedId === lora.id}
 					>
 						<span class="lora-name">{lora.name}</span>
-						<span class="status-badge {tone}">{pageText(STATUS_WORD_KEY[lora.status])}</span>
+						<span class="status-badge {chip.tone}">{pageText(chip.word)}</span>
 						{#if lora.status === 'ready'}
 							<span class="model-mode">{lora.model_mode}</span>
 						{/if}
@@ -342,7 +323,7 @@
 		border-radius: var(--card-radius);
 		background: var(--surface);
 		display: grid;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 0.5rem;
 		align-items: center;
 		padding: 0.75rem;
@@ -354,7 +335,7 @@
 
 	.lora-row {
 		display: grid;
-		grid-template-columns: 1fr auto auto auto auto;
+		grid-template-columns: minmax(0, 1fr) auto auto auto auto;
 		gap: 0.8rem;
 		align-items: center;
 		background: transparent;
@@ -368,6 +349,7 @@
 	.lora-name {
 		font-weight: 600;
 		color: var(--text);
+		overflow-wrap: anywhere;
 	}
 
 	.status-badge {
@@ -474,7 +456,7 @@
 
 	@media (max-width: 640px) {
 		.lora-row {
-			grid-template-columns: 1fr auto auto auto;
+			grid-template-columns: minmax(0, 1fr) auto auto auto;
 			font-size: 0.85rem;
 		}
 
