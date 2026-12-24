@@ -129,10 +129,10 @@ def test_available_models_seed_idempotent(empty_postgresql_url) -> None:
 
     upgrade_to_head(empty_postgresql_url)
     count_before = len(seeded_models())
-    assert set(seeded_models()) == MODEL_AVAILABLE_MODES
+    assert set(seeded_models()) == set(MODEL_AVAILABLE_MODES)
 
     upgrade_to_head(empty_postgresql_url)
-    assert set(seeded_models()) == MODEL_AVAILABLE_MODES
+    assert set(seeded_models()) == set(MODEL_AVAILABLE_MODES)
     assert len(seeded_models()) == count_before
 
 

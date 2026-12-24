@@ -712,7 +712,7 @@ class TitleUpdateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
 
-def _validate_model_mode(value: str) -> str:
+def validate_model_mode(value: str) -> str:
     if value not in VALID_MODEL_MODES:
         msg = f"model must be one of {sorted(VALID_MODEL_MODES)}"
         raise ValueError(msg)
@@ -725,7 +725,7 @@ class GenerateRequest(BaseModel):
     version_id: str | None = None
     seed: int | None = Field(None, ge=-1)
 
-    _validate_model = field_validator("model")(_validate_model_mode)
+    _validate_model = field_validator("model")(validate_model_mode)
 
 
 class RepaintRequest(BaseModel):
@@ -743,7 +743,7 @@ class RepaintRequest(BaseModel):
     repaint_latent_crossfade_frames: int | None = Field(None, ge=0)
     repaint_wav_crossfade_sec: float | None = Field(None, ge=0)
 
-    _validate_model = field_validator("model")(_validate_model_mode)
+    _validate_model = field_validator("model")(validate_model_mode)
 
     @field_validator("repaint_mode")
     @classmethod
@@ -765,7 +765,7 @@ class CoverRequest(BaseModel):
     model: str
     seed: int | None = Field(None, ge=-1)
 
-    _validate_model = field_validator("model")(_validate_model_mode)
+    _validate_model = field_validator("model")(validate_model_mode)
 
 
 class ScoreRequest(BaseModel):

@@ -30,7 +30,9 @@ vi.mock('#lib/api/client.ts', async (importOriginal) => ({
 	fetchGenerationDefaults: vi.fn().mockResolvedValue({}),
 	fetchVersions: vi.fn().mockResolvedValue([])
 }));
-vi.mock('#lib/api/loras.ts', () => ({ listLoras: vi.fn().mockResolvedValue([]) }));
+vi.mock('#lib/api/loras.ts', () => ({
+	listLoras: vi.fn().mockResolvedValue({ loras: [], models: [] })
+}));
 
 let mounted: ReturnType<typeof mount>;
 

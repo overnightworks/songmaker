@@ -4645,6 +4645,30 @@ msgctxt "voiceDetail.sampleTextsMissing"
 msgid "Every sample needs a non-empty caption and lyrics"
 msgstr ""
 
+msgctxt "voiceDetail.modelChoose"
+msgid "Choose a model"
+msgstr ""
+
+msgctxt "voiceDetail.modelConsequence"
+msgid "The voice sings only with this model."
+msgstr ""
+
+msgctxt "voiceDetail.modelOff"
+msgid "{model} is switched off right now. The voice can sing once the model is on again."
+msgstr ""
+
+msgctxt "voiceDetail.retrainTitle"
+msgid "Train this voice again?"
+msgstr ""
+
+msgctxt "voiceDetail.retrainOtherModel"
+msgid "Afterwards the voice sings only with {model}, no longer with {previous}. Finished takes stay."
+msgstr ""
+
+msgctxt "voiceDetail.retrainSameModel"
+msgid "The new training replaces the current one. Finished takes stay."
+msgstr ""
+
 msgctxt "voiceDetail.progressLoadFailed"
 msgid "Could not load training progress"
 msgstr ""
@@ -5254,7 +5278,7 @@ msgid "The training was cancelled or took too long."
 msgstr ""
 
 msgctxt "voiceFailure.gpuOutOfMemory"
-msgid "The graphics card does not have enough memory for {model}."
+msgid "The graphics card does not have enough memory for {model}. Pick another model."
 msgstr ""
 
 msgctxt "voiceFailure.modelNotStarted"

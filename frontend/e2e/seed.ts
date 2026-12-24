@@ -557,45 +557,6 @@ export async function seedVoiceAdapterComparisonSong(
 	return { albumId: album.id, songId: song.id, songSlug: song.slug, versionId };
 }
 
-/**
- * The foreign-mode proof reuses a genuinely trained adapter, then changes only
- * its declared model mode in the isolated E2E database. It never seeds a
- * ready state or an adapter storage path.
- */
-export async function setVoiceProofModelMode(voiceId: string, modelMode: string): Promise<void> {
-	const script = [
-		'from songmaker_cli.db.engine import connect_db, resolve_database_url',
-		'from songmaker_cli.db.queries.loras import get_user_lora, update_user_lora',
-		'import sys',
-		'factory = connect_db(resolve_database_url())',
-		'with factory() as session:',
-		'    voice = get_user_lora(session, sys.argv[1], include_deleted_rows=True)',
-		'    if voice is None: raise SystemExit(f"Voice {sys.argv[1]} was not found")',
-		'    update_user_lora(session, voice.id, model_mode=sys.argv[2])',
-		'    session.commit()'
-	].join('\n');
-	try {
-		await execFileAsync(
-			'docker',
-			[
-				...COMPOSE_ARGS,
-				'exec',
-				'-T',
-				'songmaker-web',
-				'/app/.venv/bin/python',
-				'-c',
-				script,
-				voiceId,
-				modelMode
-			],
-			{ cwd: REPO_ROOT }
-		);
-	} catch (err) {
-		const detail = err instanceof Error ? err.message : String(err);
-		throw new Error(`Setting the trained voice model mode failed: ${detail}`, { cause: err });
-	}
-}
-
 /** Creates draft voices through the public API so the UI can prove the configured limit. */
 export async function seedVoiceDrafts(api: APIRequestContext, count: number): Promise<string[]> {
 	const seed = SeedApi.fromSession(api);

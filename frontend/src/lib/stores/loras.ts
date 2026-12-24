@@ -6,7 +6,7 @@ import {
 	softDeleteLora as apiSoftDeleteLora,
 	trainLora as apiTrainLora
 } from '#lib/api/loras.ts';
-import type { UserLoraItem } from '#lib/api/types.ts';
+import type { AvailableModel, UserLoraItem } from '#lib/api/types.ts';
 
 const LORA_ACTIVE_STATUSES = [
 	'queued',
@@ -25,6 +25,8 @@ export function isLoraActive(status: string): status is LoraActiveStatus {
 
 export const loras = writable<UserLoraItem[]>([]);
 export const lorasLoading = writable<boolean>(false);
+/** Every model a voice can be trained for, in the server's order. */
+export const voiceModels = writable<AvailableModel[]>([]);
 
 export const anyLoraActive = derived(loras, ($loras) =>
 	$loras.some((lora) => isLoraActive(lora.status))
@@ -33,8 +35,9 @@ export const anyLoraActive = derived(loras, ($loras) =>
 export async function loadLoras(includeDeleted: boolean = false): Promise<UserLoraItem[]> {
 	lorasLoading.set(true);
 	try {
-		const items = await listLoras(includeDeleted);
+		const { loras: items, models } = await listLoras(includeDeleted);
 		loras.set(items);
+		voiceModels.set(models);
 		return items;
 	} finally {
 		lorasLoading.set(false);
@@ -66,8 +69,8 @@ export async function softDeleteLora(loraId: string): Promise<void> {
 	);
 }
 
-export async function trainLora(loraId: string): Promise<UserLoraItem> {
-	const updated = await apiTrainLora(loraId);
+export async function trainLora(loraId: string, model: string): Promise<UserLoraItem> {
+	const updated = await apiTrainLora(loraId, model);
 	loras.update((list) => list.map((l) => (l.id === loraId ? updated : l)));
 	return updated;
 }

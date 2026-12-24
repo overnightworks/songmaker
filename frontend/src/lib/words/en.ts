@@ -1130,6 +1130,12 @@ export type Words = {
     readonly "voiceDetail.trainButtonExporting": string;
     readonly "voiceDetail.needSamples": (count: number, gaps: { readonly have: string }) => string;
     readonly "voiceDetail.sampleTextsMissing": string;
+    readonly "voiceDetail.modelChoose": string;
+    readonly "voiceDetail.modelConsequence": string;
+    readonly "voiceDetail.modelOff": (gaps: { readonly model: string }) => string;
+    readonly "voiceDetail.retrainTitle": string;
+    readonly "voiceDetail.retrainOtherModel": (gaps: { readonly model: string; readonly previous: string }) => string;
+    readonly "voiceDetail.retrainSameModel": string;
     readonly "voiceDetail.progressLoadFailed": string;
     readonly "voiceDetail.unsupportedFormat": (gaps: { readonly formats: string }) => string;
     readonly "voiceDetail.pickFileFirst": string;
@@ -2793,6 +2799,12 @@ export const words: Words = {
         other: "Need at least " + numberFormat.format(count) + " samples (have " + gaps.have + ")",
     })[pluralRules.select(count)],
     "voiceDetail.sampleTextsMissing": "Every sample needs a non-empty caption and lyrics",
+    "voiceDetail.modelChoose": "Choose a model",
+    "voiceDetail.modelConsequence": "The voice sings only with this model.",
+    "voiceDetail.modelOff": (gaps: { readonly model: string }) => gaps.model + " is switched off right now. The voice can sing once the model is on again.",
+    "voiceDetail.retrainTitle": "Train this voice again?",
+    "voiceDetail.retrainOtherModel": (gaps: { readonly model: string; readonly previous: string }) => "Afterwards the voice sings only with " + gaps.model + ", no longer with " + gaps.previous + ". Finished takes stay.",
+    "voiceDetail.retrainSameModel": "The new training replaces the current one. Finished takes stay.",
     "voiceDetail.progressLoadFailed": "Could not load training progress",
     "voiceDetail.unsupportedFormat": (gaps: { readonly formats: string }) => "Unsupported format. Accepted: " + gaps.formats,
     "voiceDetail.pickFileFirst": "Pick an audio file first",
@@ -2969,7 +2981,7 @@ export const words: Words = {
     "voiceFailure.crashed": "Training crashed or was interrupted",
     "voiceFailure.drainTimeout": "Generation queue did not drain before LoRA training could start",
     "voiceFailure.cancelled": "The training was cancelled or took too long.",
-    "voiceFailure.gpuOutOfMemory": (gaps: { readonly model: string }) => "The graphics card does not have enough memory for " + gaps.model + ".",
+    "voiceFailure.gpuOutOfMemory": (gaps: { readonly model: string }) => "The graphics card does not have enough memory for " + gaps.model + ". Pick another model.",
     "voiceFailure.modelNotStarted": (gaps: { readonly model: string }) => gaps.model + " could not be started.",
     "voiceFailure.samplesNotPrepared": "Not every recording could be prepared.",
     "voiceFailure.modeUnsupported": (gaps: { readonly workerMode: string }) => "Worker completed LoRA training with unsupported model mode: " + gaps.workerMode,

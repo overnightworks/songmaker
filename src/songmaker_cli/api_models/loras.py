@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from songmaker_cli.api_models.settings import AvailableModelResponse
+from songmaker_cli.api_models.songs import validate_model_mode
 from songmaker_cli.constants import LoraStatus
 from songmaker_cli.messages import Message, stored_sentence
 
@@ -21,6 +23,14 @@ class UserLoraSampleFromGenerationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     generation_id: str = Field(min_length=1)
+
+
+class UserLoraTrainRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model: str
+
+    _validate_model = field_validator("model")(validate_model_mode)
 
 
 class UserLoraSamplePatchRequest(BaseModel):
@@ -60,6 +70,7 @@ class UserLoraResponse(BaseModel):
     slug: str
     status: LoraStatus
     model_mode: str
+    training_model: str | None = None
     storage_path: str | None = None
     tensor_path: str | None = None
     training_job_id: str | None = None
@@ -71,7 +82,15 @@ class UserLoraResponse(BaseModel):
     samples: list[UserLoraSampleResponse] = Field(default_factory=list)
 
     @classmethod
-    def from_orm(cls, lora: UserLora) -> UserLoraResponse:
+    def from_orm(
+        cls, lora: UserLora, *, training_job_model: str | None = None,
+    ) -> UserLoraResponse:
+        """``training_job_model`` is the model the voice's last training job was asked for.
+
+        A voice whose adapter outlived its job's arguments was last trained for the model it
+        sings with; a voice never trained has no training model.
+        """
+        sung_model = None if lora.storage_path is None else lora.model_mode
         samples = sorted(lora.samples or [], key=lambda s: s.position)
         return cls(
             id=lora.id,
@@ -80,6 +99,7 @@ class UserLoraResponse(BaseModel):
             slug=lora.slug,
             status=lora.status,
             model_mode=lora.model_mode,
+            training_model=training_job_model or sung_model,
             storage_path=lora.storage_path,
             tensor_path=lora.tensor_path,
             training_job_id=lora.training_job_id,
@@ -110,6 +130,8 @@ class AdminUserLoraResponse(BaseModel):
 
 class UserLoraListResponse(BaseModel):
     loras: list[UserLoraResponse]
+    models: list[AvailableModelResponse]
+    """Every model a voice can be trained for, in the order a person picks from them."""
 
 
 class OwnPlayableTakeResponse(BaseModel):

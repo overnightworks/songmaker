@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from support.lora_api_world import (
     USER_A,
     USER_B,
@@ -20,6 +21,7 @@ from tandem import StoreError
 
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.constants import (
+    MODEL_AVAILABLE_MODES,
     USER_LORA_MAX_SAMPLES,
     USER_LORA_SAMPLE_MAX_BYTES,
     LoraStatus,
@@ -32,10 +34,15 @@ from songmaker_cli.db.models import (
     UserLoraSample,
 )
 from songmaker_cli.db.queries.loras import add_user_lora_sample, create_user_lora, update_user_lora
+from songmaker_cli.db.queries.settings import toggle_model
 from songmaker_cli.job_queue import JobQueue
 from songmaker_cli.job_types import JobStatus
 
 pytestmark = pytest.mark.integration
+
+
+def _train(client: TestClient, lora_id: str, model: str = "sft") -> Response:
+    return client.post(f"/api/loras/{lora_id}/train", json={"model": model})
 
 
 # ── Create ────────────────────────────────────────────────────────────
@@ -251,7 +258,7 @@ def test_cross_user_access_is_404(client_and_ctx: tuple[TestClient, AppContext])
 
     assert client_b.get(f"/api/loras/{lora_id}").status_code == 404
     assert client_b.delete(f"/api/loras/{lora_id}").status_code == 404
-    assert client_b.post(f"/api/loras/{lora_id}/train").status_code == 404
+    assert _train(client_b, lora_id).status_code == 404
     assert client_b.get("/api/loras").json()["loras"] == []
 
 
@@ -270,7 +277,7 @@ def test_admin_cannot_access_another_users_lora(
 
     assert admin.get(f"/api/loras/{lora_id}").status_code == 404
     assert admin.delete(f"/api/loras/{lora_id}").status_code == 404
-    assert admin.post(f"/api/loras/{lora_id}/train").status_code == 404
+    assert _train(admin, lora_id).status_code == 404
     assert admin.patch(
         f"/api/loras/{lora_id}/samples/{sample_id}", json={"caption": "x"},
     ).status_code == 404
@@ -1010,6 +1017,87 @@ def _seed_trainable_lora(ctx: AppContext) -> str:
         return lora.id
 
 
+@pytest.mark.parametrize(
+    "body",
+    [None, {}, {"model": None}, {"model": "no-such-model"}],
+    ids=["no-body", "missing-model", "null-model", "unknown-model"],
+)
+def test_train_refuses_a_missing_or_unknown_model_and_queues_nothing(
+    client_and_ctx: tuple[TestClient, AppContext], body: dict | None,
+) -> None:
+    client, ctx = client_and_ctx
+    lora_id = _seed_trainable_lora(ctx)
+
+    response = client.post(f"/api/loras/{lora_id}/train", json=body)
+
+    assert response.status_code == 422
+    with ctx.db() as session:
+        assert session.query(Job).count() == 0
+        assert session.get_one(UserLora, lora_id).status == LoraStatus.DRAFT
+
+
+@pytest.mark.parametrize("model", MODEL_AVAILABLE_MODES)
+def test_every_model_songmaker_offers_can_be_picked_for_a_training(
+    client_and_ctx: tuple[TestClient, AppContext], model: str,
+) -> None:
+    """Spec: REQ-MODEL-02 -- switched off or not, the picked model is the one queued."""
+    client, ctx = client_and_ctx
+    lora_id = _seed_trainable_lora(ctx)
+    with ctx.db() as session:
+        toggle_model(session, model, False)
+        session.commit()
+
+    response = _train(client, lora_id, model)
+
+    assert response.status_code == 200
+    assert response.json()["training_model"] == model
+    with ctx.db() as session:
+        job = session.query(Job).filter_by(id=response.json()["training_job_id"]).one()
+        assert job.payload.target_mode == model
+
+
+def test_the_voice_list_offers_every_model_in_order_and_says_which_are_on(
+    client_and_ctx: tuple[TestClient, AppContext],
+) -> None:
+    """Spec: REQ-MODEL-02 -- a switched-off model is offered like every other."""
+    client, ctx = client_and_ctx
+    with ctx.db() as session:
+        toggle_model(session, "xl-sft", False)
+        toggle_model(session, "turbo", True)
+        session.commit()
+
+    models = client.get("/api/loras").json()["models"]
+
+    assert [model["id"] for model in models] == list(MODEL_AVAILABLE_MODES)
+    switched_on = {model["id"]: model["is_active"] for model in models}
+    assert switched_on["turbo"] is True
+    assert switched_on["xl-sft"] is False
+
+
+def test_each_voice_names_the_model_of_its_last_training(
+    client_and_ctx: tuple[TestClient, AppContext],
+) -> None:
+    client, ctx = client_and_ctx
+    tried = _seed_trainable_lora(ctx)
+    assert _train(client, tried, "xl-base").status_code == 200
+    with ctx.db() as session:
+        never_trained = create_user_lora(session, USER_A, "New", "new").id
+        trained_before = create_user_lora(
+            session, USER_A, "Old", "old", model_mode="turbo",
+        ).id
+        update_user_lora(session, trained_before, storage_path="user_loras/a/old/lora")
+        session.commit()
+
+    listed = {row["id"]: row for row in client.get("/api/loras").json()["loras"]}
+
+    expected = {tried: "xl-base", never_trained: None, trained_before: "turbo"}
+    assert {lora_id: row["training_model"] for lora_id, row in listed.items()} == expected
+    assert {
+        lora_id: client.get(f"/api/loras/{lora_id}").json()["training_model"]
+        for lora_id in expected
+    } == expected
+
+
 def test_train_rejects_below_min_samples(
     client_and_ctx: tuple[TestClient, AppContext],
 ) -> None:
@@ -1021,7 +1109,7 @@ def test_train_rejects_below_min_samples(
         )
         session.commit()
 
-    resp = client.post(f"/api/loras/{lora_id}/train")
+    resp = _train(client, lora_id)
     assert resp.status_code == 422
 
 
@@ -1036,7 +1124,7 @@ def test_train_rejects_when_caption_or_lyrics_empty(
         add_user_lora_sample(session, lora_id, "a/3.wav", caption="", lyrics="l")
         session.commit()
 
-    resp = client.post(f"/api/loras/{lora_id}/train")
+    resp = _train(client, lora_id)
     assert resp.status_code == 422
 
 
@@ -1049,7 +1137,7 @@ def test_train_rejects_when_already_active(
         update_user_lora(session, lora_id, status=LoraStatus.TRAINING)
         session.commit()
 
-    resp = client.post(f"/api/loras/{lora_id}/train")
+    resp = _train(client, lora_id)
     assert resp.status_code == 409
 
 
@@ -1066,7 +1154,7 @@ def test_train_returns_named_training_queue_limit_error(
         ))
         session.commit()
 
-    response = client.post(f"/api/loras/{lora_id}/train")
+    response = _train(client, lora_id)
 
     assert response.status_code == 409
     assert response.json() == {
@@ -1086,7 +1174,7 @@ def test_train_rejects_when_soft_deleted(
         soft_delete_user_lora(session, lora_id)
         session.commit()
 
-    resp = client.post(f"/api/loras/{lora_id}/train")
+    resp = _train(client, lora_id)
     assert resp.status_code == 404
 
 
@@ -1098,7 +1186,7 @@ def test_train_happy_path_queues_wakes_and_audits(
 
     publish = AsyncMock()
     with patch.object(ctx.wake_channel, "publish", publish):
-        resp = client.post(f"/api/loras/{lora_id}/train")
+        resp = _train(client, lora_id)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -1128,7 +1216,7 @@ def test_a_voice_is_queued_for_training_though_its_wake_cannot_be_sent(
 
     refused = AsyncMock(side_effect=StoreError("redis down", outage=True))
     with patch.object(ctx.wake_channel, "publish", refused):
-        resp = client.post(f"/api/loras/{lora_id}/train")
+        resp = _train(client, lora_id)
 
     assert (resp.status_code, resp.json()["status"]) == (200, LoraStatus.QUEUED)
     with ctx.db() as session:
@@ -1137,5 +1225,5 @@ def test_a_voice_is_queued_for_training_though_its_wake_cannot_be_sent(
 
 
 def test_train_missing_lora_404(client_a: TestClient) -> None:
-    resp = client_a.post("/api/loras/missing/train")
+    resp = _train(client_a, "missing")
     assert resp.status_code == 404

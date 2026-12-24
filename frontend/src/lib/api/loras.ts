@@ -10,10 +10,9 @@ import { apiFetch } from './fetch';
 
 const SAMPLE_UPLOAD_TIMEOUT_MS = 120_000;
 
-export async function listLoras(includeDeleted: boolean = false): Promise<UserLoraItem[]> {
+export async function listLoras(includeDeleted: boolean = false): Promise<UserLoraListResponse> {
 	const qs = includeDeleted ? '?include_deleted=true' : '';
-	const result = await apiFetch<UserLoraListResponse>(`/api/loras${qs}`);
-	return result.loras;
+	return apiFetch<UserLoraListResponse>(`/api/loras${qs}`);
 }
 
 export async function getLora(loraId: string): Promise<UserLoraItem> {
@@ -94,6 +93,10 @@ export async function deleteLoraSample(loraId: string, sampleId: string): Promis
 	});
 }
 
-export async function trainLora(loraId: string): Promise<UserLoraItem> {
-	return apiFetch<UserLoraItem>(`/api/loras/${loraId}/train`, { method: 'POST' });
+export async function trainLora(loraId: string, model: string): Promise<UserLoraItem> {
+	return apiFetch<UserLoraItem>(`/api/loras/${loraId}/train`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ model })
+	});
 }

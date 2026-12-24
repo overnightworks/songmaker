@@ -11,7 +11,6 @@ import {
 	seedVoiceAdapterComparisonSong,
 	seedVoiceDrafts,
 	seedVoiceTake,
-	setVoiceProofModelMode,
 	VOICES_OCCUPANCY_PROMPT,
 	type QueuedJob
 } from './seed';
@@ -28,6 +27,8 @@ test.skip(
 interface VoiceState {
 	id: string;
 	status: string;
+	model_mode: string;
+	training_model: string | null;
 	storage_path: string | null;
 	training_job_id: string | null;
 	error: string | null;
@@ -171,6 +172,43 @@ async function waitForReadyVoice(request: APIRequestContext, voiceId: string): P
 		.toBe('ready');
 }
 
+function modelSelect(voice: Locator): Locator {
+	return voice.getByRole('combobox', { name: words['recipe.model'], exact: true });
+}
+
+async function trainVoice(voice: Locator, model: string): Promise<void> {
+	await modelSelect(voice).selectOption(model);
+	await voice.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true }).click();
+}
+
+/** Asks to train a finished voice again and returns the question the card puts first. */
+async function askToTrainAgain(voice: Locator, model: string): Promise<Locator> {
+	await modelSelect(voice).selectOption(model);
+	await voice.getByRole('button', { name: words['voiceDetail.trainAgain'], exact: true }).click();
+	const question = voice.page().getByRole('dialog', { name: words['voiceDetail.retrainTitle'] });
+	await expect(question).toBeVisible();
+	return question;
+}
+
+async function answerRetrain(question: Locator, answer: string): Promise<void> {
+	await question.getByRole('button', { name: answer, exact: true }).click();
+	await expect(question).toBeHidden();
+}
+
+// A viewport capture: capturing a tall element resizes the desktop viewport, which remounts the page.
+async function keepScreenshot(name: string, focus: Locator): Promise<void> {
+	await focus.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	await focus.page().screenshot({ path: test.info().outputPath(`${name}.png`) });
+}
+
+async function readVoiceModels(
+	api: APIRequestContext
+): Promise<{ id: string; is_active: boolean }[]> {
+	const response = await api.get('/api/loras');
+	expect(response.ok(), `GET voices failed: ${await response.text()}`).toBeTruthy();
+	return ((await response.json()) as { models: { id: string; is_active: boolean }[] }).models;
+}
+
 async function expandVoice(voice: Locator): Promise<void> {
 	const row = voice.locator('.lora-row');
 	if ((await row.getAttribute('aria-expanded')) === 'false') await row.click();
@@ -191,7 +229,7 @@ async function openAdminVoices(page: Page): Promise<Locator> {
 	return section;
 }
 
-test('the Voices override proves create, mode binding, adapter effect, a failed retraining, deletion, waiting, progress, ready, failed, limits and admin visibility at desktop and 375px', async ({
+test('the Voices override proves create, the choice of a model, mode binding, adapter effect, a failed retraining, deletion, waiting, progress, ready, failed, limits and admin visibility at desktop and 375px', async ({
 	page,
 	request,
 	isMobile
@@ -222,7 +260,33 @@ test('the Voices override proves create, mode binding, adapter effect, a failed 
 		await expect
 			.poll(() => readJob(request, generateJob.id).then((job) => job.status))
 			.toBe('running');
-		await voice.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true }).click();
+		const model = modelSelect(voice);
+		const trainButton = voice.getByRole('button', {
+			name: words['voiceDetail.trainVoice'],
+			exact: true
+		});
+		const offered = await readVoiceModels(request);
+		await expect(model.locator('option')).toHaveText([
+			words['voiceDetail.modelChoose'],
+			...offered.map(({ id }) => id.toUpperCase())
+		]);
+		await expect(model).toHaveValue('');
+		await expect(voice.getByText(words['voiceDetail.modelConsequence'])).toBeVisible();
+		await expect(trainButton).toBeDisabled();
+		await keepScreenshot('voice-nothing-chosen', trainButton);
+		const switchedOff = offered.find((candidate) => !candidate.is_active);
+		if (!switchedOff) throw new Error('The stack has no model that is switched off');
+		const offLine = words['voiceDetail.modelOff']({ model: switchedOff.id.toUpperCase() });
+		await model.selectOption(switchedOff.id);
+		await expect(voice.getByText(offLine)).toBeVisible();
+		await expect(trainButton).toBeEnabled();
+		await keepScreenshot('voice-switched-off-model', trainButton);
+		await model.selectOption('sft');
+		await expect(voice.getByText(offLine)).toBeHidden();
+		await trainButton.click();
+		await expect(model).toBeDisabled();
+		await expect(model).toHaveValue('sft');
+		await keepScreenshot('voice-training-locked', model);
 		await expect(voice.getByText(words['voiceDetail.waiting'], { exact: true })).toBeVisible({
 			timeout: 15_000
 		});
@@ -247,17 +311,26 @@ test('the Voices override proves create, mode binding, adapter effect, a failed 
 		const foreignVoice = await createVoice(page, foreignVoiceName);
 		voiceIds.push(foreignVoice.id);
 		await addThreeSamples(foreignVoice.card, source.songTitle);
-		await foreignVoice.card
-			.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
-			.click();
+		await trainVoice(foreignVoice.card, 'turbo');
 		await waitForReadyVoice(request, foreignVoice.id);
-		await setVoiceProofModelMode(foreignVoice.id, 'turbo');
 		await page.goto('/settings/voices');
 		const foreignVoiceCard = page.locator('.lora-card').filter({ hasText: foreignVoiceName });
 		await expect(
 			foreignVoiceCard.getByText(words['voicesPage.statusReady'], { exact: true })
 		).toBeVisible();
 		await expect(foreignVoiceCard.locator('.model-mode')).toHaveText('turbo');
+		await expandVoice(foreignVoiceCard);
+		await expect(modelSelect(foreignVoiceCard)).toHaveValue('turbo');
+		const otherModel = await askToTrainAgain(foreignVoiceCard, 'xl-turbo');
+		await expect(otherModel).toContainText(
+			words['voiceDetail.retrainOtherModel']({ model: 'XL-TURBO', previous: 'TURBO' })
+		);
+		await keepScreenshot('voice-retrain-question', otherModel);
+		await answerRetrain(otherModel, words['voiceDetail.trainAgain']);
+		await expect(foreignVoiceCard.locator('.model-mode')).toHaveText('xl-turbo', {
+			timeout: 40_000
+		});
+		await expect(modelSelect(foreignVoiceCard)).toHaveValue('xl-turbo');
 
 		const adapterSong = await seedVoiceAdapterComparisonSong(request, createdVoice.id);
 		const baselineSong = await seedVoiceAdapterComparisonSong(request, null);
@@ -290,20 +363,32 @@ test('the Voices override proves create, mode binding, adapter effect, a failed 
 		const retrainedCard = page.locator('.lora-card').filter({ hasText: voiceName });
 		await expandVoice(retrainedCard);
 		await addUploadedSample(retrainedCard, FAILED_TRAINING_CAPTION, 'failed e2e lyrics', 4);
-		await retrainedCard
-			.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
-			.click();
-		const noMemory = words['voiceFailure.gpuOutOfMemory']({ model: 'SFT' });
+		await expect(modelSelect(retrainedCard)).toHaveValue('sft');
+		const sameModel = await askToTrainAgain(retrainedCard, 'sft');
+		await expect(sameModel).toContainText(words['voiceDetail.retrainSameModel']);
+		await answerRetrain(sameModel, words['dialog.cancel']);
+		expect(await readVoice(request, createdVoice.id)).toMatchObject({
+			status: 'ready',
+			training_job_id: readyVoice.training_job_id
+		});
+		const tooLarge = await askToTrainAgain(retrainedCard, 'xl-base');
+		await answerRetrain(tooLarge, words['voiceDetail.trainAgain']);
+		const noMemory = words['voiceFailure.gpuOutOfMemory']({ model: 'XL-BASE' });
 		await expect(retrainedCard).toContainText(noMemory, { timeout: 40_000 });
 		await page.reload();
 		await expandVoice(retrainedCard);
 		await expect(retrainedCard).toContainText(noMemory);
+		await expect(modelSelect(retrainedCard)).toHaveValue('xl-base');
+		await expect(modelSelect(retrainedCard)).toBeEnabled();
+		await expect(retrainedCard.locator('.model-mode')).toHaveText('sft');
+		await keepScreenshot('voice-failed-retraining', modelSelect(retrainedCard));
 		await expect(
 			retrainedCard.getByText(words['voicesPage.statusReady'], { exact: true })
 		).toBeVisible();
 		const keptState = await readVoice(request, createdVoice.id);
 		expect(keptState.status).toBe('ready');
 		expect(keptState.storage_path).toBe(readyVoice.storage_path);
+		expect(keptState).toMatchObject({ model_mode: 'sft', training_model: 'xl-base' });
 		expect((await readJob(request, trainingJobId(keptState))).status).toBe('failed');
 
 		await page.goto(`/album/${adapterSong.albumId}/${adapterSong.songSlug}`);
@@ -331,7 +416,7 @@ test('the Voices override proves create, mode binding, adapter effect, a failed 
 		const foreignVoiceOption = options.getByRole('option', { name: new RegExp(foreignVoiceName) });
 		await expect(matchingVoice).toContainText('sft');
 		await expect(matchingVoice).toBeEnabled();
-		await expect(foreignVoiceOption).toContainText('turbo');
+		await expect(foreignVoiceOption).toContainText('xl-turbo');
 		await expect(foreignVoiceOption).toContainText(words['voicePicker.stateNotForModel']);
 		await expect(foreignVoiceOption).toBeDisabled();
 
@@ -391,15 +476,16 @@ test('the Voices override proves create, mode binding, adapter effect, a failed 
 		const failedVoice = await createVoice(page, failedVoiceName);
 		voiceIds.push(failedVoice.id);
 		await addThreeSamples(failedVoice.card, source.songTitle, true);
-		await failedVoice.card
-			.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
-			.click();
+		await trainVoice(failedVoice.card, 'xl-sft');
 		await expect(
 			failedVoice.card.getByText(words['voiceDetail.trainingFailed'], { exact: true })
 		).toBeVisible({
 			timeout: 15_000
 		});
-		await expect(failedVoice.card).toContainText(noMemory);
+		await expect(failedVoice.card).toContainText(
+			words['voiceFailure.gpuOutOfMemory']({ model: 'XL-SFT' })
+		);
+		await expect(modelSelect(failedVoice.card)).toHaveValue('xl-sft');
 		const failedState = await readVoice(request, failedVoice.id);
 		expect(failedState.status).toBe('failed');
 		expect(failedState.error_message?.key).toBe('voiceFailure.gpuOutOfMemory');
@@ -421,13 +507,9 @@ test('the Voices override proves create, mode binding, adapter effect, a failed 
 			.poll(() => readJob(request, queueBlockingGenerate.id).then((job) => job.status))
 			.toBe('running');
 		await expandVoice(queuedVoiceOne.card);
-		await queuedVoiceOne.card
-			.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
-			.click();
+		await trainVoice(queuedVoiceOne.card, 'sft');
 		await expandVoice(queuedVoiceTwo.card);
-		await queuedVoiceTwo.card
-			.getByRole('button', { name: words['voiceDetail.trainVoice'], exact: true })
-			.click();
+		await trainVoice(queuedVoiceTwo.card, 'sft');
 		await expect(
 			queuedVoiceTwo.card.getByText(words['voiceDetail.waiting'], { exact: true })
 		).toBeVisible({

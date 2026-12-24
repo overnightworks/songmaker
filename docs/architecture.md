@@ -639,7 +639,8 @@ reconciliation asks it: a finished training's recovered adapter makes the voice 
 surviving adapter the row already names keeps the voice ready with its old adapter and model under
 the training's failure message, any other voice fails, and a store that cannot answer leaves the
 voice for the next tick. A failed training's own job applies the same rule
-(`previous_adapter_survived`).
+(`previous_adapter_survived`), and one that failed after its new adapter was in place makes the
+voice ready with that adapter under its model's name.
 
 Escape and Back close the same thing (#1182): the topmost open layer — a
 menu, picker, sheet, dialog, full Now Playing, the album

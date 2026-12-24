@@ -284,7 +284,7 @@ _UNMARKED_ROUTES = [
     ("POST", "/api/generations/bulk-delete", {"generation_ids": ["take-alices"]}),
     ("DELETE", "/api/generations/take-alices", None),
     ("POST", "/api/albums/album-alices/share", None),
-    ("POST", "/api/loras/lora-alices/train", None),
+    ("POST", "/api/loras/lora-alices/train", {"model": "sft"}),
     ("DELETE", "/api/playlists/any", None),
     ("GET", "/api/admin/voices", None),
     ("GET", "/api/albums/album-alices/cover", None),

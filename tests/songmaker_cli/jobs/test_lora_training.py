@@ -721,6 +721,44 @@ def test_a_retraining_that_hands_over_no_weights_keeps_the_old_adapter(
         assert get_job(session, "job-1").status == JobStatus.FAILED
 
 
+@pytest.mark.parametrize(
+    "stays_away", [False, True], ids=["back-for-the-failure", "away-until-reconciled"],
+)
+def test_a_retrained_voice_whose_last_database_write_fails_names_its_new_adapters_model(
+    seeded, db_factory, session_commit_failure, stays_away: bool
+) -> None:
+    final_dir = give_the_voice_an_adapter(db_factory, seeded)
+    refused = {JobStatus.COMPLETED, JobStatus.FAILED} if stays_away else {JobStatus.COMPLETED}
+
+    with (
+        patch_worker_calls(str(final_dir.with_name("training_tmp"))),
+        session_commit_failure(
+            db_factory, when=lambda session: get_job(session, "job-1").status in refused,
+        ),
+        suppress(RuntimeError),
+    ):
+        _run(
+            run_lora_training_job(
+                "job-1", seeded["lora_id"], seeded["user_id"],
+                db_factory=db_factory, audio_dir=seeded["audio_dir"],
+                redis=MagicMock(), owner=an_owner("o1"),
+            )
+        )
+    if stays_away:
+        with db_factory() as session:
+            get_job(session, "job-1").status = JobStatus.FAILED
+            session.commit()
+    reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
+
+    assert (final_dir / "adapter_config.json").exists()
+    assert not (final_dir / "adapter.txt").exists()
+    with db_factory() as session:
+        lora = get_user_lora(session, seeded["lora_id"])
+        assert lora.status == LoraStatus.READY
+        assert lora.model_mode == "sft"
+        assert lora.error_message is None
+
+
 @pytest.mark.parametrize("swap_interrupted", [False, True], ids=["mid-training", "mid-swap"])
 def test_reconciliation_keeps_a_voice_that_sang_before_ready_and_says_the_retraining_failed(
     seeded, db_factory, swap_interrupted: bool

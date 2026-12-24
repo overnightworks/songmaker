@@ -10,9 +10,10 @@
 	import { cancelJob, fetchJob } from '#lib/api/jobs.ts';
 	import { addLoraSampleFromGeneration, listOwnPlayableTakes } from '#lib/api/loras.ts';
 	import { activeJobs, isActiveJobStatus, removeJob, trackJob } from '#lib/stores/jobs.ts';
-	import { refreshLora, trainLora, isLoraActive } from '#lib/stores/loras.ts';
+	import { refreshLora, trainLora, isLoraActive, voiceModels } from '#lib/stores/loras.ts';
 	import { addToast } from '#lib/stores/toast.ts';
 	import { Marked } from 'overnightworks-design';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import {
 		LORA_AUDIO_EXTENSIONS,
 		LORA_MAX_SAMPLES,
@@ -56,6 +57,8 @@
 	let cancelledTrainingJob = $state<JobItem | null>(null);
 	let fetchedTrainingJobId = $state<string | null>(null);
 	let trainingError = $state<string | null>(null);
+	let pickedModel = $state<string | null>(null);
+	let confirmingRetrain = $state(false);
 
 	const samples = $derived([...lora.samples].sort((a, b) => a.position - b.position));
 	const active = $derived(isLoraActive(lora.status));
@@ -75,8 +78,16 @@
 			? [pageText('voiceDetail.sampleTextsMissing')]
 			: [])
 	]);
+	const selectedModel = $derived(pickedModel ?? lora.training_model ?? '');
+	const selectedModelOff = $derived(
+		$voiceModels.some((model) => model.id === selectedModel && !model.is_active)
+	);
 	const canTrain = $derived(
-		!active && !deleted && sampleValidationProblems.length === 0 && !training
+		selectedModel !== '' &&
+			!active &&
+			!deleted &&
+			sampleValidationProblems.length === 0 &&
+			!training
 	);
 	const trainingJob = $derived(
 		$activeJobs.find((entry) => entry.job.id === lora.training_job_id)?.job ?? null
@@ -94,6 +105,11 @@
 		if (!job?.train_epochs || job.current_epoch === null || job.current_epoch === undefined)
 			return 0;
 		return Math.min(100, Math.max(0, (job.current_epoch / job.train_epochs) * 100));
+	});
+
+	// A running training is for the model it was asked for, so it ends any pick made here before.
+	$effect(() => {
+		if (active) pickedModel = null;
 	});
 
 	$effect(() => {
@@ -224,11 +240,18 @@
 		}
 	}
 
+	// A finished voice loses the model it sings with, so it asks first.
+	function askOrStartTraining() {
+		if (lora.status === 'ready') confirmingRetrain = true;
+		else void startTraining();
+	}
+
 	async function startTraining() {
+		confirmingRetrain = false;
 		training = true;
 		trainingError = null;
 		try {
-			const updated = await trainLora(lora.id);
+			const updated = await trainLora(lora.id, selectedModel);
 			cancelledTrainingJob = null;
 			if (updated.training_job_id) {
 				fetchedTrainingJobId = updated.training_job_id;
@@ -483,12 +506,34 @@
 	{/if}
 
 	<section class="train-section">
-		<button class="train-btn" disabled={!canTrain} onclick={startTraining}>
+		<label class="field model-field">
+			<span class="field-label">{pageText('recipe.model')}</span>
+			<select
+				class="field-box"
+				value={selectedModel}
+				disabled={active || deleted || training}
+				onchange={(event) => (pickedModel = event.currentTarget.value)}
+			>
+				{#if !selectedModel}
+					<option value="">{pageText('voiceDetail.modelChoose')}</option>
+				{/if}
+				{#each $voiceModels as model (model.id)}
+					<option value={model.id}>{model.id.toUpperCase()}</option>
+				{/each}
+			</select>
+		</label>
+		<p class="model-consequence">{pageText('voiceDetail.modelConsequence')}</p>
+		{#if selectedModelOff}
+			<p class="model-off">
+				{pageText('voiceDetail.modelOff', { model: selectedModel.toUpperCase() })}
+			</p>
+		{/if}
+		<button class="train-btn" disabled={!canTrain} onclick={askOrStartTraining}>
 			{training
 				? pageText('voiceDetail.starting')
 				: lockedStatus
 					? pageText(ACTIVE_STATUS_KEYS[lockedStatus].button)
-					: lora.status === 'failed'
+					: lora.status === 'failed' || lora.status === 'ready'
 						? pageText('voiceDetail.trainAgain')
 						: pageText('voiceDetail.trainVoice')}
 		</button>
@@ -504,6 +549,22 @@
 		{/if}
 	</section>
 </div>
+
+{#if confirmingRetrain}
+	<ConfirmDialog
+		title={pageText('voiceDetail.retrainTitle')}
+		message={selectedModel === lora.model_mode
+			? pageText('voiceDetail.retrainSameModel')
+			: pageText('voiceDetail.retrainOtherModel', {
+					model: selectedModel.toUpperCase(),
+					previous: lora.model_mode.toUpperCase()
+				})}
+		confirmLabel={pageText('voiceDetail.trainAgain')}
+		destructive={true}
+		onconfirm={startTraining}
+		oncancel={() => (confirmingRetrain = false)}
+	/>
+{/if}
 
 <style>
 	.lora-detail {
@@ -906,6 +967,31 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.5rem;
+	}
+
+	.model-field {
+		align-self: flex-start;
+		width: min(100%, 20rem);
+	}
+
+	.model-field select:disabled {
+		opacity: 0.5;
+	}
+
+	.model-consequence,
+	.model-off {
+		margin: 0;
+		font-size: var(--label-font-size);
+	}
+
+	.model-consequence {
+		color: var(--text-muted);
+	}
+
+	.model-off {
+		padding-left: 0.6rem;
+		border-left: 3px solid var(--border);
+		color: var(--text);
 	}
 
 	.training-error {

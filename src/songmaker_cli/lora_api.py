@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.exc import IntegrityError
@@ -31,13 +32,15 @@ from songmaker_cli.api_models import (
     UserLoraSampleFromGenerationRequest,
     UserLoraSamplePatchRequest,
     UserLoraSampleResponse,
+    UserLoraTrainRequest,
 )
+from songmaker_cli.api_models.settings import AvailableModelResponse
 from songmaker_cli.app_context import AppContext, get_app_context, get_db_session
 from songmaker_cli.audio_paths import canonical_audio_path, lora_relative_root
 from songmaker_cli.auth_dependencies import get_current_user
 from songmaker_cli.constants import (
     LORA_ACTIVE_STATUSES,
-    MODEL_DEFAULT_MODE,
+    MODEL_AVAILABLE_MODES,
     USER_LORA_AUDIO_EXTENSIONS,
     USER_LORA_MAX_SAMPLES,
     USER_LORA_MIN_SAMPLES_FOR_TRAINING,
@@ -63,9 +66,11 @@ from songmaker_cli.db.queries.loras import (
     get_user_lora_sample,
     list_user_loras_for_user,
     soft_delete_user_lora,
+    training_job_models,
     update_user_lora,
     update_user_lora_sample,
 )
+from songmaker_cli.db.queries.settings import list_active_models
 from songmaker_cli.db.queries.sharing import is_playable_take
 from songmaker_cli.job_payloads import LoraTrainingPayload
 from songmaker_cli.job_queue import JobQueue, publish_queue_wake
@@ -73,6 +78,9 @@ from songmaker_cli.job_types import JobType
 from songmaker_cli.refusals import Refusal
 from songmaker_cli.settings import get_settings
 from songmaker_cli.stored_files import copy_take_file, delete_voice_sample_file, take_is_present
+
+if TYPE_CHECKING:
+    from songmaker_cli.db.models import UserLora
 
 router = APIRouter()
 
@@ -97,6 +105,23 @@ def _reject_if_active_or_deleted(lora) -> None:
         raise Refusal(409, "voiceRefusal.deleted")
     if lora.status in LORA_ACTIVE_STATUSES:
         raise Refusal(409, "voiceRefusal.modifyDuringTraining", status=lora.status)
+
+
+def _lora_responses(session: Session, loras: list[UserLora]) -> list[UserLoraResponse]:
+    models = training_job_models(session, loras)
+    return [
+        UserLoraResponse.from_orm(lora, training_job_model=models.get(lora.id))
+        for lora in loras
+    ]
+
+
+def _voice_models(session: Session) -> list[AvailableModelResponse]:
+    """Every offered model, switched on or not."""
+    switched_on = {model.id for model in list_active_models(session)}
+    return [
+        AvailableModelResponse(id=mode, is_active=mode in switched_on)
+        for mode in MODEL_AVAILABLE_MODES
+    ]
 
 
 _CREATE_LORA_DESCRIPTION = (
@@ -140,7 +165,8 @@ def api_create_lora(
 
 _LIST_LORAS_DESCRIPTION = (
     "List the person's own LoRAs with their status and samples; include_deleted also lists "
-    "removed ones."
+    "removed ones. models is what a voice can be trained for, switched on or off, not what "
+    "to generate with (list_models)."
 )
 
 
@@ -158,7 +184,7 @@ def api_list_loras(
         session, user.id, include_deleted=include_deleted,
     )
     return UserLoraListResponse(
-        loras=[UserLoraResponse.from_orm(lora) for lora in loras],
+        loras=_lora_responses(session, loras), models=_voice_models(session),
     )
 
 
@@ -196,8 +222,7 @@ def api_get_lora(
     session: Session = Depends(get_db_session),
 ) -> UserLoraResponse:
     lora = get_user_lora(session, lora_id, include_deleted_rows=True)
-    check_lora_access(lora, user)
-    return UserLoraResponse.from_orm(lora)
+    return _lora_responses(session, [check_lora_access(lora, user)])[0]
 
 
 @router.delete(
@@ -433,6 +458,7 @@ def api_delete_sample(
 )
 async def api_train_lora(
     lora_id: str,
+    data: UserLoraTrainRequest,
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
@@ -469,7 +495,7 @@ async def api_train_lora(
     job = create_job(
         session, JobType.LORA_TRAINING, user_id=user.id,
         payload=LoraTrainingPayload(
-            lora_id=lora_id, user_id=user.id, target_mode=MODEL_DEFAULT_MODE,
+            lora_id=lora_id, user_id=user.id, target_mode=data.model,
         ),
     )
     update_user_lora(
@@ -481,5 +507,5 @@ async def api_train_lora(
 
     await publish_queue_wake(ctx.wake_channel, JobQueue.MUSIC)
 
-    refreshed = get_user_lora(session, lora_id)
-    return UserLoraResponse.from_orm(refreshed)
+    refreshed = check_lora_access(get_user_lora(session, lora_id), user)
+    return _lora_responses(session, [refreshed])[0]

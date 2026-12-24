@@ -8,6 +8,7 @@ import { LORA_AUDIO_EXTENSIONS, LORA_MIN_SAMPLES_FOR_TRAINING } from '#lib/const
 import { formatList } from '#lib/utils/format.ts';
 import { words } from '#lib/words/en.ts';
 import { clearComponentStyles, injectComponentStyles } from '#lib/test-utils/component-styles.ts';
+import { reactiveProps } from '#lib/test-utils/reactive-props.svelte.ts';
 
 function refused(status: number, path: string, refusal: Message) {
 	return new ApiError(status, 'Sentence of the server', path, null, '', null, null, refusal);
@@ -59,7 +60,11 @@ vi.mock('#lib/api/loras.ts', () => ({
 	addLoraSampleFromGeneration: (...args: unknown[]) => addLoraSampleFromGeneration(...args)
 }));
 
-vi.mock('#lib/stores/loras.ts', () => ({
+vi.mock('#lib/stores/loras.ts', async () => ({
+	voiceModels: (await import('svelte/store')).writable([
+		{ id: 'sft', is_active: true },
+		{ id: 'xl-turbo', is_active: false }
+	]),
 	refreshLora: (...args: unknown[]) => refreshLora(...args),
 	trainLora: (...args: unknown[]) => trainLora(...args),
 	isLoraActive: (status: string) =>
@@ -135,12 +140,16 @@ function job(overrides: Record<string, unknown> = {}) {
 	};
 }
 
-async function render(loraItem = lora()): Promise<HTMLElement> {
+async function renderProps(props: { lora: UserLoraItem }): Promise<HTMLElement> {
 	const target = document.createElement('div');
 	document.body.append(target);
-	mounted = mount(LoraDetail, { target, props: { lora: loraItem } });
+	mounted = mount(LoraDetail, { target, props });
 	await tick();
 	return target;
+}
+
+function render(loraItem = lora()): Promise<HTMLElement> {
+	return renderProps({ lora: loraItem });
 }
 
 beforeEach(() => {
@@ -458,6 +467,48 @@ describe('LoraDetail', () => {
 		report.mockRestore();
 	});
 
+	it('waits for a model choice before a new voice can be trained', async () => {
+		trainLora.mockResolvedValueOnce(lora({ status: 'queued' }));
+		const target = await render(
+			lora({
+				samples: [
+					sample('s1', 'one', 'one', 0),
+					sample('s2', 'two', 'two', 1),
+					sample('s3', 'three', 'three', 2)
+				]
+			})
+		);
+		const train = target.querySelector<HTMLButtonElement>('.train-btn');
+		const model = target.querySelector<HTMLSelectElement>('select');
+		if (!train || !model) throw new Error('Expected the model select and the train button');
+		expect(train.disabled).toBe(true);
+
+		model.value = 'xl-turbo';
+		model.dispatchEvent(new Event('change', { bubbles: true }));
+		await tick();
+		train.click();
+
+		await vi.waitFor(() => expect(trainLora).toHaveBeenCalledWith('l1', 'xl-turbo'));
+	});
+
+	it('drops an unsent model pick once a training runs and keeps the model tried last', async () => {
+		const failed = lora({ status: 'failed', training_model: 'sft' });
+		const props = reactiveProps({ lora: failed });
+		const target = await renderProps(props);
+		const model = target.querySelector<HTMLSelectElement>('select');
+		if (!model) throw new Error('Expected the model select');
+		model.value = 'xl-turbo';
+		model.dispatchEvent(new Event('change', { bubbles: true }));
+		await tick();
+
+		props.lora = lora({ status: 'training', training_model: 'sft' });
+		await tick();
+		props.lora = failed;
+		await tick();
+
+		expect(model.value).toBe('sft');
+	});
+
 	it('wraps the complete queue-limit sentence without truncation in a 375 px container', async () => {
 		const sentence = words['voiceRefusal.trainingQueueFull']({ waiting: '2' });
 		trainLora.mockRejectedValueOnce(
@@ -469,6 +520,7 @@ describe('LoraDetail', () => {
 		const target = await render(
 			lora({
 				status: 'failed',
+				training_model: 'sft',
 				error_message: {
 					key: 'voiceFailure.recorded',
 					values: { cause: 'The worker restarted before epoch 31 could finish.' }

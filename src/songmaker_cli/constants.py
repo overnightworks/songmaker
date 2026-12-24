@@ -43,13 +43,14 @@ ROOT_STATIC_PATHS: Final[frozenset[str]] = frozenset(
     root_file.path for root_file in ROOT_STATIC_FILES
 )
 
-MODEL_AVAILABLE_MODES: Final[frozenset[str]] = frozenset({
+# In the order a person picks a model from them.
+MODEL_AVAILABLE_MODES: Final[tuple[str, ...]] = (
     "turbo",
     "sft",
     "xl-turbo",
     "xl-sft",
     "xl-base",
-})
+)
 MODEL_DEFAULT_MODE: Final[str] = "sft"
 
 GENERATION_ETA_MIN_PROGRESS: Final[float] = 0.05

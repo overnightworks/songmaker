@@ -47,6 +47,7 @@ from songmaker_cli.api_models.loras import (
     UserLoraSampleFromGenerationRequest,
     UserLoraSamplePatchRequest,
     UserLoraSampleResponse,
+    UserLoraTrainRequest,
 )
 from songmaker_cli.api_models.playlists import (
     AddAlbumToPlaylistRequest,
@@ -345,6 +346,7 @@ __all__ = [
     "UserLoraSampleFromGenerationRequest",
     "UserLoraSamplePatchRequest",
     "UserLoraSampleResponse",
+    "UserLoraTrainRequest",
     "VALID_SCORER_NAMES",
     "VersionResponse",
     "WorkerEphemeralState",
