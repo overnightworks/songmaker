@@ -1074,7 +1074,7 @@ Trust, tokens and the network: [Security](security.md#cover-picture-through-the-
 
 | Package | Purpose |
 |---------|---------|
-| `songmaker_acestep_engine` | HTTP client for the ACE-Step server (generate, poll, model info) |
+| `songmaker_acestep_engine` | HTTP client for the ACE-Step server (generate, poll, model info); the Redis key names and the `gpu` lock family the worker and the web share |
 | `songmaker_audio_engine` | Mastering chain (multiband compression, stereo widening, LUFS normalization, MP3 encoding), WAV I/O |
 
 ### The auth library (`webauth`, external)
