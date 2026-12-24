@@ -31,7 +31,7 @@ def _failed_voice(error_message: Message | None) -> UserLora:
         ),
         pytest.param(
             message["voiceFailure.modeMismatch"](workerMode="'sft'", requestedMode="'turbo'"),
-            "Worker completed LoRA training with model mode 'sft', expected 'turbo'",
+            "The training used 'sft' instead of 'turbo'. Train the voice again.",
             id="mode-mismatch",
         ),
         pytest.param(

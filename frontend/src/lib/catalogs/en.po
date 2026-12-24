@@ -2184,7 +2184,7 @@ msgid "{field}: Back to the model's default"
 msgstr ""
 
 msgctxt "voiceRefusal.deleted"
-msgid "LoRA is deleted"
+msgid "This voice has been deleted."
 msgstr ""
 
 msgctxt "voiceRefusal.modifyDuringTraining"
@@ -2200,7 +2200,7 @@ msgid "This voice is already in training."
 msgstr ""
 
 msgctxt "voiceRefusal.notReady"
-msgid "LoRA is not ready (status={status})"
+msgid "This voice is not ready to sing. Check its training under My Voices, or choose another voice."
 msgstr ""
 
 msgctxt "voiceRefusal.nameRequired"
@@ -2212,11 +2212,11 @@ msgid "Could not create voice\nYou have reached the limit of {limit} voices. Del
 msgstr ""
 
 msgctxt "voiceRefusal.slugConflict"
-msgid "LoRA slug conflict for '{name}'"
+msgid "Could not create voice\nTry again, or use a name other than “{name}”."
 msgstr ""
 
 msgctxt "voiceRefusal.sampleLimit"
-msgid "LoRA already has the maximum of {maximum} samples"
+msgid "This voice already has the maximum of {maximum} samples. Remove one to add another."
 msgstr ""
 
 msgctxt "voiceRefusal.captionRequired"
@@ -4306,11 +4306,11 @@ msgid "Audio file not found"
 msgstr ""
 
 msgctxt "voiceRefusal.notFound"
-msgid "LoRA not found"
+msgid "Voice not found"
 msgstr ""
 
 msgctxt "voiceRefusal.sampleNotFound"
-msgid "LoRA sample not found"
+msgid "Sample not found"
 msgstr ""
 
 msgctxt "conversationRefusal.notFound"
@@ -5114,7 +5114,7 @@ msgid "Generation failed"
 msgstr ""
 
 msgctxt "jobWait.voiceTraining"
-msgid "Waiting for LoRA training on this GPU."
+msgid "Waiting for a voice training to finish."
 msgstr ""
 
 msgctxt "jobWait.gpuStateUnsettled"
@@ -5262,11 +5262,11 @@ msgid "{problem}: {detail}"
 msgstr ""
 
 msgctxt "voiceFailure.notFound"
-msgid "LoRA not found"
+msgid "Voice not found"
 msgstr ""
 
 msgctxt "voiceFailure.deleted"
-msgid "LoRA is deleted"
+msgid "This voice has been deleted."
 msgstr ""
 
 msgctxt "voiceFailure.workerTrainingFailed"
@@ -5278,7 +5278,7 @@ msgid "Training crashed or was interrupted"
 msgstr ""
 
 msgctxt "voiceFailure.drainTimeout"
-msgid "Generation queue did not drain before LoRA training could start"
+msgid "The training could not start because the graphics card stayed busy. Try again later."
 msgstr ""
 
 msgctxt "voiceFailure.cancelled"
@@ -5298,11 +5298,11 @@ msgid "Not every recording could be prepared."
 msgstr ""
 
 msgctxt "voiceFailure.modeUnsupported"
-msgid "Worker completed LoRA training with unsupported model mode: {workerMode}"
+msgid "The training used a model that is not offered: {workerMode}. Train the voice again."
 msgstr ""
 
 msgctxt "voiceFailure.modeMismatch"
-msgid "Worker completed LoRA training with model mode {workerMode}, expected {requestedMode}"
+msgid "The training used {workerMode} instead of {requestedMode}. Train the voice again."
 msgstr ""
 
 msgctxt "voiceFailure.recorded"

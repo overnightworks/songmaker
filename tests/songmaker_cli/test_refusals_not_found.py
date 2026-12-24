@@ -313,7 +313,6 @@ def test_a_foreign_voice_answers_the_body_of_a_missing_one(
 
     assert foreign.status_code == missing.status_code == 404
     assert foreign.json() == missing.json() == refusal_body("voiceRefusal.notFound")
-    assert foreign.json()["detail"] == "LoRA not found"
 
 
 def test_a_generation_names_a_foreign_deleted_or_missing_voice_as_not_found(
@@ -353,7 +352,6 @@ def test_a_sample_the_person_cannot_reach_answers_the_body_of_a_missing_one(
 
     assert response.status_code == 404
     assert response.json() == refusal_body("voiceRefusal.sampleNotFound")
-    assert response.json()["detail"] == "LoRA sample not found"
 
 
 @pytest.mark.parametrize(

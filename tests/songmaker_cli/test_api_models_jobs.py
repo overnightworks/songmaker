@@ -56,7 +56,7 @@ def test_running_lora_training_estimate_follows_the_workers_epoch_reports(
     ("wait", "sentence"),
     [
         pytest.param(
-            message["jobWait.voiceTraining"](), "Waiting for LoRA training on this GPU.",
+            message["jobWait.voiceTraining"](), "Waiting for a voice training to finish.",
             id="voice-training",
         ),
         pytest.param(

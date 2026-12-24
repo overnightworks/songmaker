@@ -18,7 +18,7 @@ export const queued: Extract<GenerateState, { kind: 'queued' }> = {
 	kind: 'queued',
 	jobId: 'job1',
 	label: 'Queued #3',
-	reason: 'Waiting for LoRA training on this GPU.',
+	reason: 'Waiting for a voice training to finish.',
 	reconnecting: false,
 	offline: false
 };

@@ -37,7 +37,7 @@ from support.web_app import sign_in_as
 from songmaker_cli.agent.mcp import collect_route_tools
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES
 from songmaker_cli.db.models import Album, Generation, Job, Song
-from songmaker_cli.words import message
+from songmaker_cli.words import SOURCE_LANGUAGE, message, text
 
 pytestmark = pytest.mark.integration
 
@@ -351,7 +351,7 @@ def test_an_admins_agent_asking_for_another_persons_lora_gets_not_found_and_noth
     reply = world.call("get_lora", {"lora_id": "lora-bobs"}, groups=groups)
 
     assert reply.is_error
-    assert "LoRA not found" in reply.text
+    assert text(SOURCE_LANGUAGE, "voiceRefusal.notFound") in reply.text
     assert "bobs" not in reply.text.replace("lora-bobs", "")
 
 
