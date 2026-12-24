@@ -338,15 +338,12 @@ def _is_token_literal(node: ast.Dict) -> bool:
 
 def _built_tokens(tree: ast.Module) -> Iterator[tuple[int, str]]:
     """Each place that gets a token without `message[...]`, with its line."""
-    message_of = function_bindings(tree, WORDS_NAME, MESSAGE_OF_NAME)
     message_type = function_bindings(tree, WORDS_NAME, MESSAGE_TYPE_NAME)
-    words_module = f"{PACKAGE_MODULE}.{WORDS_NAME}"
     for node in ast.walk(tree):
         if (
             isinstance(node, ast.ImportFrom)
-            and _imported_module(node) == words_module
             and any(alias.name == MESSAGE_OF_NAME for alias in node.names)
-        ) or (isinstance(node, ast.Attribute) and message_of.is_reference(node)):
+        ) or (isinstance(node, ast.Attribute) and node.attr == MESSAGE_OF_NAME):
             yield node.lineno, f"{MESSAGE_OF_NAME} takes a key the list of stored keys cannot see"
         elif isinstance(node, ast.Call) and message_type.is_call(node):
             yield node.lineno, f"{MESSAGE_TYPE_NAME}(...) builds a token nothing checks"

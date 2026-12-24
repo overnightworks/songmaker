@@ -111,7 +111,7 @@ def test_a_wrong_key_or_wrong_gaps_raise_on_write_and_store_nothing(pg_factory, 
         assert session.query(Job).count() == 0
 
 
-def test_reading_an_unknown_key_only_checks_the_shape(pg_factory):
+def test_a_row_with_an_unknown_key_loads_with_its_key_and_values(pg_factory):
     with pg_factory() as session:
         _insert_job_with_retired_key(session, "old")
         session.commit()
