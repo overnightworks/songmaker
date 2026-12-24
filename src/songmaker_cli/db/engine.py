@@ -26,6 +26,8 @@ install_soft_delete_filter()
 log = logging.getLogger(__name__)
 
 MIGRATIONS_DIR = str(Path(__file__).parent / "migrations")
+# The session-level advisory lock that serialises migrations.
+MIGRATION_LOCK_ID = 7_301_489_201
 
 DATABASE_NOT_AT_HEAD_MESSAGE = (
     "The database is at revision {stored}, not at head {head}. The migrate init container "

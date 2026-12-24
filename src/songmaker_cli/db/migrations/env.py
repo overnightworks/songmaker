@@ -14,6 +14,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool, text
 
 from songmaker_cli.db.database_url import database_url_from_environment
+from songmaker_cli.db.engine import MIGRATION_LOCK_ID
 from songmaker_cli.db.migration_logging import configure_migration_logging
 from songmaker_cli.db.models import Base
 
@@ -49,9 +50,6 @@ def run_migrations_offline() -> None:
     )
     with context.begin_transaction():
         context.run_migrations()
-
-
-MIGRATION_LOCK_ID = 7_301_489_201
 
 
 def run_migrations_online() -> None:
