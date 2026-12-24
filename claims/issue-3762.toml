@@ -1,8 +1,0 @@
-claim_id = "78e6e118d2d2438286c63a5c0eb9fd9e"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
-role = "builder"
-base = "66c6c57b480f788e6d3a537ae6a1bb768564e88b"
-branch = "claude/issue-3762-one-owner-builds-the-internal-worker-add"
-scope = ["docs/security.md", "docs/testing.md", "quality/baseline.toml", "quality/config.toml", "src/songmaker_acestep_engine/client.py", "src/songmaker_acestep_engine/http_transport.py", "src/songmaker_acestep_engine/training_client.py", "src/songmaker_acestep_worker/subprocess_runner.py", "src/songmaker_cli/admin_api.py", "src/songmaker_cli/jobs/model_lifecycle.py", "src/songmaker_cli/scheduler.py", "tests/songmaker_acestep_engine/test_training_client.py", "tests/songmaker_cli/test_scheduler.py"]
-opened_commit = "331d13e123e3fc6100ea862812ef3da436c97095"
-whole_reason = "One owner and its one exemption replace six markers together; split, either the markers or an unexplained exemption would stand."
