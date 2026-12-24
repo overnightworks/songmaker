@@ -120,7 +120,7 @@ def test_start_lokr_dumps_config(tmp_path: Path) -> None:
             LoraTrainingConfig(tensor_dir=str(tmp_path / "t"), output_dir=str(tmp_path / "o")),
         )
     assert isinstance(handle, TrainingStartedHandle)
-    assert "start_lokr" in captured["url"]
+    assert captured["url"] == "http://localhost:8001/v1/training/start_lokr"
     assert captured["payload"]["tensor_dir"] == str(tmp_path / "t")
     assert captured["payload"]["output_dir"] == str(tmp_path / "o")
     assert captured["payload"]["learning_rate"] == 0.03
