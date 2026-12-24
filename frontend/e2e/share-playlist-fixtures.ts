@@ -12,6 +12,9 @@ export const PLAYLIST_URL = `${BASE_URL}/share/playlist/${PLAYLIST_SLUG}`;
 export const songTitle = (position: number) => `Journey ${position}`;
 export const albumTitle = (position: number) => `E2E Member Album ${position}`;
 export const songLyrics = (position: number) => `Words from journey ${position}`;
+const audioFile = (position: number) => `${PLAYLIST_API}/audio/${position}.mp3`;
+export const audioFiles = (count: number) =>
+	Array.from({ length: count }, (_, index) => audioFile(index + 1));
 export const coverOf = (position: number): AlbumCoverUrls => ({
 	card: `${PLAYLIST_API}/album-covers/${position}?variant=card`,
 	detail: `${PLAYLIST_API}/album-covers/${position}?variant=detail`
@@ -38,7 +41,7 @@ export function playlistPayload(count = 3): SharedPlaylistPayload {
 			artist: 'E2E Ensemble',
 			generation_number: 1,
 			generation_id: `take-${i + 1}`,
-			audio_url: `${PLAYLIST_API}/audio/${i + 1}.mp3`,
+			audio_url: audioFile(i + 1),
 			audio_duration: 120,
 			lyrics: songLyrics(i + 1),
 			whisper_cues: null,
