@@ -1,0 +1,8 @@
+claim_id = "bc1c002e77be4fc58549313099ea31e8"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "4b293e3bf66ab8151c1b4758d9c9a4da5718267c"
+branch = "claude/issue-3925-a-voice-is-free-as-soon-as-its-training"
+scope = ["docs/acestep.md", "docs/architecture.md", "src/songmaker_cli/db/models.py", "src/songmaker_cli/db/queries/loras.py", "src/songmaker_cli/jobs/lora_training.py", "src/songmaker_cli/jobs_api.py", "tests/songmaker_cli/jobs/test_lora_training.py", "tests/songmaker_cli/jobs/test_lora_training_cancel_postgres.py", "tests/songmaker_cli/jobs/test_lora_training_given_up.py", "tests/songmaker_cli/test_lifecycle_reconciliation.py", "tests/support/fake_training_worker.py", "tests/support/lora_training_world.py"]
+opened_commit = "64ba27534f94027d765538db8ad433c5c76c0f04"
+whole_reason = "Who ends a cancelled training's voice is one decision; freeing it from one path only would leave the others waiting for the reaper."
