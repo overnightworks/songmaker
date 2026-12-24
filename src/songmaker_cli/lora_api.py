@@ -165,7 +165,8 @@ def api_create_lora(
 
 _LIST_LORAS_DESCRIPTION = (
     "List the person's own LoRAs with their status and samples; include_deleted also lists "
-    "removed ones."
+    "removed ones. models is what a voice can be trained for, switched on or off, not what "
+    "to generate with (list_models)."
 )
 
 
