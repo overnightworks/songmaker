@@ -1,0 +1,8 @@
+claim_id = "702d5465b18c48b9aa6795253b8ce3c5"
+agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+role = "builder"
+base = "9956cf40ae8daf435baa1efd3713e40a9bee9980"
+branch = "claude/issue-3824-finding-8b-the-gpu-hold-key-and-lock-fam"
+scope = ["docs/acestep.md", "docs/architecture.md", "quality/baseline.toml", "src/songmaker_acestep_engine", "src/songmaker_acestep_worker/heartbeat.py", "src/songmaker_acestep_worker/lm_failure.py", "src/songmaker_acestep_worker/wrapper.py", "src/songmaker_cli/acestep_state.py", "src/songmaker_cli/admin_api.py", "src/songmaker_cli/health_api.py", "src/songmaker_cli/jobs/generation_wait.py", "src/songmaker_cli/scheduler.py", "src/songmaker_cli/worker_liveness.py", "tests/songmaker_acestep_engine", "tests/songmaker_acestep_worker", "tests/songmaker_cli", "tests/support"]
+opened_commit = "18b7ea438445d5f0ccf830515aef17ad1cc2e9a0"
+whole_reason = "One move of a shared contract to its owner: about 11 production files and 30 test and support files change imports in the same commit, and splitting them would need a transitional re-export."
