@@ -38,6 +38,7 @@ from redis.asyncio import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_acestep_engine.constants import GPU_HELD_DETAIL, MODE_NOT_LOADED_DETAIL
+from songmaker_acestep_engine.http_transport import plain_http_base_url
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_acestep_engine.thread_handoff import acquire_in_thread
@@ -154,10 +155,6 @@ class FetchedGeneration(GenerationTaskResultDTO):
     audio_path: str
 
 
-def worker_base_url(host: str, port: int) -> str:
-    return f"http://{host}:{port}"  # NOSONAR(S5332) Compose network only.
-
-
 @dataclass
 class PickedWorker:
     """One job's view of a worker: its heartbeat at admission plus the loads this job made."""
@@ -170,7 +167,7 @@ class PickedWorker:
 
     @property
     def base_url(self) -> str:
-        return worker_base_url(self.host, self.port)
+        return plain_http_base_url(self.host, self.port)
 
     def record_loaded(self, mode: str) -> None:
         if mode not in self.loaded_modes:
@@ -275,7 +272,7 @@ def cancel_worker_training(db_factory: sessionmaker[Session], job_id: str) -> No
     """
     with db_factory() as session:
         worker_urls = {
-            worker.id: worker_base_url(worker.host, worker.port)
+            worker.id: plain_http_base_url(worker.host, worker.port)
             for worker in list_worker_identities(session)
         }
     task_segment = quote(job_id, safe="")

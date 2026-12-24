@@ -13,6 +13,7 @@ from redis.asyncio import Redis as AsyncRedis
 from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
 
+from songmaker_acestep_engine.http_transport import plain_http_base_url
 from songmaker_cli.acestep_state import (
     read_download_in_progress,
     read_queue_depth,
@@ -113,7 +114,7 @@ async def _post_to_worker(
 ) -> httpx.Response:
     async with httpx.AsyncClient(timeout=30) as client:
         return await client.post(
-            f"http://{host}:{port}{path}",  # NOSONAR(S5332) Compose network only.
+            f"{plain_http_base_url(host, port)}{path}",
             json=json_body,
             headers=worker_request_headers(),
         )
