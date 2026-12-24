@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
+from support.fake_training_worker import build_fake_worker_deps
 from support.lora_training_world import (
     HandedOverTraining,
     a_music_worker,
@@ -285,6 +286,33 @@ def test_a_cancel_of_a_running_training_gives_the_voice_back_once_it_has_stopped
             )
             _assert_the_cancel_gave_the_voice_back(pg_factory, seeded, job_id, trained_before)
             await _a_new_training_is_left_alone(training, seeded, pg_factory)
+
+    asyncio.run(proof())
+
+
+def test_a_cancelled_training_of_the_test_stacks_runner_ends_as_cancelled(
+    seeded, pg_factory, tmp_path, generation_worker_peer, caplog,
+) -> None:
+    job_id = queued_training_job(seeded, pg_factory)
+    ctx, client = web_of_the_person(seeded, pg_factory, tmp_path)
+
+    async def proof() -> None:
+        async with generation_worker_peer(db_factory=pg_factory) as peer:
+            training = HandedOverTraining(peer, job_id, ctx, client, caplog)
+            never_reports_on = build_fake_worker_deps(
+                replace(peer.settings, progress_pause_seconds=3600), redis=peer.redis,
+            ).train_lora_runner
+
+            async def train(*args, **kwargs) -> None:
+                # Runs once the runner waits, so the cancel reaches it inside its training.
+                asyncio.get_running_loop().call_soon(training.runs.set)
+                await never_reports_on(*args, **kwargs)
+
+            training.start(seeded, pg_factory, train)
+            await training.followed()
+            await training.cancel_as_the_person()
+            await training.ended()
+            await training.assert_the_card_is_free()
 
     asyncio.run(proof())
 
