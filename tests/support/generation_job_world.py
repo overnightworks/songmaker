@@ -17,7 +17,7 @@ from support.score_jobs import ScoringRedis
 from support.take_evidence_builder import an_evidence_record
 from support.web_app import hold_a_worker_lease, publish_worker_heartbeat
 
-from songmaker_cli.acestep_state import worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
 from songmaker_cli.db.models import AceStepWorker, Album, Generation, Job, Song, User, Version
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.workers import register_worker

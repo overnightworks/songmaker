@@ -20,6 +20,7 @@ from redis.exceptions import RedisError
 from sqlalchemy import text
 from webauth.config import installed_web_auth_config
 
+from songmaker_acestep_engine.worker_redis import read_queue_depth
 from songmaker_cli import acestep_state, redis_client, settings
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
 from songmaker_cli.api_models.health import HealthResponse, HealthSignals, HealthStatusResponse
@@ -357,7 +358,7 @@ async def metrics_endpoint(request: Request) -> PlainTextResponse:
         else:
             workers_online += 1
         loaded_counts[w.id] = len(state.get("loaded", []))
-        queue_depths[w.id] = await acestep_state.read_queue_depth(redis, w.id)
+        queue_depths[w.id] = await read_queue_depth(redis, w.id)
         if state.get("vram_used_gb") is not None:
             vram_used_gb[w.id] = state["vram_used_gb"]
         if state.get("vram_total_gb") is not None:

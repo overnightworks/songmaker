@@ -3,10 +3,6 @@
 Workers publish their loaded models, queue depth, and VRAM usage to Redis
 with a 15s TTL via ``songmaker_acestep_worker.heartbeat``. The web container reads
 that state through these helpers when assembling the admin Worker Pool view.
-
-The key prefixes here MUST stay in sync with ``songmaker_acestep_worker.heartbeat`` and
-``songmaker_acestep_worker.lm_failure``;
-see ``tests/songmaker_cli/test_acestep_state.py`` for the cross-package assertion.
 """
 
 from __future__ import annotations
@@ -17,7 +13,6 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from enum import Enum
 from typing import Any, Final, cast
 
 from redis import Redis as SyncRedis
@@ -25,17 +20,11 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from tandem import Liveness, LockLost, Locks, Script, milliseconds
 
+from songmaker_acestep_engine.constants import admitted_key, lm_failure_key, worker_state_key
+from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_locks
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 
-WORKER_KEY_PREFIX = "songmaker:acestep:worker"
-ADMITTED_KEY_PREFIX = "songmaker:acestep:admitted"
 DOWNLOAD_KEY_PREFIX = "songmaker:acestep:download"
-LM_FAILURE_KEY_PREFIX = "songmaker:acestep:lm-failure"
-# A prefix of its own gives the holds their own tandem epoch, so the GPU worker's Redis user
-# needs no key that the app's leases and locks share.
-GPU_HOLD_KEY_PREFIX = "songmaker-gpu"
-GPU_HOLD_FAMILY = "gpu"
-GPU_HOLD_LASTS = timedelta(seconds=15)
 DOWNLOAD_LOCK_FAMILY = "download"
 # The holder extends the lock while it downloads, so a crashed holder frees the mode after one
 # span; the same span bounds how long a download waits after a Redis restart.
@@ -60,57 +49,11 @@ return 0
 """
 
 
-def worker_state_key(worker_id: str) -> str:
-    return f"{WORKER_KEY_PREFIX}:{worker_id}"
-
-
-def admitted_key(worker_id: str) -> str:
-    """The set of job ids admitted on the worker; its size is the worker's queue depth."""
-    return f"{ADMITTED_KEY_PREFIX}:{worker_id}"
-
-
-def gpu_hold_locks(pool: Redis) -> Locks:
-    """The GPU holds of the workers, one lock per worker id; the worker takes and renews them.
-
-    ``songmaker_acestep_worker.heartbeat`` builds the same family.
-    """
-    return Locks(
-        pool, key_prefix=GPU_HOLD_KEY_PREFIX, family=GPU_HOLD_FAMILY, lasts=GPU_HOLD_LASTS,
-    )
-
-
-class GpuHoldCause(Enum):
-    """Why the GPU of a worker is closed to a generation: what songmaker knows of its hold."""
-
-    LIVE = "live"
-    UNSETTLED = "unsettled"
-
-
-_CAUSE_OF_LIVENESS: Final = {
-    Liveness.ALIVE: GpuHoldCause.LIVE,
-    Liveness.UNKNOWN: GpuHoldCause.UNSETTLED,
-}
-
-
 _CAUSE_OF_REFUSAL: Final = {1: GpuHoldCause.LIVE, 2: GpuHoldCause.UNSETTLED}
-
-
-async def gpu_hold_cause(pool: Redis, worker_id: str) -> GpuHoldCause | None:
-    """Why no generation may run on the worker now, or ``None`` when its hold is gone and settled.
-
-    A hold is unsettled for at most its span after a Redis restart, when a live one may have been
-    lost.
-    """
-    state = await gpu_hold_locks(pool).state(worker_id)
-    return _CAUSE_OF_LIVENESS.get(state.liveness)
 
 
 def download_key(mode: str) -> str:
     return f"{DOWNLOAD_KEY_PREFIX}:{mode}"
-
-
-def lm_failure_key(worker_id: str) -> str:
-    return f"{LM_FAILURE_KEY_PREFIX}:{worker_id}"
 
 
 def decode_redis_text(raw: bytes | str | None) -> str | None:
@@ -152,11 +95,6 @@ def worker_is_online(state: Mapping[str, Any] | None) -> bool:
     definition of "online" cannot drift between them.
     """
     return state is not None and state.get("gpu_healthy") is True
-
-
-async def read_queue_depth(pool: Redis, worker_id: str) -> int:
-    # redis-py types the asyncio set commands as both awaitable and plain.
-    return await cast("Awaitable[int]", pool.scard(admitted_key(worker_id)))
 
 
 async def release_admission(pool: Redis, worker_id: str, job_id: str) -> None:

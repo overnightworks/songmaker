@@ -18,17 +18,15 @@ from support.redis_that_can_be_partitioned import RedisThatCanBePartitioned
 from support.redis_that_loses_its_first_lock import RedisThatLosesItsFirstLock
 from support.refused_download import attempt_download_that_must_not_run
 
+from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_cause, read_queue_depth
 from songmaker_acestep_worker.heartbeat import reserve_gpu_hold
 from songmaker_cli.acestep_state import (
     DownloadAlreadyRunning,
     DownloadLockLost,
-    GpuHoldCause,
     admit_generation,
     download_key,
     download_locks,
-    gpu_hold_cause,
     read_download_in_progress,
-    read_queue_depth,
     remove_admissions_of_ended_jobs,
     single_flight_download,
 )

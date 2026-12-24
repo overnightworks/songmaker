@@ -6,7 +6,7 @@ from typing import Final
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from songmaker_cli.acestep_state import GpuHoldCause
+from songmaker_acestep_engine.worker_redis import GpuHoldCause
 from songmaker_cli.words import Message, message
 
 from ._runtime import defer_job

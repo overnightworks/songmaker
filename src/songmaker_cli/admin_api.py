@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
 
 from songmaker_acestep_engine.http_transport import plain_http_base_url
+from songmaker_acestep_engine.worker_redis import read_queue_depth
 from songmaker_cli.acestep_state import (
     read_download_in_progress,
-    read_queue_depth,
     read_worker_state,
     worker_is_online,
 )

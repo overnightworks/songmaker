@@ -27,12 +27,12 @@ from support.wrapper_deps import (
     run,
 )
 
-from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
+from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL, admitted_key
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase, AceStepProgress
+from songmaker_acestep_engine.worker_redis import GPU_HOLD_LASTS, gpu_hold_locks, read_queue_depth
 from songmaker_acestep_worker.clock import utcnow
 from songmaker_acestep_worker.gpu_util import GpuHealth, GpuHealthStatus
-from songmaker_acestep_worker.heartbeat import GPU_HOLD_LASTS, admitted_key, gpu_hold_locks
 from songmaker_acestep_worker.model_cache import LoadedModel, VramStats
 from songmaker_acestep_worker.models import (
     GenerateRequest,
@@ -50,7 +50,6 @@ from songmaker_acestep_worker.wrapper import (
     create_gpu_hold_handover_task,
     default_generate_runner,
     format_sse,
-    read_queue_depth,
     renew_gpu_hold_until_done,
     run_train_lora_with_cleanup,
 )

@@ -12,8 +12,8 @@ from support.worker_http_peer import WorkerReply, WorkerScenario, load_peer_mode
 from support.wrapper_deps import reserved_gpu_hold
 
 from songmaker_acestep_engine.constants import GPU_HELD_DETAIL
+from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_locks
 from songmaker_acestep_worker.model_cache import LoadedModel
-from songmaker_cli.acestep_state import GpuHoldCause, gpu_hold_locks
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.words import message

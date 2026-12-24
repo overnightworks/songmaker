@@ -16,7 +16,8 @@ from support.model_cache_use import is_in_use
 from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
 from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
-from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks
+from songmaker_acestep_engine.worker_redis import gpu_hold_locks
+from songmaker_acestep_worker.heartbeat import HeartbeatLoop
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
 from songmaker_acestep_worker.models import (
     GenerationTaskResult,

@@ -21,8 +21,8 @@ from support.web_app import (
     settle_owner_leases,
 )
 
+from songmaker_acestep_engine.constants import admitted_key
 from songmaker_cli import lifecycle
-from songmaker_cli.acestep_state import admitted_key
 from songmaker_cli.constants import BACKGROUND_LOOP_FAILURE_THRESHOLD
 from songmaker_cli.cover_runner import cover_staging_path
 from songmaker_cli.db.models import Job

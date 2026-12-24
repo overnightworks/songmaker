@@ -23,7 +23,8 @@ from support.worker_http_peer import WorkerScenario
 from support.worker_settings import worker_settings
 
 import songmaker_cli.music_worker as mw_mod
-from songmaker_cli.acestep_state import download_locks, worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
+from songmaker_cli.acestep_state import download_locks
 from songmaker_cli.api_models import RepaintTaskParams
 from songmaker_cli.cleanup import DAILY_CLEANUP_HOUR_UTC
 from songmaker_cli.cron_schedule import Cron, CronBody

@@ -17,9 +17,10 @@ from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
 from uvicorn.main import STARTUP_FAILURE
 
+from songmaker_acestep_engine.constants import lm_failure_key
 from songmaker_acestep_worker.__main__ import serve
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
-from songmaker_acestep_worker.lm_failure import LM_FAILURE_EXIT_CODE, lm_failure_key
+from songmaker_acestep_worker.lm_failure import LM_FAILURE_EXIT_CODE
 from songmaker_acestep_worker.model_cache import (
     CapacityError,
     LoadedModel,

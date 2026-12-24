@@ -13,7 +13,8 @@ import fakeredis.aioredis
 from support.redis_server import aged_epochs
 
 from songmaker_acestep_engine.models import AceStepConfig
-from songmaker_acestep_worker.heartbeat import HeartbeatLoop, gpu_hold_locks, reserve_gpu_hold
+from songmaker_acestep_engine.worker_redis import gpu_hold_locks
+from songmaker_acestep_worker.heartbeat import HeartbeatLoop, reserve_gpu_hold
 from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache, VramReader
 from songmaker_acestep_worker.models import GenerationTaskResult

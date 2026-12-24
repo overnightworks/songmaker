@@ -6,6 +6,7 @@ import os
 import signal
 from typing import TYPE_CHECKING, Final
 
+from songmaker_acestep_engine.constants import lm_failure_key
 from songmaker_acestep_worker.clock import utcnow
 from songmaker_acestep_worker.last_error import LastError
 from songmaker_acestep_worker.model_cache import CapacityError, UnknownModeError
@@ -20,11 +21,6 @@ log = logging.getLogger(__name__)
 # so a restart loop caused by the LM reads differently from every other exit.
 LM_FAILURE_EXIT_CODE: Final = 75
 EXIT_DELAY_SECONDS: Final = 0.1
-LM_FAILURE_KEY_PREFIX: Final = "songmaker:acestep:lm-failure"
-
-
-def lm_failure_key(worker_id: str) -> str:
-    return f"{LM_FAILURE_KEY_PREFIX}:{worker_id}"
 
 
 def shutdown_not_wired(exit_code: int) -> None:

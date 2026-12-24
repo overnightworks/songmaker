@@ -18,6 +18,7 @@ from redis.asyncio import Redis
 from songmaker_acestep_engine.constants import GPU_HELD_DETAIL, MODE_NOT_LOADED_DETAIL
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import NOT_STARTED, AceStepProgress
+from songmaker_acestep_engine.worker_redis import gpu_hold_cause, read_queue_depth
 from songmaker_acestep_worker import lm_failure
 from songmaker_acestep_worker.child_tasks import settle_child_task
 from songmaker_acestep_worker.clock import utcnow
@@ -32,10 +33,8 @@ from songmaker_acestep_worker.gpu_util import GpuHealth, GpuHealthStatus
 from songmaker_acestep_worker.heartbeat import (
     DEFAULT_INTERVAL_SECONDS,
     HeartbeatLoop,
-    gpu_hold_blocks_generation,
     gpu_hold_matches,
     gpu_hold_remaining_seconds,
-    read_queue_depth,
     release_gpu_hold,
     renew_gpu_hold,
     reserve_gpu_hold,
@@ -397,7 +396,7 @@ async def _reserve_generation_task(
     admitted = deps.input_pool.admit(req.inputs, req.config)
     try:
         async with deps.gpu_hold_admission_lock:
-            if await gpu_hold_blocks_generation(deps.redis, deps.worker_id):
+            if await gpu_hold_cause(deps.redis, deps.worker_id) is not None:
                 raise HTTPException(status_code=409, detail=GPU_HELD_DETAIL)
             loaded = await deps.cache.acquire_for_use(req.mode)
             if loaded is None:

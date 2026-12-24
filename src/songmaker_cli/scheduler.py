@@ -42,14 +42,8 @@ from songmaker_acestep_engine.http_transport import plain_http_base_url
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_acestep_engine.thread_handoff import acquire_in_thread
-from songmaker_cli.acestep_state import (
-    GpuHoldCause,
-    admit_generation,
-    gpu_hold_cause,
-    read_queue_depth,
-    read_worker_state,
-    worker_is_online,
-)
+from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_cause, read_queue_depth
+from songmaker_cli.acestep_state import admit_generation, read_worker_state, worker_is_online
 from songmaker_cli.api_models.workers import WorkerEphemeralState
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER, JOB_ERROR_WORKER_STREAM_SILENT
 from songmaker_cli.db.queries.workers import list_worker_identities

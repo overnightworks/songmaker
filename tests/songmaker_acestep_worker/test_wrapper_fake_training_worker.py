@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from support.web_app import make_test_app
 from support.wrapper_deps import input_ref, settled_fake_redis
 
-from songmaker_acestep_worker.heartbeat import worker_state_key
+from songmaker_acestep_engine.constants import worker_state_key
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
 
 pytestmark = pytest.mark.integration

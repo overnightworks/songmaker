@@ -239,7 +239,7 @@ The web container's `/metrics` endpoint exposes the following worker pool gauges
 
 ### Redis key namespace reference
 
-Operators need to know what's in Redis to debug stuck state. Keys to know:
+Operators need to know what's in Redis to debug stuck state. `songmaker_acestep_engine` is the one owner of the names the worker and the web share. Keys to know:
 
 | Key pattern | Set by | Read by | TTL | Purpose |
 |---|---|---|---|---|

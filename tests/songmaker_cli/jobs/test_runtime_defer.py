@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from support.job_owner import an_owner
 
-from songmaker_cli.acestep_state import GpuHoldCause
+from songmaker_acestep_engine.worker_redis import GpuHoldCause
 from songmaker_cli.db.queries.jobs import (
     claim_next_queued_job,
     create_job,
