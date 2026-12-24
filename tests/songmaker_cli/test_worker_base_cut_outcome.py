@@ -13,7 +13,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from support.app_processes import JOB_ENDED_EVENT
-from support.generation_job_world import patch_generation_dispatch, seed_healthy_worker
+from support.generation_job_world import (
+    job_outcome,
+    patch_generation_dispatch,
+    seed_healthy_worker,
+)
 from support.job_owner import given_owner_redis
 from support.lora_training_world import (
     HandedOverTraining,
@@ -29,7 +33,7 @@ from support.web_app import SettledFakeAsyncRedis, make_fake_async_redis, settle
 from songmaker_cli import music_worker as music_worker_module
 from songmaker_cli.acestep_state import single_flight_download
 from songmaker_cli.constants import LORA_ACTIVE_STATUSES, LoraStatus
-from songmaker_cli.db.queries.jobs import create_job, get_job
+from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.job_payloads import DownloadModelPayload, GeneratePayload, LoadModelPayload
 from songmaker_cli.job_queue import ClaimedJob
@@ -45,10 +49,10 @@ from songmaker_cli.worker_liveness import owner_leases
 pytestmark = pytest.mark.integration
 
 
-TOOK_TOO_LONG = (JobStatus.FAILED, "timeout", message["jobFailure.tookTooLong"]())
+TOOK_TOO_LONG = (JobStatus.FAILED, message["jobFailure.tookTooLong"](), "timeout")
 STILL_RUNNING = (JobStatus.RUNNING, None, None)
 SERVER_RESTARTED = (
-    JobStatus.FAILED, "server_restart", message["jobFailure.serverRestarted"](),
+    JobStatus.FAILED, message["jobFailure.serverRestarted"](), "server_restart",
 )
 RAISED_AFTER_CUT_EVENT = "job.raised_after_cut"
 
@@ -88,12 +92,6 @@ async def _reached(job: asyncio.Task, event: asyncio.Event) -> None:
 async def _runs_until_cut(under_way: asyncio.Event) -> None:
     under_way.set()
     await asyncio.Event().wait()
-
-
-def _row(factory, job_id: str) -> tuple:
-    with factory() as session:
-        job = get_job(session, job_id)
-        return job.status, job.error_type, job.error_message
 
 
 @pytest.fixture
@@ -159,7 +157,7 @@ def test_a_cut_generation_ends_as_its_cause_decides(
     with admitted, post_process, defaults, caplog.at_level("INFO"):
         asyncio.run(proof())
 
-    assert _row(seeded_db, "j1") == row
+    assert job_outcome(seeded_db) == row
     (ended,) = [record for record in caplog.records if record.getMessage() == JOB_ENDED_EVENT]
     assert ended.outcome == line
 
@@ -198,7 +196,7 @@ def test_a_cut_download_ends_as_its_cause_decides_and_frees_its_lock(
     ):
         asyncio.run(proof())
 
-    assert _row(pg_factory, claimed.job_id) == row
+    assert job_outcome(pg_factory, claimed.job_id) == row
 
 
 @pytest.fixture(params=[False, True], ids=["first-training", "retrain"])
@@ -249,7 +247,7 @@ def test_a_training_at_its_limit_frees_its_voice_at_once_saying_it_took_too_long
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, job_id) == TOOK_TOO_LONG
+    assert job_outcome(pg_factory, job_id) == TOOK_TOO_LONG
     assert _voice_after_a_failed_training(pg_factory, voice_to_train) == (
         _status_of_a_failed_voice(voice_to_train), message["jobFailure.tookTooLong"](),
     )
@@ -274,14 +272,14 @@ def test_a_training_cut_by_a_shutdown_keeps_its_voice_until_the_owner_pass_ends_
             with pg_factory() as session:
                 voice = get_user_lora(session, voice_to_train["lora_id"])
                 after_the_shutdown.extend(
-                    [_row(pg_factory, job_id), voice.status in LORA_ACTIVE_STATUSES],
+                    [job_outcome(pg_factory, job_id), voice.status in LORA_ACTIVE_STATUSES],
                 )
             await _the_owner_pass_after_the_worker_is_gone(ctx)
 
     asyncio.run(proof())
 
     assert after_the_shutdown == [STILL_RUNNING, True]
-    assert _row(pg_factory, job_id) == SERVER_RESTARTED
+    assert job_outcome(pg_factory, job_id) == SERVER_RESTARTED
     assert _voice_after_a_failed_training(pg_factory, voice_to_train) == (
         _status_of_a_failed_voice(voice_to_train), message["voiceFailure.crashed"](),
     )
@@ -335,7 +333,7 @@ def test_the_second_cancel_of_the_process_end_leaves_a_trainings_stop_of_the_car
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, job_id) == STILL_RUNNING
+    assert job_outcome(pg_factory, job_id) == STILL_RUNNING
 
 
 async def _limit_then_shutdown(job: asyncio.Task, limit: asyncio.Timeout) -> None:
@@ -370,7 +368,7 @@ def test_a_limit_and_a_shutdown_in_the_same_moment_write_no_verdict(
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, claimed_load.job_id) == STILL_RUNNING
+    assert job_outcome(pg_factory, claimed_load.job_id) == STILL_RUNNING
 
 
 async def _completed(_ctx, factory, job_id: str) -> None:
@@ -409,7 +407,7 @@ def test_an_end_written_before_the_limit_passes_stays(
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, claimed_load.job_id) == row
+    assert job_outcome(pg_factory, claimed_load.job_id) == row
 
 
 async def _returns_at_once(_factory, _job_id: str) -> None:
@@ -448,7 +446,7 @@ def test_a_body_that_goes_on_after_the_verdict_changes_nothing_and_is_waited_for
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, claimed_load.job_id) == TOOK_TOO_LONG
+    assert job_outcome(pg_factory, claimed_load.job_id) == TOOK_TOO_LONG
 
 
 def test_a_timeout_error_of_the_body_is_the_jobs_own_error_not_its_limit(
@@ -462,7 +460,7 @@ def test_a_timeout_error_of_the_body_is_the_jobs_own_error_not_its_limit(
     with pytest.raises(TimeoutError, match="the worker did not answer"):
         asyncio.run(worker.run_claimed(claimed_load))
 
-    assert _row(pg_factory, claimed_load.job_id) == STILL_RUNNING
+    assert job_outcome(pg_factory, claimed_load.job_id) == STILL_RUNNING
 
 
 @pytest.mark.parametrize(
@@ -491,7 +489,7 @@ def test_a_body_that_ends_as_the_limit_passes_keeps_its_own_outcome(
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, claimed_load.job_id) == STILL_RUNNING
+    assert job_outcome(pg_factory, claimed_load.job_id) == STILL_RUNNING
 
 
 @pytest.mark.parametrize(("cut", "row"), _every_cut((TOOK_TOO_LONG, STILL_RUNNING)))
@@ -525,7 +523,7 @@ def test_an_error_a_cut_body_still_raises_is_logged_once_and_not_raised(
         if record.exc_info is not None and record.exc_info[1] is the_error
     ]
     assert (logged.getMessage(), logged.job_id) == (RAISED_AFTER_CUT_EVENT, claimed_load.job_id)
-    assert _row(pg_factory, claimed_load.job_id) == row
+    assert job_outcome(pg_factory, claimed_load.job_id) == row
 
 
 def test_a_shutdown_while_the_verdict_is_written_leaves_the_verdict(
@@ -559,4 +557,4 @@ def test_a_shutdown_while_the_verdict_is_written_leaves_the_verdict(
 
     asyncio.run(proof())
 
-    assert _row(pg_factory, claimed_load.job_id) == TOOK_TOO_LONG
+    assert job_outcome(pg_factory, claimed_load.job_id) == TOOK_TOO_LONG
