@@ -1147,14 +1147,18 @@ session the request's cookie names (read only, never renewing) and the browser's
 over the `WebAuthSettings.languages` songmaker passes, to one of the catalogs' languages or the
 source language; when the session store cannot be reached the header alone decides, webauth reports the outage and a public page still answers 200, while a gated one answers 503 (see [Session store outage](security.md#session-store-outage)). The sign-in start sends it
 as `ui_locales`, the sign-out page carries it as `<html lang>` with the catalog's `logoutPage.logOut`
-label, and `PageShell` writes it into the built page. `PageShell` reads `frontend/build/index.html`
-once at `create_app`, which refuses to start unless the file holds exactly one `%page-language%`, the value of `app.html`'s `<html lang>`;
-both shell answers (`spa_fallback`, a refusal at the callback) replace it with the resolved language.
-The shell answers `Cache-Control: no-cache` and `Vary: Accept-Language, Cookie`; the refused sign-in's
-final header is `no-store`, because the sign-in policy replaces the response's own header on the
-callback path (`docs/security.md`, Security Headers).
-A build is absent only in a checkout that never built the frontend, and then the refusal answers
-the JSON `{"detail": "Login failed"}`.
+label, and the page shell writes it into the built page.
+
+webauth's page shell (`webauth.page_shell.PageShell`) serves the built pages: `create_app` loads
+`frontend/build` once, and a build the shell cannot serve (webauth's `docs/host-contract.md`, "The
+page shell") stops the start. The shell gives the content security policy the hashes of its inline
+scripts, answers `spa_fallback` and a refusal at the callback in the resolved language, and its
+`asset_mount` serves `frontend/build/_app/`. songmaker hands it no theme, so the server writes no
+`data-theme` and the script in `app.html` applies the choice the browser stores. What each answer
+tells a cache is in `docs/security.md`, Security Headers.
+Without `frontend/build/index.html`, as in a checkout that never built the frontend, nothing is
+loaded: the start succeeds, a page address answers 404 and a refused sign-in answers the JSON
+`{"detail": "Login failed"}`.
 
 Songmaker's own data — accounts, sessions, audit entries — reaches the library
 through the `webauth.ports` protocols. `songmaker_cli/auth_stores.py` implements the two that are
