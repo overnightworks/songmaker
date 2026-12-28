@@ -12,11 +12,17 @@ from pydantic import BaseModel, Field, field_validator
 
 from songmaker_cli.api_models.fields import ComputedTimestamp
 from songmaker_cli.constants import (
+    ALBUM_SUBTITLE_MAX_LENGTH,
+    ALBUM_YEAR_MAX,
+    ALBUM_YEAR_MIN,
     AUTO_LENGTH_SECONDS,
     COVER_VARIANT_CARD,
     COVER_VARIANT_DETAIL,
     COVER_VERSION_QUERY,
     MODEL_AVAILABLE_MODES,
+    PLACE_TEXT_MAX_LENGTH,
+    SONG_BPM_MAX,
+    SONG_DURATION_MAX_SECONDS,
 )
 from songmaker_cli.generation_params import (
     BaseGenerationParams,
@@ -102,8 +108,6 @@ def _safe_json_dict(value: object, entity_type: str, entity_id: str) -> dict | N
 _VALID_REPAINT_MODES = frozenset({"conservative", "balanced", "aggressive"})
 VALID_MODEL_MODES = MODEL_AVAILABLE_MODES
 
-ALBUM_YEAR_MIN = 1900
-ALBUM_YEAR_MAX = 2100
 
 
 GenerationParams = BaseGenerationParams
@@ -647,8 +651,8 @@ def _best_generation(generations: list[Generation]) -> Generation | None:
 
 
 class AlbumCreateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    artist: str = Field("", max_length=200)
+    title: str = Field(min_length=1, max_length=PLACE_TEXT_MAX_LENGTH)
+    artist: str = Field("", max_length=PLACE_TEXT_MAX_LENGTH)
 
 
 class AlbumUpdateRequest(BaseModel):
@@ -658,18 +662,18 @@ class AlbumUpdateRequest(BaseModel):
     empty subtitle clears it. Title, if present, must be non-blank.
     """
 
-    title: str | None = Field(None, max_length=200)
-    subtitle: str | None = Field(None, max_length=400)
+    title: str | None = Field(None, max_length=PLACE_TEXT_MAX_LENGTH)
+    subtitle: str | None = Field(None, max_length=ALBUM_SUBTITLE_MAX_LENGTH)
     year: int | None = Field(None, ge=ALBUM_YEAR_MIN, le=ALBUM_YEAR_MAX)
 
 
 class SongCreateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=PLACE_TEXT_MAX_LENGTH)
     album_id: str = Field(max_length=64)
     lyrics: str = Field("", max_length=50_000)
     prompt: str = Field("", max_length=5_000)
-    bpm: int = Field(0, ge=0, le=999)
-    audio_duration: int = Field(AUTO_LENGTH_SECONDS, ge=0, le=600)
+    bpm: int = Field(0, ge=0, le=SONG_BPM_MAX)
+    audio_duration: int = Field(AUTO_LENGTH_SECONDS, ge=0, le=SONG_DURATION_MAX_SECONDS)
     key_scale: str = Field("", max_length=10)
     vocal_language: str = Field("", max_length=10)
     generation_params: GenerationParams | None = None
@@ -679,8 +683,8 @@ class SongCreateRequest(BaseModel):
 class SongUpdateRequest(BaseModel):
     lyrics: str | None = Field(None, max_length=50_000)
     prompt: str | None = Field(None, max_length=5_000)
-    bpm: int | None = Field(None, ge=0, le=999)
-    audio_duration: int | None = Field(None, ge=0, le=600)
+    bpm: int | None = Field(None, ge=0, le=SONG_BPM_MAX)
+    audio_duration: int | None = Field(None, ge=0, le=SONG_DURATION_MAX_SECONDS)
     key_scale: str | None = Field(None, max_length=10)
     vocal_language: str | None = Field(None, max_length=10)
     generation_params: GenerationParams | None = None
@@ -709,7 +713,7 @@ class SongListenRequest(BaseModel):
 
 
 class TitleUpdateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=PLACE_TEXT_MAX_LENGTH)
 
 
 def validate_model_mode(value: str) -> str:

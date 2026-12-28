@@ -18,6 +18,7 @@ from songmaker_cli.constants import (
     COVER_VARIANT_CARD,
     COVER_VARIANT_DETAIL,
     COVER_VERSION_QUERY,
+    PLACE_TEXT_MAX_LENGTH,
 )
 from songmaker_cli.whisper_cues import WhisperCue
 
@@ -205,11 +206,11 @@ class PlaylistDetailResponse(PlaylistResponse):
 
 
 class PlaylistCreateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=PLACE_TEXT_MAX_LENGTH)
 
 
 class PlaylistUpdateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=PLACE_TEXT_MAX_LENGTH)
 
 
 class AddGenerationToPlaylistRequest(BaseModel):
