@@ -163,6 +163,30 @@ export class ContinuousDeck<Take> {
 		element.currentTime = seconds;
 	}
 
+	/**
+	 * Moves the playhead to `seconds` of `take` and answers the second of the
+	 * take it now stands at, or null where the deck no longer holds that place.
+	 * Past what has arrived of a take still being fetched it waits there, and
+	 * the download appends on until it reaches it; a take that is complete or
+	 * was cut off ends the move at its end.
+	 */
+	moveTo(take: Take, seconds: number): number | null {
+		const entry = this.entries.findLast((held) => held.take === take);
+		if (!entry) return null;
+		const { element, mediaSource } = this.ports;
+		const wanted = entry.start_offset + seconds;
+		const place = this.pending.some((pending) => pending.entry === entry)
+			? wanted
+			: Math.min(wanted, entry.start_offset + entry.duration);
+		const keptFrom = keptFromOf(mediaSource.sourceBuffers[0]);
+		if (place < keptFrom) return null;
+		// The stream has no known length, so without the live seekable range the
+		// browser would stop the seek where the buffer ends.
+		if (mediaSource.readyState === 'open') mediaSource.setLiveSeekableRange(keptFrom, place);
+		element.currentTime = place;
+		return place - entry.start_offset;
+	}
+
 	appendTake(take: Take, url: string): Promise<void> {
 		return this.queueTake(take, url, () => undefined);
 	}
@@ -287,6 +311,14 @@ export class ContinuousDeck<Take> {
 			if (error instanceof TakeNotAppended) this.endTakeEarly(buffer, entry);
 			throw error;
 		}
+		this.stopWaitingPastTheEnd(buffer);
+	}
+
+	// A take that arrived whole and still ends before the place a jump waits at
+	// puts the playhead at its end before the next take gets that place.
+	private stopWaitingPastTheEnd(buffer: SourceBuffer): void {
+		const { element } = this.ports;
+		if (element.currentTime > buffer.timestampOffset) element.currentTime = buffer.timestampOffset;
 	}
 
 	// A take with nothing appended leaves no trace in the manifest; one cut off
@@ -465,6 +497,13 @@ async function cancelFailureOf(response: Response): Promise<Error | undefined> {
 	} catch (error) {
 		return asError(error);
 	}
+}
+
+// The earliest second the buffer still holds, or will hold: audio it has freed,
+// by the deck's removals or the browser's own, is never appended again.
+function keptFromOf(buffer: SourceBuffer): number {
+	const { buffered } = buffer;
+	return buffered.length > 0 ? buffered.start(0) : buffer.timestampOffset;
 }
 
 function asError(error: unknown): Error {

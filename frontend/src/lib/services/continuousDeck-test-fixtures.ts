@@ -133,6 +133,10 @@ class FakeMediaSource extends EventTarget {
 		this.buffer = new FakeSourceBuffer(log);
 	}
 
+	get sourceBuffers(): readonly FakeSourceBuffer[] {
+		return [this.buffer];
+	}
+
 	addSourceBuffer(mimeType: string): FakeSourceBuffer {
 		this.mimeTypes.push(mimeType);
 		return this.buffer;

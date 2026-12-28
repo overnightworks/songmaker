@@ -514,6 +514,141 @@ describe('ContinuousDeck', () => {
 		expect(deck.isPlayableFromStart(firstEntry)).toBe(false);
 	});
 
+	describe('moving the playhead to a place of a take', () => {
+		it.each([
+			{ download: 'still running', cuts: [], resume: () => undefined },
+			{
+				download: 'parked',
+				cuts: [300_000, 300_000, 300_000],
+				resume: (deck: Rig['deck']) => deck.retryDownload()
+			}
+		])(
+			'waits at a place past what has arrived while the download is $download, and appends on to it',
+			async ({ cuts, resume }) => {
+				const { deck, audio, buffer, network } = openDeck();
+				network.serve('/audio/long.mp3', 5 * MEGABYTE);
+				network.breakAt('/audio/long.mp3', ...cuts);
+				void deck.appendTake('long', '/audio/long.mp3');
+				await quiet();
+				expect(buffer.buffered.end()).toBeLessThan(200);
+
+				const standsAt = deck.moveTo('long', 200);
+				resume(deck);
+				await audio.untilDeckWaitsForPlayback();
+
+				expect({ standsAt, playhead: audio.currentTime }).toEqual({
+					standsAt: 200,
+					playhead: 200
+				});
+				expect(buffer.buffered.end()).toBeGreaterThanOrEqual(260);
+				expect(buffer.buffered.end()).toBeLessThan(secondsOf(5 * MEGABYTE));
+			}
+		);
+
+		const wholeBytes = MEGABYTE / 2;
+		it.each([
+			{
+				take: 'that is complete',
+				end: secondsOf(wholeBytes),
+				arrange: async ({ deck }: Rig) => {
+					await deck.appendTake('first', '/audio/first.mp3');
+					await deck.appendTake('second', '/audio/second.mp3');
+				}
+			},
+			{
+				take: 'that was cut off',
+				end: secondsOf(PIECE),
+				arrange: async ({ deck, network }: Rig) => {
+					network.breakAt('/audio/first.mp3', PIECE);
+					network.answerRanges('/audio/first.mp3', { status: 200 });
+					await expect(deck.appendTake('first', '/audio/first.mp3')).rejects.toBeInstanceOf(
+						TakeNotAppended
+					);
+					await deck.appendTake('second', '/audio/second.mp3');
+				}
+			},
+			{
+				take: 'of an ended stream',
+				end: secondsOf(wholeBytes),
+				arrange: async ({ deck }: Rig) => {
+					await deck.appendTake('first', '/audio/first.mp3');
+					await deck.endStream();
+				}
+			}
+		])('lands no further than the end of a take $take', async ({ end, arrange }) => {
+			const rig = openDeck();
+			rig.network.serve('/audio/first.mp3', wholeBytes);
+			rig.network.serve('/audio/second.mp3', MEGABYTE / 4);
+			await arrange(rig);
+
+			const standsAt = rig.deck.moveTo('first', 100);
+
+			expect(standsAt).toBeCloseTo(end);
+			expect(rig.audio.currentTime).toBeCloseTo(end);
+		});
+
+		it('puts the playhead at the end of a take that ends short of a waiting jump before the next take follows from its start', async () => {
+			const { deck, audio, network } = openDeck();
+			const end = secondsOf(5 * MEGABYTE);
+			network.serve('/audio/long.mp3', 5 * MEGABYTE);
+			network.serve('/audio/next.mp3', MEGABYTE / 4);
+			void deck.appendTake('long', '/audio/long.mp3');
+			const next = deck.appendTake('next', '/audio/next.mp3');
+			await quiet();
+			const heldAtEachMove: string[][] = [];
+			audio.addEventListener('seeking', () =>
+				heldAtEachMove.push(deck.manifest.map((entry) => entry.take))
+			);
+
+			deck.moveTo('long', end + 100);
+			await next;
+
+			expect(heldAtEachMove).toEqual([['long'], ['long']]);
+			expect(audio.currentTime).toBe(end);
+			expect(deck.entryAt(audio.currentTime)).toMatchObject({ take: 'next', start_offset: end });
+		});
+
+		it.each([
+			{
+				freedBy: 'the deck, as the buffer filled',
+				free: async ({ deck, buffer }: Rig) => {
+					buffer.quotaRefusals = 1;
+					await deck.appendTake('second', '/audio/second.mp3');
+				}
+			},
+			{
+				freedBy: 'the browser',
+				free: async ({ buffer }: Rig) => {
+					buffer.remove(0, 15);
+					await quiet();
+				}
+			},
+			{
+				freedBy: 'the browser, all of it',
+				free: async ({ buffer }: Rig) => {
+					buffer.remove(0, Infinity);
+					await quiet();
+				}
+			}
+		])('answers a place freed by $freedBy as no longer held', async ({ free }) => {
+			const rig = openDeck();
+			rig.network.serve('/audio/first.mp3', MEGABYTE / 2);
+			rig.network.serve('/audio/second.mp3', MEGABYTE / 4);
+			await rig.deck.appendTake('first', '/audio/first.mp3');
+			rig.audio.playTo(25);
+			await free(rig);
+
+			expect(rig.deck.moveTo('first', 5)).toBeNull();
+			expect(rig.audio.currentTime).toBe(25);
+		});
+
+		it('answers a take it does not hold as no longer held', () => {
+			const { deck } = openDeck();
+
+			expect(deck.moveTo('never appended', 0)).toBeNull();
+		});
+	});
+
 	describe('a take put next behind the take under the playhead', () => {
 		const firstEnd = secondsOf(MEGABYTE / 4);
 		const repickBytes = MEGABYTE / 4;
