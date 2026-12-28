@@ -198,7 +198,7 @@ class ModelHomeExemption:
 MODEL_HOME_EXEMPTIONS = (
     ModelHomeExemption(
         packages=frozenset({"songmaker_cli.generation_params", "songmaker_cli.whisper_cues"}),
-        reason="persistence-owned value objects that api_models re-exports (docs/architecture.md)",
+        reason="persistence-owned value objects that api_models re-exports (.importlinter)",
     ),
 )
 

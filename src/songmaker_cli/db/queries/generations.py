@@ -358,7 +358,7 @@ def lock_takes(
     the wait.
 
     Every path that locks several takes does it here, in the order that
-    `docs/architecture.md` names. The lock is limited to the take (`of=Generation`)
+    `docs/ARCHITECTURE.md` names. The lock is limited to the take (`of=Generation`)
     because the eager join to its reference recording is an outer join, which
     PostgreSQL cannot lock.
     """
