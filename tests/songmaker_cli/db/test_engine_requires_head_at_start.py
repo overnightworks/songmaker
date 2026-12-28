@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import OperationalError
 from support.alembic_process import alembic_upgrade
 from support.postgresql import migration_head, upgrade_to_head
+from support.tcp_proxy import proxied_database
 
 from songmaker_cli.db.engine import DatabaseNotAtHeadError, init_db
 from songmaker_cli.db.models import Base
@@ -16,6 +20,8 @@ pytestmark = pytest.mark.integration
 
 BEHIND_REVISION = "ffffffffffff"
 UPGRADE_TIMEOUT_SECONDS = 120
+# Far above the start's connect limit and far below the driver's own of 130 s.
+START_TIMEOUT_SECONDS = 60
 
 
 def _stored_revisions(url: URL) -> list[str]:
@@ -56,6 +62,19 @@ def test_a_start_on_a_database_at_head_returns_a_session_factory(
     upgrade_to_head(empty_postgresql_url)
 
     init_db(empty_postgresql_url).kw["bind"].dispose()
+
+
+def test_a_start_whose_second_connection_gets_no_answer_ends_within_the_connect_limit(
+    empty_postgresql_url: URL,
+) -> None:
+    upgrade_to_head(empty_postgresql_url)
+
+    # The proxy closes before the executor joins, so a start still connecting is cut loose.
+    with ThreadPoolExecutor() as starts, proxied_database(empty_postgresql_url) as (proxy, url):
+        proxy.leave_unanswered(2)
+        start = starts.submit(init_db, url)
+        with pytest.raises(OperationalError, match="connection timeout expired"):
+            start.result(timeout=START_TIMEOUT_SECONDS)
 
 
 def test_a_start_on_a_database_behind_head_fails_naming_both_revisions_and_changes_nothing(
