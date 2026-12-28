@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 
+from songmaker_cli.db import engine
+
 
 class MigrationLogHandler(logging.StreamHandler):
     pass
@@ -21,3 +23,5 @@ def configure_migration_logging() -> None:
     root.setLevel(logging.WARNING)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("alembic").setLevel(logging.INFO)
+    # The wait for the database is what a silent migrate step is doing.
+    logging.getLogger(engine.__name__).setLevel(logging.INFO)
