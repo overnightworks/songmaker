@@ -16,7 +16,7 @@
 	import { ensureCompactUiStyles } from '#lib/styles/compact-ui.ts';
 	import { subscribeCompactLayout } from '#lib/utils/compact-layout.ts';
 	import { addToast } from '#lib/stores/toast.ts';
-	import { RECIPE_RESET_GLYPH } from '#lib/constants/recipe.ts';
+	import { RECIPE_MAX_INFERENCE_STEPS_DEFAULT, RECIPE_RESET_GLYPH } from '#lib/constants/recipe.ts';
 	import { pageText, type TextKey } from '#lib/utils/page-words.ts';
 
 	interface Props {
@@ -36,7 +36,7 @@
 		placeholders,
 		onchange,
 		hiddenParams = [],
-		maxInferenceSteps = 200,
+		maxInferenceSteps = RECIPE_MAX_INFERENCE_STEPS_DEFAULT,
 		changedKeys,
 		onresetfield
 	}: Props = $props();

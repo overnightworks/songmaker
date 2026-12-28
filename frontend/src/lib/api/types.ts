@@ -15,6 +15,19 @@ export interface PaginatedResponse<T> {
 	has_more: boolean;
 }
 
+export const ALBUM_SUBTITLE_MAX_LENGTH = 400;
+export const ALBUM_YEAR_MAX = 2100;
+export const ALBUM_YEAR_MIN = 1900;
+export const COWRITER_MAX_TAIL_TOKEN_BUDGET = 100000;
+export const COWRITER_MIN_TAIL_TOKEN_BUDGET = 2000;
+export const DEFAULT_MAX_INFERENCE_STEPS = 200;
+export const GENERATION_UNAVAILABLE_ERROR_TYPE = 'generation_unavailable';
+export const PLACE_TEXT_MAX_LENGTH = 200;
+export const SONG_BPM_MAX = 999;
+export const SONG_DURATION_MAX_SECONDS = 600;
+export const USER_LORA_MAX_SAMPLES = 20;
+export const USER_LORA_MIN_SAMPLES_FOR_TRAINING = 3;
+
 export type RepaintMode = 'conservative' | 'balanced' | 'aggressive';
 
 export interface TrackScores {

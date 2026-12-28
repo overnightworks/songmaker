@@ -120,6 +120,21 @@ TYPE_ALIASES: dict[str, str] = {
     "RepaintMode": "'conservative' | 'balanced' | 'aggressive'",
 }
 STRING_OUTPUT_KEYS = frozenset({"detected_language"})
+# The values of songmaker_cli.constants the page uses as well as the server.
+SHARED_CONSTANTS: tuple[str, ...] = (
+    "ALBUM_SUBTITLE_MAX_LENGTH",
+    "ALBUM_YEAR_MAX",
+    "ALBUM_YEAR_MIN",
+    "COWRITER_MAX_TAIL_TOKEN_BUDGET",
+    "COWRITER_MIN_TAIL_TOKEN_BUDGET",
+    "DEFAULT_MAX_INFERENCE_STEPS",
+    "GENERATION_UNAVAILABLE_ERROR_TYPE",
+    "PLACE_TEXT_MAX_LENGTH",
+    "SONG_BPM_MAX",
+    "SONG_DURATION_MAX_SECONDS",
+    "USER_LORA_MAX_SAMPLES",
+    "USER_LORA_MIN_SAMPLES_FOR_TRAINING",
+)
 
 
 HEALTH_ROUTE_PREFIX = "/health"
@@ -557,6 +572,15 @@ def _build_track_scores_interface() -> str:
     return "\n".join(lines)
 
 
+def _constant_to_ts(name: str) -> str:
+    from songmaker_cli import constants
+
+    value = getattr(constants, name)
+    if type(value) not in (int, str):
+        raise TypeScriptTypeError(f"shared constant {name} is neither a number nor a text")
+    return f"export const {name} = {value!r};"
+
+
 def generate(
     routers: Iterable[APIRouter] | None = None,
     *,
@@ -582,6 +606,7 @@ def generate(
         HEADER,
         *([LOADER_MESSAGE_IMPORT] if imports_message else []),
         PAGINATED_RESPONSE,
+        "\n".join(map(_constant_to_ts, SHARED_CONSTANTS)),
         *(f"export type {name} = {definition};" for name, definition in TYPE_ALIASES.items()),
         _build_track_scores_interface(),
     ]

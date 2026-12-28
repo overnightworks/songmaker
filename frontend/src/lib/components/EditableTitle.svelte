@@ -1,7 +1,6 @@
 <script lang="ts">
+	import { PLACE_TEXT_MAX_LENGTH } from '#lib/api/types.ts';
 	import { pageText, type TextKey } from '#lib/utils/page-words.ts';
-
-	const MAX_TITLE_LENGTH = 200;
 
 	interface Props {
 		value: string;
@@ -71,7 +70,7 @@
 		bind:value={draft}
 		class="editable-title-input"
 		type="text"
-		maxlength={MAX_TITLE_LENGTH}
+		maxlength={PLACE_TEXT_MAX_LENGTH}
 		aria-label={pageText(labelKey)}
 		disabled={saving}
 		onblur={commit}
