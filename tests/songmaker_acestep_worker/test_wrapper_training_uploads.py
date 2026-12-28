@@ -13,13 +13,13 @@ import pytest
 from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, training_fork
 from support.wrapper_deps import input_ref, pool_files
 
+from songmaker_acestep_engine.models import InputRef, InputSuffix
 from songmaker_acestep_engine.training_client import (
     ExportResult,
     ScanDatasetResult,
     TrainingStatus,
 )
 from songmaker_acestep_worker.lora_training import default_train_lora_runner
-from songmaker_acestep_worker.task_inputs import InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskSnapshot
 
 pytestmark = pytest.mark.integration

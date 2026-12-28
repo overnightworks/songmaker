@@ -4,8 +4,54 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from enum import StrEnum
+from typing import Annotated, Final
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+
+SHA256_PATTERN: Final = r"^[0-9a-f]{64}$"
+Sha256Hex = Annotated[str, StringConstraints(pattern=SHA256_PATTERN)]
+
+
+class InputSuffix(StrEnum):
+    MP3 = ".mp3"
+    WAV = ".wav"
+    FLAC = ".flac"
+    OGG = ".ogg"
+    SAFETENSORS = ".safetensors"
+
+
+AUDIO_SUFFIXES: Final = frozenset(InputSuffix) - {InputSuffix.SAFETENSORS}
+
+
+class InputRef(BaseModel):
+    """A worker input named by its content's digest and its suffix."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sha256: Sha256Hex
+    suffix: InputSuffix
+
+    @property
+    def file_name(self) -> str:
+        return f"{self.sha256}{self.suffix}"
+
+
+class TrainingSample(BaseModel):
+    """An uploaded audio input with the caption and lyrics that describe it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    audio: InputRef
+    caption: str
+    lyrics: str
+
+    @field_validator("audio")
+    @classmethod
+    def _require_audio_suffix(cls, audio: InputRef) -> InputRef:
+        if audio.suffix not in AUDIO_SUFFIXES:
+            raise ValueError(f"A training sample must be audio, not {audio.suffix}")
+        return audio
 
 
 @dataclass(frozen=True)
