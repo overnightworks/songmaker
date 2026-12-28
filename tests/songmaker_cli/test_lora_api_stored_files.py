@@ -19,6 +19,7 @@ from support.lora_api_world import (
     take_stored_path,
 )
 from support.object_store import StoredFilePlace, an_unreachable_object_store, write_object
+from support.pool_checkouts import record_checkouts_when_sending
 
 from songmaker_cli import stored_files
 from songmaker_cli.app_context import AppContext
@@ -169,15 +170,9 @@ def test_the_database_connection_is_returned_before_the_sample_is_sent(
     client, ctx = client_and_ctx_on_store(object_store)
     lora_id = make_lora(ctx)
     sample = _upload_sample(client, ctx, lora_id, (CLAIM,))
-    engine = ctx.db.kw["bind"]
-    checked_out_when_sending: list[int] = []
-
-    class RecordingFileResponse(stored_files.FileResponse):
-        async def __call__(self, scope, receive, send) -> None:
-            checked_out_when_sending.append(engine.pool.checkedout())
-            await super().__call__(scope, receive, send)
-
-    monkeypatch.setattr(stored_files, "FileResponse", RecordingFileResponse)
+    checked_out_when_sending = record_checkouts_when_sending(
+        monkeypatch, stored_files, "FileResponse", ctx.db.kw["bind"],
+    )
 
     client.get(sample_audio_url(lora_id, sample.id))
 

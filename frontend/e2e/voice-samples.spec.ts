@@ -25,9 +25,7 @@ test('Settings › Voices plays an uploaded sample and jumps in it', async ({
 	page
 }, testInfo) => {
 	const guard = new FlowGuard(page);
-	const account = await seedAccount(
-		`e2e-voice-samples-${testInfo.project.name}-${runMarker()}`
-	);
+	const account = await seedAccount(`e2e-voice-samples-${testInfo.project.name}-${runMarker()}`);
 	await context.addCookies(account.cookies);
 	const api = await signedInApi(account);
 	try {

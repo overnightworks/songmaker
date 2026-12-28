@@ -375,10 +375,7 @@
 				<li class="sample-row">
 					<div class="sample-head">
 						<span class="pos">{pageText('voiceDetail.samplePosition', { position })}</span>
-						<audio
-							controls
-							preload="none"
-							src={loraSampleAudioUrl(sample.user_lora_id, sample.id)}
+						<audio controls preload="none" src={loraSampleAudioUrl(sample.user_lora_id, sample.id)}
 						></audio>
 						<button
 							class="remove-btn"
