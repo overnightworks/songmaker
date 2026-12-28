@@ -627,7 +627,7 @@ A compromised acestep-worker container has:
 - The model-weights volume mount (read/write, but only its own checkpoints directory).
 - The `audiofiles` volume, read-write at `/app/data/audio`: every musician's audio files.
 - The container network the services share, so network access to every service on it, including Redis, the web container and the music-worker container.
-- The live Redis, which is open: without authentication, through the same `REDIS_URL` every service uses, every key is readable and writable, the worker leases, cron deadlines, wake channel, locks, tandem slots and rate-limit state included. Redis holds no queued job; the queue is PostgreSQL rows. The test stack's Redis is closed: there the ACE-Step worker signs in as `gpu-worker`, with only the keys and commands `docker/redis/users.acl` gives that user.
+- The live Redis, which is open: without authentication, through the same `REDIS_URL` every service uses, every key is readable and writable, the worker leases, cron deadlines, wake channel, locks, tandem slots and rate-limit state included. Redis holds no queued job; the queue is PostgreSQL rows. The test stack's Redis is closed: there the ACE-Step worker signs in as `gpu-worker`, with only the keys and commands `docker/redis/users.acl` gives that user: the ACE-Step state, admitted and LM-failure keys, and the GPU holds and ACE-Step leases under `songmaker-gpu`, no lease of another family. The rules do not tell one worker id from another, so it can take, end or forge any ACE-Step worker's hold or lease; nothing reads the lease, and the web serves no lapse of that family.
 
 It does **not** have:
 

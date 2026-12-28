@@ -250,9 +250,19 @@ Operators need to know what's in Redis to debug stuck state. `songmaker_acestep_
 
 The Worker Pool panel mirrors a live hold as Training with the remaining hold lease; this projection never owns, renews, or releases the hold.
 
+#### The ACE-Step worker's lease
+
+Each ACE-Step worker holds a tandem lease: family `acestep-worker` under `songmaker-gpu`, holder the worker id, 15 s long (keys `songmaker-gpu:tandem:v1:l:acestep-worker:...`). Every reader takes the state key as the worker's sign of life; nothing reads the lease.
+
+Each heartbeat tick (5 s) writes the state key first. A healthy worker (`gpu_healthy` true in that state) then renews the lease; otherwise it ends the one held under its id. A clean shutdown ends it too. A worker that is killed and back within 15 s goes on with its predecessor's lease while its GPU is healthy. A tick whose state write fails makes no lease call, so key and lease run out together.
+
+A refused or failed lease call is logged as `heartbeat.publish_failed`, whose `part` names what failed (`state`, `lease_renewal`, `lease_end`, `state_removal`). It stops neither the worker's start, its state key nor its shutdown, so a Redis whose rules gain the key pattern after the worker started gets the lease at the next tick.
+
+The worker serves the lapses of this family itself, for as long as its process runs, also with a broken GPU. No lapse has an effect, so while no worker runs, an ended or expired lease waits for the next start. An entry tandem cannot decode ends the serving: the worker logs `lapse_serving.failed` and runs on without it.
+
 #### Locks in Redis
 
-Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Locks`: `download` and `tick` under the key prefix `songmaker`, `gpu` under `songmaker-gpu`, which gives the GPU holds a tandem epoch of their own, apart from the app's leases and locks. tandem owns their keys (`<prefix>:tandem:v1:lock:<family>:...`), and a lock is read with `Locks.state` or, inside a script that writes beside it, with `tandem.lock_state`.
+Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Locks`: `download` and `tick` under the key prefix `songmaker`, `gpu` under `songmaker-gpu`, which gives the GPU worker's hold and [lease](#the-ace-step-workers-lease) a tandem epoch of their own, apart from the app's leases and locks. tandem owns their keys (`<prefix>:tandem:v1:lock:<family>:...`), and a lock is read with `Locks.state` or, inside a script that writes beside it, with `tandem.lock_state`.
 
 | Family | Name | Holder | Lasts | Purpose |
 |---|---|---|---|---|
