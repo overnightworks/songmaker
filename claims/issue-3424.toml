@@ -1,5 +1,5 @@
 claim_id = "9326f92e995c4c9db13acb379a973e67"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
 role = "builder"
 base = "4db6eb4771db1c418f7e7463df698efbe5b69be3"
 branch = "claude/issue-3424-browser-tests-wait-until-the-page-is-usa"
