@@ -523,18 +523,33 @@ class AudioPlayer {
 	// while the queue names a next take is buffering, which recovery rides out
 	// until that take is appended.
 	private endDeckAtItsLastTake(session: DeckSession, el: HTMLAudioElement): boolean {
-		if (session.deck.appending || this.queueNamesATakeAfter(session.playing) || !ranOutOfAudio(el))
-			return false;
+		if (!this.ranOutInTheLastTake(session, el)) return false;
 		session.deck.endStream().catch((error: unknown) => this.deckFailed(session, error));
 		return true;
 	}
 
+	private ranOutInTheLastTake(session: DeckSession, el: HTMLAudioElement): boolean {
+		return (
+			!session.deck.appending &&
+			!this.queueNamesATakeAfter(session.playing) &&
+			ranOutOfAudio(el)
+		);
+	}
+
 	// A take that arrives whole can end before the place a jump waits at. The
-	// deck then stands the playhead at its end, and the element, still waiting,
-	// sends no second waiting: a listener who plays has reached the queue's end.
+	// deck then stands the playhead at its end, and an element already playing
+	// sends no second waiting: its listener has reached the queue's end. One
+	// that never started is started for a listener who asks for sound, so that
+	// its waiting ends the queue: a stream ended before that would answer with
+	// a canplay, and the play that follows it takes the take from its start.
+	// Without that ask the take stands ready, and Play reaches the element.
 	private endDeckAfterAnAppend(session: DeckSession): void {
 		const el = this.audio;
-		if (session === this.deckSession && el && !el.paused) this.endDeckAtItsLastTake(session, el);
+		if (session !== this.deckSession || !el || !this.ranOutInTheLastTake(session, el)) return;
+		if (!this.asksForSound(el)) {
+			if (this.status === 'loading') this.status = 'ready';
+		} else if (el.paused) this.playTheAskedForSound(el);
+		else this.endDeckAtItsLastTake(session, el);
 	}
 
 	private queueNamesATakeAfter(entry: Readonly<DeckEntry<PlaybackInfo>> | null): boolean {

@@ -2678,6 +2678,44 @@ describe('continuous deck (#1187 M2)', () => {
 			}
 		);
 
+		it.each([
+			{ listener: 'a playing', before: () => undefined, pressesPlay: false },
+			{ listener: 'a paused', before: () => audioPlayer.toggle(), pressesPlay: true }
+		])(
+			"ends the queue's never-started last take short of a jump's place for $listener listener",
+			async ({ before, pressesPlay }) => {
+				// An element that starts with nothing left to play says it waits.
+				fakeAudio.playMock.mockImplementation(() => {
+					fakeAudio.paused = false;
+					queueMicrotask(() => {
+						fakeAudio.fire('play');
+						fakeAudio.fire('waiting');
+					});
+					return Promise.resolve();
+				});
+				audioPlayer.load(first);
+				holds([first, 0, 6]);
+				deck().appending = true;
+				before();
+				audioPlayer.seek(8);
+				fakeAudio.fire('loadedmetadata');
+
+				// The take arrived whole: the deck stands the playhead at its end.
+				fakeAudio.currentTime = 6;
+				fakeAudio.bufferedUntil = 6;
+				deck().appending = false;
+				deck().requests[0].succeed();
+				await Promise.resolve();
+				await Promise.resolve();
+				const endedBeforePlay = deck().ended;
+				if (pressesPlay) audioPlayer.toggle();
+				await Promise.resolve();
+
+				expect(endedBeforePlay).toBe(!pressesPlay);
+				expect(deck().ended).toBe(true);
+			}
+		);
+
 		it('loads a take cut off during the wait from its own address, at the wanted place', async () => {
 			playSecondWithPartAppended();
 			audioPlayer.seek(17);
