@@ -109,7 +109,7 @@ type LoadOptions = { autoplay?: boolean; restart?: boolean; startAt?: number };
 // crossing into the next take, with no ended, no pause and no new source.
 // A take the deck was handed is told apart by its PlaybackInfo object, never
 // by its URL: the queue hands over one object per place, so one take in two
-// places is two takes (see isTheSameTake).
+// places is two takes. isTheSameTake tells apart the takes it was not handed.
 interface DeckSession {
 	deck: ContinuousDeck<PlaybackInfo>;
 	// The entry the playhead was last seen in; entering another is a track change.
@@ -1390,12 +1390,13 @@ function continuableEntry(
 	);
 }
 
-// A take built outside the queue (a song row, a queue rebuilt around the
-// playing take) names no place the deck was handed, so its audio and its id
-// tell which take it means. A share's places of one take carry different
-// ids; the app's own places of one take still share the take's id.
+// A take the deck was not handed is told apart by its place where both name
+// one, as a playlist's takes do. Otherwise (a song row, a share, whose places
+// of one take carry different ids) its audio and its id tell which it means.
 function isTheSameTake(session: DeckSession, held: PlaybackInfo, take: PlaybackInfo): boolean {
 	if (wasHandedTo(session, take)) return take === held;
+	if (held.placeId !== undefined && take.placeId !== undefined)
+		return take.placeId === held.placeId;
 	return take.audioUrl === held.audioUrl && take.generation.id === held.generation.id;
 }
 
