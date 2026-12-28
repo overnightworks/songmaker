@@ -1239,9 +1239,7 @@ class AudioPlayer {
 		// On the deck a take without a stored length shows only what has arrived,
 		// which the place kept for it must not be cut to.
 		const length = this.deckSession ? this.current?.generation.audio_duration_sec : this.duration;
-		const seekTime = length
-			? Math.min(this.pendingRecoverySeek, length)
-			: this.pendingRecoverySeek;
+		const seekTime = length ? Math.min(this.pendingRecoverySeek, length) : this.pendingRecoverySeek;
 		try {
 			// A place is kept only for a fresh source, which has freed nothing yet.
 			this.movePlayhead(el, this.current, seekTime);
