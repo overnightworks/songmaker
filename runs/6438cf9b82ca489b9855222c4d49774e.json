@@ -218,6 +218,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "cf69c7a982944b41bb7016145898c53c-5",
+      "start_tip": "6b583e10b297c95b41dbc9a88b73f3005714f88a",
+      "follows": true
     }
   ]
 }
