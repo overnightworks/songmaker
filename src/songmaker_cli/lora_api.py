@@ -7,7 +7,8 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
@@ -76,8 +77,14 @@ from songmaker_cli.job_payloads import LoraTrainingPayload
 from songmaker_cli.job_queue import JobQueue, publish_queue_wake
 from songmaker_cli.job_types import JobType
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.settings import get_settings
-from songmaker_cli.stored_files import copy_take_file, delete_voice_sample_file, take_is_present
+from songmaker_cli.stored_files import (
+    copy_take_file,
+    delete_voice_sample_file,
+    stored_audio_response,
+    take_is_present,
+)
 
 if TYPE_CHECKING:
     from songmaker_cli.db.models import UserLora
@@ -379,6 +386,31 @@ def api_add_sample(
         raise
 
     return UserLoraSampleResponse.from_orm(sample)
+
+
+@router.get(
+    "/loras/{lora_id}/samples/{sample_id}/audio",
+    response_class=Response,
+    responses={404: {"description": "Sample or its audio does not exist"}},
+    openapi_extra=exclude_route(Exclusion.BROWSER_ONLY),
+)
+def api_sample_audio(
+    lora_id: str,
+    sample_id: str,
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+    session: Session = Depends(get_db_session),
+    ctx: AppContext = Depends(get_app_context),
+) -> Response:
+    sample = check_lora_sample_access(get_user_lora_sample(session, sample_id), user)
+    if sample.user_lora_id != lora_id:
+        raise voice_sample_not_found()
+    stored_path = sample.audio_path
+    session.commit()  # end the transaction: the pooled connection must not outlive the transfer
+    return stored_audio_response(
+        ctx, stored_path, request.headers.get("range"),
+        public=False, cache_control=API_CACHE_CONTROL,
+    )
 
 
 @router.patch(
