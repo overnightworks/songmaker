@@ -13,4 +13,6 @@ export interface TakeShown {
 // A take the player can play: what it shows and where its audio is served.
 export interface PlaybackInfo extends TakeShown {
 	audioUrl: string;
+	// Names the take's place in its queue, so two places of one take stay two.
+	placeId?: string;
 }

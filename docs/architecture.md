@@ -895,7 +895,10 @@ of the order is one `PlaybackInfo` object,
 built once per share and keyed by the song or playlist-entry id, and that one
 object goes to `load`, to `takeAfter`, to the lock screen and to the order's own
 lookups, so a playlist holding one take twice has two places the engine tells apart
-by their ids. A take carries its own address (`PlaybackInfo.audioUrl`): the app's
+by their ids. The app's takes keep their generation id, so a playlist or album queue
+names each take's place in `PlaybackInfo.placeId`: the deck tells a take it was not
+handed apart by that place where both name one, and the queue finds its position by
+it. A take carries its own address (`PlaybackInfo.audioUrl`): the app's
 `/audio/{mp3_path}` through `api/audio.ts#takeAudioUrl`, a share's
 `/shared/.../audio/...`, which serves the take's stored original file. A song the
 server answers 429 or 503 is not refused: the deck's `refusalOf` counts both as
