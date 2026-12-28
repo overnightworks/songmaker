@@ -1,8 +1,0 @@
-claim_id = "7086756d0e634165b8ec6bad102f3764"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "1c19158c62408f161de7d25ca7beb28a874898a1"
-branch = "claude/issue-3567-songmaker-serves-its-pages-through-webau"
-scope = ["docs/architecture.md", "docs/security.md", "frontend/src/app.html", "frontend/src/lib/utils/page-language.test.ts", "quality/baseline.toml", "src/songmaker_cli/auth_api.py", "src/songmaker_cli/health_api.py", "src/songmaker_cli/page_language.py", "src/songmaker_cli/request_policies.py", "src/songmaker_cli/server.py", "tests/songmaker_cli/test_auth_api_sign_in.py", "tests/songmaker_cli/test_page_language.py", "tests/songmaker_cli/test_redis_client_metrics.py", "tests/songmaker_cli/test_redis_client_slot_releases.py", "tests/songmaker_cli/test_request_policies_rate_limit.py", "tests/songmaker_cli/test_request_policies_session_gate.py", "tests/songmaker_cli/test_server.py", "tests/songmaker_cli/test_sharing_api.py", "tests/support/app_processes.py", "tests/support/web_app.py"]
-opened_commit = "7235737ad09d735199f7932a57efc4e41c084dd6"
-whole_reason = "One predecessor with one set of callers: the page shell, its hashes and its asset mount leave together or two page servers stay."
