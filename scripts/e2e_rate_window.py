@@ -13,12 +13,14 @@ policy that classifies each path is importable:
             scripts/e2e_rate_window.py
 
 A request line carries the route template, never the path, so the policy classifies
-the template; a request no route answered (a document, a static file, a 404) has none
-and is not counted. The rate limiter runs before the session gate, so a signed-out
-request the gate refuses (a 302 to sign-in, a 401) spent budget though no route answered
-it; its line names no path to classify, so the peak counts it against the API budget.
-A request the limiter refused is logged, since the request line sits outside it, but
-the refusal answers before routing and has no route, so the peak does not count it.
+the template. A build asset's line names the asset mount instead of the file, and is not
+counted, as the policy exempts the files below that mount. A request no route answered
+(a page document, an unknown address) has no template and is not counted. The rate
+limiter runs before the session gate, so a signed-out request the gate refuses (a 302 to
+sign-in, a 401) spent budget though no route answered it; its line names no path to
+classify, so the peak counts it against the API budget. A request the limiter refused is
+logged, since the request line sits outside it, but the refusal answers before routing and
+has no route, so the peak does not count it.
 """
 
 from __future__ import annotations
@@ -34,7 +36,11 @@ from typing import TYPE_CHECKING, Final
 from logline import REQUEST_EVENT
 from webauth.policies import RateLimitBudget, RateLimitPolicy
 
-from songmaker_cli.request_policies import SIGN_IN_PATHS, build_rate_limit_policy
+from songmaker_cli.request_policies import (
+    SIGN_IN_PATHS,
+    STATIC_ASSET_PREFIX,
+    build_rate_limit_policy,
+)
 from songmaker_cli.settings import get_settings
 
 if TYPE_CHECKING:
@@ -45,6 +51,10 @@ if TYPE_CHECKING:
 SIGN_IN_BUDGET_PATHS: Final = frozenset(
     {SIGN_IN_PATHS.start, SIGN_IN_PATHS.callback, SIGN_IN_PATHS.logout_path},
 )
+
+
+# The route a request line names for every build asset: the mount the asset prefix lies below.
+ASSET_MOUNT_ROUTE: Final = STATIC_ASSET_PREFIX.removesuffix("/")
 
 
 # The answers of the session gate to a request without a live session; no route answered them.
@@ -86,7 +96,7 @@ def parse_request_record(line: str) -> RequestRecord | None:
 def budget_spent_by(record: RequestRecord, policy: RateLimitPolicy) -> RateLimitBudget | None:
     if record.route is None:
         return policy.default
-    if policy.is_exempt(record.route):
+    if record.route == ASSET_MOUNT_ROUTE or policy.is_exempt(record.route):
         return None
     if record.route in SIGN_IN_BUDGET_PATHS:
         return policy.sign_in

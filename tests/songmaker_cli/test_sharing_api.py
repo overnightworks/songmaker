@@ -17,7 +17,6 @@ from sqlalchemy import event
 from support.library_rows import a_song, a_take, a_version, an_album
 from support.log_fields import logged_field_values
 from support.web_app import (
-    BUILT_SHELL,
     TEST_ORIGIN,
     make_app_context,
     make_fake_redis,
@@ -25,6 +24,7 @@ from support.web_app import (
     seed_user,
     sign_in_as,
     web_client,
+    write_web_build,
 )
 
 from songmaker_cli.api_models.playlists import SharedPlaylistEntryResponse
@@ -1821,9 +1821,7 @@ def test_share_album_ownership_enforced(tmp_path: Path, pg_factory) -> None:
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         owner = seed_user(session, "owner")
