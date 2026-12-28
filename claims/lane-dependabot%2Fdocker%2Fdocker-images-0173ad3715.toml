@@ -1,0 +1,8 @@
+claim_id = "615e3ff3092f4da2857ed017974d46cf"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+role = "builder"
+base = "266a6490000f114c4c668f6cf36549daba94f8e1"
+branch = "dependabot/docker/docker-images-0173ad3715"
+scope = ["Dockerfile", "docker/acestep-worker.Dockerfile", "docker/music-worker.Dockerfile", "docker/scoring-worker.Dockerfile"]
+opened_commit = "0ddc2b3780a20b2adfc07e1f915330b57e8bf67c"
+whole_reason = "One Dependabot group bumps the image pins that CI builds together, so splitting it would leave one pin set half-updated."
