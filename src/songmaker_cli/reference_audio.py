@@ -231,9 +231,9 @@ def _storage_path(user_id: str, name: str) -> str:
 
 
 def _write_reference(directory: int, name: str, content: bytes, user_id: str) -> None:
-    output = create_file_without_links(directory, name, 0o600)
+    descriptor = create_file_without_links(directory, name, 0o600)
     try:
-        with output:
+        with os.fdopen(descriptor, "wb") as output:
             output.write(content)
     except BaseException:
         _remove_unrecorded_file(directory, name, user_id)

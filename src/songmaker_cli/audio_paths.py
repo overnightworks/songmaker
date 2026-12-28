@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from contextlib import ExitStack, suppress
 from io import BufferedReader
 from pathlib import Path, PurePosixPath
-from typing import BinaryIO, Final
+from typing import Final
 
 log = logging.getLogger(__name__)
 
@@ -121,15 +121,15 @@ def open_regular_file_without_links(root: Path, relative_path: str) -> BufferedR
     return os.fdopen(descriptor, "rb")
 
 
-def create_file_without_links(directory: int, name: str, mode: int) -> BinaryIO:
-    """A new file ``name`` below the ``directory`` descriptor, opened for writing.
+def create_file_without_links(directory: int, name: str, mode: int) -> int:
+    """A new file ``name`` below the ``directory`` descriptor, open for writing.
 
-    It is never opened through an existing name, a symlink included.
+    It is never opened through an existing name, a symlink included. The caller owns the
+    descriptor.
     """
-    descriptor = os.open(
+    return os.open(
         name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=directory,
     )
-    return os.fdopen(descriptor, "wb")
 
 
 def all_loras_root(audio_dir: Path) -> Path:

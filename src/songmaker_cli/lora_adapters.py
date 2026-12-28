@@ -145,7 +145,8 @@ def new_adapter_part(audio_dir: Path, voice_root: PurePosixPath, job_id: str) ->
         voice = open_directory_without_links(stack, audio_dir, voice_root.parts, create=True)
         os.mkdir(USER_LORA_TRAINING_TMP_DIRNAME, dir_fd=voice)
         tmp_output = _open_tmp_output(stack, audio_dir, voice_root)
-        with create_file_without_links(tmp_output, _part_name(job_id), 0o666) as part:
+        descriptor = create_file_without_links(tmp_output, _part_name(job_id), 0o666)
+        with os.fdopen(descriptor, "wb") as part:
             yield part
 
 
@@ -204,8 +205,9 @@ def record_completed_training_model_mode(
 
         remove_temporary()
         try:
-            with create_file_without_links(voice, temporary_name, 0o666) as temporary:
-                temporary.write(record.model_dump_json().encode("utf-8"))
+            descriptor = create_file_without_links(voice, temporary_name, 0o666)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as temporary:
+                temporary.write(record.model_dump_json())
             os.replace(temporary_name, name, src_dir_fd=voice, dst_dir_fd=voice)
         finally:
             remove_temporary()
