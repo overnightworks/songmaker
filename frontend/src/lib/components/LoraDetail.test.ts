@@ -579,7 +579,8 @@ describe('LoraDetail', () => {
 			reread: 'the voice is already training elsewhere',
 			refusal: { key: 'voiceRefusal.alreadyTraining', values: {} } as Message,
 			now: { status: 'queued' as const, training_job_id: 'training-job' },
-			target: '.training-progress'
+			target: '.training-progress',
+			personMovesOn: false
 		},
 		{
 			reread: 'a sample was removed elsewhere',
@@ -588,15 +589,26 @@ describe('LoraDetail', () => {
 				values: { minimum: '3', have: '2' }
 			} as Message,
 			now: { samples: threeSamples.slice(1) },
-			target: '.training-error'
+			target: '.training-error',
+			personMovesOn: false
+		},
+		{
+			reread: 'the voice is already training elsewhere, on the control the person moved to',
+			refusal: { key: 'voiceRefusal.alreadyTraining', values: {} } as Message,
+			now: { status: 'queued' as const, training_job_id: 'training-job' },
+			target: '.training-progress',
+			personMovesOn: true
 		}
 	])(
 		'keeps the focus off the page when a start is refused because $reread',
-		async ({ refusal, now, target: expected }) => {
+		async ({ refusal, now, target: expected, personMovesOn }) => {
+			const elsewhere = document.body.appendChild(document.createElement('input'));
 			const voice = lora({ training_model: 'sft', samples: threeSamples });
 			const props = reactiveProps({ lora: voice });
 			trainLora.mockRejectedValueOnce(refused(409, '/api/loras/l1/train', refusal));
 			refreshLora.mockImplementationOnce(async () => {
+				await tick();
+				if (personMovesOn) elsewhere.focus();
 				props.lora = lora({ ...voice, ...now });
 				return props.lora;
 			});
@@ -606,11 +618,12 @@ describe('LoraDetail', () => {
 
 			const train = await pressTrain(target);
 
-			await vi.waitFor(() => {
-				const holder = target.querySelector(expected);
-				expect(holder).not.toBeNull();
-				expect(document.activeElement).toBe(holder);
-			});
+			await vi.waitFor(() => expect(target.querySelector(expected)).not.toBeNull());
+			// The focus moves, or stays, in the microtasks after the re-read.
+			await new Promise((resolve) => setTimeout(resolve));
+			expect(document.activeElement).toBe(
+				personMovesOn ? elsewhere : target.querySelector(expected)
+			);
 			expect(train.disabled).toBe(true);
 		}
 	);
