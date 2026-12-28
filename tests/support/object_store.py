@@ -26,6 +26,7 @@ import boto3
 import pytest
 from botocore.config import Config
 from botocore.response import StreamingBody
+from sqlalchemy.engine import Engine
 
 from songmaker_cli import audio_paths, queue_streams
 from songmaker_cli import object_store as object_store_module
@@ -301,6 +302,47 @@ class MidBodyDroppingObjectStore(ObjectStore):
 
 def a_mid_body_dropping_object_store() -> MidBodyDroppingObjectStore:
     return MidBodyDroppingObjectStore(configured_bucket())
+
+
+class _BodyObservedWhileRead(ObjectBody):
+    def __init__(self, stored: ObjectBody, observe: Callable[[], None]) -> None:
+        super().__init__(StreamingBody(io.BytesIO(), 0), stored.length, stored.content_range)
+        self._stored = stored
+        self._observe = observe
+
+    def chunks(self) -> Iterator[bytes]:
+        for chunk in self._stored.chunks():
+            self._observe()
+            yield chunk
+
+    def read(self) -> bytes:
+        self._observe()
+        return self._stored.read()
+
+
+class CheckoutRecordingObjectStore(ObjectStore):
+    """The real store, noting how many pooled database connections are checked out as it is read.
+
+    Every call to `open` adds the count, one that finds no object included, and so does every
+    piece of a body while it is read. A case sets `engine` once its context exists.
+    """
+
+    engine: Engine
+
+    def __init__(self, bucket: str) -> None:
+        super().__init__(bucket)
+        self.checked_out_during_reads: list[int] = []
+
+    def open(self, key: str, byte_range: str | None = None) -> ObjectBody:
+        self._record_checkouts()
+        return _BodyObservedWhileRead(super().open(key, byte_range), self._record_checkouts)
+
+    def _record_checkouts(self) -> None:
+        self.checked_out_during_reads.append(self.engine.pool.checkedout())
+
+
+def a_checkout_recording_object_store() -> CheckoutRecordingObjectStore:
+    return CheckoutRecordingObjectStore(configured_bucket())
 
 
 def _isolate_key_prefix(monkeypatch: pytest.MonkeyPatch, owner: ModuleType, attribute: str) -> str:

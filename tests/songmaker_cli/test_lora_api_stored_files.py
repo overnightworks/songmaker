@@ -18,10 +18,13 @@ from support.lora_api_world import (
     sample_routes,
     take_stored_path,
 )
-from support.object_store import StoredFilePlace, an_unreachable_object_store, write_object
-from support.pool_checkouts import record_checkouts_when_sending
+from support.object_store import (
+    StoredFilePlace,
+    a_checkout_recording_object_store,
+    an_unreachable_object_store,
+    write_object,
+)
 
-from songmaker_cli import stored_files
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import stored_file_key
 from songmaker_cli.constants import AUDIO_FILE_NOT_FOUND
@@ -163,20 +166,20 @@ def test_a_sample_held_in_neither_place_answers_404(
     assert response.json() == {"detail": AUDIO_FILE_NOT_FOUND}
 
 
+@pytest.mark.usefixtures("object_store")
+@pytest.mark.parametrize("places", [(CLAIM,), (BUCKET,)], ids=["claim", "bucket"])
 def test_the_database_connection_is_returned_before_the_sample_is_sent(
-    client_and_ctx_on_store: ClientOnStore, object_store: ObjectStore,
-    monkeypatch: pytest.MonkeyPatch,
+    places: tuple[StoredFilePlace, ...], client_and_ctx_on_store: ClientOnStore,
 ) -> None:
-    client, ctx = client_and_ctx_on_store(object_store)
+    store = a_checkout_recording_object_store()
+    client, ctx = client_and_ctx_on_store(store)
+    store.engine = ctx.db.kw["bind"]
     lora_id = make_lora(ctx)
-    sample = _upload_sample(client, ctx, lora_id, (CLAIM,))
-    checked_out_when_sending = record_checkouts_when_sending(
-        monkeypatch, stored_files, "FileResponse", ctx.db.kw["bind"],
-    )
+    sample = _upload_sample(client, ctx, lora_id, places)
 
     client.get(sample_audio_url(lora_id, sample.id))
 
-    assert checked_out_when_sending == [0]
+    assert set(store.checked_out_during_reads) == {0}
 
 
 @pytest.mark.parametrize("places", [(CLAIM,), (BUCKET,), (CLAIM, BUCKET)])

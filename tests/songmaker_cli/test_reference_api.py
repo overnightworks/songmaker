@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import InstrumentedAttribute
 from support import reference_api_world
 from support.log_fields import logged_field_values
-from support.pool_checkouts import record_checkouts_when_sending
 from support.reference_api_world import (
     AUDIO_BYTES,
     LINKS,
@@ -391,9 +390,15 @@ def test_p1_the_owner_plays_the_whole_file(signed_in: TestClient, extension: str
 def test_p1b_the_database_connection_is_returned_before_the_file_is_sent(
     signed_in: TestClient, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    checked_out_when_sending = record_checkouts_when_sending(
-        monkeypatch, reference_api, "OpenedFileResponse", signed_in.app.state.ctx.db.kw["bind"],
-    )
+    checked_out_when_sending: list[int] = []
+    engine = signed_in.app.state.ctx.db.kw["bind"]
+
+    class RecordingFileResponse(reference_api.OpenedFileResponse):
+        async def __call__(self, scope, receive, send) -> None:
+            checked_out_when_sending.append(engine.pool.checkedout())
+            await super().__call__(scope, receive, send)
+
+    monkeypatch.setattr(reference_api, "OpenedFileResponse", RecordingFileResponse)
 
     signed_in.get(audio_path(seed_playable(signed_in)))
 
