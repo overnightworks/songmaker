@@ -1,6 +1,6 @@
 # songmaker-scoring-worker — worker with scoring + whisper extras
 FROM ghcr.io/astral-sh/uv:0.13.17@sha256:8378047194bd6f361220fb1a9af9cebb3f348ae967f2c7d5997d47fc3dd64fe9 AS uv
-FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0
 
 # The scoring models, pinned by content: each file is fetched at the commit that a Hub revision
 # names and refused unless its sha256 matches (the LFS sha256 from the Hub's file listing; for the
