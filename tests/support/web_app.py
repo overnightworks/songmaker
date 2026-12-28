@@ -29,7 +29,6 @@ from songmaker_cli.auth_stores import DatabaseSignInTransaction
 from songmaker_cli.constants import REDIS_KEY_PREFIX
 from songmaker_cli.db.models import User
 from songmaker_cli.job_types import WorkerLivenessSignal
-from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER
 from songmaker_cli.words import SOURCE_LANGUAGE, Key, text
 from songmaker_cli.worker_liveness import WORKER_KINDS, worker_kind_leases
 
@@ -41,7 +40,22 @@ if TYPE_CHECKING:
 
 TEST_SECRET = b"a" * 64
 TEST_ORIGIN: Final = "https://testserver"
-BUILT_SHELL: Final = f'<html lang="{LANGUAGE_PLACEHOLDER}">Songmaker</html>'
+BUILT_SHELL: Final = '<html lang="en">Songmaker</html>'
+ANNOUNCER_CHUNK: Final = "_app/immutable/announcer.js"
+# The route announcer's style as SvelteKit's client bundles it, inside a string.
+_ANNOUNCER_SCRIPT: Final = (
+    """const announcer = '<div id="svelte-announcer" style="position: absolute"></div>';\n"""
+)
+
+
+def write_web_build(project_root: Path, index_html: str = BUILT_SHELL) -> Path:
+    """Write a build the page shell loads below `project_root`, beside any file already there."""
+    build = project_root / "frontend" / "build"
+    announcer = build / ANNOUNCER_CHUNK
+    announcer.parent.mkdir(parents=True, exist_ok=True)
+    announcer.write_text(_ANNOUNCER_SCRIPT)
+    (build / "index.html").write_text(index_html)
+    return build
 
 
 def make_fake_redis() -> fakeredis.FakeRedis:
@@ -337,7 +351,7 @@ def seed_user(
 def make_test_app(
     tmp_path: Path,
     seed_db: Callable | None = None,
-    index_html: str = BUILT_SHELL,
+    index_html: str | None = BUILT_SHELL,
     *,
     factory: sessionmaker[Session],
     issuer: RealmIssuer | None = None,
@@ -353,7 +367,8 @@ def make_test_app(
 
     Returns (TestClient, sessionmaker) so callers can seed data or log in.
     ``seed_db`` receives a Session to add models before the app starts;
-    ``index_html`` is the built page whose inline scripts the policy hashes.
+    ``index_html`` is the built page whose inline scripts the policy hashes, or ``None`` for a
+    checkout without a build.
     """
     from songmaker_cli.server import create_app
 
@@ -363,9 +378,8 @@ def make_test_app(
     data_dir.mkdir(exist_ok=True)
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True, exist_ok=True)
-    (sk_dir / "index.html").write_text(index_html)
+    if index_html is not None:
+        write_web_build(project_root, index_html)
 
     with factory() as session:
         if seed_db is not None:

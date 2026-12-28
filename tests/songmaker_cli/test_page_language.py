@@ -12,15 +12,13 @@ from support.stored_sessions import change_session, stored_sessions
 from support.web_app import TEST_ORIGIN, make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.constants import SIGNED_OUT_PATH
-from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER, PageShell, PageShellError
 from songmaker_cli.request_policies import SIGN_IN_PATHS
 from songmaker_cli.words import SOURCE_LANGUAGE, Language, text
 
 pytestmark = pytest.mark.integration
 
 
-SHELL = f'<html lang="{LANGUAGE_PLACEHOLDER}"><head></head><body>Songmaker</body></html>'
-ENGLISH_SHELL = '<html lang="en"><head></head><body>Songmaker</body></html>'
+SHELL = '<html lang="en"><head></head><body>Songmaker</body></html>'
 A_PAGE = "/albums/a-song"
 PUBLIC_PAGE = SIGNED_OUT_PATH
 MEMBER = "/apps/songmaker"
@@ -46,21 +44,22 @@ def test_the_shell_names_its_language_and_is_otherwise_the_built_page(
     response = client.get(PUBLIC_PAGE)
 
     assert response.status_code == 200
-    assert response.text == ENGLISH_SHELL
+    assert response.text == SHELL
 
 
-def test_the_shell_is_revalidated_and_differs_by_what_picks_its_language(
-    tmp_path: Path, pg_factory,
-) -> None:
+def test_the_shell_is_revalidated_per_language(tmp_path: Path, pg_factory) -> None:
     client, _ = _shell_app(tmp_path, pg_factory)
+    german = {"Accept-Language": "de"}
 
-    response = client.get(PUBLIC_PAGE)
+    response = client.get(PUBLIC_PAGE, headers=german)
+    known = {"If-None-Match": response.headers["etag"]}
 
+    assert response.headers["content-language"] == "de"
     assert response.headers["cache-control"] == "no-cache"
-    assert "etag" not in response.headers
-    assert "last-modified" not in response.headers
     varied = {name.strip().lower() for name in response.headers["vary"].split(",")}
     assert {"accept-language", "cookie"} <= varied
+    assert client.get(PUBLIC_PAGE, headers=german | known).status_code == 304
+    assert client.get(PUBLIC_PAGE, headers={"Accept-Language": "en"} | known).status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -76,10 +75,10 @@ def test_the_shell_follows_the_browser_among_the_offered_languages(
     assert _lang_of(client.get(PUBLIC_PAGE, headers=headers).text) == expected
 
 
-def _store_account_language(factory, language: str) -> None:
+def _change_the_account_of_the_session(factory, **changes: str) -> None:
     with factory() as session:
         [stored] = stored_sessions(session)
-        change_session(session, stored.key, account_language=language)
+        change_session(session, stored.key, **changes)
         session.commit()
 
 
@@ -88,11 +87,21 @@ def test_the_account_language_of_the_session_beats_the_browser(
 ) -> None:
     client, factory = _shell_app(tmp_path, pg_factory)
     sign_in_as(client, "felix")
-    _store_account_language(factory, "de-AT")
+    _change_the_account_of_the_session(factory, account_language="de-AT")
 
     response = client.get(A_PAGE, headers={"Accept-Language": "en"})
 
     assert _lang_of(response.text) == "de"
+
+
+def test_the_shell_leaves_the_theme_of_the_account_to_the_page(
+    tmp_path: Path, pg_factory,
+) -> None:
+    client, factory = _shell_app(tmp_path, pg_factory)
+    sign_in_as(client, "felix")
+    _change_the_account_of_the_session(factory, account_theme="dark")
+
+    assert client.get(A_PAGE).text == SHELL
 
 
 MARKUP = '"><script>alert(1)</script>'
@@ -115,7 +124,7 @@ def test_a_hostile_accept_language_leaves_the_shell_english_and_free_of_its_mark
     response = client.get(PUBLIC_PAGE, headers={"Accept-Language": accept_language})
 
     assert response.status_code == 200
-    assert response.text == ENGLISH_SHELL
+    assert response.text == SHELL
 
 
 @pytest.mark.parametrize("forged", FORGED_SESSION_VALUES.values(), ids=FORGED_SESSION_VALUES)
@@ -124,7 +133,7 @@ def test_a_forged_session_cookie_leaves_the_shell_english_and_free_of_its_markup
 ) -> None:
     client, factory = _shell_app(tmp_path, pg_factory)
     sign_in_as(client, "felix")
-    _store_account_language(factory, "de")
+    _change_the_account_of_the_session(factory, account_language="de")
     cookie_name, real_cookie = next(iter(client.cookies.items()))
     client.cookies.clear()
     client.cookies.set(cookie_name, forged.replace("REAL", real_cookie.partition(".")[0]))
@@ -132,40 +141,34 @@ def test_a_forged_session_cookie_leaves_the_shell_english_and_free_of_its_markup
     response = client.get(PUBLIC_PAGE)
 
     assert response.status_code == 200
-    assert response.text == ENGLISH_SHELL
+    assert response.text == SHELL
 
 
-def test_the_frontends_page_template_takes_the_servers_language() -> None:
-    template = Path(__file__).parents[2] / "frontend" / "src" / "app.html"
-
-    PageShell(template.read_text(encoding="utf-8"))
-
-
-@pytest.mark.parametrize(
-    "index_html",
-    [
-        '<html lang="en"><body></body></html>',
-        "<body>no root</body>",
-        f"<html lang='{LANGUAGE_PLACEHOLDER}'><body>{LANGUAGE_PLACEHOLDER}</body></html>",
-    ],
-)
-def test_a_built_page_without_one_language_placeholder_stops_the_start(
-    tmp_path: Path, pg_factory, index_html: str,
+def test_the_frontends_page_template_takes_the_servers_language(
+    tmp_path: Path, pg_factory,
 ) -> None:
-    with pytest.raises(PageShellError):
-        _shell_app(tmp_path, pg_factory, index_html)
+    template = Path(__file__).parents[2] / "frontend" / "src" / "app.html"
+    client, _ = _shell_app(tmp_path, pg_factory, template.read_text(encoding="utf-8"))
+
+    response = client.get(PUBLIC_PAGE, headers={"Accept-Language": "de"})
+
+    assert _lang_of(response.text) == "de"
 
 
 def test_a_failed_sign_in_shows_the_shell_in_the_resolved_language(
     oidc_world: World,
 ) -> None:
-    response = oidc_world.client.get(
-        "/auth/callback", headers={"Accept-Language": "de"}, follow_redirects=False,
+    german = {"Accept-Language": "de"}
+
+    response = oidc_world.client.get("/auth/callback", headers=german, follow_redirects=False)
+    repeated = oidc_world.client.get(
+        "/auth/callback",
+        headers=german | {"If-None-Match": response.headers["etag"]},
+        follow_redirects=False,
     )
 
-    assert response.status_code == 403
-    assert _lang_of(response.text) == "de"
-    assert "etag" not in response.headers
+    assert (response.status_code, repeated.status_code) == (403, 403)
+    assert _lang_of(repeated.text) == "de"
     assert "accept-language" in response.headers["vary"].lower()
     # The sign-in policy's `no-store` replaces the shell's own `no-cache` on this path.
     assert response.headers["cache-control"] == "no-store"
