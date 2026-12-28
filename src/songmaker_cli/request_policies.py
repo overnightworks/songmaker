@@ -73,8 +73,8 @@ JOB_STREAM_PATH: Final = PathShape(starts_with="/api/jobs/", ends_with="/stream"
 # path under a sibling prefix is classified by its own pattern below and never
 # by the bare-slug one; excluding them costs the bare-slug pattern nothing.
 # (The router matches `/shared/playlist/audio/cover` to the bare-slug audio
-# route first, but share slugs are UUIDs, so neither slug exists.) All are
-# `FileResponse`, which serves Range requests -- the same seek/scrub pattern
+# route first, but share slugs are UUIDs, so neither slug exists.) All serve
+# Range requests -- the same seek/scrub pattern
 # as `/audio/*`, just for a stranger listening to a public share instead of
 # the owner's own player. A public share is the operator's public face:
 # a listener range-requesting a shared album must not be locked out by the
