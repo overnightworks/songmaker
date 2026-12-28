@@ -329,8 +329,9 @@ def test_a_tick_whose_state_write_failed_makes_no_lease_call() -> None:
     async def go():
         redis = RefusingRedis()
         redis.refused = {"set"}
+        loop = gpu_reporting_heartbeat(redis, WORKER, HEALTHY)
         with pytest.raises(NoPermissionError):
-            await gpu_reporting_heartbeat(redis, WORKER, HEALTHY).publish_once()
+            await loop.publish_once()
         redis.refused = set()
         return await acestep_lease(redis, WORKER)
 
