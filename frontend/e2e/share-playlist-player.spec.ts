@@ -10,6 +10,7 @@ import {
 	FlowGuard,
 	boundingBoxes,
 	nameStartingWith,
+	observePlayingAudio,
 	ONLY_IN_SHELL,
 	type ExpectedRefusal
 } from './helpers';
@@ -19,6 +20,7 @@ import {
 	PLAYLIST_TITLE,
 	PLAYLIST_URL,
 	albumTitle,
+	audioFiles,
 	coverOf,
 	createRealPlaylist,
 	mockPlaylist,
@@ -31,6 +33,7 @@ import {
 } from './share-playlist-fixtures';
 
 const test = base.extend<{
+	guardedVisitor: { page: Page; guard: FlowGuard };
 	visitor: Page;
 	realPlaylist: RealPlaylist;
 	expectedRefusals: ExpectedRefusal[];
@@ -39,7 +42,7 @@ const test = base.extend<{
 	expectedRefusals: async ({}, use) => {
 		await use([]);
 	},
-	visitor: async ({ browser, expectedRefusals }, use, testInfo) => {
+	guardedVisitor: async ({ browser, expectedRefusals }, use, testInfo) => {
 		const { viewport, isMobile, hasTouch } = testInfo.project.use;
 		const context = await browser.newContext({
 			storageState: undefined,
@@ -56,7 +59,7 @@ const test = base.extend<{
 			refusalsExpectedOn: expectedRefusals
 		});
 		try {
-			await use(page);
+			await use({ page, guard });
 		} finally {
 			try {
 				guard.assertClean();
@@ -64,6 +67,9 @@ const test = base.extend<{
 				await context.close();
 			}
 		}
+	},
+	visitor: async ({ guardedVisitor }, use) => {
+		await use(guardedVisitor.page);
 	},
 	realPlaylist: async ({ page }, use) => {
 		const playlist = await createRealPlaylist(page);
@@ -104,6 +110,21 @@ async function selected(page: Page, position: number, total = 3) {
 			total: String(total)
 		})
 	);
+}
+
+/** Next or Previous while the followed song may still be downloading, which the switch gives up. */
+async function switchSong(
+	page: Page,
+	guard: FlowGuard,
+	button: string,
+	position: number,
+	total = 3
+) {
+	const files = audioFiles(total);
+	await guard.abandoningTakes(files, files[position - 1], async () => {
+		await control(page, button).click();
+		await selected(page, position, total);
+	});
 }
 
 async function scroll(page: Page, edge: 'top' | 'bottom') {
@@ -259,20 +280,17 @@ test('P3: row play pause resume and return stay aligned', async ({ visitor: page
 });
 
 test('1374_rule_2 P4: previous and next follow songs and stop at endpoints', async ({
-	visitor: page
+	guardedVisitor: { page, guard }
 }) => {
+	await observePlayingAudio(page);
 	await openMock(page);
 	await expect(control(page, words['nowPlaying.previousSong'])).toBeDisabled();
 	await control(page, words['transport.play']).click();
-	await control(page, words['nowPlaying.nextSong']).click();
-	await selected(page, 2);
-	await control(page, words['nowPlaying.nextSong']).click();
-	await selected(page, 3);
+	await switchSong(page, guard, words['nowPlaying.nextSong'], 2);
+	await switchSong(page, guard, words['nowPlaying.nextSong'], 3);
 	await expect(control(page, words['nowPlaying.nextSong'])).toBeDisabled();
-	await control(page, words['nowPlaying.previousSong']).click();
-	await selected(page, 2);
-	await control(page, words['nowPlaying.previousSong']).click();
-	await selected(page, 1);
+	await switchSong(page, guard, words['nowPlaying.previousSong'], 2);
+	await switchSong(page, guard, words['nowPlaying.previousSong'], 1);
 	await expect(control(page, words['nowPlaying.previousSong'])).toBeDisabled();
 });
 
@@ -551,12 +569,12 @@ for (const height of [900, 600]) {
 	test(
 		`1374_rule_11 P13 scrolling at ${height} keeps desktop transport and phone return available`,
 		{ tag: height === 600 ? ONLY_IN_SHELL.desktop : [] },
-		async ({ visitor: page }, info) => {
+		async ({ guardedVisitor: { page, guard } }, info) => {
 			if (info.project.name === 'desktop') await page.setViewportSize({ width: 1440, height });
+			await observePlayingAudio(page);
 			await openMock(page, playlistPayload(24));
 			await control(page, words['transport.play']).click();
-			await control(page, words['nowPlaying.nextSong']).click();
-			await selected(page, 2, 24);
+			await switchSong(page, guard, words['nowPlaying.nextSong'], 2, 24);
 			const history = await page.evaluate(() => window.history.length);
 			await scroll(page, 'bottom');
 			if (info.project.name === 'desktop') {
