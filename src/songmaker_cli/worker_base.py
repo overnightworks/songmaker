@@ -261,6 +261,7 @@ class WorkerBase:
 
     async def limit_repeats(self, payload: JobPayload | None) -> int:
         """How often the time limit counts for a job with these arguments, at least once."""
+        del payload
         return 1
 
     async def _run_within_limit(
