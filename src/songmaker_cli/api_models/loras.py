@@ -44,7 +44,6 @@ class UserLoraSamplePatchRequest(BaseModel):
 class UserLoraSampleResponse(BaseModel):
     id: str
     user_lora_id: str
-    audio_path: str
     caption: str
     lyrics: str
     position: int
@@ -56,7 +55,6 @@ class UserLoraSampleResponse(BaseModel):
         return cls(
             id=sample.id,
             user_lora_id=sample.user_lora_id,
-            audio_path=sample.audio_path,
             caption=sample.caption,
             lyrics=sample.lyrics,
             position=sample.position,

@@ -304,7 +304,6 @@ describe('voices page', () => {
 		const copiedSample = {
 			id: 's1',
 			user_lora_id: voice.id,
-			audio_path: 'user_loras/u1/l1/samples/s1.mp3',
 			caption: 'warm tenor',
 			lyrics: 'A line from the take',
 			position: 0,
@@ -390,7 +389,6 @@ describe('voices page', () => {
 			samples: [0, 1, 2].map((position) => ({
 				id: `s${position + 1}`,
 				user_lora_id: 'l1',
-				audio_path: `user_loras/u1/l1/samples/s${position + 1}.wav`,
 				caption: `sample ${position + 1}`,
 				lyrics: `lyrics ${position + 1}`,
 				position,
@@ -501,7 +499,6 @@ describe('voices page', () => {
 		const samples = Array.from({ length: count }, (_, position) => ({
 			id: `s${position}`,
 			user_lora_id: VOICE.id,
-			audio_path: `user_loras/u1/l1/samples/s${position}.wav`,
 			caption: 'caption',
 			lyrics: 'lyrics',
 			position,

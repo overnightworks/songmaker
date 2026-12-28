@@ -50,6 +50,10 @@ export async function addLoraSample(
 	);
 }
 
+export function loraSampleAudioUrl(loraId: string, sampleId: string): string {
+	return `/api/loras/${encodeURIComponent(loraId)}/samples/${encodeURIComponent(sampleId)}/audio`;
+}
+
 /**
  * The musician's own playable takes. This deliberately does not use the
  * Library queue: the server is the single owner of the private take policy.

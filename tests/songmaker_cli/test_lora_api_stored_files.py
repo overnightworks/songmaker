@@ -16,7 +16,6 @@ from support.lora_api_world import (
     post_sample_upload,
     sample_audio_url,
     sample_routes,
-    sample_stored_path,
     take_stored_path,
 )
 from support.object_store import StoredFilePlace, an_unreachable_object_store, write_object

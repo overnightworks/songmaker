@@ -55,7 +55,8 @@ vi.mock('#lib/api/client.ts', () => ({
 	deleteLoraSample: (...args: unknown[]) => deleteLoraSample(...args)
 }));
 
-vi.mock('#lib/api/loras.ts', () => ({
+vi.mock('#lib/api/loras.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api/loras.ts')>()),
 	listOwnPlayableTakes: (...args: unknown[]) => listOwnPlayableTakes(...args),
 	addLoraSampleFromGeneration: (...args: unknown[]) => addLoraSampleFromGeneration(...args)
 }));
@@ -111,7 +112,6 @@ function sample(id: string, caption: string, lyrics: string, position: number): 
 	return {
 		id,
 		user_lora_id: 'l1',
-		audio_path: `user_loras/u1/l1/samples/${id}.wav`,
 		caption,
 		lyrics,
 		position,
