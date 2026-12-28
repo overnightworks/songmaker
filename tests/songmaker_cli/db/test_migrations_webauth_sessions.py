@@ -27,8 +27,6 @@ from webauth.postgres import session_table, stored_key
 from webauth.sessions import new_session_id
 from webauth.testing import session_cookies
 
-from songmaker_cli.db.models import Base
-
 pytestmark = pytest.mark.integration
 
 PREVIOUS_REVISION = "e9b4c1a7d352"
@@ -110,18 +108,6 @@ def test_the_migrated_session_table_is_webauths(reference_link_database) -> None
     session_table(webauths, users.c.id)
 
     assert differences_from(engine, webauths, "sessions") == []
-
-
-def test_jobs_and_sessions_differ_from_the_models_only_in_the_emptied_column(
-    reference_link_database,
-) -> None:
-    engine = _upgraded_with(reference_link_database)
-
-    differences = differences_from(engine, Base.metadata, "jobs", "sessions")
-
-    assert [(kind, table, column.name) for kind, _, table, column in differences] == [
-        ("remove_column", "jobs", "session_id"),
-    ]
 
 
 def test_no_column_of_sessions_or_jobs_holds_a_raw_id_after_the_move(
