@@ -51,8 +51,8 @@ from songmaker_acestep_worker.subprocess_runner import LmInitFailedError
 from songmaker_cli.acestep_state import admit_generation, download_key, download_locks
 from songmaker_cli.constants import REDIS_KEY_PREFIX, REDIS_RL_IP_PREFIX
 from songmaker_cli.cron_schedule import cron_deadlines
-from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.job_queue import JobQueue, app_wake_channel
+from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.redis_client import create_async_redis
 from songmaker_cli.worker_liveness import owner_leases, worker_kind_leases
 
