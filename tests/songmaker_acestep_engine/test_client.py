@@ -9,9 +9,10 @@ from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 import pytest
+from logline.testing import captured
 from support.acestep_http import acestep_http
 from support.acestep_http import mock_http_response as _mock_response
-from support.log_fields import logged_field_values
+from support.log_fields import logged_events, logged_field_values
 
 from songmaker_acestep_engine.client import (
     AUDIO_UPLOAD_FIELDS,
@@ -315,6 +316,96 @@ def test_poll_result_failure_logs_the_error_type_of_the_failure(
         _failed_generation(result, error_type)
 
     assert logged_field_values(caplog, "error_type") == [error_type.__name__]
+
+
+_PREFLIGHT_CAUSE = (
+    "Music generation failed: Insufficient free VRAM: need ~2.4 GB, only 2.3 GB available. "
+    "Reduce batch size (currently 1) or audio duration (currently 230s)."
+)
+
+
+def _allocator_cause(allocation: str, free: str) -> str:
+    return (
+        "RuntimeError: Music generation failed: CUDA out of memory. "
+        f"Tried to allocate {allocation}. "
+        f"GPU 0 has a total capacity of 23.56 GiB of which {free} is free."
+    )
+
+
+@pytest.mark.parametrize(
+    "detail, fields",
+    [
+        pytest.param(
+            _VRAM_TRACEBACK.replace(_VRAM_CAUSE, _PREFLIGHT_CAUSE),
+            {"reason": "insufficient_free_vram", "needed_gb": 2.4, "free_gb": 2.3},
+            id="pre-flight-in-a-traceback",
+        ),
+        pytest.param(
+            _allocator_cause("20.00 MiB", "17.06 MiB"),
+            {"reason": "cuda_out_of_memory", "needed_gb": 0.02, "free_gb": 0.017},
+            id="allocator-mib",
+        ),
+        pytest.param(
+            _allocator_cause("2.50 GiB", "1.25 GiB"),
+            {"reason": "cuda_out_of_memory", "needed_gb": 2.5, "free_gb": 1.25},
+            id="allocator-gib",
+        ),
+        pytest.param(
+            _allocator_cause("1024.00 KiB", "0 bytes"),
+            {"reason": "cuda_out_of_memory", "needed_gb": 0.001, "free_gb": 0.0},
+            id="allocator-kib-and-bytes",
+        ),
+        pytest.param(
+            "Error in batch codes generation: Insufficient KV cache to schedule sequence: "
+            "3 free of 40 blocks, 12 needed",
+            {"reason": "insufficient_kv_cache"},
+            id="language-model-cache",
+        ),
+        pytest.param(
+            "torch.OutOfMemoryError",
+            {"reason": "out_of_memory_error"},
+            id="bare-class-name",
+        ),
+        pytest.param(
+            "torch.OutOfMemoryError: " + _allocator_cause("2.50 GiB", "1.25 GiB"),
+            {"reason": "cuda_out_of_memory", "needed_gb": 2.5, "free_gb": 1.25},
+            id="two-markers",
+        ),
+        pytest.param(
+            "CUDA out of memory",
+            {"reason": "cuda_out_of_memory"},
+            id="unreadable-figures",
+        ),
+        pytest.param(
+            f"{_PREFLIGHT_CAUSE}\nRuntimeError: " + "x" * 1000,
+            {"reason": "insufficient_free_vram", "needed_gb": 2.4, "free_gb": 2.3},
+            id="figures-outside-the-capped-last-line",
+        ),
+        pytest.param("Invalid model", {}, id="another-reason"),
+    ],
+)
+def test_failure_line_names_the_memory_limit_and_its_figures(
+    caplog: pytest.LogCaptureFixture,
+    detail: str,
+    fields: dict[str, object],
+) -> None:
+    with caplog.at_level("ERROR", logger="songmaker_acestep_engine.client"):
+        _failed_generation(_failed_cache_entry(error=detail), GenerationFailedError)
+
+    [line] = logged_events(caplog, "songmaker_acestep_engine.client")
+    assert {
+        name: line[name] for name in ("reason", "needed_gb", "free_gb") if name in line
+    } == fields
+
+
+def test_the_written_failure_line_keeps_the_memory_figures_as_numbers() -> None:
+    with captured("songmaker-acestep-worker") as stream:
+        _failed_generation(_failed_cache_entry(error=_PREFLIGHT_CAUSE), GpuOutOfMemoryError)
+
+    [line] = stream.events("acestep_task.failed")
+    assert (line["reason"], line["needed_gb"], line["free_gb"]) == (
+        "insufficient_free_vram", 2.4, 2.3,
+    )
 
 
 @pytest.mark.parametrize("audio_path", ["/v1/audio?path=test.wav", "output/song.wav"])
