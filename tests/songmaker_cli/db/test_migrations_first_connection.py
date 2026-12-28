@@ -60,8 +60,9 @@ def test_a_first_connection_without_an_answer_is_tried_again_and_the_wait_is_log
             status, errors = _exit_of(process)
 
     assert status == 0, errors
-    assert errors.index(WAIT_STARTED_LINE) < errors.index(DATABASE_ANSWERED_LINE)
-    assert url.password not in errors
+    # Whole lines: the wait carries neither the address nor the password of the database.
+    wait_lines = [line for line in errors.splitlines() if "songmaker_cli.db.engine]" in line]
+    assert wait_lines == [WAIT_STARTED_LINE, DATABASE_ANSWERED_LINE]
     require_database_at_head(empty_postgresql_url)
 
 
