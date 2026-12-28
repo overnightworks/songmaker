@@ -95,7 +95,7 @@ The platform runs every block from the images the Release workflow pushes and ow
 
 ### Sign-in
 
-Sign-in, sessions and the request layers are the `webauth` library's. Songmaker supplies its stores and request policies, and the library never reads songmaker's settings.
+Sign-in, sessions and the request security layers are the `webauth` library's, with songmaker's layers in its two slots. Songmaker supplies its stores and request policies, and the library never reads songmaker's settings.
 
 ### Persistence and jobs
 
@@ -113,7 +113,7 @@ A take commits its `generation.created` event under a per-user cursor in its own
 
 Row locks follow one order. A take's persist locks its job, then its reference recording, then its song. Admission locks the song; a save locks the reference it sets, then the song; a reference delete takes the reference alone. Purge runs serialize on their own lock, and a purge locks its songs before their takes. Several songs or takes are locked in id order (`lock_songs`, `lock_takes`), and every take deletion goes through `delete_takes`.
 
-A take's evidence record commits with the take; records, anchors and proofs are only ever added, never changed. The evidence anchor stamps one day at a time. For each past UTC day that has evidence records no earlier day holds, it submits their Merkle root to the OpenTimestamps calendars and accepts the day once at least two answer; a later run upgrades a day's proof when a calendar has a Bitcoin attestation. Every record is anchored exactly once. Songmaker never checks a Bitcoin block: `ots verify` does that outside.
+A take's evidence record commits with the take; no record, anchor or proof is ever changed, and a record goes only with its take. The evidence anchor stamps one day at a time. For each past UTC day that has evidence records no earlier day holds, it submits their Merkle root to the OpenTimestamps calendars and accepts the day once at least two answer; a later run upgrades a day's proof when a calendar has a Bitcoin attestation. Every record is anchored exactly once. Songmaker never checks a Bitcoin block: `ots verify` does that outside.
 
 ### Observability
 
@@ -121,7 +121,7 @@ Every process, the evidence anchor included, writes only [logline](https://githu
 
 `/metrics` and `/health/details` sit behind the monitoring token. The platform's Prometheus scrapes `/metrics` and owns every alert rule; this repository ships none. `songmaker_last_job_failure_timestamp_seconds` skips a co-writer turn or cover suggestion that ended with a named agent problem: the person reads that reason on the surface, and the gateway's owner watches the gateway.
 
-`/health` is readiness: it answers 503 exactly while PostgreSQL or Redis does not answer. A lease, lock or worker is contended across pods and never decides it, so a second pod turns Ready beside the first. Such a cause degrades the status at 200, because a 503 over another container's GPU would block the deploy that fixes it.
+`/health` is readiness: it answers 503 exactly while PostgreSQL or Redis does not answer. A lease, lock or worker is contended across pods and never decides it, so a second pod turns Ready beside the first. A status degraded by such a cause stays 200, because a 503 over another container's GPU would block the deploy that fixes it.
 
 ## Constraints and reasons
 
