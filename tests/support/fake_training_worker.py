@@ -18,6 +18,7 @@ from pydantic import SecretStr
 from redis.asyncio import Redis
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_engine.models import InputSuffix
 from songmaker_acestep_worker.__main__ import create_redis
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop
 from songmaker_acestep_worker.lora_training import TrainingUploads
@@ -29,7 +30,7 @@ from songmaker_acestep_worker.models import (
 )
 from songmaker_acestep_worker.registry_client import RegistryClient, WorkerRegistration
 from songmaker_acestep_worker.settings import DEFAULT_WORKER_BIND_HOST
-from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.task_results import write_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload, create_app

@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import logging
+import os
+import stat
+from collections.abc import Sequence
+from contextlib import ExitStack, suppress
 from pathlib import Path, PurePosixPath
 from typing import Final
 
@@ -18,6 +22,14 @@ class AudioPathRejectedError(Exception):
 
 class AudioFileNotFoundError(FileNotFoundError):
     """The stored audio file is no longer present on disk."""
+
+
+class NotADirectoryComponentError(OSError):
+    """A part of a walked path is something else than a directory; ``is_link`` says if a link."""
+
+    def __init__(self, *, is_link: bool) -> None:
+        super().__init__("path component is not a directory")
+        self.is_link = is_link
 
 
 def _logged_root_escape() -> AudioPathRejectedError:
@@ -54,6 +66,39 @@ def is_plain_path_component(name: str) -> bool:
     directory, and ``.``, ``..``, a slash or a leading ``./`` reach a sibling or a parent.
     """
     return name not in {"", ".", ".."} and "/" not in name
+
+
+def _open_component(stack: ExitStack, parent: int, part: str, *, create: bool) -> int:
+    """Opens one directory below ``parent`` without following a symlink."""
+    if create:
+        with suppress(FileExistsError):
+            os.mkdir(part, dir_fd=parent)
+    try:
+        descriptor = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    except FileNotFoundError:
+        raise
+    except OSError:
+        mode = os.stat(part, dir_fd=parent, follow_symlinks=False).st_mode
+        if stat.S_ISDIR(mode):
+            raise
+        raise NotADirectoryComponentError(is_link=stat.S_ISLNK(mode)) from None
+    stack.callback(os.close, descriptor)
+    return descriptor
+
+
+def open_directory_without_links(
+    stack: ExitStack, root: Path, parts: Sequence[str], *, create: bool,
+) -> int:
+    """A descriptor of the directory ``parts`` below ``root``; ``stack`` closes what it opens.
+
+    ``root`` is opened as it resolves; no part below it may be a symlink. With ``create``,
+    a missing part is made.
+    """
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    stack.callback(os.close, descriptor)
+    for part in parts:
+        descriptor = _open_component(stack, descriptor, part, create=create)
+    return descriptor
 
 
 def _lora_owner_relative_root(user_id: str) -> PurePosixPath:

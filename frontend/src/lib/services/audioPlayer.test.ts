@@ -2331,10 +2331,13 @@ describe('continuous deck (#1187 M2)', () => {
 		}));
 	}
 
-	function playFirstWithSecondAppended(next: PlaybackInfo = second): void {
-		audioPlayer.load(first);
+	function playFirstWithSecondAppended(
+		next: PlaybackInfo = second,
+		held: PlaybackInfo = first
+	): void {
+		audioPlayer.load(held);
 		audioPlayer.preload(next);
-		holds([first, 0, 10], [next, 10, 20]);
+		holds([held, 0, 10], [next, 10, 20]);
 		fakeAudio.fire('canplay');
 		fakeAudio.fire('play');
 		fakeAudio.fire('playing');
@@ -2470,6 +2473,37 @@ describe('continuous deck (#1187 M2)', () => {
 			expect(continuousDecks.attached).toHaveLength(2);
 			expect(deck().requests.map((request) => request.take)).toEqual([first]);
 			expect(audioPlayer.current).toBe(first);
+		});
+
+		const earlierPlace = { ...first, placeId: 'pe1' };
+		const laterPlace = { ...first, placeId: 'pe3' };
+
+		it.each([
+			{ playing: 'earlier', asked: 'later', held: earlierPlace, tapped: laterPlace },
+			{ playing: 'later', asked: 'earlier', held: laterPlace, tapped: earlierPlace }
+		])('plays the $asked place from its start while the $playing one plays', ({ held, tapped }) => {
+			playFirstWithSecondAppended(second, held);
+			playTo(4);
+
+			audioPlayer.load(tapped, { restart: true });
+
+			expect(audioPlayer.current).toBe(tapped);
+			expect(deck().requests.map((request) => request.take)).toEqual([tapped]);
+			expect(audioPlayer.currentTime).toBe(0);
+		});
+
+		it.each([
+			{ loaded: 'a new object of the playing place', take: { ...earlierPlace } },
+			{ loaded: 'the playing take naming no place', take: { ...first } }
+		])('plays on through a load of $loaded, keeping the take it holds', ({ take }) => {
+			playFirstWithSecondAppended(second, earlierPlace);
+			playTo(4);
+
+			audioPlayer.load(take);
+
+			expect(fakeAudio.currentTime).toBe(4);
+			expect(continuousDecks.attached).toHaveLength(1);
+			expect(audioPlayer.current).toBe(earlierPlace);
 		});
 	});
 

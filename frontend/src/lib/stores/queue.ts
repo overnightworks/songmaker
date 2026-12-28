@@ -55,8 +55,7 @@ export type QueueContext = QueueSkips &
 export const queueContext = writable<QueueContext>({ type: 'library' });
 
 // One PlaybackInfo per playlist entry, handed out every time that entry is
-// played or preloaded, so the take the player holds names its place in the
-// queue even where a playlist holds one take twice.
+// played or preloaded, so the deck knows a place it was handed by its object.
 const playbackInfoOfEntry = new WeakMap<PlaylistEntryItem, PlaybackInfo>();
 
 export function setQueueContext(ctx: QueueContext): void {
@@ -104,9 +103,9 @@ export function nativeTakeIndex(
 }
 
 // The place a take was handed out for is the queue's own answer, even where
-// the queue holds that take twice. A take built elsewhere (a song row, a
-// restored session) is looked for by what it plays, from the queue's own
-// index on.
+// the queue holds that take twice. A take whose place the queue does not hold
+// (a song row's) is looked for by what it plays, from the queue's own index
+// on.
 function queuePositionOf<T>(
 	items: readonly T[],
 	from: number,
@@ -142,7 +141,7 @@ export function currentPlaylistIndex(
 	const idx = queuePositionOf(
 		ctx.entries,
 		ctx.index,
-		(entry) => playbackInfoOfEntry.get(entry) === current,
+		(entry) => entry.id === current.placeId,
 		(entry) => holdsEntryTake(current, entry)
 	);
 	return idx >= 0 ? idx : ctx.index;
@@ -185,7 +184,8 @@ export function playlistEntryToPlaybackInfo(entry: PlaylistEntryItem): PlaybackI
 		songTitle: entry.song_title,
 		artist: entry.artist,
 		albumTitle: entry.album_title,
-		lyrics: entry.lyrics
+		lyrics: entry.lyrics,
+		placeId: entry.id
 	};
 	playbackInfoOfEntry.set(entry, info);
 	return info;

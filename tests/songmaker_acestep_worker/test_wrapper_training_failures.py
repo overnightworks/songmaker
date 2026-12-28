@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from support.fake_monotonic_clock import FakeMonotonicClock
-from support.training_fork import export_final_adapter, train_final_adapter, training_fork
+from support.training_fork import export_final_adapter, runner_with_fork, train_final_adapter
 from support.wrapper_deps import INTERNAL_HEADERS, training_runner_environment
 
 from songmaker_acestep_engine.models import LoraTrainingConfig
@@ -28,7 +28,6 @@ from songmaker_acestep_engine.training_client import (
 )
 from songmaker_acestep_worker.lora_training import (
     TRAINING_STALL_LIMIT_SECONDS,
-    default_train_lora_runner,
 )
 from songmaker_acestep_worker.models import TrainLoraRequest
 from songmaker_acestep_worker.task_store import TaskSnapshot, TaskStore
@@ -67,14 +66,13 @@ def _run_runner(
     async def scenario() -> tuple[TaskSnapshot, Path]:
         task_store = TaskStore()
         task_id = await task_store.create("train_lora", train_epochs=1)
-        with training_fork(**overrides):
-            await default_train_lora_runner(
-                task_store,
-                task_id,
-                request=_request(tmp_path, train_body),
-                clock=clock,
-                **training_runner_environment(tmp_path),
-            )
+        await runner_with_fork(**overrides)(
+            task_store,
+            task_id,
+            request=_request(tmp_path, train_body),
+            clock=clock,
+            **training_runner_environment(tmp_path),
+        )
         snapshot = await task_store.get(task_id)
         assert snapshot is not None
         return snapshot, tmp_path / _WORKSPACE_PARENT / task_id
@@ -325,22 +323,22 @@ def test_the_task_keeps_reporting_while_the_model_loads_a_second_time(
     async def scenario() -> TaskSnapshot | None:
         task_store = TaskStore()
         task_id = await task_store.create("train_lora", train_epochs=1)
-        with training_fork(initialize_model=lambda mode: model_loaded.wait(30)):
-            events = task_store.subscribe(task_id)
-            await anext(events)
-            run = asyncio.create_task(default_train_lora_runner(
-                task_store, task_id, request=_request(tmp_path, train_body),
-                **training_runner_environment(tmp_path),
-            ))
-            try:
-                async with asyncio.timeout(5):
-                    # The start of the task, then two reports that only the load can owe.
-                    for _ in range(3):
-                        await anext(events)
-            finally:
-                model_loaded.set()
-                await run
-                await events.aclose()
+        runner = runner_with_fork(initialize_model=lambda mode: model_loaded.wait(30))
+        events = task_store.subscribe(task_id)
+        await anext(events)
+        run = asyncio.create_task(runner(
+            task_store, task_id, request=_request(tmp_path, train_body),
+            **training_runner_environment(tmp_path),
+        ))
+        try:
+            async with asyncio.timeout(5):
+                # The start of the task, then two reports that only the load can owe.
+                for _ in range(3):
+                    await anext(events)
+        finally:
+            model_loaded.set()
+            await run
+            await events.aclose()
         return await task_store.get(task_id)
 
     snapshot = asyncio.run(scenario())
@@ -430,19 +428,21 @@ def test_a_cancelled_training_still_ends_when_the_child_cannot_be_stopped(
     async def scenario() -> tuple[TaskSnapshot, Path]:
         task_store = TaskStore()
         task_id = await task_store.create("train_lora", train_epochs=1)
-        with training_fork(poll_training=keep_training, stop_training=_failing("child is gone")):
-            runner = asyncio.create_task(
-                default_train_lora_runner(
-                    task_store,
-                    task_id,
-                    request=_request(tmp_path, train_body),
-                    **training_runner_environment(tmp_path),
-                )
+        train = runner_with_fork(
+            poll_training=keep_training, stop_training=_failing("child is gone"),
+        )
+        runner = asyncio.create_task(
+            train(
+                task_store,
+                task_id,
+                request=_request(tmp_path, train_body),
+                **training_runner_environment(tmp_path),
             )
-            await asyncio.to_thread(training_polled.wait)
-            runner.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await runner
+        )
+        await asyncio.to_thread(training_polled.wait)
+        runner.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await runner
         snapshot = await task_store.get(task_id)
         assert snapshot is not None
         return snapshot, tmp_path / _WORKSPACE_PARENT / task_id
@@ -496,11 +496,10 @@ def test_a_workspace_inside_the_dataset_fails_the_training_and_keeps_every_datas
             dataset = worker.deps.shared_audio_root
             (dataset / "clip.wav").write_bytes(b"audio")
             worker.deps.checkpoint_dir = dataset / "checkpoints"
-            worker.deps.train_lora_runner = default_train_lora_runner
+            worker.deps.train_lora_runner = runner_with_fork()
             response = await worker.train(await worker.reserve_hold(), dataset_dir=str(dataset))
             assert response.status_code == 200
-            with training_fork():
-                await worker.spawned[0]
+            await worker.spawned[0]
             snapshot = await worker.deps.task_store.get(response.json()["task_id"])
             assert snapshot is not None
             return snapshot, sorted(path for path in dataset.rglob("*") if path.is_file())
