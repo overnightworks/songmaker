@@ -17,9 +17,10 @@ the template. A build asset's line names the asset mount instead of the file, an
 counted, as the policy exempts the files below that mount. A request no route answered
 (a page document, an unknown address) has no template and is not counted. The rate
 limiter runs before the session gate, so a signed-out request the gate refuses (a 302 to
-sign-in, a 401) spent budget though no route answered it; its line names no path to classify, so the peak counts it against the API budget.
-A request the limiter refused is logged, since the request line sits outside it, but
-the refusal answers before routing and has no route, so the peak does not count it.
+sign-in, a 401) spent budget though no route answered it; its line names no path to
+classify, so the peak counts it against the API budget. A request the limiter refused is
+logged, since the request line sits outside it, but the refusal answers before routing and
+has no route, so the peak does not count it.
 """
 
 from __future__ import annotations
