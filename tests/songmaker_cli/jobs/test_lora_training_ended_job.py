@@ -150,20 +150,18 @@ def test_a_failed_adapter_replacement_marks_nothing_once_the_row_ended(
 
 
 def test_a_training_whose_row_ended_while_its_recordings_went_up_marks_nothing(
-    seeded, pg_factory, monkeypatch,
+    seeded, pg_factory,
 ) -> None:
     left_by_the_owner_pass = None
-    upload = lora_training.upload_samples
 
-    async def end_the_row_while_the_recordings_go_up(*args, **kwargs):
+    async def end_the_row_once() -> None:
         nonlocal left_by_the_owner_pass
-        left_by_the_owner_pass = await asyncio.to_thread(
-            _fail_the_job_through_the_owner_pass, pg_factory, seeded,
-        )
-        return await upload(*args, **kwargs)
+        if left_by_the_owner_pass is None:
+            left_by_the_owner_pass = await asyncio.to_thread(
+                _fail_the_job_through_the_owner_pass, pg_factory, seeded,
+            )
 
-    monkeypatch.setattr(lora_training, "upload_samples", end_the_row_while_the_recordings_go_up)
-    with patch_worker_calls():
+    with patch_worker_calls(while_uploading=end_the_row_once):
         asyncio.run(_a_training_run(seeded, pg_factory))
 
     with pg_factory() as session:

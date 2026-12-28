@@ -288,19 +288,27 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
     )
 
 
-@asynccontextmanager
-async def _transfer(method: str, url: str, **_: object) -> AsyncIterator[httpx.Response]:
+def _transfers(while_uploading: Callable[[], Awaitable[None]] | None):
     """The worker's side of an upload, the adapter's fetch and its release."""
-    content = streamed(FETCHED_ADAPTER) if method == "GET" else None
-    yield httpx.Response(
-        200 if method == "GET" else 204, content=content, request=httpx.Request(method, url),
-    )
+
+    @asynccontextmanager
+    async def transfer(method: str, url: str, **_: object) -> AsyncIterator[httpx.Response]:
+        if while_uploading is not None and method == "PUT":
+            await while_uploading()
+        content = streamed(FETCHED_ADAPTER) if method == "GET" else None
+        yield httpx.Response(
+            200 if method == "GET" else 204, content=content,
+            request=httpx.Request(method, url),
+        )
+
+    return transfer
 
 
 def _training_http_client(
     submitted_requests: list | None,
     load_model_refusal: tuple[int, str] | None,
     while_loading: Callable[[], Awaitable[None]] | None,
+    while_uploading: Callable[[], Awaitable[None]] | None,
 ) -> AsyncMock:
     """The HTTP client of a worker that admits a training, or refuses its ``/load_model``."""
     submit = AsyncMock()
@@ -325,7 +333,7 @@ def _training_http_client(
         return response
 
     submit.post = AsyncMock(side_effect=post)
-    submit.stream = _transfer
+    submit.stream = _transfers(while_uploading)
     submit.__aenter__ = AsyncMock(return_value=submit)
     submit.__aexit__ = AsyncMock(return_value=None)
     return submit
@@ -337,6 +345,7 @@ def patch_worker_calls(
     submitted_requests=None,
     load_model_refusal: tuple[int, str] | None = None,
     while_loading=None,
+    while_uploading=None,
 ):
     """Return context-manager patches for worker-side HTTP + SSE stubs.
 
@@ -347,7 +356,7 @@ def patch_worker_calls(
     @contextmanager
     def _cm():
         submit = _training_http_client(
-            submitted_requests, load_model_refusal, while_loading,
+            submitted_requests, load_model_refusal, while_loading, while_uploading,
         )
         with (
             patch(
