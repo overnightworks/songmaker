@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+from support.alembic_process import alembic_upgrade
 from support.postgresql import migration_head, upgrade_to_head
-from support.repository_root import REPOSITORY_ROOT
 
 from songmaker_cli.db.engine import DatabaseNotAtHeadError, init_db
 from songmaker_cli.db.models import Base
@@ -19,9 +15,6 @@ pytestmark = pytest.mark.integration
 
 
 BEHIND_REVISION = "ffffffffffff"
-# Alembic's `context` is a process-global proxy, so concurrent upgrades are separate processes,
-# like the init containers of two surge pods.
-UPGRADE_COMMAND = [sys.executable, "-m", "alembic", "upgrade", "head"]
 UPGRADE_TIMEOUT_SECONDS = 120
 
 
@@ -45,29 +38,13 @@ def _execute(url: URL, statement: str, **parameters: str) -> None:
 def test_two_concurrent_upgrades_on_an_empty_database_both_succeed_and_migrate_once(
     empty_postgresql_url: URL,
 ) -> None:
-    environment = {
-        **os.environ,
-        "DATABASE_URL": empty_postgresql_url.render_as_string(hide_password=False),
-    }
-    upgrades: list[subprocess.Popen[str]] = []
-    try:
-        for _ in range(2):
-            upgrades.append(
-                subprocess.Popen(
-                    UPGRADE_COMMAND,
-                    cwd=REPOSITORY_ROOT,
-                    env=environment,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                )
-            )
+    # Like the init containers of two surge pods.
+    with (
+        alembic_upgrade(empty_postgresql_url) as first,
+        alembic_upgrade(empty_postgresql_url) as second,
+    ):
+        upgrades = (first, second)
         outputs = [upgrade.communicate(timeout=UPGRADE_TIMEOUT_SECONDS)[0] for upgrade in upgrades]
-    finally:
-        for upgrade in upgrades:
-            if upgrade.poll() is None:
-                upgrade.kill()
-            upgrade.wait()
 
     assert [upgrade.returncode for upgrade in upgrades] == [0, 0], outputs
     assert _stored_revisions(empty_postgresql_url) == [migration_head()]
