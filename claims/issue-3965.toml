@@ -1,0 +1,8 @@
+claim_id = "e27c836a768c4acc9391f906ad0874f1"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+role = "builder"
+base = "580fa6ede59e5a3a9f2da86d8ae3e922fc7cbda9"
+branch = "claude/issue-3965-a-start-that-waits-for-the-database-says"
+scope = ["quality/baseline.toml", "src/songmaker_cli/db/engine.py", "src/songmaker_cli/db/migration_logging.py", "tests/songmaker_cli/db/test_engine_requires_head_at_start.py", "tests/songmaker_cli/db/test_migrations_first_connection.py"]
+opened_commit = "df7084d5d376f0b9b9ce667ff1326b87d49eb8f7"
+whole_reason = "The start's wait for the database, made visible and complete."
