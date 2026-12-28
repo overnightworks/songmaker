@@ -19,6 +19,10 @@
 	import type { AvailableModel } from '#lib/api/client.ts';
 	import type { CowriterSettings, VersionGenerationParams } from '#lib/api/types.ts';
 	import { ADMIN_VOICE_STATUS_TEXT_KEYS } from '#lib/constants/admin.ts';
+	import {
+		COWRITER_MAX_TAIL_TOKEN_BUDGET,
+		COWRITER_MIN_TAIL_TOKEN_BUDGET
+	} from '#lib/constants/cowriter.ts';
 	import ParamControls from '#lib/components/ParamControls.svelte';
 	import { ADMIN_TABS, parseAdminTab, type AdminTab } from '#lib/adminTabs.ts';
 	import WorkerPoolPanel from '#lib/components/WorkerPoolPanel.svelte';
@@ -516,8 +520,8 @@
 	<input
 		id="cowriter-budget"
 		type="number"
-		min="2000"
-		max="100000"
+		min={COWRITER_MIN_TAIL_TOKEN_BUDGET}
+		max={COWRITER_MAX_TAIL_TOKEN_BUDGET}
 		value={cowriterBudget}
 		onchange={(event) => saveCowriterBudget(Number(event.currentTarget.value))}
 	/>

@@ -1,4 +1,5 @@
 import type { VersionGenerationParams } from '#lib/api/types.ts';
+import { RECIPE_MAX_INFERENCE_STEPS_DEFAULT } from '#lib/constants/recipe.ts';
 import type { TextKey } from '#lib/utils/page-words.ts';
 
 // The one registry of which generation_params keys the app knows how to edit
@@ -44,7 +45,7 @@ export const DIT_NUMBER_FIELDS: NumberParamField[] = [
 		labelKey: 'paramField.inferenceSteps',
 		helpKey: 'paramField.inferenceStepsHelp',
 		min: 1,
-		max: 200,
+		max: RECIPE_MAX_INFERENCE_STEPS_DEFAULT,
 		step: 1
 	},
 	{

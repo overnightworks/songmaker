@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Final
 
+from songmaker_cli.constants import GENERATION_UNAVAILABLE_ERROR_TYPE
 from songmaker_cli.scheduler import (
     NoCapacityError,
     WorkerGenerationUnavailable,
@@ -32,7 +33,7 @@ def generation_failure(exc: Exception, job_id: str) -> GenerationFailure:
     if isinstance(exc, WorkerGpuOutOfMemory):
         return GenerationFailure(_GPU_OUT_OF_MEMORY, GPU_OUT_OF_MEMORY)
     if isinstance(exc, (WorkerGenerationUnavailable, NoCapacityError)):
-        return GenerationFailure(_GENERATION_UNAVAILABLE, "generation_unavailable")
+        return GenerationFailure(_GENERATION_UNAVAILABLE, GENERATION_UNAVAILABLE_ERROR_TYPE)
     if isinstance(exc, WorkerTaskFailed):
         failure = _GENERATION_FAILED
     return GenerationFailure(message=failure, error_type="generation_error")
