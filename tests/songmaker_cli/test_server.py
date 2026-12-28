@@ -6,6 +6,7 @@ import asyncio
 import base64
 import hashlib
 import logging
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +20,7 @@ from sqlalchemy.engine import URL
 from support.object_store import configured_bucket
 from support.stored_sessions import count_sessions, store_session
 from support.web_app import (
+    ANNOUNCER_CHUNK,
     BUILT_SHELL,
     hold_a_worker_lease,
     make_app_context,
@@ -29,7 +31,9 @@ from support.web_app import (
     seed_user,
     sign_in_as,
     web_client,
+    write_web_build,
 )
+from webauth.page_shell import PageBuildError
 
 from songmaker_cli.constants import (
     NO_ACCESS_PATH,
@@ -39,7 +43,6 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
 from songmaker_cli.db.queries.jobs import create_job
-from songmaker_cli.health_api import compute_script_hashes
 from songmaker_cli.job_types import JobType, WorkerLivenessSignal
 from songmaker_cli.server import create_app, run_server
 from songmaker_cli.settings import UNKNOWN_COMMIT, UNRELEASED_TAG, get_settings
@@ -105,6 +108,7 @@ def test_content_security_policy_is_pinned_on_pages_and_api(
     inline_script = "boot()"
     index_html = BUILT_SHELL.replace("</html>", f"<script>{inline_script}</script></html>")
     client, _ = make_test_app(tmp_path, index_html=index_html, factory=pg_factory)
+    assert f"<script>{inline_script}</script>" in client.get(SIGNED_OUT_PATH).text
     policy = client.get(path).headers["Content-Security-Policy"]
     directives = dict(part.split(" ", 1) for part in policy.split("; "))
     assert directives["default-src"] == "'none'"
@@ -154,12 +158,9 @@ def _sveltekit_app_client(tmp_path: Path, factory, assets: dict[str, bytes]) -> 
     data_dir.mkdir(parents=True)
 
     project_root = tmp_path
-    sk_dir = project_root / "frontend" / "build"
-    sk_app_dir = sk_dir / "_app"
-    sk_app_dir.mkdir(parents=True)
+    sk_app_dir = write_web_build(project_root) / "_app"
     for name, content in assets.items():
         (sk_app_dir / name).write_bytes(content)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
 
     with factory() as session:
         session.commit()
@@ -185,15 +186,19 @@ def test_sveltekit_app_serves_woff2_fonts_as_font_woff2(tmp_path: Path, pg_facto
     ("path", "expected"),
     [
         (SIGNED_OUT_PATH, "no-cache"), (NO_ACCESS_PATH, "no-cache"),
-        ("/api/x", "no-store"), ("/_app/c.js", None),
+        ("/api/x", "no-store"), ("/_app/c.js", "no-cache"),
+        ("/_app/immutable/c.js", "private, max-age=31536000, immutable"),
+        ("/_app/immutable/gone.js", "no-store"),
     ],
 )
 def test_cache_control_per_response_kind(
-    tmp_path: Path, path: str, expected: str | None, pg_factory,
+    tmp_path: Path, path: str, expected: str, pg_factory,
 ) -> None:
-    """defect:#1899 The SPA shell is revalidated at every load; build files keep their caching."""
-    client = _sveltekit_app_client(tmp_path, pg_factory, {"c.js": b"// chunk"})
-    assert client.get(path).headers.get("Cache-Control") == expected
+    """defect:#1899 The SPA shell is revalidated at every load; a build file is kept by its name."""
+    client = _sveltekit_app_client(
+        tmp_path, pg_factory, {"c.js": b"// chunk", "immutable/c.js": b"// chunk"},
+    )
+    assert client.get(path).headers["Cache-Control"] == expected
 
 
 def test_get_audio_path_traversal_denied(server_app: TestClient) -> None:
@@ -219,9 +224,7 @@ def test_get_audio_path_traversal_via_symlink(tmp_path: Path, pg_factory) -> Non
 
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(project_root)
 
     with pg_factory() as session:
         admin = User(
@@ -250,9 +253,7 @@ def auth_server_app(tmp_path: Path, pg_factory):
 
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(project_root)
 
     with pg_factory() as session:
         owner = seed_user(session, "owner")
@@ -302,9 +303,7 @@ def test_startup_cleans_expired_sessions(tmp_path: Path, pg_factory) -> None:
     data_dir.mkdir(parents=True)
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(project_root)
 
     with pg_factory() as session:
         user = User(username="tester")
@@ -487,9 +486,7 @@ def test_csrf_allows_configured_allowed_host(tmp_path: Path, fresh_settings, pg_
     data_dir.mkdir(parents=True)
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(project_root)
 
     with pg_factory() as session:
         admin = User(username="admin2", role="admin")
@@ -801,9 +798,7 @@ def test_cors_wildcard_or_list_raises_at_startup(
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     ctx = make_app_context(db=pg_factory, audio_dir=audio_dir, data_dir=data_dir)
 
@@ -818,9 +813,7 @@ def test_cors_specific_origin(tmp_path: Path, pg_factory, fresh_settings) -> Non
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     factory = pg_factory
     with factory() as session:
@@ -852,33 +845,40 @@ def test_cors_specific_origin(tmp_path: Path, pg_factory, fresh_settings) -> Non
     assert "Access-Control-Allow-Origin" not in rejected_response.headers
 
 
-# ── CSP hashes for the inline scripts of index.html ────────────────
+# ── The page shell ─────────────────────────────────────────────────
 
 
 def _csp_sha256(script: str) -> str:
     return f"sha256-{base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()}"
 
 
-@pytest.mark.parametrize(
-    "index_html, inline_scripts",
-    [
-        ("<html><script>boot()</script></html>", ["boot()"]),
-        ('<SCRIPT type="module">start()</script >', ["start()"]),
-        ("<script>\n  a();\n</script\n><script>b()</SCRIPT>", ["\n  a();\n", "b()"]),
-        ('<script>x = "</scr" + "ipt>";</script foo>', ['x = "</scr" + "ipt>";']),
-        ('<script src="/_app/start.js"></script><script>c()</script>', ["c()"]),
-    ],
-)
-def test_every_inline_script_of_the_index_gets_a_csp_hash(
-    tmp_path: Path, index_html: str, inline_scripts: list[str],
+@pytest.mark.parametrize("missing", ["_app", ANNOUNCER_CHUNK], ids=["no-app", "no-announcer"])
+def test_a_build_the_page_shell_refuses_stops_the_start(
+    tmp_path: Path, pg_factory, missing: str,
 ) -> None:
-    index = tmp_path / "index.html"
-    index.write_text(index_html)
-    assert compute_script_hashes(index) == [_csp_sha256(script) for script in inline_scripts]
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
+    removed = write_web_build(tmp_path) / missing
+    if removed.is_dir():
+        shutil.rmtree(removed)
+    else:
+        removed.unlink()
+    ctx = make_app_context(db=pg_factory, audio_dir=tmp_path, data_dir=tmp_path)
+
+    with pytest.raises(PageBuildError):
+        create_app(tmp_path, tmp_path, tmp_path, ctx=ctx)
 
 
-def test_a_missing_index_has_no_csp_hashes(tmp_path: Path) -> None:
-    assert compute_script_hashes(tmp_path / "index.html") == []
+def test_a_start_without_a_build_serves_no_page_and_hashes_no_script(
+    tmp_path: Path, pg_factory,
+) -> None:
+    client, _ = make_test_app(tmp_path, index_html=None, factory=pg_factory)
+
+    page = client.get(SIGNED_OUT_PATH)
+    refused = client.get("/auth/callback", follow_redirects=False)
+
+    assert (page.status_code, page.json()) == (404, {"detail": "Not Found"})
+    assert (refused.status_code, refused.json()) == (403, {"detail": "Login failed"})
+    assert "script-src 'self';" in page.headers["Content-Security-Policy"]
 
 
 # ── Per-IP rate limit ──────────────────────────────────────────
@@ -892,9 +892,7 @@ def test_ip_rate_limit_429(tmp_path: Path, monkeypatch, pg_factory, fresh_settin
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     factory = pg_factory
     with factory() as session:
@@ -917,10 +915,7 @@ def test_static_assets_bypass_rate_limit(tmp_path: Path, monkeypatch, pg_factory
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    app_dir = sk_dir / "_app" / "immutable"
-    app_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    app_dir = write_web_build(tmp_path) / "_app" / "immutable"
     (app_dir / "test.js").write_text("console.log('ok')")
 
     with pg_factory() as session:
@@ -948,9 +943,7 @@ def test_get_audio_other_user_id_denied(tmp_path: Path, pg_factory) -> None:
 
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(project_root)
 
     with pg_factory() as session:
         admin = User(username="admin5")
@@ -989,9 +982,7 @@ def test_health_details_idle(tmp_path: Path, monitoring_headers, pg_factory) -> 
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         admin = User(username="admin6", role="admin")
@@ -1027,9 +1018,7 @@ def test_health_with_worker_running(
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         admin = User(username="admin7", role="admin")
@@ -1067,9 +1056,7 @@ def test_health_degraded_no_worker(
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         admin = User(username="admin8", role="admin")
@@ -1097,9 +1084,7 @@ def test_health_queue_depth_cap_reached(
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         admin = User(username="admincap", role="admin")
@@ -1136,9 +1121,7 @@ def _make_metrics_client(tmp_path: Path, factory) -> TestClient:
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with factory() as session:
         admin = User(
@@ -1189,9 +1172,7 @@ def test_metrics_with_jobs(tmp_path: Path, monitoring_headers, pg_factory) -> No
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     now = datetime.now(timezone.utc)
     with pg_factory() as session:
@@ -1439,9 +1420,7 @@ def test_metrics_endpoint_includes_acestep_gauges_with_seeded_worker(
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         register_worker(
@@ -1497,9 +1476,7 @@ def test_metrics_endpoint_offline_worker(
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
     (tmp_path / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     with pg_factory() as session:
         register_worker(
@@ -1538,9 +1515,7 @@ def _pwa_test_app(tmp_path: Path, factory, *, create_files: bool) -> TestClient:
     audio_dir.mkdir()
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    sk_dir = tmp_path / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    sk_dir = write_web_build(tmp_path)
 
     if create_files:
         (sk_dir / "service-worker.js").write_text("self.addEventListener('install', () => {})")
