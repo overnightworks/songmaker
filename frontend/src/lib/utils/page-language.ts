@@ -8,10 +8,14 @@ class PageLanguageError extends Error {
 	}
 }
 
+/** The offered language `<html lang>` names, if it names one. */
+export function offeredPageLanguage(): Language | undefined {
+	return languages.find((offered) => offered === document.documentElement.lang);
+}
+
 /** The language the server wrote into `<html lang>`. */
 export function pageLanguage(): Language {
-	const tag = document.documentElement.lang;
-	const language = languages.find((offered) => offered === tag);
-	if (language === undefined) throw new PageLanguageError(tag);
+	const language = offeredPageLanguage();
+	if (language === undefined) throw new PageLanguageError(document.documentElement.lang);
 	return language;
 }
