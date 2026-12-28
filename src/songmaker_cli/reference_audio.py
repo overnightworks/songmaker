@@ -7,7 +7,7 @@ import os
 import stat
 import uuid
 from collections.abc import Collection
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -18,7 +18,11 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_cli.audio_files import read_audio_duration
-from songmaker_cli.audio_paths import is_plain_path_component
+from songmaker_cli.audio_paths import (
+    NotADirectoryComponentError,
+    is_plain_path_component,
+    open_directory_without_links,
+)
 from songmaker_cli.constants import REFERENCE_AUDIO_DIR, REFERENCE_AUDIO_EXTENSIONS
 from songmaker_cli.db.advisory_locks import OwnerLock, lock_owner_until_transaction_ends
 from songmaker_cli.db.models import ReferenceRecording
@@ -179,38 +183,21 @@ def _lock_reference_owner(session: Session, user_id: str) -> None:
         raise ReferenceAudioStorageError(StorageFailure.MISSING_OWNER)
 
 
-def _open_component(stack: ExitStack, parent: int, part: str, *, create: bool) -> int:
-    """Opens one directory below ``parent`` without following a symlink."""
-    if create:
-        with suppress(FileExistsError):
-            os.mkdir(part, dir_fd=parent)
-    try:
-        descriptor = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-    except FileNotFoundError:
-        raise
-    except OSError:
-        mode = os.stat(part, dir_fd=parent, follow_symlinks=False).st_mode
-        if stat.S_ISDIR(mode):
-            raise
-        reason = StorageFailure.NON_DIRECTORY_ANCESTOR
-        if stat.S_ISLNK(mode):
-            reason = StorageFailure.SYMLINK_ANCESTOR
-        raise ReferenceAudioStorageError(reason) from None
-    stack.callback(os.close, descriptor)
-    return descriptor
-
-
 def _walk_reference_directory(
     stack: ExitStack, audio_dir: Path, user_id: str, *, create: bool,
 ) -> int:
     if not is_plain_path_component(user_id):
         raise ReferenceAudioStorageError(StorageFailure.INVALID_OWNER)
     root = owner_reference_audio_root(audio_dir.absolute(), user_id)
-    descriptor = os.open(root.anchor, os.O_RDONLY | os.O_DIRECTORY)
-    stack.callback(os.close, descriptor)
-    for part in root.parts[1:]:
-        descriptor = _open_component(stack, descriptor, part, create=create)
-    return descriptor
+    try:
+        return open_directory_without_links(
+            stack, Path(root.anchor), root.parts[1:], create=create,
+        )
+    except NotADirectoryComponentError as exc:
+        reason = StorageFailure.NON_DIRECTORY_ANCESTOR
+        if exc.is_link:
+            reason = StorageFailure.SYMLINK_ANCESTOR
+        raise ReferenceAudioStorageError(reason) from None
 
 
 def _reference_directory(stack: ExitStack, audio_dir: Path, user_id: str) -> int:
