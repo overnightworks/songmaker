@@ -20,6 +20,7 @@ from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.types import Message as AsgiMessage
 from support.fake_training_worker import build_fake_worker_deps
+from support.generation_job_world import job_outcome
 from support.lora_training_world import (
     HandedOverTraining,
     a_music_worker,
@@ -651,12 +652,12 @@ class _SubmitWhoseRenewalFailsInTheRecovery:
     [
         pytest.param(
             HandedOverTraining.reach_the_time_limit, nullcontext,
-            (JobStatus.FAILED, "timeout"), {LoraStatus.FAILED},
+            (JobStatus.FAILED, message["jobFailure.tookTooLong"](), "timeout"), {LoraStatus.FAILED},
             message["jobFailure.tookTooLong"](), id="time-limit",
         ),
         pytest.param(
             HandedOverTraining.drain_the_worker, partial(pytest.raises, asyncio.CancelledError),
-            (JobStatus.RUNNING, None), LORA_ACTIVE_STATUSES, None, id="drain",
+            (JobStatus.RUNNING, None, None), LORA_ACTIVE_STATUSES, None, id="drain",
         ),
     ],
 )
@@ -695,9 +696,7 @@ def test_a_training_cut_during_its_submit_ends_though_the_holds_renewal_fails_me
 
     asyncio.run(proof())
 
-    with pg_factory() as session:
-        job = get_job(session, job_id)
-        assert (job.status, job.error_type) == job_row
+    assert job_outcome(pg_factory, job_id) == job_row
     voice = _voice(pg_factory, seeded)
     assert voice.status in voice_statuses
     assert voice.error_message == voice_sentence
