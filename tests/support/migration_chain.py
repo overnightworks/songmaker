@@ -6,7 +6,9 @@ from collections.abc import Callable
 
 import sqlalchemy as sa
 from alembic import command
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 
@@ -29,6 +31,32 @@ def seeded_then_upgraded(
 
 def column_names(engine: Engine, table: str) -> set[str]:
     return {column["name"] for column in inspect(engine).get_columns(table)}
+
+
+def schema_of(engine: Engine, *tables: str) -> dict[str, object]:
+    """Columns, keys and indexes of each of `tables` as the database holds them, in any order."""
+    inspector = inspect(engine)
+    return {
+        table: {
+            "columns": {
+                column["name"]: (str(column["type"]), column["nullable"], column["default"])
+                for column in inspector.get_columns(table)
+            },
+            "primary key": inspector.get_pk_constraint(table),
+            "foreign keys": sorted(inspector.get_foreign_keys(table), key=lambda k: k["name"]),
+            "indexes": sorted(inspector.get_indexes(table), key=lambda i: i["name"]),
+        }
+        for table in tables
+    }
+
+
+def differences_from(engine: Engine, metadata: sa.MetaData, *tables: str) -> list[tuple]:
+    """What autogenerate would change to make `tables` of the database those of `metadata`."""
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={
+            "include_object": lambda _obj, name, kind, *_: kind != "table" or name in tables,
+        })
+        return compare_metadata(context, metadata)
 
 
 def frozen_table(name: str, column_names_of_row: tuple[str, ...], column: str) -> sa.TableClause:
