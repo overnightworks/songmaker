@@ -140,7 +140,8 @@ call names a string-literal key of the form `<resource>Refusal.<reason>` that is
 call of `words.text` passes a plain literal key and exactly its gaps (SQLAlchemy's `text` is not
 counted). Every use of `words.message` is `message["<literal key>"](...)` without `**`.
 `message_of`, `Message(...)` and a dict literal with exactly `key` and `values` are findings,
-except in `db/message_column.py` and the migrations.
+except in `db/message_column.py` and the migrations. No catalog text of any language says LoRA,
+since a person reads of their voice.
 
 The same check walks every `HTTPException(...)` call (by name or attribute), the raw answer
 that carries an English `detail` only. Each carries a `# unread: <tag>` comment on one of its

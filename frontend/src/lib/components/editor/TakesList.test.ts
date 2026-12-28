@@ -316,12 +316,12 @@ describe('TakesList', () => {
 	});
 
 	it('shows a queued generation reason and position without treating it as a failure', async () => {
-		generateState.set({ ...QUEUED, reason: 'Waiting for LoRA training on this GPU.' });
+		generateState.set({ ...QUEUED, reason: 'Waiting for a voice training to finish.' });
 		const { target } = await render();
 
 		expect(target.querySelector('.status-title')?.textContent).toContain('Queued #2');
 		expect(target.querySelector('.status-line.reason')?.textContent).toContain(
-			'Waiting for LoRA training on this GPU.'
+			'Waiting for a voice training to finish.'
 		);
 	});
 

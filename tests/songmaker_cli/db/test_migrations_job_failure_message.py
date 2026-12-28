@@ -204,7 +204,7 @@ def test_a_mode_error_keeps_the_quoted_mode_as_a_gap_value(upgraded, texts):
     _, engine = upgraded
     token = _token(engine, "mode")
     assert token == {"key": "voiceFailure.modeUnsupported", "values": {"workerMode": "'bogus'"}}
-    assert _worded(token) == texts.unsupported_mode
+    assert token["values"]["workerMode"] in _worded(token)
 
 
 def test_an_admin_model_job_keeps_the_worker_text_as_the_cause_it_reported(upgraded, texts):
@@ -289,6 +289,9 @@ class TestJobFailureMigration(StoredMessageMigrationContract):
         *MIGRATION.MODE_TEMPLATES,
     })
     reworded_sentences = frozenset({
+        "LoRA not found",
+        "LoRA is deleted",
+        "Generation queue did not drain before LoRA training could start",
         "Job cancelled: exceeded ARQ_JOB_TIMEOUT or worker shutdown",
         "Job cancelled: exceeded LORA_TRAINING_JOB_TIMEOUT or worker shutdown",
     })

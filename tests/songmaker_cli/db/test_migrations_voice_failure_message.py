@@ -97,7 +97,8 @@ def test_a_mode_error_becomes_its_token_with_the_gap_values_it_quoted(upgraded, 
     sentence = list(MODE_TOKENS)[number]
     token = stored_values(engine, "user_loras", NEW_COLUMN)[f"mode-{number}"]
     assert token == MODE_TOKENS[sentence]
-    assert text(SOURCE_LANGUAGE, token["key"], **token["values"]) == sentence
+    worded = text(SOURCE_LANGUAGE, token["key"], **token["values"])
+    assert all(value in worded for value in token["values"].values())
 
 
 def test_an_unknown_sentence_is_kept_as_the_recorded_token_with_its_text_as_the_cause(upgraded):
@@ -150,5 +151,8 @@ class TestVoiceFailureMigration(StoredMessageMigrationContract):
     insert_row = staticmethod(_insert_lora)
     other_stored_keys = frozenset({RECORDED_KEY, *(token["key"] for token in MODE_TOKENS.values())})
     reworded_sentences = frozenset({
+        "LoRA not found",
+        "LoRA is deleted",
+        "Generation queue did not drain before LoRA training could start",
         "Job cancelled: exceeded LORA_TRAINING_JOB_TIMEOUT or worker shutdown",
     })

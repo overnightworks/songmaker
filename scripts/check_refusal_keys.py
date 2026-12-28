@@ -1,5 +1,6 @@
-"""CI check of what the types leave open about catalog keys: a refusal names a plain key with
-exactly its gaps, every stored key is listed, and a raw `HTTPException` is one no person reads.
+"""CI check of what the types leave open about catalog keys and texts: a refusal names a plain key
+with exactly its gaps, every stored key is listed, a raw `HTTPException` is one no person reads,
+and no catalog text says LoRA.
 
 Run from the project root:
 
@@ -7,6 +8,8 @@ Run from the project root:
 
 It walks `src/songmaker_cli` and reads the entries of the generated `words.py`.
 
+* No text of any language in `words.py`, plural forms included, says LoRA. Why: it is the name of
+  the technique, and a person reads of their voice.
 * `Refusal(...)` takes an int literal status and a string-literal key that is a plain entry of the
   source language of the form `<resource>Refusal.<reason>`, and names exactly the sentence's gaps,
   with no `**` spread. It may add the keyword `headers=` for response headers, which is no gap, so
@@ -68,6 +71,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Formatter
+from types import ModuleType
 from typing import Final
 
 DEFAULT_SOURCE: Final = "src/songmaker_cli"
@@ -84,6 +88,7 @@ MESSAGE_OF_NAME: Final = "message_of"
 MESSAGE_TYPE_NAME: Final = "Message"
 TOKEN_FIELDS: Final = frozenset({"key", "values"})
 REFUSAL_NAME: Final = "Refusal"
+TECHNIQUE_NAME_PATTERN: Final = re.compile(r"\blora", re.IGNORECASE)
 REFUSAL_KEY_PATTERN: Final = re.compile(r"^[a-z][A-Za-z0-9]*Refusal\.[a-z][A-Za-z0-9]*$")
 KEY_INDEX_OF_TEXT: Final = 1
 KEY_INDEX_OF_REFUSAL: Final = 1
@@ -135,19 +140,33 @@ class FileScan:
     message_keys: list[MessageKey] = field(default_factory=list)
 
 
-def load_plain_gaps(words_file: Path) -> dict[str, frozenset[str]]:
-    """Map each plain entry of the source language to the names of its gaps."""
+def load_words(words_file: Path) -> ModuleType:
+    """The generated words module, read from its file."""
     spec = importlib.util.spec_from_file_location("generated_words", words_file)
     if spec is None or spec.loader is None:
         raise ImportError(f"cannot load {words_file}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    source_entries = module.WORDS[module.SOURCE_LANGUAGE]
+    return module
+
+
+def load_plain_gaps(words: ModuleType) -> dict[str, frozenset[str]]:
+    """Map each plain entry of the source language to the names of its gaps."""
     return {
         key: frozenset(name for _, name, _, _ in Formatter().parse(sentence) if name is not None)
-        for key, sentence in source_entries.items()
+        for key, sentence in words.WORDS[words.SOURCE_LANGUAGE].items()
         if isinstance(sentence, str)
     }
+
+
+def _technique_problems(words: ModuleType, file_shown: str) -> Iterator[Violation]:
+    """Each catalog entry whose text names the technique behind a voice."""
+    for language, entries in words.WORDS.items():
+        for key, entry in entries.items():
+            sentences = (entry,) if isinstance(entry, str) else entry.values()
+            if any(TECHNIQUE_NAME_PATTERN.search(sentence) for sentence in sentences):
+                message = f"{key!r} ({language}) says LoRA; a person reads of their voice"
+                yield Violation(file_shown, 1, message)
 
 
 def _dotted(node: ast.expr) -> str | None:
@@ -640,7 +659,8 @@ def main(argv: list[str] | None = None) -> int:
     if not words_file.is_file():
         print(f"error: {words_file} does not exist", file=sys.stderr)
         return 2
-    plain = load_plain_gaps(words_file)
+    words = load_words(words_file)
+    plain = load_plain_gaps(words)
     scans = _scan_package(source, plain)
     violations = [violation for scan in scans for violation in scan.violations]
     unread: Counter[str] = Counter()
@@ -656,6 +676,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     migrations_directory = source / MIGRATIONS_DIRECTORY
     migrations = migrations_in(migrations_directory)
+    violations += _technique_problems(words, WORDS_FILE)
     violations += _unknown_revision_problems(retired, migrations, retired_file.name)
     violations += _unlisted_problems(
         (key for scan in scans for key in scan.message_keys),
