@@ -20,10 +20,15 @@ from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi import Path as PathParameter
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
-from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.models import (
+    SHA256_PATTERN,
+    AceStepConfig,
+    InputRef,
+    InputSuffix,
+)
 from songmaker_acestep_worker.settings import (
     DEFAULT_INPUT_MAX_BYTES,
     DEFAULT_INPUT_POOL_DIR,
@@ -32,7 +37,6 @@ from songmaker_acestep_worker.settings import (
 
 log = logging.getLogger(__name__)
 
-SHA256_PATTERN: Final = r"^[0-9a-f]{64}$"
 INPUT_TOO_LARGE_DETAIL: Final = "Input exceeds the worker's input size bound"
 DIGEST_MISMATCH_DETAIL: Final = "Body does not match the announced SHA-256"
 POOL_FULL_DETAIL: Final = "Input pool is full of inputs that running tasks name"
@@ -47,17 +51,6 @@ class InputRole(StrEnum):
     ADAPTER = "adapter"
 
 
-class InputSuffix(StrEnum):
-    MP3 = ".mp3"
-    WAV = ".wav"
-    FLAC = ".flac"
-    OGG = ".ogg"
-    SAFETENSORS = ".safetensors"
-
-
-AUDIO_SUFFIXES: Final = frozenset(InputSuffix) - {InputSuffix.SAFETENSORS}
-
-Sha256Hex = Annotated[str, StringConstraints(pattern=SHA256_PATTERN)]
 Sha256Path = Annotated[str, PathParameter(pattern=SHA256_PATTERN)]
 
 # The AceStepConfig field each role fills with the stored input's path.
@@ -68,17 +61,6 @@ _CONFIG_PATH_FIELDS: Final = {
 }
 # An adapter is reused across generations, so it stays in the pool until it is evicted.
 _CACHED_ROLES: Final = frozenset({InputRole.ADAPTER})
-
-
-class InputRef(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    sha256: Sha256Hex
-    suffix: InputSuffix
-
-    @property
-    def file_name(self) -> str:
-        return f"{self.sha256}{self.suffix}"
 
 
 class InputPresence(BaseModel):

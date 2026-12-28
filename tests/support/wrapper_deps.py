@@ -16,13 +16,13 @@ from redis.exceptions import NoPermissionError
 from support.redis_server import aged_epochs
 from tandem import LeaseState
 
-from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.models import AceStepConfig, InputRef, InputSuffix
 from songmaker_acestep_engine.worker_redis import acestep_worker_leases, gpu_hold_locks
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, reserve_gpu_hold
 from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache, VramReader
 from songmaker_acestep_worker.models import GenerationTaskResult
-from songmaker_acestep_worker.task_inputs import InputPool, InputRef, InputSuffix
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_acestep_worker.wrapper import WorkerDeps, build_state_payload
 

@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, train_final_adapter
+from support.acestep_http import acestep_http
+from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, runner_with_fork
 from support.wrapper_deps import gpu_hold_generation, reserved_gpu_hold, training_runner_environment
 
 from songmaker_acestep_worker.lora_training import default_train_lora_runner
@@ -807,14 +808,11 @@ def test_train_lora_pins_mode_from_eviction(tmp_path: Path, train_scenario, trai
 
 
 def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> None:
-    """Sanity test that the real default_train_lora_runner is wired to
-    an AceStepTrainingClient; patch the client methods to avoid HTTP."""
-    from unittest.mock import patch
-
+    """Sanity test that the real default_train_lora_runner drives the fork's
+    client through a training; a fake client avoids HTTP."""
     from songmaker_acestep_engine.training_client import (
         ExportResult,
         PreprocessStatus,
-        PreprocessTaskHandle,
         ScanDatasetResult,
         TrainingStatus,
     )
@@ -880,44 +878,21 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
         calls.append(("export_training", (source, destination)))
         return export_final_adapter(source, destination)
 
-    with (
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.initialize_model",
-            side_effect=initialize_model,
+    runner = runner_with_fork(
+        initialize_model=initialize_model,
+        scan_dataset=scan_dataset,
+        poll_preprocess=lambda tid: next(preprocess_states),
+        poll_training=lambda: next(training_states),
+        export_training=export_training,
+    )
+    _run(
+        runner(
+            task_store,
+            task_id,
+            request=request,
+            **training_runner_environment(tmp_path),
         ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.scan_dataset",
-            side_effect=scan_dataset,
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.start_preprocess",
-            return_value=PreprocessTaskHandle(task_id="pre", total=2),
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.poll_preprocess",
-            side_effect=lambda tid: next(preprocess_states),
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.start_lokr",
-            side_effect=train_final_adapter,
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.poll_training",
-            side_effect=lambda: next(training_states),
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.export_training",
-            side_effect=export_training,
-        ),
-    ):
-        _run(
-            default_train_lora_runner(
-                task_store,
-                task_id,
-                request=request,
-                **training_runner_environment(tmp_path),
-            ),
-        )
+    )
 
     snap = _run(task_store.get(task_id))
     assert snap is not None
@@ -941,13 +916,7 @@ def test_default_train_lora_runner_dispatches(tmp_path: Path, train_body) -> Non
 
 
 def test_default_train_lora_runner_fails_on_preprocess_error(tmp_path: Path, train_body) -> None:
-    from unittest.mock import patch
-
-    from songmaker_acestep_engine.training_client import (
-        PreprocessStatus,
-        PreprocessTaskHandle,
-        ScanDatasetResult,
-    )
+    from songmaker_acestep_engine.training_client import PreprocessStatus
 
     task_store = TaskStore()
     task_id = _run(task_store.create("train_lora"))
@@ -960,43 +929,24 @@ def test_default_train_lora_runner_fails_on_preprocess_error(tmp_path: Path, tra
         hold_token="test-token",
         **train_body(train_epochs=1, poll_interval_seconds=0.001),
     )
-    with (
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.initialize_model",
-            return_value=None,
+    runner = runner_with_fork(
+        poll_preprocess=lambda tid: PreprocessStatus(
+            task_id="pre",
+            status="failed",
+            error="OOM",
+            progress="",
+            current=0,
+            total=2,
         ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.scan_dataset",
-            return_value=ScanDatasetResult(num_samples=3),
+    )
+    _run(
+        runner(
+            task_store,
+            task_id,
+            request=request,
+            **training_runner_environment(tmp_path),
         ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.start_preprocess",
-            return_value=PreprocessTaskHandle(task_id="pre", total=2),
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.poll_preprocess",
-            return_value=PreprocessStatus(
-                task_id="pre",
-                status="failed",
-                error="OOM",
-                progress="",
-                current=0,
-                total=2,
-            ),
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.stop_training",
-            return_value=None,
-        ),
-    ):
-        _run(
-            default_train_lora_runner(
-                task_store,
-                task_id,
-                request=request,
-                **training_runner_environment(tmp_path),
-            ),
-        )
+    )
     snap = _run(task_store.get(task_id))
     assert snap.state == "error"
     assert "OOM" in (snap.error or "")
@@ -1004,8 +954,6 @@ def test_default_train_lora_runner_fails_on_preprocess_error(tmp_path: Path, tra
 
 
 def test_default_train_lora_runner_fails_on_zero_samples(tmp_path: Path, train_body) -> None:
-    from unittest.mock import patch
-
     from songmaker_acestep_engine.training_client import ScanDatasetResult
 
     task_store = TaskStore()
@@ -1019,30 +967,46 @@ def test_default_train_lora_runner_fails_on_zero_samples(tmp_path: Path, train_b
         hold_token="test-token",
         **train_body(train_epochs=1, poll_interval_seconds=0.001),
     )
-    with (
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.initialize_model",
-            return_value=None,
+    runner = runner_with_fork(scan_dataset=lambda path: ScanDatasetResult(num_samples=0))
+    _run(
+        runner(
+            task_store,
+            task_id,
+            request=request,
+            **training_runner_environment(tmp_path),
         ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.scan_dataset",
-            return_value=ScanDatasetResult(num_samples=0),
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.stop_training",
-            return_value=None,
-        ),
-    ):
+    )
+    snap = _run(task_store.get(task_id))
+    assert snap.state == "error"
+
+
+def test_without_a_client_factory_the_runner_asks_the_forks_api_on_the_childs_port(
+    tmp_path: Path, train_body
+) -> None:
+    task_store = TaskStore()
+    task_id = _run(task_store.create("train_lora"))
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    request = TrainLoraRequest(
+        mode="sft",
+        dataset_dir=str(source_dir),
+        output_dir=str(tmp_path / "out"),
+        hold_token="test-token",
+        **train_body(train_epochs=1, poll_interval_seconds=0.001),
+    )
+    with acestep_http() as child:
         _run(
             default_train_lora_runner(
                 task_store,
                 task_id,
                 request=request,
-                **training_runner_environment(tmp_path),
+                **training_runner_environment(tmp_path) | {"port": child.port},
             ),
         )
     snap = _run(task_store.get(task_id))
     assert snap.state == "error"
+    assert "this child trains nothing" in (snap.error or "")
+    assert child.training_paths == ["/v1/init", "/v1/training/stop"]
 
 
 @pytest.mark.parametrize(
@@ -1130,7 +1094,7 @@ def test_cancellation_waits_for_staging_copy_before_workspace_cleanup(
 
     async def cancel_during_copy() -> None:
         runner = asyncio.create_task(
-            default_train_lora_runner(
+            runner_with_fork()(
                 task_store,
                 task_id,
                 request=request,
@@ -1145,15 +1109,9 @@ def test_cancellation_waits_for_staging_copy_before_workspace_cleanup(
         with pytest.raises(asyncio.CancelledError):
             await runner
 
-    with (
-        patch(
-            "songmaker_acestep_worker.lora_training.shutil.copytree",
-            side_effect=blocking_copytree,
-        ),
-        patch(
-            "songmaker_acestep_engine.training_client.AceStepTrainingClient.stop_training",
-            return_value=None,
-        ),
+    with patch(
+        "songmaker_acestep_worker.lora_training.shutil.copytree",
+        side_effect=blocking_copytree,
     ):
         _run(cancel_during_copy())
 

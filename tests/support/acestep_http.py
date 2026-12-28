@@ -31,6 +31,7 @@ class AceStepHttp:
     submission_status: str | None = None
     port: int = 0
     wav_bytes: bytes = field(default_factory=audio_fixture)
+    training_paths: list[str] = field(default_factory=list)
 
     def succeed(self) -> None:
         self.status = 1
@@ -58,6 +59,9 @@ def acestep_http(
                     "task_id": "test-task", "status": boundary.status,
                     "result": boundary.result,
                 }]}
+            elif self.path.startswith("/v1/"):
+                boundary.training_paths.append(self.path)
+                payload = {"code": 500, "error": "this child trains nothing"}
             else:
                 self.send_error(404)
                 return

@@ -10,16 +10,15 @@ from typing import Any
 
 import httpx
 import pytest
-from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, training_fork
+from support.training_fork import FORK_ADAPTER_BYTES, export_final_adapter, runner_with_fork
 from support.wrapper_deps import input_ref, pool_files
 
+from songmaker_acestep_engine.models import InputRef, InputSuffix
 from songmaker_acestep_engine.training_client import (
     ExportResult,
     ScanDatasetResult,
     TrainingStatus,
 )
-from songmaker_acestep_worker.lora_training import default_train_lora_runner
-from songmaker_acestep_worker.task_inputs import InputRef, InputSuffix
 from songmaker_acestep_worker.task_store import TaskSnapshot
 
 pytestmark = pytest.mark.integration
@@ -70,9 +69,9 @@ def uploading_worker(train_lora_worker: Callable[[], Any]) -> Callable[[], Any]:
     """A worker with `sft` loaded, an empty pool in its temporary directory and the real runner."""
 
     @asynccontextmanager
-    async def worker():
+    async def worker(**fork: Any):
         async with train_lora_worker() as training:
-            training.deps.train_lora_runner = default_train_lora_runner
+            training.deps.train_lora_runner = runner_with_fork(**fork)
             yield training
 
     return worker
@@ -97,10 +96,9 @@ async def _train_with_samples(worker: Any, *samples: dict[str, Any]) -> httpx.Re
     )
 
 
-async def _run_to_the_end(worker: Any, response: httpx.Response, **fork: Any) -> TaskSnapshot:
+async def _run_to_the_end(worker: Any, response: httpx.Response) -> TaskSnapshot:
     assert response.status_code == 200
-    with training_fork(**fork):
-        await worker.spawned[0]
+    await worker.spawned[0]
     snapshot = await worker.deps.task_store.get(response.json()["task_id"])
     assert snapshot is not None
     return snapshot
@@ -116,12 +114,12 @@ def test_a_training_with_uploaded_samples_returns_one_safetensors_file(
         return ScanDatasetResult(num_samples=len(dataset_seen) // 3)
 
     async def scenario() -> tuple[TaskSnapshot, httpx.Response]:
-        async with uploading_worker() as worker:
+        async with uploading_worker(scan_dataset=scan_dataset) as worker:
             await _put_clip(worker.client, b"clip one")
             response = await _train_with_samples(
                 worker, _sample(b"clip one", caption=" warm pads \n", lyrics="la la"),
             )
-            snapshot = await _run_to_the_end(worker, response, scan_dataset=scan_dataset)
+            snapshot = await _run_to_the_end(worker, response)
             return snapshot, await worker.client.get(f"/tasks/{snapshot.task_id}/result")
 
     snapshot, result = asyncio.run(scenario())
@@ -150,10 +148,10 @@ def test_an_export_with_other_content_fails_the_task_and_leaves_no_result(
     uploading_worker: Callable[[], Any], export: Callable[..., ExportResult], reported: str,
 ) -> None:
     async def scenario() -> tuple[TaskSnapshot, httpx.Response]:
-        async with uploading_worker() as worker:
+        async with uploading_worker(export_training=export) as worker:
             await _put_clip(worker.client, b"clip one")
             response = await _train_with_samples(worker, _sample(b"clip one"))
-            snapshot = await _run_to_the_end(worker, response, export_training=export)
+            snapshot = await _run_to_the_end(worker, response)
             return snapshot, await worker.client.get(f"/tasks/{snapshot.task_id}/result")
 
     snapshot, result = asyncio.run(scenario())
@@ -224,7 +222,7 @@ def test_the_samples_of_a_finished_training_are_gone_from_the_pool(
     uploading_worker: Callable[[], Any], fork: dict[str, Any], state: str,
 ) -> None:
     async def scenario() -> tuple[TaskSnapshot, list[str], list[InputRef]]:
-        async with uploading_worker() as worker:
+        async with uploading_worker(**fork) as worker:
             await _put_clip(worker.client, b"clip one")
             await _put_clip(worker.client, b"clip two")
             response = await _train_with_samples(
@@ -232,7 +230,7 @@ def test_the_samples_of_a_finished_training_are_gone_from_the_pool(
             )
             pool = worker.deps.input_pool
             assert len(pool.held) == 2
-            snapshot = await _run_to_the_end(worker, response, **fork)
+            snapshot = await _run_to_the_end(worker, response)
             return snapshot, pool_files(pool), list(pool.held)
 
     snapshot, files, held = asyncio.run(scenario())
@@ -317,6 +315,19 @@ def test_a_malformed_training_request_is_refused_before_any_task(
             return response.status_code, len(worker.spawned)
 
     assert asyncio.run(scenario()) == (422, 0)
+
+
+def test_a_training_request_naming_nothing_is_refused_for_naming_no_samples(
+    uploading_worker: Callable[[], Any],
+) -> None:
+    async def scenario() -> str:
+        async with uploading_worker() as worker:
+            response = await worker.train(
+                await worker.reserve_hold(), dataset_dir=None, output_dir=None,
+            )
+            return response.json()["detail"][0]["msg"]
+
+    assert "names no samples" in asyncio.run(scenario())
 
 
 def test_the_path_based_training_still_hands_its_adapter_to_the_shared_directory(

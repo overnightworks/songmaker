@@ -5,11 +5,11 @@ from pathlib import Path
 from typing import Any, Literal, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.models import AceStepConfig, InputRef, TrainingSample
 from songmaker_acestep_engine.progress import AceStepPhase
-from songmaker_acestep_worker.task_inputs import AUDIO_SUFFIXES, InputRef, InputRole
+from songmaker_acestep_worker.task_inputs import InputRole
 
 TaskKind = Literal["generate", "download", "train_lora"]
 TaskState = Literal["pending", "running", "done", "error"]
@@ -154,23 +154,6 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
-class TrainingSample(BaseModel):
-    """An uploaded audio input with the caption and lyrics that describe it."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    audio: InputRef
-    caption: str
-    lyrics: str
-
-    @field_validator("audio")
-    @classmethod
-    def _require_audio_suffix(cls, audio: InputRef) -> InputRef:
-        if audio.suffix not in AUDIO_SUFFIXES:
-            raise ValueError(f"A training sample must be audio, not {audio.suffix}")
-        return audio
-
-
 class SharedDirectories(NamedTuple):
     """The shared-root directories of a path-based training: its dataset and its adapter."""
 
@@ -217,6 +200,11 @@ class TrainLoraRequest(BaseModel):
     @model_validator(mode="after")
     def _require_one_handoff(self) -> TrainLoraRequest:
         paths = (self.dataset_dir, self.output_dir)
+        if not self.samples and paths == (None, None):
+            raise ValueError(
+                "A training names no samples: send uploaded samples,"
+                " or a dataset_dir with an output_dir",
+            )
         names_one_form = paths == (None, None) if self.samples else None not in paths
         if not names_one_form:
             raise ValueError(

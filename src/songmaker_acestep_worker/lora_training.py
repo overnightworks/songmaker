@@ -14,19 +14,18 @@ from typing import TYPE_CHECKING, Final
 
 from songmaker_acestep_engine.client import names_gpu_memory_failure
 from songmaker_acestep_engine.constants import CAPTION_SUFFIX, LOKR_WEIGHTS_FILENAME
+from songmaker_acestep_engine.models import InputSuffix, LoraTrainingConfig, TrainingSample
 from songmaker_acestep_worker.models import (
     SharedDirectories,
     TaskErrorKind,
-    TrainingSample,
     TrainLoraRequest,
 )
 from songmaker_acestep_worker.subprocess_runner import SUBPROCESS_BIND_HOST
-from songmaker_acestep_worker.task_inputs import InputPool, InputSuffix
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.task_results import copy_result_file
 from songmaker_acestep_worker.task_store import TaskStore
 
 if TYPE_CHECKING:
-    from songmaker_acestep_engine.models import LoraTrainingConfig
     from songmaker_acestep_engine.training_client import AceStepTrainingClient, ScanDatasetResult
 
 log = logging.getLogger(__name__)
@@ -105,11 +104,15 @@ async def default_train_lora_runner(
     training_workspace_dirname: str,
     uploads: TrainingUploads,
     clock: Callable[[], float] = time.monotonic,
+    client_factory: Callable[..., AceStepTrainingClient] | None = None,
 ) -> None:
-    from songmaker_acestep_engine.training_client import AceStepTrainingClient
+    if client_factory is None:
+        from songmaker_acestep_engine.training_client import AceStepTrainingClient
+
+        client_factory = AceStepTrainingClient
 
     await task_store.mark_running(task_id)
-    client = AceStepTrainingClient(host=SUBPROCESS_BIND_HOST, port=port)
+    client = client_factory(host=SUBPROCESS_BIND_HOST, port=port)
     paths = _lora_training_paths(
         checkpoint_dir,
         training_workspace_dirname,
@@ -257,8 +260,6 @@ async def _start_lora_training(
 
 
 def _lokr_training_config(request: TrainLoraRequest, output_dir: Path) -> LoraTrainingConfig:
-    from songmaker_acestep_engine.models import LoraTrainingConfig
-
     return LoraTrainingConfig(
         tensor_dir=str(output_dir / "tensors"),
         output_dir=str(output_dir),
