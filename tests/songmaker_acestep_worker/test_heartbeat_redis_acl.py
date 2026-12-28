@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import Awaitable, Callable
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
@@ -19,10 +21,17 @@ from redis.exceptions import NoPermissionError
 from support.redis_server import CaseUser, rules_by_user
 from support.wrapper_deps import make_deps
 from tandem import Liveness, Script, StoreError, wake_channel
+from tandem.keys import lapse_keys
 from webauth.rate_limit import RedisRateLimitBackend
 
 from songmaker_acestep_engine.constants import admitted_key, lm_failure_key, worker_state_key
-from songmaker_acestep_engine.worker_redis import gpu_hold_cause, read_queue_depth
+from songmaker_acestep_engine.worker_redis import (
+    ACESTEP_LEASE_FAMILY,
+    GPU_HOLD_KEY_PREFIX,
+    acestep_worker_leases,
+    gpu_hold_cause,
+    read_queue_depth,
+)
 from songmaker_acestep_worker.__main__ import create_redis
 from songmaker_acestep_worker.heartbeat import (
     HeartbeatLoop,
@@ -31,6 +40,7 @@ from songmaker_acestep_worker.heartbeat import (
     release_gpu_hold,
     renew_gpu_hold,
     reserve_gpu_hold,
+    serve_acestep_lapses,
 )
 from songmaker_acestep_worker.lm_failure import (
     LM_FAILURE_EXIT_CODE,
@@ -41,9 +51,10 @@ from songmaker_acestep_worker.subprocess_runner import LmInitFailedError
 from songmaker_cli.acestep_state import admit_generation, download_key, download_locks
 from songmaker_cli.constants import REDIS_KEY_PREFIX, REDIS_RL_IP_PREFIX
 from songmaker_cli.cron_schedule import cron_deadlines
+from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.job_queue import JobQueue, app_wake_channel
 from songmaker_cli.redis_client import create_async_redis
-from songmaker_cli.worker_liveness import owner_leases
+from songmaker_cli.worker_liveness import owner_leases, worker_kind_leases
 
 pytestmark = pytest.mark.integration
 
@@ -75,19 +86,54 @@ def _run_as[T](
     return asyncio.run(run())
 
 
-def _heartbeat_loop(redis: Redis) -> HeartbeatLoop:
+def _heartbeat_loop(redis: Redis, gpu: dict[str, object] | None = None) -> HeartbeatLoop:
+    """A loop whose GPU health is what ``gpu`` says at each tick; healthy when not given."""
+    reported = {"gpu_healthy": True} if gpu is None else gpu
+
     async def state() -> dict[str, object]:
-        return {"gpu_healthy": True}
+        return dict(reported)
 
     return HeartbeatLoop(redis=redis, worker_id=WORKER, state_provider=state)
+
+
+async def _lease_liveness(redis: Redis) -> Liveness:
+    return (await acestep_worker_leases(redis).state([WORKER]))[WORKER].liveness
 
 
 async def _heartbeat_until_shutdown(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
     loop = _heartbeat_loop(redis)
     await loop.publish_once()
+    await loop.publish_once()
     assert json.loads(admin.get(worker_state_key(WORKER)))["gpu_healthy"] is True
+    assert await _lease_liveness(redis) is Liveness.ALIVE
     await loop.shutdown()
     assert not admin.exists(worker_state_key(WORKER))
+    assert await _lease_liveness(redis) is Liveness.GONE
+
+
+async def _broken_gpu_tick(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
+    gpu = {"gpu_healthy": True}
+    loop = _heartbeat_loop(redis, gpu)
+    await loop.publish_once()
+    gpu["gpu_healthy"] = False
+    await loop.publish_once()
+    assert await _lease_liveness(redis) is Liveness.GONE
+
+
+async def _lapse_serving(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
+    lapses = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY)
+    leases = acestep_worker_leases(redis)
+    ended = await leases.renew(WORKER)
+    assert await leases.end(WORKER, ended.generation)
+    assert admin.exists(lapses.due)
+    serving = asyncio.create_task(serve_acestep_lapses(redis))
+    try:
+        async with asyncio.timeout(5):
+            while admin.exists(lapses.due, lapses.claimed, lapses.claim):
+                await asyncio.sleep(0.01)
+    finally:
+        serving.cancel()
+        await asyncio.wait([serving])
 
 
 async def _start_clean_up(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
@@ -126,8 +172,24 @@ async def _gpu_hold(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "use",
-    [_heartbeat_until_shutdown, _start_clean_up, _queue_depth, _lm_failure, _gpu_hold],
-    ids=["heartbeat", "start-clean-up", "queue-depth", "lm-failure", "gpu-hold"],
+    [
+        _heartbeat_until_shutdown,
+        _broken_gpu_tick,
+        _lapse_serving,
+        _start_clean_up,
+        _queue_depth,
+        _lm_failure,
+        _gpu_hold,
+    ],
+    ids=[
+        "heartbeat",
+        "broken-gpu",
+        "lapse-serving",
+        "start-clean-up",
+        "queue-depth",
+        "lm-failure",
+        "gpu-hold",
+    ],
 )
 def test_the_gpu_worker_is_allowed_what_the_worker_does(
     use: Callable[[Redis, SyncRedis, Path], Awaitable[None]],
@@ -177,8 +239,19 @@ def _rate_limit_keys(app: Redis, admin: SyncRedis) -> tuple[str, ...]:
             download_key("sft"),
         ),
         _rate_limit_keys,
+        lambda app, admin: (
+            worker_kind_leases(app, WorkerLivenessSignal.MUSIC).keys.expiry,
+            worker_kind_leases(app, WorkerLivenessSignal.MUSIC).keys.generation,
+        ),
     ],
-    ids=["owner-lease", "app-epoch", "cron-deadline", "download-lock", "rate-limit"],
+    ids=[
+        "owner-lease",
+        "app-epoch",
+        "cron-deadline",
+        "download-lock",
+        "rate-limit",
+        "music-worker-lease",
+    ],
 )
 def test_the_gpu_worker_is_refused_reading_and_writing_the_apps_keys(
     keys_of: Callable[[Redis, SyncRedis], tuple[str, ...]],
@@ -205,6 +278,71 @@ def test_the_gpu_worker_is_refused_reading_and_writing_the_apps_keys(
     assert _refusals(redis_admin, user) == {
         ("key", context, key) for context in ("toplevel", "lua") for key in keys
     }
+
+
+def _lease_rule(redis_url: str) -> str:
+    """The rule of the GPU worker's line that opens the keys of the ACE-Step workers' leases."""
+    key = acestep_worker_leases(create_async_redis(redis_url)).keys.expiry
+    (rule,) = [
+        rule
+        for rule in rules_by_user()["gpu-worker"]
+        if rule.startswith("~") and fnmatchcase(key, rule[1:])
+    ]
+    return rule
+
+
+def _user_without(rule: str, redis_user_of: Callable[..., CaseUser]) -> CaseUser:
+    """A GPU worker with every key rule of its line but ``rule``."""
+    other_keys = [
+        kept for kept in rules_by_user()["gpu-worker"] if kept.startswith("~") and kept != rule
+    ]
+    return redis_user_of("gpu-worker", "resetkeys", *other_keys)
+
+
+def test_a_gpu_worker_without_the_lease_rule_starts_ticks_and_shuts_down(
+    redis_user_of: Callable[..., CaseUser],
+    redis_admin: SyncRedis,
+    redis_url: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    user = _user_without(_lease_rule(redis_url), redis_user_of)
+    lease_expiry = acestep_worker_leases(create_async_redis(redis_url)).keys.expiry
+
+    async def scenario(redis: Redis) -> None:
+        loop = _heartbeat_loop(redis)
+        await loop.clear_orphaned_queue()
+        for _tick in range(2):
+            await loop.publish_once()
+            assert redis_admin.exists(worker_state_key(WORKER))
+        assert not redis_admin.exists(lease_expiry)
+        await loop.shutdown()
+        assert not redis_admin.exists(worker_state_key(WORKER))
+
+    with caplog.at_level(logging.WARNING):
+        _run_as(user, create_redis, scenario)
+
+    assert [
+        record.__dict__["part"]
+        for record in caplog.records
+        if record.message == "heartbeat.publish_failed"
+    ] == ["lease_renewal", "lease_renewal", "lease_end"]
+
+
+def test_a_running_gpu_worker_holds_the_lease_at_the_tick_after_its_rules_gain_it(
+    redis_user_of: Callable[..., CaseUser], redis_admin: SyncRedis, redis_url: str,
+) -> None:
+    rule = _lease_rule(redis_url)
+    user = _user_without(rule, redis_user_of)
+
+    async def scenario(redis: Redis) -> None:
+        loop = _heartbeat_loop(redis)
+        await loop.publish_once()
+        assert not redis_admin.exists(acestep_worker_leases(redis).keys.expiry)
+        redis_admin.execute_command("ACL", "SETUSER", user.name, rule)
+        await loop.publish_once()
+        assert await _lease_liveness(redis) is Liveness.ALIVE
+
+    _run_as(user, create_redis, scenario)
 
 
 def test_the_gpu_worker_is_refused_a_wake(

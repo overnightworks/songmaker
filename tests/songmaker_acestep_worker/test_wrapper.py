@@ -15,6 +15,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from redis.exceptions import NoPermissionError
 from starlette.routing import BaseRoute
 from support.model_cache_use import is_in_use
 from support.wrapper_deps import (
@@ -26,11 +27,24 @@ from support.wrapper_deps import (
     reserved_gpu_hold,
     run,
 )
+from tandem import Liveness
+from tandem.keys import lapse_keys
 
-from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL, admitted_key
+from songmaker_acestep_engine.constants import (
+    MODE_NOT_LOADED_DETAIL,
+    admitted_key,
+    worker_state_key,
+)
 from songmaker_acestep_engine.models import AceStepConfig
 from songmaker_acestep_engine.progress import AceStepPhase, AceStepProgress
-from songmaker_acestep_engine.worker_redis import GPU_HOLD_LASTS, gpu_hold_locks, read_queue_depth
+from songmaker_acestep_engine.worker_redis import (
+    ACESTEP_LEASE_FAMILY,
+    GPU_HOLD_KEY_PREFIX,
+    GPU_HOLD_LASTS,
+    acestep_worker_leases,
+    gpu_hold_locks,
+    read_queue_depth,
+)
 from songmaker_acestep_worker.clock import utcnow
 from songmaker_acestep_worker.gpu_util import GpuHealth, GpuHealthStatus
 from songmaker_acestep_worker.model_cache import LoadedModel, VramStats
@@ -1487,3 +1501,98 @@ def test_training_owner_cancelled_while_cleanup_waits_for_renewal_releases_every
         assert renewal.ended.is_set()
 
     run(go())
+
+
+# ── The lifespan and the ACE-Step workers' leases ────────────────
+
+
+async def _until(reached: Callable[[], Awaitable[bool]]) -> None:
+    async with asyncio.timeout(_HANG_GUARD_SECONDS):
+        while not await reached():
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize(
+    "gpu_health",
+    [GpuHealth(GpuHealthStatus.OK), GpuHealth(GpuHealthStatus.UNAVAILABLE, detail="gone")],
+    ids=["healthy", "broken"],
+)
+def test_lifespan_serves_the_lapses_of_the_acestep_family(
+    tmp_path: Path, gpu_health: GpuHealth,
+) -> None:
+    from songmaker_acestep_worker.wrapper import lifespan
+
+    deps, redis = make_deps(tmp_path)
+    deps.gpu_health_checker = lambda: gpu_health
+    lapses = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY)
+
+    async def none_left() -> bool:
+        return await redis.exists(lapses.due, lapses.claimed, lapses.claim) == 0
+
+    async def go() -> None:
+        leases = acestep_worker_leases(redis)
+        gone = await leases.renew("acestep-worker-9")
+        assert await leases.end("acestep-worker-9", gone.generation)
+        assert not await none_left()
+        async with lifespan(create_app(deps)):
+            await _until(none_left)
+
+    run(go())
+
+
+def test_lifespan_logs_the_end_of_lapse_serving_and_goes_on_and_shuts_down(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    from songmaker_acestep_worker.wrapper import lifespan
+
+    deps, redis = make_deps(tmp_path)
+    due = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY).due
+
+    async def serving_ended() -> bool:
+        return any(record.message == "lapse_serving.failed" for record in caplog.records)
+
+    async def go() -> int:
+        await redis.zadd(due, {b"\xff": 0})
+        async with lifespan(create_app(deps)):
+            await deps.cache.load("sft")
+            await _until(serving_ended)
+            assert deps.heartbeat.is_running
+        return await redis.exists(worker_state_key(deps.worker_id))
+
+    assert run(go()) == 0
+    assert not deps.cache.snapshot().loaded
+
+
+@pytest.mark.parametrize("refusing", [False, True], ids=["clean", "redis-refusing"])
+def test_lifespan_shutdown_evicts_whether_or_not_redis_removes_the_lease_and_the_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusing: bool,
+) -> None:
+    from songmaker_acestep_worker.wrapper import lifespan
+
+    deps, redis = make_deps(tmp_path)
+
+    async def refused(*_args: object, **_kwargs: object) -> None:
+        raise NoPermissionError("refused")
+
+    async def lease_and_state() -> tuple[Liveness, int]:
+        leases = acestep_worker_leases(redis)
+        lease = (await leases.state([deps.worker_id]))[deps.worker_id]
+        return lease.liveness, await redis.exists(worker_state_key(deps.worker_id))
+
+    async def held() -> bool:
+        return await lease_and_state() == (Liveness.ALIVE, 1)
+
+    async def go() -> tuple[Liveness, int]:
+        async with lifespan(create_app(deps)):
+            await deps.cache.load("sft")
+            await _until(held)
+            if refusing:
+                monkeypatch.setattr(redis, "evalsha", refused)
+                monkeypatch.setattr(redis, "delete", refused)
+        monkeypatch.undo()
+        return await lease_and_state()
+
+    left = run(go())
+
+    assert left == ((Liveness.ALIVE, 1) if refusing else (Liveness.GONE, 0))
+    assert not deps.cache.snapshot().loaded
