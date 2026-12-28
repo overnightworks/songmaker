@@ -133,6 +133,10 @@ class FakeMediaSource extends EventTarget {
 		this.buffer = new FakeSourceBuffer(log);
 	}
 
+	get sourceBuffers(): readonly FakeSourceBuffer[] {
+		return [this.buffer];
+	}
+
 	addSourceBuffer(mimeType: string): FakeSourceBuffer {
 		this.mimeTypes.push(mimeType);
 		return this.buffer;
@@ -153,11 +157,6 @@ class FakeMediaSource extends EventTarget {
 		if (this.readyState !== 'open') throw new DOMException('not open', 'InvalidStateError');
 		if (start < 0 || start > end) throw new TypeError('invalid live seekable range');
 		this.liveSeekable = [start, end];
-	}
-
-	clearLiveSeekableRange(): void {
-		if (this.readyState !== 'open') throw new DOMException('not open', 'InvalidStateError');
-		this.liveSeekable = null;
 	}
 
 	seekable(): readonly [number, number] {

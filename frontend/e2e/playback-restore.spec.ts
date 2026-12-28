@@ -4,7 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from './coverage-test';
 import { words } from '../src/lib/words/en';
 import { sameOriginHeaders, FlowGuard, shellOf, workspace, type Shell } from './helpers';
-import { playOpenAlbum } from './play-album';
+import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
+import {
+	CROSSING_TIMEOUT_MS,
+	deliverAudioInPieces,
+	jumpNearTheEnd,
+	PlaybackTimeline
+} from './playback-timeline';
 import { archiveOwnedAlbum, runMarker, seedSongPhoneSong, seedTake } from './seed';
 
 /**
@@ -40,6 +46,12 @@ const TAKE_SECONDS = 3.056;
 const LONG_TAKE_REPEATS = 80;
 
 const LONG_TAKE_SECONDS = LONG_TAKE_REPEATS * TAKE_SECONDS;
+
+/**
+ * About ten minutes: more than the continuous deck holds ahead of the
+ * playhead, so a jump near the end goes past what is loaded.
+ */
+const JUMP_TAKE_REPEATS = 200;
 
 /** A skip the playing deck holds once it has filled its minute ahead. */
 const SKIP_AHEAD_SECONDS = 50;
@@ -171,11 +183,11 @@ async function skipThePlayingDeckAhead(page: Page, seconds: number): Promise<voi
 // The fixture's audio frames over and over, without its ID3 tag and the LAME
 // Info frame that states the fixture's own length, so the server measures the
 // long take as long as it plays.
-function longTakeAudio(): Buffer {
+function longTakeAudio(repeats: number): Buffer {
 	const fixture = readFileSync(TAKE_FIXTURE);
 	const tagBytes = 10 + syncsafeInteger(fixture.subarray(6, 10));
 	const audioFrames = fixture.subarray(tagBytes + mpeg2Layer3FrameBytes(fixture, tagBytes));
-	return Buffer.concat(Array<Buffer>(LONG_TAKE_REPEATS).fill(audioFrames));
+	return Buffer.concat(Array<Buffer>(repeats).fill(audioFrames));
 }
 
 function syncsafeInteger(bytes: Buffer): number {
@@ -519,7 +531,7 @@ test("reload after a pause in the album's second take shows it at its saved posi
 	const marker = `${shell} ${runMarker()}`;
 	const first = `Restore Later Take ${marker} first`;
 	const second = `Restore Later Take ${marker} second`;
-	const songs = [{ title: first }, { title: second, takeAudio: longTakeAudio() }];
+	const songs = [{ title: first }, { title: second, takeAudio: longTakeAudio(LONG_TAKE_REPEATS) }];
 
 	await withAlbumOfItsOwn(page, marker, songs, async (albumId) => {
 		await playTheAlbum(page, albumId);
@@ -552,4 +564,46 @@ test("reload after a pause in the album's second take shows it at its saved posi
 	console.log(`Playback restore later take /api requests (${shell}): ${guard.apiRequestCount}`);
 	guard.assertClean();
 	guard.assertWithinBudget(PLAYBACK_RESTORE_TWICE_FLOW_API_REQUEST_BUDGET);
+});
+
+test('a jump far past the loaded part of an album take plays from there and crosses into the next take', async ({
+	page
+}, testInfo) => {
+	// Two long takes are uploaded, and the jumped one plays out its last seconds.
+	test.slow();
+	const guard = new FlowGuard(page);
+	const shell = shellOf(testInfo);
+	const timeline = await PlaybackTimeline.watch(page);
+	await deliverAudioInPieces(page);
+	const { transport } = transportOf(page);
+
+	const marker = `${shell} ${runMarker()}`;
+	const first = `Jump Ahead ${marker} first`;
+	const second = `Jump Ahead ${marker} second`;
+	const songs = [
+		{ title: first, takeAudio: longTakeAudio(JUMP_TAKE_REPEATS) },
+		{ title: second, takeAudio: longTakeAudio(LONG_TAKE_REPEATS) }
+	];
+
+	await withAlbumOfItsOwn(page, marker, songs, async (albumId) => {
+		await playTheAlbum(page, albumId);
+		// The phone's bar has no seek line: it is on Now Playing.
+		let surface = transport;
+		if (shell === 'mobile') {
+			await openNowPlayingFromBar(page, shell, first);
+			surface = page.getByRole('dialog', { name: first });
+		}
+
+		const seekLine = surface.getByRole('slider', { name: words['transport.seek'] });
+		await jumpNearTheEnd(page, timeline, seekLine);
+		if (shell === 'mobile') await page.keyboard.press('Escape');
+
+		await expect(transport).toContainText(second, { timeout: CROSSING_TIMEOUT_MS });
+		expect(timeline.stops).toEqual([]);
+		expect(timeline.waits).toEqual([]);
+		expect(timeline.sourceSwaps).toBe(0);
+		expect(timeline.elementsPlayed).toBe(1);
+	});
+
+	guard.assertClean();
 });

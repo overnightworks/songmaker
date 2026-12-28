@@ -92,7 +92,6 @@ export class ContinuousDeck<Take> {
 	private stepsInFlight = 0;
 	private brokenBy: Error | null = null;
 	private ending: Promise<void> | null = null;
-	private playableFrom = 0;
 	private readonly closing = new AbortController();
 	private requestInFlight: AbortController | null = null;
 	private wakeParkedDownload: (() => void) | null = null;
@@ -132,35 +131,31 @@ export class ContinuousDeck<Take> {
 	// Whether the entry's start is still buffered, so that a seek to its offset
 	// plays it from the beginning.
 	isPlayableFromStart(entry: Readonly<DeckEntry<Take>>): boolean {
-		return entry.start_offset >= this.playableFrom;
+		return entry.start_offset >= this.keptFrom();
 	}
 
 	/**
-	 * Moves the playhead to `seconds`, even past what has arrived: the element
-	 * waits there, and the download appends on until it reaches it. The stream
-	 * has no known length, so without the live seekable range the browser would
-	 * stop the seek where the buffer ends (#1270). The range opens only forward
-	 * from the earliest audio still kept: freed audio is never appended again,
-	 * so a seek before it lands where the kept audio starts. An ended stream
-	 * holds all it will ever hold, so a seek there stays within it.
+	 * Moves the playhead to `seconds` of `take` and answers the second of the
+	 * take it now stands at, or null where the deck no longer holds that place.
+	 * Past what has arrived of a take still being fetched it waits there, and
+	 * the download appends on until it reaches it; a take that is complete or
+	 * was cut off ends the move at its end.
 	 */
-	seekTo(seconds: number): void {
+	moveTo(take: Take, seconds: number): number | null {
+		const entry = this.entries.findLast((held) => held.take === take);
+		if (!entry) return null;
 		const { element, mediaSource } = this.ports;
-		if (mediaSource.readyState === 'open')
-			mediaSource.setLiveSeekableRange(this.playableFrom, Math.max(seconds, this.playableFrom));
-		element.currentTime = seconds;
-	}
-
-	/**
-	 * Moves the playhead as a live scrub does: no further than what has
-	 * arrived, so the position the listener sees is the one that plays. A
-	 * range a waiting seek opened is dropped first; scrubbing past the buffer
-	 * is #1187's to decide.
-	 */
-	scrubTo(seconds: number): void {
-		const { element, mediaSource } = this.ports;
-		if (mediaSource.readyState === 'open') mediaSource.clearLiveSeekableRange();
-		element.currentTime = seconds;
+		const wanted = entry.start_offset + seconds;
+		const place = this.pending.some((pending) => pending.entry === entry)
+			? wanted
+			: Math.min(wanted, entry.start_offset + entry.duration);
+		const keptFrom = this.keptFrom();
+		if (place < keptFrom) return null;
+		// The stream has no known length, so without the live seekable range the
+		// browser would stop the seek where the buffer ends.
+		if (mediaSource.readyState === 'open') mediaSource.setLiveSeekableRange(keptFrom, place);
+		element.currentTime = place;
+		return place - entry.start_offset;
 	}
 
 	appendTake(take: Take, url: string): Promise<void> {
@@ -205,6 +200,13 @@ export class ContinuousDeck<Take> {
 	retryDownload(): void {
 		this.requestInFlight?.abort(new Error('The player retried the download'));
 		this.wakeParkedDownload?.();
+	}
+
+	// The earliest second the buffer still holds, or will hold: audio it has
+	// freed, by the deck's removals or the browser's own, is never appended again.
+	private keptFrom(): number {
+		const { buffered, timestampOffset } = this.ports.mediaSource.sourceBuffers[0];
+		return buffered.length > 0 ? buffered.start(0) : timestampOffset;
 	}
 
 	// A failed step fails every later one: a take appended behind audio the
@@ -287,6 +289,14 @@ export class ContinuousDeck<Take> {
 			if (error instanceof TakeNotAppended) this.endTakeEarly(buffer, entry);
 			throw error;
 		}
+		this.stopWaitingPastTheEnd(buffer);
+	}
+
+	// A take that arrived whole and still ends before the place a jump waits at
+	// puts the playhead at its end before the next take gets that place.
+	private stopWaitingPastTheEnd(buffer: SourceBuffer): void {
+		const { element } = this.ports;
+		if (element.currentTime > buffer.timestampOffset) element.currentTime = buffer.timestampOffset;
 	}
 
 	// A take with nothing appended leaves no trace in the manifest; one cut off
@@ -393,7 +403,6 @@ export class ContinuousDeck<Take> {
 		const buffered = buffer.buffered;
 		if (buffered.length === 0 || buffered.start(0) >= seconds) return false;
 		await this.update(buffer, () => buffer.remove(buffered.start(0), seconds));
-		this.playableFrom = seconds;
 		return true;
 	}
 
