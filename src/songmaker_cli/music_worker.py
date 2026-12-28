@@ -24,8 +24,8 @@ from songmaker_cli.job_payloads import (
     LoadModelPayload,
     LoraTrainingPayload,
 )
-from songmaker_cli.job_queue import ClaimedJob, JobQueue
-from songmaker_cli.job_types import JobFunction, WorkerLivenessSignal
+from songmaker_cli.job_queue import JobQueue
+from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.jobs import (
     download_model_on_worker as download_model_on_worker_impl,
 )
@@ -37,7 +37,7 @@ from songmaker_cli.jobs import (
     run_lora_training_job,
 )
 from songmaker_cli.timestamps import utcnow
-from songmaker_cli.worker_base import WorkerBase, logged_job
+from songmaker_cli.worker_base import WorkerBase
 from songmaker_cli.worker_liveness import WorkerReadinessSettings
 
 log = logging.getLogger(__name__)
@@ -52,34 +52,24 @@ class MusicWorker(WorkerBase):
     def __init__(self, settings=None, *, readiness_file: Path) -> None:
         super().__init__(settings, readiness_file=readiness_file)
         self._places = asyncio.Semaphore(self._settings.music_max_jobs)
-        self._run_logged = {
-            job_type: logged_job(
-                JobFunction(job_type), self._run_payload, status_of=self.job_status,
-            )
-            for job_type in self.job_types
-        }
 
-    async def run_claimed(self, claimed: ClaimedJob) -> None:
-        """Run the claimed row within its time limit."""
-        async with asyncio.timeout(await self._timeout_seconds(claimed.payload)):
-            await self._run_logged[claimed.job_type](claimed.job_id, claimed.payload)
-
-    async def _timeout_seconds(self, payload: JobPayload | None) -> int:
+    async def limit_repeats(self, payload: JobPayload | None) -> int:
+        """A generation counts its takes, a voice training the recordings of its voice."""
         match payload:
             case GeneratePayload():
-                return self._settings.worker_job_timeout * payload.count
+                return payload.count
             case LoraTrainingPayload():
                 recordings = await asyncio.to_thread(self._count_recordings, payload.lora_id)
                 # A voice that is gone has none, and its job still needs time to say so.
-                return self._settings.lora_training_job_timeout * max(recordings, 1)
+                return max(recordings, 1)
             case _:
-                return self._settings.worker_job_timeout
+                return 1
 
     def _count_recordings(self, lora_id: str) -> int:
         with self.get_db_factory()() as session:
             return count_user_lora_samples(session, lora_id)
 
-    async def _run_payload(self, job_id: str, payload: JobPayload | None) -> None:
+    async def run_job(self, job_id: str, payload: JobPayload | None) -> None:
         redis = self._owner_redis
         match payload:
             case GeneratePayload():

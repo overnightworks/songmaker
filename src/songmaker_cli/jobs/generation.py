@@ -59,7 +59,6 @@ from songmaker_cli.scheduler import (
     WorkerTaskFailed,
     worker_hold_cause,
 )
-from songmaker_cli.words import message
 from songmaker_cli.worker_liveness import JobOwner, kind_has_a_live_holder, worker_kind_leases
 
 from ._runtime import (
@@ -710,16 +709,6 @@ async def run_generation_job(
         finally:
             _remove_temporary_generation_audio(tmp_copies)
 
-    except asyncio.CancelledError:
-        log.warning("generation_job.cancelled", extra={"job_id": job_id})
-        update_job(
-            db_factory,
-            job_id,
-            JobStatus.FAILED,
-            error_message=message["jobFailure.generationCancelled"](),
-            error_type="timeout",
-        )
-        raise
     except Exception as exc:
         log.exception("generation_job.failed", extra={"job_id": job_id})
         failure = generation_failure(exc, job_id)
