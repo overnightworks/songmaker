@@ -888,7 +888,8 @@ every change of the playing song and after a shuffle), so a crossing is the
 playhead moving on; elsewhere one element plays each song in turn and a share
 never readies a standby. On the continuous deck the deck alone decides where a
 jump within a take lands: it waits at a place still on its way, and hands a
-place already freed back to the player, which opens a fresh deck. Each place of the order is one `PlaybackInfo` object,
+place already freed back to the player, which opens a fresh deck. Each place
+of the order is one `PlaybackInfo` object,
 built once per share and keyed by the song or playlist-entry id, and that one
 object goes to `load`, to `takeAfter`, to the lock screen and to the order's own
 lookups, so a playlist holding one take twice has two places the engine tells apart
