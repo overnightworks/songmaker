@@ -6,14 +6,15 @@ import os
 import socket
 import subprocess
 import sys
-import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
+from support.postgres_lock_harness import wait_until_blocked_behind
 from support.repository_root import REPOSITORY_ROOT
 from support.tcp_proxy import LOOPBACK, TcpProxy, running
 
@@ -24,7 +25,6 @@ pytestmark = pytest.mark.integration
 
 # Far above what an upgrade needs and far below the driver's own connect limit of 130 s.
 PROCESS_TIMEOUT_SECONDS = 60
-LOCK_POLL_SECONDS = 0.05
 # What the migration needs none of.
 SETTINGS_VARIABLES = (
     "POSTGRES_PASSWORD", "REDIS_URL", "SESSION_SECRET", "SONGMAKER_INTERNAL_TOKEN",
@@ -110,17 +110,16 @@ def test_a_database_that_never_answers_ends_the_process_after_the_bound(
 
 def test_the_wait_for_the_migration_lock_has_no_limit(empty_postgresql_url: URL) -> None:
     lock = {"lock": MIGRATION_LOCK_ID}
-    waiting = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
     holder = create_engine(
         empty_postgresql_url, poolclass=NullPool, isolation_level="AUTOCOMMIT",
     )
     with holder.connect() as connection:
         connection.execute(text("SELECT pg_advisory_lock(:lock)"), lock)
+        holder_pid = connection.scalar(text("SELECT pg_backend_pid()"))
         with _alembic_upgrade(empty_postgresql_url) as process:
-            deadline = time.monotonic() + PROCESS_TIMEOUT_SECONDS
-            while not connection.scalar(waiting):
-                assert process.poll() is None and time.monotonic() < deadline
-                time.sleep(LOCK_POLL_SECONDS)
+            wait_until_blocked_behind(
+                sessionmaker(holder), holder_pid, timeout_seconds=PROCESS_TIMEOUT_SECONDS,
+            )
             with pytest.raises(subprocess.TimeoutExpired):
                 process.wait(timeout=STORE_STARTUP_CONNECT_TIMEOUT_SECONDS + 1)
             connection.execute(text("SELECT pg_advisory_unlock(:lock)"), lock)

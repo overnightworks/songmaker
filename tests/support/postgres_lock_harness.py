@@ -132,13 +132,17 @@ class StatementPause(WriterPause):
 
 
 def wait_until_blocked_behind(
-    pg_factory: sessionmaker[Session], holder_pid: int | None, *, advisory_key: int | None = None,
+    pg_factory: sessionmaker[Session],
+    holder_pid: int | None,
+    *,
+    advisory_key: int | None = None,
+    timeout_seconds: float = WAIT_SECONDS,
 ) -> int:
     """Returns the backend that waits on a lock the holder's backend owns.
 
     ``advisory_key`` also requires that wait to be for that advisory lock.
     """
-    deadline = time.monotonic() + WAIT_SECONDS
+    deadline = time.monotonic() + timeout_seconds
     with pg_factory() as observer:
         while time.monotonic() < deadline:
             waiters = [
