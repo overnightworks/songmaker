@@ -22,6 +22,7 @@ from support.wrapper_deps import (
     INTERNAL_HEADERS,
     INTERNAL_TOKEN,
     INTERNAL_TOKEN_HEADER,
+    acestep_lease,
     gpu_hold_generation,
     make_deps,
     reserved_gpu_hold,
@@ -1575,8 +1576,7 @@ def test_lifespan_shutdown_evicts_whether_or_not_redis_removes_the_lease_and_the
         raise NoPermissionError("refused")
 
     async def lease_and_state() -> tuple[Liveness, int]:
-        leases = acestep_worker_leases(redis)
-        lease = (await leases.state([deps.worker_id]))[deps.worker_id]
+        lease = await acestep_lease(redis, deps.worker_id)
         return lease.liveness, await redis.exists(worker_state_key(deps.worker_id))
 
     async def held() -> bool:

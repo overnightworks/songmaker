@@ -19,7 +19,12 @@ from redis import Redis as SyncRedis
 from redis.asyncio import Redis
 from redis.exceptions import NoPermissionError
 from support.redis_server import CaseUser, rules_by_user
-from support.wrapper_deps import make_deps
+from support.wrapper_deps import (
+    acestep_lease,
+    failed_heartbeat_parts,
+    gpu_reporting_heartbeat,
+    make_deps,
+)
 from tandem import Liveness, Script, StoreError, wake_channel
 from tandem.keys import lapse_keys
 from webauth.rate_limit import RedisRateLimitBackend
@@ -87,17 +92,8 @@ def _run_as[T](
 
 
 def _heartbeat_loop(redis: Redis, gpu: dict[str, object] | None = None) -> HeartbeatLoop:
-    """A loop whose GPU health is what ``gpu`` says at each tick; healthy when not given."""
-    reported = {"gpu_healthy": True} if gpu is None else gpu
-
-    async def state() -> dict[str, object]:
-        return dict(reported)
-
-    return HeartbeatLoop(redis=redis, worker_id=WORKER, state_provider=state)
-
-
-async def _lease_liveness(redis: Redis) -> Liveness:
-    return (await acestep_worker_leases(redis).state([WORKER]))[WORKER].liveness
+    """The case worker's heartbeat; its GPU is healthy when ``gpu`` is not given."""
+    return gpu_reporting_heartbeat(redis, WORKER, {"gpu_healthy": True} if gpu is None else gpu)
 
 
 async def _heartbeat_until_shutdown(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
@@ -105,10 +101,10 @@ async def _heartbeat_until_shutdown(redis: Redis, admin: SyncRedis, tmp_path: Pa
     await loop.publish_once()
     await loop.publish_once()
     assert json.loads(admin.get(worker_state_key(WORKER)))["gpu_healthy"] is True
-    assert await _lease_liveness(redis) is Liveness.ALIVE
+    assert (await acestep_lease(redis, WORKER)).liveness is Liveness.ALIVE
     await loop.shutdown()
     assert not admin.exists(worker_state_key(WORKER))
-    assert await _lease_liveness(redis) is Liveness.GONE
+    assert (await acestep_lease(redis, WORKER)).liveness is Liveness.GONE
 
 
 async def _broken_gpu_tick(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
@@ -117,7 +113,7 @@ async def _broken_gpu_tick(redis: Redis, admin: SyncRedis, tmp_path: Path) -> No
     await loop.publish_once()
     gpu["gpu_healthy"] = False
     await loop.publish_once()
-    assert await _lease_liveness(redis) is Liveness.GONE
+    assert (await acestep_lease(redis, WORKER)).liveness is Liveness.GONE
 
 
 async def _lapse_serving(redis: Redis, admin: SyncRedis, tmp_path: Path) -> None:
@@ -321,11 +317,9 @@ def test_a_gpu_worker_without_the_lease_rule_starts_ticks_and_shuts_down(
     with caplog.at_level(logging.WARNING):
         _run_as(user, create_redis, scenario)
 
-    assert [
-        record.__dict__["part"]
-        for record in caplog.records
-        if record.message == "heartbeat.publish_failed"
-    ] == ["lease_renewal", "lease_renewal", "lease_end"]
+    assert failed_heartbeat_parts(caplog.records) == [
+        "lease_renewal", "lease_renewal", "lease_end",
+    ]
 
 
 def test_a_running_gpu_worker_holds_the_lease_at_the_tick_after_its_rules_gain_it(
@@ -340,7 +334,7 @@ def test_a_running_gpu_worker_holds_the_lease_at_the_tick_after_its_rules_gain_i
         assert not redis_admin.exists(acestep_worker_leases(redis).keys.expiry)
         redis_admin.execute_command("ACL", "SETUSER", user.name, rule)
         await loop.publish_once()
-        assert await _lease_liveness(redis) is Liveness.ALIVE
+        assert (await acestep_lease(redis, WORKER)).liveness is Liveness.ALIVE
 
     _run_as(user, create_redis, scenario)
 
