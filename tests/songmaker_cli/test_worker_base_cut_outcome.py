@@ -453,9 +453,10 @@ def test_a_timeout_error_of_the_body_is_the_jobs_own_error_not_its_limit(
         raise TimeoutError("the worker did not answer")
 
     load_worker.script = body
+    run = load_worker.run_claimed(claimed_load)
 
     with pytest.raises(TimeoutError, match="the worker did not answer"):
-        asyncio.run(load_worker.run_claimed(claimed_load))
+        asyncio.run(run)
 
     assert job_outcome(pg_factory, claimed_load.job_id) == STILL_RUNNING
 
