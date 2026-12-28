@@ -50,7 +50,7 @@ def http_scope(
     }
 
 
-def _settled_server() -> fakeredis.FakeServer:
+def settled_server() -> fakeredis.FakeServer:
     server = fakeredis.FakeServer()
     fakeredis.FakeRedis(server=server).mset(aged_epochs())
     return server
@@ -58,14 +58,14 @@ def _settled_server() -> fakeredis.FakeServer:
 
 def settled_fake_redis() -> fakeredis.aioredis.FakeRedis:
     """A worker's Redis that has run longer than a GPU hold lasts, as it finds it in operation."""
-    return fakeredis.aioredis.FakeRedis(server=_settled_server(), decode_responses=False)
+    return fakeredis.aioredis.FakeRedis(server=settled_server(), decode_responses=False)
 
 
 class RefusingRedis(fakeredis.aioredis.FakeRedis):
     """A settled worker's Redis that refuses the commands named in ``refused``."""
 
     def __init__(self) -> None:
-        super().__init__(server=_settled_server(), decode_responses=False)
+        super().__init__(server=settled_server(), decode_responses=False)
         self.refused: set[str] = set()
 
     async def set(self, *args, **kwargs):

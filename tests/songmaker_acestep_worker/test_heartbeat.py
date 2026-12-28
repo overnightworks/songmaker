@@ -8,13 +8,13 @@ import fakeredis
 import fakeredis.aioredis
 import pytest
 from redis.exceptions import NoPermissionError
-from support.redis_server import aged_epochs
 from support.wrapper_deps import (
     RefusingRedis,
     acestep_lease,
     failed_heartbeat_parts,
     gpu_reporting_heartbeat,
     settled_fake_redis,
+    settled_server,
 )
 from tandem import Liveness
 
@@ -121,8 +121,7 @@ def test_clear_orphaned_queue_leaves_a_hold_taken_after_its_state_read() -> None
     worker_id = "acestep-worker-0"
 
     async def go():
-        server = fakeredis.FakeServer()
-        fakeredis.FakeRedis(server=server).mset(aged_epochs())
+        server = settled_server()
         other = fakeredis.aioredis.FakeRedis(server=server, decode_responses=False)
         previous = await gpu_hold_locks(other).acquire(worker_id)
         assert previous is not None
