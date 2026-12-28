@@ -227,6 +227,8 @@ export class ResourceSyncController {
 	async handleVisibility(): Promise<void> {
 		if (!this.started || !this.syncedOnce) return;
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+		// Only the open song and the failed ones: refetching every loaded song of a large library
+		// would exceed the server's per-address limit of 120 API requests a minute.
 		this.requeueSongs([...this.selfHealingFailedSongIds(), ...this.deps.listPrioritySongIds()]);
 		if (this.pendingSongIds.size === 0) return;
 		await this.flushPending(this.epoch);
