@@ -1496,7 +1496,7 @@ def _complete_lora_training(
             worker_mode=worker_result.mode,
         )
         if not adopt_adapter_part(audio_dir, lora_relative_root(user_id, lora_id), job_id):
-            raise WorkerTaskFailed("Worker result is an empty adapter")
+            raise WorkerTaskFailed("Worker result is not an adapter: an empty part, or no file")
         record_completed_training_model_mode(
             audio_dir,
             user_id,

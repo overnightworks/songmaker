@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import stat
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from enum import Enum
@@ -161,11 +162,15 @@ def flush_to_disk(part: BinaryIO) -> None:
 
 
 def adopt_adapter_part(audio_dir: Path, voice_root: PurePosixPath, job_id: str) -> bool:
-    """Give a job's fetched adapter its name in `training_tmp`; an empty part is none."""
+    """Give a job's fetched adapter its name in `training_tmp`.
+
+    An empty part is no adapter, and neither is a link or anything else put in its place.
+    """
     part = _part_name(job_id)
     with ExitStack() as stack:
         tmp_output = _open_tmp_output(stack, audio_dir, voice_root)
-        if not os.stat(part, dir_fd=tmp_output, follow_symlinks=False).st_size:
+        found = os.stat(part, dir_fd=tmp_output, follow_symlinks=False)
+        if not stat.S_ISREG(found.st_mode) or not found.st_size:
             return False
         os.rename(part, LOKR_WEIGHTS_FILENAME, src_dir_fd=tmp_output, dst_dir_fd=tmp_output)
     return True

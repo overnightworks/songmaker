@@ -613,6 +613,20 @@ def _a_link_appears_at_the_records_temporary_name(
     return lambda: None
 
 
+def _a_link_takes_the_parts_place_while_the_release_is_answered(
+    training: _Training, secret: Path, _patching,
+) -> Undo:
+    temporary = training.voice_dir / USER_LORA_TRAINING_TMP_DIRNAME
+    part = temporary / f"{training.job_id}.part"
+
+    async def swap() -> None:
+        part.unlink()
+        part.symlink_to(secret)
+
+    training.worker.answers["release"] = _first(swap)
+    return lambda: None
+
+
 def _the_training_folder_is_a_link(training: _Training, secret: Path, _patching) -> Undo:
     (training.voice_dir / USER_LORA_TRAINING_TMP_DIRNAME).symlink_to(secret.parent)
     return lambda: None
@@ -637,6 +651,7 @@ def _everything_below(directory: Path) -> dict[str, bytes]:
         _the_voice_is_a_link,
         _a_recording_is_a_named_pipe,
         _a_link_appears_at_the_parts_name,
+        _a_link_takes_the_parts_place_while_the_release_is_answered,
         _a_link_appears_at_the_records_temporary_name,
         _the_training_folder_is_a_link,
         _the_training_folder_is_a_dangling_link,
