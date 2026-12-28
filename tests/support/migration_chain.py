@@ -29,6 +29,12 @@ def seeded_then_upgraded(
     return engine
 
 
+def revision_of(engine: Engine) -> str | None:
+    """The revision the database is stamped with."""
+    with engine.connect() as connection:
+        return MigrationContext.configure(connection).get_current_revision()
+
+
 def column_names(engine: Engine, table: str) -> set[str]:
     return {column["name"] for column in inspect(engine).get_columns(table)}
 

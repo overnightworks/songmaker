@@ -6,8 +6,7 @@ import importlib
 
 import pytest
 from alembic import command
-from alembic.runtime.migration import MigrationContext
-from support.migration_chain import insert_bare_job, job_count
+from support.migration_chain import insert_bare_job, job_count, revision_of
 
 pytestmark = pytest.mark.integration
 
@@ -15,11 +14,6 @@ pytestmark = pytest.mark.integration
 MIGRATION = importlib.import_module(
     "songmaker_cli.db.migrations.versions.b8d3f6a2c915_music_jobs_wait_only_in_postgresql"
 )
-
-
-def _revision_of(engine) -> str | None:
-    with engine.connect() as connection:
-        return MigrationContext.configure(connection).get_current_revision()
 
 
 def _database_at_previous_revision_holding(database, job_type: str, status: str):
@@ -42,7 +36,7 @@ def test_upgrade_refuses_while_a_queued_music_job_has_no_payload_and_stays_at_th
     with pytest.raises(RuntimeError, match="queued music jobs"):
         command.upgrade(config, MIGRATION.revision)
 
-    assert (_revision_of(engine), job_count(engine)) == (MIGRATION.down_revision, 1)
+    assert (revision_of(engine), job_count(engine)) == (MIGRATION.down_revision, 1)
 
 
 @pytest.mark.parametrize(
@@ -63,4 +57,4 @@ def test_upgrade_keeps_a_job_that_waits_on_no_redis_message_of_the_music_worker(
 
     command.upgrade(config, MIGRATION.revision)
 
-    assert (_revision_of(engine), job_count(engine)) == (MIGRATION.revision, 1)
+    assert (revision_of(engine), job_count(engine)) == (MIGRATION.revision, 1)

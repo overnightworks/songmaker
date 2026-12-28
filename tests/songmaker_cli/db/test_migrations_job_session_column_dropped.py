@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 import sqlalchemy as sa
 from alembic import command
-from alembic.runtime.migration import MigrationContext
 from sqlalchemy.engine import Engine
 from support.migration_chain import (
     BARE_JOB_ID,
@@ -13,6 +12,7 @@ from support.migration_chain import (
     differences_from,
     insert_bare_job,
     job_count,
+    revision_of,
     schema_of,
     stored_rows,
     stored_values,
@@ -51,11 +51,6 @@ def at_the_previous_revision(reference_link_database):
     return config, engine
 
 
-def _current_revision(engine: Engine) -> str | None:
-    with engine.connect() as connection:
-        return MigrationContext.configure(connection).get_current_revision()
-
-
 def test_the_column_goes_and_the_job_keeps_its_session_key(at_the_previous_revision) -> None:
     config, engine = at_the_previous_revision
 
@@ -85,7 +80,7 @@ def test_a_held_value_stops_the_step_with_the_count_of_its_rows_and_changes_noth
 
     assert value not in str(refusal.value)
     assert (schema_of(engine, "jobs"), stored_rows(engine, "jobs")) == before
-    assert _current_revision(engine) == PREVIOUS_REVISION
+    assert revision_of(engine) == PREVIOUS_REVISION
 
 
 def test_the_downgrade_restores_the_column_as_the_move_leaves_it(
