@@ -141,21 +141,6 @@ describe('ContinuousDeck', () => {
 		expect(buffer.appendedBytes()).toEqual([PIECE, PIECE]);
 	});
 
-	it('lets a seek past what has arrived wait there, appending the take up to a minute beyond it', async () => {
-		const { deck, audio, buffer, network } = openDeck();
-		network.serve('/audio/long.mp3', 5 * MEGABYTE);
-		void deck.appendTake('long', '/audio/long.mp3');
-		await audio.untilDeckWaitsForPlayback();
-		expect(buffer.buffered.end()).toBeLessThan(200);
-
-		deck.seekTo(200);
-		await audio.untilDeckWaitsForPlayback();
-
-		expect(audio.currentTime).toBe(200);
-		expect(buffer.buffered.end()).toBeGreaterThanOrEqual(260);
-		expect(buffer.buffered.end()).toBeLessThan(secondsOf(5 * MEGABYTE));
-	});
-
 	it('starts the next append only after the previous one fired updateend', async () => {
 		const { deck, audio, buffer, network } = openDeck();
 		network.serve('/audio/long.mp3', 3 * PIECE);
@@ -211,34 +196,6 @@ describe('ContinuousDeck', () => {
 
 		expect(buffer.removals).toEqual([[0, 15]]);
 		expect(buffer.appendedBytes()).toEqual([PIECE, PIECE, PIECE]);
-	});
-
-	it('stops a scrub where the arrived audio ends, even while a seek waits further on', async () => {
-		const { deck, audio, buffer, network } = openDeck();
-		network.serve('/audio/long.mp3', 5 * MEGABYTE);
-		void deck.appendTake('long', '/audio/long.mp3');
-		await audio.untilDeckWaitsForPlayback();
-		deck.seekTo(200);
-
-		deck.scrubTo(250);
-
-		expect(audio.currentTime).toBe(buffer.buffered.end());
-		expect(audio.currentTime).toBeLessThan(200);
-	});
-
-	it('lets a seek back before what a full buffer freed land where the kept audio starts', async () => {
-		const { deck, audio, buffer, network } = openDeck();
-		network.serve('/audio/first.mp3', MEGABYTE / 2);
-		network.serve('/audio/second.mp3', MEGABYTE / 4);
-		await deck.appendTake('first', '/audio/first.mp3');
-		audio.playTo(25);
-		buffer.quotaRefusals = 1;
-		await deck.appendTake('second', '/audio/second.mp3');
-		expect(buffer.buffered.start()).toBe(15);
-
-		deck.seekTo(5);
-
-		expect(audio.currentTime).toBe(15);
 	});
 
 	it('reports a full buffer that freeing played audio could not cure', async () => {

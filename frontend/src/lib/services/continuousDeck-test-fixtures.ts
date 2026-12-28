@@ -159,11 +159,6 @@ class FakeMediaSource extends EventTarget {
 		this.liveSeekable = [start, end];
 	}
 
-	clearLiveSeekableRange(): void {
-		if (this.readyState !== 'open') throw new DOMException('not open', 'InvalidStateError');
-		this.liveSeekable = null;
-	}
-
 	seekable(): readonly [number, number] {
 		const buffered = this.buffer.buffered;
 		const bufferedEnd = buffered.length ? buffered.end() : 0;

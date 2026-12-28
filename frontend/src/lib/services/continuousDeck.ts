@@ -135,34 +135,6 @@ export class ContinuousDeck<Take> {
 	}
 
 	/**
-	 * Moves the playhead to `seconds`, even past what has arrived: the element
-	 * waits there, and the download appends on until it reaches it. The stream
-	 * has no known length, so without the live seekable range the browser would
-	 * stop the seek where the buffer ends (#1270). The range opens only forward
-	 * from the earliest audio still kept: freed audio is never appended again,
-	 * so a seek before it lands where the kept audio starts. An ended stream
-	 * holds all it will ever hold, so a seek there stays within it.
-	 */
-	seekTo(seconds: number): void {
-		const { element, mediaSource } = this.ports;
-		if (mediaSource.readyState === 'open')
-			mediaSource.setLiveSeekableRange(this.keptFrom(), Math.max(seconds, this.keptFrom()));
-		element.currentTime = seconds;
-	}
-
-	/**
-	 * Moves the playhead as a live scrub does: no further than what has
-	 * arrived, so the position the listener sees is the one that plays. A
-	 * range a waiting seek opened is dropped first; scrubbing past the buffer
-	 * is #1187's to decide.
-	 */
-	scrubTo(seconds: number): void {
-		const { element, mediaSource } = this.ports;
-		if (mediaSource.readyState === 'open') mediaSource.clearLiveSeekableRange();
-		element.currentTime = seconds;
-	}
-
-	/**
 	 * Moves the playhead to `seconds` of `take` and answers the second of the
 	 * take it now stands at, or null where the deck no longer holds that place.
 	 * Past what has arrived of a take still being fetched it waits there, and

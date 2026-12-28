@@ -1617,6 +1617,18 @@ describe('seek()', () => {
 		expect(fakeAudio.currentTime).toBe(0);
 	});
 
+	it('keeps a jump before the element knows the take, so it starts there once its data arrives', () => {
+		const stored = makeGen({ id: 'g-next', mp3_path: 'a1/next.mp3', audio_duration_sec: 180 });
+		audioPlayer.load(makeInfo({ generation: stored }), { autoplay: false });
+
+		audioPlayer.seek(40);
+		const beforeMetadata = { element: fakeAudio.currentTime, shows: audioPlayer.currentTime };
+		fakeAudio.fire('loadedmetadata');
+
+		expect(beforeMetadata).toEqual({ element: 0, shows: 40 });
+		expect(fakeAudio.currentTime).toBe(40);
+	});
+
 	it('moves where a take still loading starts, so it starts there once its data arrives (#1330)', () => {
 		const restored = makeGen({ id: 'g-restored', mp3_path: 'a1/restored.mp3' });
 		audioPlayer.load(makeInfo({ generation: { ...restored, audio_duration_sec: 180 } }), {
@@ -2467,7 +2479,7 @@ describe('continuous deck (#1187 M2)', () => {
 
 		audioPlayer.load({ ...first });
 
-		expect(deck().seeks).toEqual([]);
+		expect(deck().moves).toEqual([]);
 		expect(fakeAudio.currentTime).toBe(4);
 		expect(continuousDecks.attached).toHaveLength(1);
 		expect(audioPlayer.current).toBe(first);
@@ -2488,39 +2500,197 @@ describe('continuous deck (#1187 M2)', () => {
 
 		fakeAudio.fire('loadedmetadata');
 
-		expect(deck().seeks).toEqual([14.5]);
+		expect(deck().moves).toEqual([{ take: second, seconds: 14.5 }]);
 		expect(fakeAudio.currentTime).toBe(14.5);
 		expect(audioPlayer.currentTime).toBe(14.5);
 	});
 
-	it('a scrub while the restore waits for its place goes only as far as the deck has audio', () => {
+	it('restores a take without a stored length at its saved position, past what has arrived', () => {
+		audioPlayer.load(third, { autoplay: false, startAt: 14.5 });
+		holds([third, 0, 4]);
+
+		fakeAudio.fire('loadedmetadata');
+
+		expect(deck().moves).toEqual([{ take: third, seconds: 14.5 }]);
+		expect(audioPlayer.currentTime).toBe(14.5);
+	});
+
+	it('a scrub while the restore waits for its place moves on to the scrubbed one', () => {
 		audioPlayer.load(second, { autoplay: false, startAt: 14.5 });
 		holds([second, 0, 4]);
 		fakeAudio.fire('loadedmetadata');
 
 		audioPlayer.seek(18);
 
-		expect(deck().seeks).toEqual([14.5]);
-		expect(deck().scrubs).toEqual([18]);
+		expect(deck().moves).toEqual([
+			{ take: second, seconds: 14.5 },
+			{ take: second, seconds: 18 }
+		]);
 	});
 
-	it('a seek within the current take lands at that take in the element timeline', () => {
-		playFirstWithSecondAppended();
-		playTo(12);
+	describe('a jump within the current take', () => {
+		// The second take plays, with 4 of its 20 seconds appended.
+		function playSecondWithPartAppended(): void {
+			playFirstWithSecondAppended();
+			holds([first, 0, 10], [second, 10, 4]);
+			deck().appending = true;
+			playTo(12);
+		}
 
-		audioPlayer.seek(5);
+		it.each([
+			{ jump: 'within what is appended', to: 3, wanted: 3 },
+			{ jump: 'past what is appended', to: 17, wanted: 17 },
+			{ jump: 'past the length the line shows', to: 999, wanted: 20 },
+			{ jump: 'before the start', to: -5, wanted: 0 }
+		])(
+			'$jump hands the deck the take and the second, and the line shows it at once',
+			({ to, wanted }) => {
+				playSecondWithPartAppended();
 
-		expect(fakeAudio.currentTime).toBe(15);
-	});
+				audioPlayer.seek(to);
 
-	it('a seek clamps to the part of the take the deck holds', () => {
-		playFirstWithSecondAppended();
-		holds([first, 0, 10], [second, 10, 12]);
-		playTo(12);
+				expect(deck().moves).toEqual([{ take: second, seconds: wanted }]);
+				expect(audioPlayer.currentTime).toBe(wanted);
+			}
+		);
 
-		audioPlayer.seek(17);
+		it('shows the second the deck answers, where that is not the wanted one', () => {
+			playSecondWithPartAppended();
+			deck().answer = 8;
 
-		expect(fakeAudio.currentTime).toBe(22);
+			audioPlayer.seek(17);
+
+			expect(audioPlayer.currentTime).toBe(8);
+		});
+
+		it.each([
+			{
+				listener: 'a playing',
+				before: () => undefined,
+				elementAnswers: () => fakeAudio.fire('waiting'),
+				shows: 'buffering'
+			},
+			{
+				listener: 'a paused',
+				before: () => audioPlayer.pause(),
+				elementAnswers: () => undefined,
+				shows: 'paused'
+			}
+		])(
+			'keeps $listener listener $shows at the wanted place, which alone is not playback',
+			({ before, elementAnswers, shows }) => {
+				playSecondWithPartAppended();
+				before();
+
+				audioPlayer.seek(17);
+				elementAnswers();
+				playTo(27);
+
+				expect(audioPlayer.status).toBe(shows);
+				expect(audioPlayer.currentTime).toBe(17);
+			}
+		);
+
+		it('lets a second jump win over one still waiting', () => {
+			playSecondWithPartAppended();
+			audioPlayer.seek(17);
+
+			audioPlayer.seek(2);
+
+			expect(deck().moves.at(-1)).toEqual({ take: second, seconds: 2 });
+			expect(audioPlayer.currentTime).toBe(2);
+		});
+
+		it('keeps a jump before the element knows the take as the place it starts at', () => {
+			audioPlayer.load(second);
+
+			audioPlayer.seek(15);
+			const beforeMetadata = { shows: audioPlayer.currentTime, moves: [...deck().moves] };
+			holds([second, 0, 4]);
+			fakeAudio.fire('loadedmetadata');
+
+			expect(beforeMetadata).toEqual({ shows: 15, moves: [] });
+			expect(deck().moves).toEqual([{ take: second, seconds: 15 }]);
+		});
+
+		it.each([
+			{ listener: 'a playing', before: () => undefined, asksToPlay: 1 },
+			{ listener: 'a paused', before: () => audioPlayer.pause(), asksToPlay: 0 }
+		])(
+			'opens a fresh deck for $listener listener at a place already freed',
+			({ before, asksToPlay }) => {
+				playSecondWithPartAppended();
+				before();
+				const left = deck();
+				left.answer = null;
+				fakeAudio.playMock.mockClear();
+
+				audioPlayer.seek(2);
+				const atTheTap = {
+					leftDeckClosed: left.closed,
+					askedFor: deck().requests.map((request) => request.take),
+					shows: audioPlayer.currentTime
+				};
+				holds([second, 0, 4]);
+				fakeAudio.fire('loadedmetadata');
+				fakeAudio.fire('canplay');
+
+				expect(atTheTap).toEqual({ leftDeckClosed: true, askedFor: [second], shows: 2 });
+				expect(deck().moves).toEqual([{ take: second, seconds: 2 }]);
+				expect(fakeAudio.playMock).toHaveBeenCalledTimes(asksToPlay);
+			}
+		);
+
+		it.each([
+			{
+				listener: 'a playing',
+				before: () => undefined,
+				elementAnswers: () => fakeAudio.fire('waiting'),
+				ends: true
+			},
+			{
+				listener: 'a paused',
+				before: () => audioPlayer.pause(),
+				elementAnswers: () => undefined,
+				ends: false
+			}
+		])(
+			"ends the queue's last take that ends short of a jump's place for $listener listener: $ends",
+			async ({ before, elementAnswers, ends }) => {
+				audioPlayer.load(first);
+				holds([first, 0, 6]);
+				fakeAudio.fire('canplay');
+				fakeAudio.fire('play');
+				fakeAudio.fire('playing');
+				deck().appending = true;
+				before();
+				audioPlayer.seek(8);
+				elementAnswers();
+
+				// The take arrived whole: the deck stands the playhead at its end.
+				fakeAudio.currentTime = 6;
+				fakeAudio.bufferedUntil = 6;
+				deck().appending = false;
+				deck().requests[0].succeed();
+				await Promise.resolve();
+
+				expect(deck().ended).toBe(ends);
+			}
+		);
+
+		it('loads a take cut off during the wait from its own address, at the wanted place', async () => {
+			playSecondWithPartAppended();
+			audioPlayer.seek(17);
+
+			deck().requests[1].fail(
+				new TakeNotAppended(second, 'refused', '/audio/a1/second.mp3 answered 200')
+			);
+			await Promise.resolve();
+			fakeAudio.fire('loadedmetadata');
+
+			expect(fakeAudio.src).toBe(second.audioUrl);
+			expect(fakeAudio.currentTime).toBe(17);
+		});
 	});
 
 	it.each([
@@ -2573,7 +2743,7 @@ describe('continuous deck (#1187 M2)', () => {
 
 			audioPlayer.load(take, { restart: true, startAt: audioPlayer.currentTime });
 
-			expect(deck().seeks).toEqual([]);
+			expect(deck().moves).toEqual([]);
 			expect(fakeAudio.currentTime).toBe(4.15);
 			expect(continuousDecks.attached).toHaveLength(1);
 			expect(audioPlayer.current).toBe(first);
