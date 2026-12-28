@@ -1,8 +1,0 @@
-claim_id = "9bde7b819f4f42ed89b932c4eafe1ecb"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "74e6f07909d83246c1d1783aa8c32de8a8a06123"
-branch = "claude/issue-3961-the-ace-step-worker-holds-a-tandem-lease"
-scope = ["docker/redis/users.acl", "docs/acestep.md", "docs/security.md", "quality/baseline.toml", "src/songmaker_acestep_engine/worker_redis.py", "src/songmaker_acestep_worker/heartbeat.py", "src/songmaker_acestep_worker/wrapper.py", "tests/songmaker_acestep_engine/test_worker_redis.py", "tests/songmaker_acestep_worker/test_heartbeat.py", "tests/songmaker_acestep_worker/test_heartbeat_redis_acl.py", "tests/songmaker_acestep_worker/test_wrapper.py", "tests/support/fake_training_worker.py"]
-opened_commit = "a9ac8d7b4c28a68f4f29d357f45c5015552598d9"
-whole_reason = "The lease, the one right it needs and the proof of both leave together, or the worker is refused its own lease."
