@@ -1,5 +1,5 @@
 claim_id = "6438cf9b82ca489b9855222c4d49774e"
-agent = "Claude f70fb151-ed40-4d85-9b12-712ffd5c6acd"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
 role = "builder"
 base = "6b1cc434851005bc921a942f3e13dc017773df17"
 branch = "claude/issue-3937-one-owner-decides-a-cut-job-s-end"
