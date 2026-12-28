@@ -87,7 +87,7 @@ from songmaker_cli.stored_files import (
 )
 
 if TYPE_CHECKING:
-    from songmaker_cli.db.models import UserLora
+    from songmaker_cli.db.models import UserLora, UserLoraSample
 
 router = APIRouter()
 
@@ -98,6 +98,16 @@ def _sample_relative_path(user_id: str, lora_id: str, sample_id: str, suffix: st
         / USER_LORA_SAMPLES_DIRNAME
         / f"{sample_id}{suffix}"
     ).as_posix()
+
+
+def _sample_of_voice(
+    session: Session, lora_id: str, sample_id: str, user: AuthenticatedUser,
+) -> UserLoraSample:
+    """The owner's sample, only under the address of its own voice."""
+    sample = check_lora_sample_access(get_user_lora_sample(session, sample_id), user)
+    if sample.user_lora_id != lora_id:
+        raise voice_sample_not_found()
+    return sample
 
 
 def _upload_size(upload: UploadFile) -> int:
@@ -402,10 +412,7 @@ def api_sample_audio(
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
 ) -> Response:
-    sample = check_lora_sample_access(get_user_lora_sample(session, sample_id), user)
-    if sample.user_lora_id != lora_id:
-        raise voice_sample_not_found()
-    stored_path = sample.audio_path
+    stored_path = _sample_of_voice(session, lora_id, sample_id, user).audio_path
     session.commit()  # end the transaction: the pooled connection must not outlive the transfer
     return stored_audio_response(
         ctx, stored_path, request.headers.get("range"),
@@ -430,10 +437,7 @@ def api_patch_sample(
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
 ) -> UserLoraSampleResponse:
-    sample = get_user_lora_sample(session, sample_id)
-    check_lora_sample_access(sample, user)
-    if sample.user_lora_id != lora_id:
-        raise voice_sample_not_found()
+    sample = _sample_of_voice(session, lora_id, sample_id, user)
     _reject_if_active_or_deleted(sample.user_lora)
 
     caption = data.caption.strip() if data.caption is not None else None
@@ -466,10 +470,7 @@ def api_delete_sample(
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
 ) -> StatusResponse:
-    sample = get_user_lora_sample(session, sample_id)
-    check_lora_sample_access(sample, user)
-    if sample.user_lora_id != lora_id:
-        raise voice_sample_not_found()
+    sample = _sample_of_voice(session, lora_id, sample_id, user)
     _reject_if_active_or_deleted(sample.user_lora)
 
     rel_path = delete_user_lora_sample(session, sample_id)
