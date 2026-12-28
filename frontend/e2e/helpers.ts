@@ -305,6 +305,15 @@ export function workspace(page: Page): Locator {
 	return page.getByRole('main');
 }
 
+/**
+ * Waits until the page of a freshly opened library address takes input. While the address
+ * resolves, a loading cover lies over the workspace and the workspace is `inert`, yet it may
+ * already show what was asked for: `fill` then reports success and types nothing.
+ */
+export async function expectAddressUsable(page: Page): Promise<void> {
+	await expect(page.locator('.workspace-wrapper:not([inert])')).toBeVisible();
+}
+
 /** 1354_65_A3: the same offline status in the network and shell geometry proofs. */
 export function offlineStrip(page: Page): Locator {
 	return page.getByRole('status').filter({ hasText: words['connectivity.offlineStrip'] });

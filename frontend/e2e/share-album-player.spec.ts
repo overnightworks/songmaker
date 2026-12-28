@@ -379,17 +379,22 @@ test.describe('controls', () => {
 	test('1374_rule_2 C1: Next song and Previous song change the song and its lyrics', async ({
 		visitor
 	}) => {
-		await openMockAlbum(visitor);
 		const { page } = visitor;
+		await observePlayingAudio(page);
+		await openMockAlbum(visitor);
 		await control(page, words['transport.play']).click();
 
-		await control(page, words['nowPlaying.nextSong']).click();
-		await expectLyricsOf(page, mockSongTitle(2));
-		await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
-
-		await control(page, words['nowPlaying.previousSong']).click();
-		await expectLyricsOf(page, mockSongTitle(1));
-		await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+		const files = mockSongFiles(3);
+		await visitor.guard.abandoningTakes(files, mockSongFile(2), async () => {
+			await control(page, words['nowPlaying.nextSong']).click();
+			await expectLyricsOf(page, mockSongTitle(2));
+			await expectNowPlayingLine(page, mockSongTitle(2), 2, 3);
+		});
+		await visitor.guard.abandoningTakes(files, mockSongFile(1), async () => {
+			await control(page, words['nowPlaying.previousSong']).click();
+			await expectLyricsOf(page, mockSongTitle(1));
+			await expectNowPlayingLine(page, mockSongTitle(1), 1, 3);
+		});
 	});
 
 	test('1374_rule_2 C2: shuffle keeps the playing song and the mark follows it', async ({
