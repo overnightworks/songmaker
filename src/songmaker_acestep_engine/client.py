@@ -64,11 +64,44 @@ DOWNLOAD_DEADLINE_SECONDS: Final[float] = 60.0
 _DOWNLOAD_CHUNK_SIZE: Final[int] = 65536
 _NO_FAILURE_DETAIL: Final[str] = "generation failed (no detail from ACE-Step)"
 MAX_CAUSE_CHARS: Final[int] = 300
-_GPU_MEMORY_FAILURE_MARKERS: Final[tuple[str, ...]] = (
-    "Insufficient free VRAM",
-    "CUDA out of memory",
-    "OutOfMemoryError",
-    "Insufficient KV cache to schedule sequence",
+_SIZE: Final[str] = r"(?P<number>\d+(?:\.\d+)?) (?P<unit>bytes|KiB|MiB|GiB|GB)"
+# ACE-Step's "GB" is GiB; the other units are PyTorch's allocator's.
+_UNITS_PER_GIB: Final[dict[str, int]] = {
+    "bytes": 1024**3,
+    "KiB": 1024**2,
+    "MiB": 1024,
+    "GiB": 1,
+    "GB": 1,
+}
+
+
+@dataclass(frozen=True)
+class _GpuMemoryLimit:
+    """One way the graphics card's memory does not suffice: the failure text that says so, the
+    code the failure line names it by, and where that text states the sizes."""
+
+    marker: str
+    reason: str
+    needed: re.Pattern[str] | None = None
+    free: re.Pattern[str] | None = None
+
+
+# A text holding several markers is the first of these limits.
+_GPU_MEMORY_LIMITS: Final[tuple[_GpuMemoryLimit, ...]] = (
+    _GpuMemoryLimit(
+        "Insufficient free VRAM",
+        "insufficient_free_vram",
+        needed=re.compile(f"need ~{_SIZE}"),
+        free=re.compile(f"only {_SIZE} available"),
+    ),
+    _GpuMemoryLimit(
+        "CUDA out of memory",
+        "cuda_out_of_memory",
+        needed=re.compile(f"Tried to allocate {_SIZE}"),
+        free=re.compile(f"of which {_SIZE} is free"),
+    ),
+    _GpuMemoryLimit("OutOfMemoryError", "out_of_memory_error"),
+    _GpuMemoryLimit("Insufficient KV cache to schedule sequence", "insufficient_kv_cache"),
 )
 AUDIO_UPLOAD_FIELDS: Final[tuple[tuple[str, str], ...]] = (
     ("src_audio_path", "ctx_audio"),
@@ -113,7 +146,29 @@ def _report_poll_progress(
 
 def names_gpu_memory_failure(detail: str) -> bool:
     """Whether a failure's text says the graphics card's memory did not suffice."""
-    return any(marker in detail for marker in _GPU_MEMORY_FAILURE_MARKERS)
+    return _gpu_memory_limit(detail) is not None
+
+
+def _gpu_memory_limit(detail: str) -> _GpuMemoryLimit | None:
+    return next((limit for limit in _GPU_MEMORY_LIMITS if limit.marker in detail), None)
+
+
+def _stated_gib(pattern: re.Pattern[str] | None, detail: str) -> float | None:
+    match = pattern.search(detail) if pattern else None
+    if match is None:
+        return None
+    # Three decimals keep about a MiB and never render in exponent form.
+    return round(float(match["number"]) / _UNITS_PER_GIB[match["unit"]], 3)
+
+
+def _gpu_memory_fields(limit: _GpuMemoryLimit, detail: str) -> dict[str, str | float]:
+    """The failure line's fields for a memory failure: codes and numbers, never the text."""
+    sizes = {
+        "needed_gb": _stated_gib(limit.needed, detail),
+        "free_gb": _stated_gib(limit.free, detail),
+    }
+    stated = {name: size for name, size in sizes.items() if size is not None}
+    return {"reason": limit.reason, **stated}
 
 
 def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
@@ -121,14 +176,16 @@ def _generation_failure(entry: TaskQueryEntry) -> GenerationFailedError:
     for item in entry.parse_result_items():
         detail = (item.error or item.status_message or "").strip()
         if detail:
-            error_type = (
-                GpuOutOfMemoryError
-                if names_gpu_memory_failure(detail)
-                else GenerationFailedError
-            )
+            limit = _gpu_memory_limit(detail)
+            error_type = GenerationFailedError if limit is None else GpuOutOfMemoryError
+            memory_fields = {} if limit is None else _gpu_memory_fields(limit, detail)
             log.error(
                 "acestep_task.failed",
-                extra={"task_id": entry.task_id, "error_type": error_type.__name__},
+                extra={
+                    "task_id": entry.task_id,
+                    "error_type": error_type.__name__,
+                    **memory_fields,
+                },
             )
             return error_type(_shorten_cause(detail))
     log.error(
