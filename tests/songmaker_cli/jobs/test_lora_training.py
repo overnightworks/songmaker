@@ -1699,7 +1699,6 @@ def test_unknown_handover_probe_does_not_release_a_worker_owned_hold() -> None:
         await worker_renewed.wait()
         job_renew_task = asyncio.create_task(asyncio.Event().wait())
         response = MagicMock()
-        response.raise_for_status = MagicMock()
         client = MagicMock()
         client.__aenter__ = AsyncMock(return_value=client)
         client.__aexit__ = AsyncMock(return_value=None)

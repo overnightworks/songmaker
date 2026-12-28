@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.types import ASGIApp
 from support.job_owner import an_owner, given_owner_redis
 from support.web_app import make_app_context, make_authenticated_user, make_router_app, web_client
-from support.worker_http_peer import GenerationWorkerPeer, LoopbackServer
+from support.worker_http_peer import GenerationWorkerPeer, LoopbackServer, streamed
 from support.wrapper_deps import INTERNAL_TOKEN_HEADER, gpu_hold_generation
 
 from songmaker_acestep_worker.downloads import background_tasks
@@ -288,14 +288,10 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
     )
 
 
-async def _streamed(body: bytes) -> AsyncIterator[bytes]:
-    yield body
-
-
 @asynccontextmanager
 async def _transfer(method: str, url: str, **_: object) -> AsyncIterator[httpx.Response]:
     """The worker's side of an upload, the adapter's fetch and its release."""
-    content = _streamed(FETCHED_ADAPTER) if method == "GET" else None
+    content = streamed(FETCHED_ADAPTER) if method == "GET" else None
     yield httpx.Response(
         200 if method == "GET" else 204, content=content, request=httpx.Request(method, url),
     )

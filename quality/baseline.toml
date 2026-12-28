@@ -90,7 +90,7 @@
 "run_generation_job" = 70
 
 [function_lines."src/songmaker_cli/jobs/lora_training.py"]
-"_prepare_and_submit_lora" = 69
+"_prepare_and_submit_lora" = 65
 
 [function_lines."src/songmaker_cli/jobs/model_lifecycle.py"]
 "_run_download_attempt" = 80
@@ -112,7 +112,7 @@
 "test_train_lora_releases_handover_claim_after_setup_failure" = 61
 
 [function_lines."tests/songmaker_cli/jobs/test_lora_training.py"]
-"test_happy_path_transitions_and_persists" = 81
+"test_happy_path_transitions_and_persists" = 76
 "test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash" = 61
 "test_unknown_handover_probe_does_not_release_a_worker_owned_hold" = 64
 
@@ -282,11 +282,9 @@ tests = 1
 "tests/songmaker_cli/db/test_soft_delete.py" = { helpers = 1 }
 "tests/songmaker_cli/jobs/test_generation_number_lock_postgres.py" = { helpers = 1 }
 "tests/songmaker_cli/jobs/test_lora_training.py" = { helpers = 1 }
-"tests/songmaker_cli/jobs/test_lora_training_export_handoff.py" = { helpers = 1 }
 "tests/songmaker_cli/test_acestep_state.py" = { twins = 1 }
 "tests/songmaker_cli/test_admin_api.py" = { twins = 4, helpers = 1 }
 "tests/songmaker_cli/test_album_api.py" = { twins = 3 }
-"tests/songmaker_cli/test_album_api_cover_confinement.py" = { helpers = 1 }
 "tests/songmaker_cli/test_album_api_covers.py" = { helpers = 1 }
 "tests/songmaker_cli/test_api.py" = { twins = 27, helpers = 4 }
 "tests/songmaker_cli/test_auth_api.py" = { helpers = 1 }
