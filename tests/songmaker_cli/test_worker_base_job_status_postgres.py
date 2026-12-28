@@ -10,6 +10,7 @@ import pytest
 from logline import current_traceparent
 from support.app_processes import JOB_ENDED_EVENT
 from support.job_owner import given_owner_redis
+from support.scripted_worker import ScriptedScoringWorker
 
 from songmaker_cli.db.queries.jobs import JobStatusUpdate, create_job, update_job_status
 from songmaker_cli.job_payloads import LoraTrainingPayload, ScorePayload
@@ -126,21 +127,7 @@ def ended_lines(caplog):
     return [record for record in caplog.records if record.getMessage() == JOB_ENDED_EVENT]
 
 
-class ScriptedScoringWorker(ScoringWorker):
-    """A scoring worker whose payload run is the test's own."""
-
-    def __init__(self, run=None, *, readiness_file: Path) -> None:
-        super().__init__(readiness_file=readiness_file)
-        self.payload_runs = 0
-        self._run = run
-
-    async def _run_payload(self, job_id: str, payload) -> None:
-        self.payload_runs += 1
-        if self._run is not None:
-            self._run(self.payload_runs)
-
-
-def raise_private_content(_run_number: int) -> None:
+async def raise_private_content() -> None:
     raise ValueError("private content")
 
 
@@ -210,9 +197,9 @@ def test_each_job_runs_in_a_trace_of_its_own_and_none_outlives_a_failed_job(
 ) -> None:
     seen_traceparents = []
 
-    def run(run_number: int) -> None:
+    async def run() -> None:
         seen_traceparents.append(current_traceparent())
-        if run_number == 1:
+        if len(seen_traceparents) == 1:
             raise ValueError("deliberate failure")
 
     async def run_both() -> None:

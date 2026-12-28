@@ -43,6 +43,7 @@ from songmaker_cli.constants import (
 from songmaker_cli.db.models import UserLora
 from songmaker_cli.db.queries.auth import record_audit
 from songmaker_cli.db.queries.jobs import (
+    JOB_ERROR_TOOK_TOO_LONG,
     JobStatusUpdate,
     count_generation_jobs_awaiting_the_gpu,
     get_job,
@@ -437,7 +438,7 @@ async def pick_and_call_worker(
             task_id,
             submission.transmission_started,
         )
-        # A time limit and a drain end the job even when the worker holds its task.
+        # A time limit and a drain stop the run even when the worker holds its task.
         if task_id is None or not isinstance(error, Exception):
             raise
     finally:
@@ -1186,13 +1187,17 @@ def _write_ended_training(session: Session, lora: UserLora, *, adapter_survived:
     """Write to its voice that an ended training landed no adapter.
 
     A job its person cancelled says so, and makes a voice that never had an adapter a draft
-    again; any other ended job reads as a crash.
+    again; a job that ran past its time limit says that it took too long; any other ended job
+    reads as a crash.
     """
     job = None if lora.training_job_id is None else get_job(session, lora.training_job_id)
     cancelled = job is not None and job.status == JobStatus.CANCELLED
-    error_message = (
-        message["voiceFailure.cancelled"]() if cancelled else message["voiceFailure.crashed"]()
-    )
+    if cancelled:
+        error_message = message["voiceFailure.cancelled"]()
+    elif job is not None and job.error_type == JOB_ERROR_TOOK_TOO_LONG.error_type:
+        error_message = JOB_ERROR_TOOK_TOO_LONG.error_message
+    else:
+        error_message = message["voiceFailure.crashed"]()
     cleanup_failed_lora(
         session=session,
         lora_id=lora.id,
@@ -1316,9 +1321,6 @@ async def run_lora_training_job(
             training_config=training_config,
             user_id=user_id,
         )
-    except asyncio.CancelledError:
-        _handle_cancelled_lora_training(db_factory, audio_dir, job_id, lora_id, user_id)
-        raise
     except Exception as exc:
         if isinstance(exc, WorkerTaskFailed) and job_is_terminal(db_factory, job_id):
             # The worker reports a task cancelled with its job as failed.
@@ -1552,26 +1554,6 @@ def _remove_replaced_lora_paths(dataset_dir: Path, final_dir: Path) -> None:
         shutil.rmtree(dataset_dir)
     except OSError:
         log.warning("lora_dataset_dir.remove_failed", exc_info=True)
-
-
-def _handle_cancelled_lora_training(
-    db_factory: sessionmaker[Session],
-    audio_dir: Path,
-    job_id: str,
-    lora_id: str,
-    user_id: str,
-) -> None:
-    error_message = message["voiceFailure.cancelled"]()
-    log.warning("lora_training_job.cancelled", extra={"job_id": job_id})
-    cleanup_failed_lora_with_factory(
-        lora_id=lora_id,
-        user_id=user_id,
-        audio_dir=audio_dir,
-        db_factory=db_factory,
-        error_message=error_message,
-        job_id=job_id,
-        error_type="timeout",
-    )
 
 
 def _fail_lora_training(
