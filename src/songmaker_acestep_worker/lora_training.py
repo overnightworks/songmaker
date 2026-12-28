@@ -104,11 +104,15 @@ async def default_train_lora_runner(
     training_workspace_dirname: str,
     uploads: TrainingUploads,
     clock: Callable[[], float] = time.monotonic,
+    client_factory: Callable[..., AceStepTrainingClient] | None = None,
 ) -> None:
-    from songmaker_acestep_engine.training_client import AceStepTrainingClient
+    if client_factory is None:
+        from songmaker_acestep_engine.training_client import AceStepTrainingClient
+
+        client_factory = AceStepTrainingClient
 
     await task_store.mark_running(task_id)
-    client = AceStepTrainingClient(host=SUBPROCESS_BIND_HOST, port=port)
+    client = client_factory(host=SUBPROCESS_BIND_HOST, port=port)
     paths = _lora_training_paths(
         checkpoint_dir,
         training_workspace_dirname,
