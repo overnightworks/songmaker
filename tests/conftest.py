@@ -90,6 +90,7 @@ def isolated_logging():
         logging.getLogger(),
         logging.getLogger("alembic"),
         logging.getLogger("sqlalchemy.engine"),
+        logging.getLogger("songmaker_cli.db.engine"),
     )
     logger_states = [
         (logger, logger.handlers[:], logger.level, logger.disabled, logger.propagate)
