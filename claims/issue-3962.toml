@@ -1,8 +1,0 @@
-claim_id = "5c6776dc797b45b58a458cd1a119be2c"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "abdbda79dc9fad29c0dd798ea1d94ad3d059dca7"
-branch = "claude/issue-3962-a-take-that-runs-out-of-graphics-memory"
-scope = ["docs/acestep.md", "quality/baseline.toml", "src/songmaker_acestep_engine/client.py", "tests/songmaker_acestep_engine/test_client.py"]
-opened_commit = "1c75171e555a163ef6ee1a22fb654032cd26d52a"
-whole_reason = "One event, its fields and the sentence that explains them."
