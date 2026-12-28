@@ -10,6 +10,7 @@ import pytest
 from redis.exceptions import NoPermissionError
 from support.redis_server import aged_epochs
 from support.wrapper_deps import (
+    RefusingRedis,
     acestep_lease,
     failed_heartbeat_parts,
     gpu_reporting_heartbeat,
@@ -324,35 +325,9 @@ def test_a_restarted_worker_goes_on_with_its_predecessors_lease_only_when_health
         assert lease.liveness is Liveness.GONE
 
 
-class _Refusing(fakeredis.aioredis.FakeRedis):
-    """A client Redis refuses the commands named in ``refused``."""
-
-    def __init__(self) -> None:
-        server = fakeredis.FakeServer()
-        fakeredis.FakeRedis(server=server).mset(aged_epochs())
-        super().__init__(server=server, decode_responses=False)
-        self.refused: set[str] = set()
-
-    async def set(self, *args, **kwargs):
-        self._refuse("set")
-        return await super().set(*args, **kwargs)
-
-    async def delete(self, *args, **kwargs):
-        self._refuse("delete")
-        return await super().delete(*args, **kwargs)
-
-    async def evalsha(self, *args, **kwargs):
-        self._refuse("evalsha")
-        return await super().evalsha(*args, **kwargs)
-
-    def _refuse(self, command: str) -> None:
-        if command in self.refused:
-            raise NoPermissionError(command)
-
-
 def test_a_tick_whose_state_write_failed_makes_no_lease_call() -> None:
     async def go():
-        redis = _Refusing()
+        redis = RefusingRedis()
         redis.refused = {"set"}
         with pytest.raises(NoPermissionError):
             await gpu_reporting_heartbeat(redis, WORKER, HEALTHY).publish_once()
@@ -362,11 +337,11 @@ def test_a_tick_whose_state_write_failed_makes_no_lease_call() -> None:
     assert _run(go()).liveness is Liveness.GONE
 
 
-async def _refuse_the_lease_scripts(redis: _Refusing) -> None:
+async def _refuse_the_lease_scripts(redis: RefusingRedis) -> None:
     redis.refused = {"evalsha"}
 
 
-async def _garble_the_generation(redis: _Refusing) -> None:
+async def _garble_the_generation(redis: RefusingRedis) -> None:
     keys = acestep_worker_leases(redis).keys
     seconds, _ = await redis.time()
     await redis.zadd(keys.expiry, {WORKER: (seconds + 60) * 1000})
@@ -388,7 +363,7 @@ def test_a_failed_lease_call_stops_neither_the_tick_nor_the_shutdown(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     async def go():
-        redis = _Refusing()
+        redis = RefusingRedis()
         await fail_the_lease(redis)
         loop = gpu_reporting_heartbeat(redis, WORKER, gpu)
         await loop.publish_once()
@@ -402,25 +377,11 @@ def test_a_failed_lease_call_stops_neither_the_tick_nor_the_shutdown(
     assert failed_heartbeat_parts(caplog.records) == [part, "lease_end"]
 
 
-def test_shutdown_ends_the_lease() -> None:
-    async def go():
-        redis = settled_fake_redis()
-        loop = gpu_reporting_heartbeat(redis, WORKER, HEALTHY)
-        await loop.publish_once()
-        held = await acestep_lease(redis, WORKER)
-        await loop.shutdown()
-        return held, await acestep_lease(redis, WORKER)
-
-    held, left = _run(go())
-
-    assert (held.liveness, left.liveness) == (Liveness.ALIVE, Liveness.GONE)
-
-
 def test_shutdown_survives_a_refused_removal_of_the_state_key(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     async def go():
-        redis = _Refusing()
+        redis = RefusingRedis()
         loop = gpu_reporting_heartbeat(redis, WORKER, HEALTHY)
         await loop.publish_once()
         redis.refused = {"delete"}

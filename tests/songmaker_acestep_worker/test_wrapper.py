@@ -15,13 +15,13 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from redis.exceptions import NoPermissionError
 from starlette.routing import BaseRoute
 from support.model_cache_use import is_in_use
 from support.wrapper_deps import (
     INTERNAL_HEADERS,
     INTERNAL_TOKEN,
     INTERNAL_TOKEN_HEADER,
+    RefusingRedis,
     acestep_lease,
     gpu_hold_generation,
     make_deps,
@@ -1566,14 +1566,12 @@ def test_lifespan_logs_the_end_of_lapse_serving_and_goes_on_and_shuts_down(
 
 @pytest.mark.parametrize("refusing", [False, True], ids=["clean", "redis-refusing"])
 def test_lifespan_shutdown_evicts_whether_or_not_redis_removes_the_lease_and_the_state(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusing: bool,
+    tmp_path: Path, refusing: bool,
 ) -> None:
     from songmaker_acestep_worker.wrapper import lifespan
 
-    deps, redis = make_deps(tmp_path)
-
-    async def refused(*_args: object, **_kwargs: object) -> None:
-        raise NoPermissionError("refused")
+    redis = RefusingRedis()
+    deps, _ = make_deps(tmp_path, redis=redis)
 
     async def lease_and_state() -> tuple[Liveness, int]:
         lease = await acestep_lease(redis, deps.worker_id)
@@ -1587,9 +1585,8 @@ def test_lifespan_shutdown_evicts_whether_or_not_redis_removes_the_lease_and_the
             await deps.cache.load("sft")
             await _until(held)
             if refusing:
-                monkeypatch.setattr(redis, "evalsha", refused)
-                monkeypatch.setattr(redis, "delete", refused)
-        monkeypatch.undo()
+                redis.refused = {"evalsha", "delete"}
+        redis.refused = set()
         return await lease_and_state()
 
     left = run(go())

@@ -12,6 +12,7 @@ from typing import Any
 import fakeredis
 import fakeredis.aioredis
 from redis.asyncio import Redis
+from redis.exceptions import NoPermissionError
 from support.redis_server import aged_epochs
 from tandem import LeaseState
 
@@ -49,12 +50,39 @@ def http_scope(
     }
 
 
+def _settled_server() -> fakeredis.FakeServer:
+    server = fakeredis.FakeServer()
+    fakeredis.FakeRedis(server=server).mset(aged_epochs())
+    return server
+
+
 def settled_fake_redis() -> fakeredis.aioredis.FakeRedis:
     """A worker's Redis that has run longer than a GPU hold lasts, as it finds it in operation."""
-    server = fakeredis.FakeServer()
-    sync_client = fakeredis.FakeRedis(server=server)
-    sync_client.mset(aged_epochs())
-    return fakeredis.aioredis.FakeRedis(server=server, decode_responses=False)
+    return fakeredis.aioredis.FakeRedis(server=_settled_server(), decode_responses=False)
+
+
+class RefusingRedis(fakeredis.aioredis.FakeRedis):
+    """A settled worker's Redis that refuses the commands named in ``refused``."""
+
+    def __init__(self) -> None:
+        super().__init__(server=_settled_server(), decode_responses=False)
+        self.refused: set[str] = set()
+
+    async def set(self, *args, **kwargs):
+        self._refuse("set")
+        return await super().set(*args, **kwargs)
+
+    async def delete(self, *args, **kwargs):
+        self._refuse("delete")
+        return await super().delete(*args, **kwargs)
+
+    async def evalsha(self, *args, **kwargs):
+        self._refuse("evalsha")
+        return await super().evalsha(*args, **kwargs)
+
+    def _refuse(self, command: str) -> None:
+        if command in self.refused:
+            raise NoPermissionError(command)
 
 
 def make_deps(
@@ -63,8 +91,9 @@ def make_deps(
     vram_reader: VramReader | None = None,
     model_sizes: dict[str, float] | None = None,
     model_loader: Callable[[str], Awaitable[LoadedModel]] | None = None,
+    redis: fakeredis.aioredis.FakeRedis | None = None,
 ) -> tuple[WorkerDeps, fakeredis.aioredis.FakeRedis]:
-    redis = settled_fake_redis()
+    redis = settled_fake_redis() if redis is None else redis
     loaded_log: list[str] = []
 
     async def loader(mode: str) -> LoadedModel:
