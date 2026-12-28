@@ -8,6 +8,9 @@ from enum import StrEnum
 from typing import Final
 
 from songmaker_acestep_engine.constants import MODEL_CONFIG_PATHS as MODEL_CONFIG_PATHS
+from songmaker_cli.acestep_capabilities import (
+    DEFAULT_MAX_INFERENCE_STEPS as DEFAULT_MAX_INFERENCE_STEPS,
+)
 
 APP_NAME = "Hallucinai"
 
@@ -16,6 +19,16 @@ INTERNAL_TOKEN_HEADER = "X-Internal-Token"
 JOB_ERROR_WORKER_STREAM_SILENT: Final[str] = "Worker stream went silent"
 HTTP_NOT_FOUND: Final[str] = "Not Found"
 AUDIO_FILE_NOT_FOUND: Final[str] = "Audio file not found"
+
+# The title of a song, an album or a playlist, and an album's artist.
+PLACE_TEXT_MAX_LENGTH: Final[int] = 200
+ALBUM_SUBTITLE_MAX_LENGTH: Final[int] = 400
+ALBUM_YEAR_MIN: Final[int] = 1900
+ALBUM_YEAR_MAX: Final[int] = 2100
+SONG_BPM_MAX: Final[int] = 999
+SONG_DURATION_MAX_SECONDS: Final[int] = 600
+
+GENERATION_UNAVAILABLE_ERROR_TYPE: Final[str] = "generation_unavailable"
 
 
 @dataclass(frozen=True)

@@ -9,6 +9,12 @@ import { toasts } from '#lib/stores/toast.ts';
 import { words } from '#lib/words/en.ts';
 import ParamControls from './ParamControls.svelte';
 
+// A ceiling no literal in the page could match, so only the generated value yields it.
+vi.mock('#lib/api/types.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api/types.ts')>()),
+	DEFAULT_MAX_INFERENCE_STEPS: 321
+}));
+
 let mounted: ReturnType<typeof mount> | undefined;
 
 function stubMatchMedia(matches: boolean): void {
@@ -168,6 +174,14 @@ describe('ParamControls placeholders', () => {
 					t.message === words['paramField.defaultMissing']({ key: 'inference_steps' })
 			)
 		).toBe(true);
+	});
+});
+
+describe('ParamControls inference-steps ceiling', () => {
+	it("caps the steps at the server's fallback when the page passes no ceiling", async () => {
+		const target = await renderControls(false, LOADED_PLACEHOLDERS);
+		const steps = target.querySelector('input[type="number"]');
+		expect(steps?.getAttribute('max')).toBe('321');
 	});
 });
 
