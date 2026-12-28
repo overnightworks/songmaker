@@ -463,7 +463,7 @@ class AudioPlayer {
 
 	private handToDeck(session: DeckSession, appended: Promise<void>): void {
 		appended.then(
-			() => this.endDeckAfterAnAppend(session),
+			() => this.endDeckWhereTheTakeRanOut(session),
 			(error: unknown) => this.deckFailed(session, error)
 		);
 	}
@@ -536,14 +536,16 @@ class AudioPlayer {
 		);
 	}
 
-	// A take that arrives whole can end before the place a jump waits at. The
-	// deck then stands the playhead at its end, and an element already playing
-	// sends no second waiting: its listener has reached the queue's end. One
-	// that never started is started for a listener who asks for sound, so that
-	// its waiting ends the queue: a stream ended before that would answer with
-	// a canplay, and the play that follows it takes the take from its start.
-	// Without that ask the take stands ready, and Play reaches the element.
-	private endDeckAfterAnAppend(session: DeckSession): void {
+	// A take that arrived whole can end before the place a jump wants. The deck
+	// then stands the playhead at its end, when the take's last bytes arrive or
+	// when the element first knows a take already whole. An element already
+	// playing sends no second waiting: its listener has reached the queue's
+	// end. One that never started is started for a listener who asks for sound,
+	// so that its waiting ends the queue: a stream ended before that would
+	// answer with a canplay, and the play that follows it takes the take from
+	// its start. Without that ask the take stands ready, and Play reaches the
+	// element.
+	private endDeckWhereTheTakeRanOut(session: DeckSession): void {
 		const el = this.audio;
 		if (session !== this.deckSession || !el || !this.ranOutInTheLastTake(session, el)) return;
 		if (!this.asksForSound(el)) {
@@ -846,6 +848,7 @@ class AudioPlayer {
 		on('loadedmetadata', () => {
 			this.duration = this.deckTakeDuration(el) ?? (el.duration || 0);
 			this.applyPendingRecoverySeek(el);
+			if (this.deckSession) this.endDeckWhereTheTakeRanOut(this.deckSession);
 		});
 		on('canplay', () => {
 			// A late answer takes the given-up message back and plays on unless the

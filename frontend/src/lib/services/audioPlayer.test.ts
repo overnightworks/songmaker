@@ -2632,6 +2632,8 @@ describe('continuous deck (#1187 M2)', () => {
 					shows: audioPlayer.currentTime
 				};
 				holds([second, 0, 4]);
+				// The fresh deck is still fetching the take.
+				deck().appending = true;
 				fakeAudio.fire('loadedmetadata');
 				fakeAudio.fire('canplay');
 
@@ -2679,11 +2681,13 @@ describe('continuous deck (#1187 M2)', () => {
 		);
 
 		it.each([
-			{ listener: 'a playing', before: () => undefined, pressesPlay: false },
-			{ listener: 'a paused', before: () => audioPlayer.toggle(), pressesPlay: true }
+			{ listener: 'a playing', before: () => undefined, pressesPlay: false, known: 'before' },
+			{ listener: 'a playing', before: () => undefined, pressesPlay: false, known: 'after' },
+			{ listener: 'a paused', before: () => audioPlayer.toggle(), pressesPlay: true, known: 'before' },
+			{ listener: 'a paused', before: () => audioPlayer.toggle(), pressesPlay: true, known: 'after' }
 		])(
-			"ends the queue's never-started last take short of a jump's place for $listener listener",
-			async ({ before, pressesPlay }) => {
+			"ends the queue's never-started last take short of a jump's place for $listener listener, the element knowing it $known it arrived whole",
+			async ({ before, pressesPlay, known }) => {
 				// An element that starts with nothing left to play says it waits.
 				fakeAudio.playMock.mockImplementation(() => {
 					fakeAudio.paused = false;
@@ -2698,14 +2702,23 @@ describe('continuous deck (#1187 M2)', () => {
 				deck().appending = true;
 				before();
 				audioPlayer.seek(8);
-				fakeAudio.fire('loadedmetadata');
-
-				// The take arrived whole: the deck stands the playhead at its end.
-				fakeAudio.currentTime = 6;
+				// The deck stands the playhead at the take's end.
+				deck().answer = 6;
 				fakeAudio.bufferedUntil = 6;
-				deck().appending = false;
-				deck().requests[0].succeed();
-				await Promise.resolve();
+				const elementKnowsTheTake = () => fakeAudio.fire('loadedmetadata');
+				const theTakeArrivesWhole = async () => {
+					deck().appending = false;
+					deck().requests[0].succeed();
+					await Promise.resolve();
+				};
+
+				if (known === 'before') {
+					elementKnowsTheTake();
+					await theTakeArrivesWhole();
+				} else {
+					await theTakeArrivesWhole();
+					elementKnowsTheTake();
+				}
 				await Promise.resolve();
 				const endedBeforePlay = deck().ended;
 				if (pressesPlay) audioPlayer.toggle();
