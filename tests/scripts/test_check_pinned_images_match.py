@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
 import textwrap
 import urllib.error
+import urllib.request
+from collections import Counter
 from collections.abc import Callable
+from email.message import Message
+from functools import partial
+from http.client import IncompleteRead, RemoteDisconnected
 from pathlib import Path
 
 import check_pinned_images_match as checker
@@ -286,15 +292,24 @@ def test_platform_leg_fails_with_one_message_when_the_compose_file_lacks_a_servi
 
 
 @pytest.mark.parametrize(
-    "failure",
+    ("failure", "reason"),
     [
-        urllib.error.URLError("name resolution failed"),
-        TimeoutError("name resolution failed"),
+        pytest.param(
+            urllib.error.URLError("name resolution failed"),
+            "name resolution failed",
+            id="connect-error",
+        ),
+        pytest.param(TimeoutError("timed out"), "timed out", id="read-timeout"),
+        pytest.param(
+            RemoteDisconnected("closed without response"),
+            "closed without response",
+            id="disconnect",
+        ),
+        pytest.param(IncompleteRead(b"kind:"), "IncompleteRead(5 bytes read)", id="cut-off-answer"),
     ],
-    ids=["connect-error", "read-timeout"],
 )
 def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: Exception
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: Exception, reason: str
 ) -> None:
     compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
@@ -303,9 +318,117 @@ def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
         raise failure
 
     assert _check(compose, workflow, unreachable) == 1
-    messages = capsys.readouterr().err.splitlines()
-    assert len(messages) == len(checker.PLATFORM_MANIFESTS)
-    assert all("name resolution failed" in message for message in messages)
+    assert capsys.readouterr().err.splitlines() == [
+        f"platform {path}: cannot fetch it ({reason})"
+        for path in checker.PLATFORM_MANIFESTS.values()
+    ]
+
+
+def _refusal(code: int, reason: str) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("https://example.invalid", code, reason, Message(), None)
+
+
+def _serve_platform(
+    monkeypatch: pytest.MonkeyPatch, failures: list[Exception], lasting: Exception | None = None
+) -> Counter[str]:
+    """Each file is refused with ``failures`` first, then served unless ``lasting`` refuses it.
+
+    Returns how often each file was asked for.
+    """
+    manifests = _platform_manifests(POSTGRES_PIN, REDIS_PIN)
+    asked: Counter[str] = Counter()
+
+    def urlopen(url: str, *, timeout: float) -> io.BytesIO:
+        path = url.split(checker.PLATFORM_RAW_LOCATION)[1]
+        asked[path] += 1
+        if asked[path] <= len(failures):
+            raise failures[asked[path] - 1]
+        if lasting is not None:
+            raise lasting
+        return io.BytesIO(manifests[path].encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return asked
+
+
+def _check_against_served_platform(directory: Path) -> int:
+    compose = _write_compose(directory, POSTGRES_PIN, REDIS_PIN)
+    workflow = _write_workflow(directory, POSTGRES_PIN, REDIS_PIN)
+    fetch = partial(checker.fetch_platform_manifest, backoff_base_seconds=0)
+    return _check(compose, workflow, fetch)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(_refusal(503, "Backend.max_conn reached"), id="503"),
+        pytest.param(_refusal(429, "Too Many Requests"), id="429"),
+        pytest.param(urllib.error.URLError("connection refused"), id="connect_error"),
+        pytest.param(TimeoutError("timed out"), id="read_timeout"),
+        pytest.param(RemoteDisconnected("closed without response"), id="disconnect"),
+        pytest.param(IncompleteRead(b"kind:"), id="cut_off_answer"),
+    ],
+)
+def test_platform_leg_passes_when_a_passing_failure_is_followed_by_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    _serve_platform(monkeypatch, [failure])
+
+    assert _check_against_served_platform(tmp_path) == 0
+
+
+def test_platform_leg_names_file_and_reason_when_the_refusal_lasts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = _serve_platform(monkeypatch, [], _refusal(503, "Backend.max_conn reached"))
+
+    assert _check_against_served_platform(tmp_path) == 1
+    assert capsys.readouterr().err.splitlines() == [
+        f"platform {path}: cannot fetch it (Backend.max_conn reached)"
+        for path in checker.PLATFORM_MANIFESTS.values()
+    ]
+    assert all(times > 1 for times in asked.values())
+
+
+def test_platform_leg_asks_once_for_a_file_that_is_not_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = _serve_platform(monkeypatch, [], _refusal(404, "Not Found"))
+
+    assert _check_against_served_platform(tmp_path) == 1
+    assert "cannot fetch it (Not Found)" in capsys.readouterr().err
+    assert asked == Counter(checker.PLATFORM_MANIFESTS.values())
+
+
+def test_one_file_gives_up_within_a_minute_when_no_address_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spent_seconds: list[float] = []
+
+    class SilentSocket:
+        def __init__(self, *_address_family: object) -> None:
+            self.timeout_seconds = float("inf")
+
+        def settimeout(self, seconds: float) -> None:
+            self.timeout_seconds = seconds
+
+        def connect(self, _address: object) -> None:
+            spent_seconds.append(self.timeout_seconds)
+            raise TimeoutError("timed out")
+
+        def close(self) -> None:
+            pass
+
+    # The file server's host has four IPv4 addresses, and each is tried in turn.
+    addresses = [(None, None, None, "", (f"192.0.2.{n}", 443)) for n in range(1, 5)]
+    monkeypatch.setattr("socket.getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr("socket.socket", SilentSocket)
+    monkeypatch.setattr("redis.retry.sleep", spent_seconds.append)
+
+    with pytest.raises(urllib.error.URLError):
+        checker.fetch_platform_manifest(checker.PLATFORM_MANIFESTS["redis"])
+
+    assert sum(spent_seconds) < 60
 
 
 def test_repository_pins_match() -> None:

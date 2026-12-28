@@ -11,7 +11,8 @@ whose image must be of the ``@playwright/test`` version in frontend/package.json
 Playwright refuses a server of another version, and Dependabot moves the package
 alone. The platform leg (``--platform``, CI only because it reads
 overnightworks/platform's main over the network) fails when a test pin's version
-tag differs from the platform's.
+tag differs from the platform's; it asks again for a file whose fetch meets a
+passing failure (429, 5xx or a failed connection).
 
 Run from the project root:
 
@@ -21,6 +22,7 @@ Run from the project root:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import sys
 import urllib.error
@@ -29,6 +31,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import yaml
+from redis.backoff import ExponentialBackoff
+from redis.retry import Retry
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 COMPOSE_FILE = REPOSITORY_ROOT / "docker/docker-compose.test.yml"
@@ -42,7 +46,15 @@ PLATFORM_MANIFESTS = {
     "redis": "infrastructure/redis/redis.yaml",
     "garage": "infrastructure/objectstore/garage.yaml",
 }
-FETCH_TIMEOUT_SECONDS = 30
+# urlopen gives this to each address it connects to in turn and to each read, not to a whole
+# try. With the file server's four IPv4 addresses all silent, 4 tries of 4 addresses and the
+# waits between them (2, 4 and 8 seconds) take 54 seconds.
+FETCH_TIMEOUT_SECONDS = 2.5
+FETCH_RETRIES = 3
+FETCH_BACKOFF_BASE_SECONDS = 1.0
+FETCH_BACKOFF_CAP_SECONDS = 8.0
+# urllib's own errors and timeouts are OSErrors; a cut-off answer is an HTTPException.
+FETCH_FAILURES = (OSError, http.client.HTTPException)
 
 
 def _compose_image(compose_file: Path, service_name: str) -> str | None:
@@ -90,10 +102,24 @@ def _browser_mismatches(compose_file: Path, package_file: Path) -> list[str]:
     ]
 
 
-def fetch_platform_manifest(relative_path: str) -> str:
+def _is_passing_failure(error: Exception) -> bool:
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return True
+
+
+def fetch_platform_manifest(
+    relative_path: str, backoff_base_seconds: float = FETCH_BACKOFF_BASE_SECONDS
+) -> str:
     url = f"https://{PLATFORM_RAW_LOCATION}{relative_path}"
-    with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
-        return response.read().decode()
+
+    def read() -> str:
+        with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
+            return response.read().decode()
+
+    backoff = ExponentialBackoff(base=backoff_base_seconds, cap=FETCH_BACKOFF_CAP_SECONDS)
+    retry = Retry(backoff, FETCH_RETRIES, FETCH_FAILURES, is_retryable=_is_passing_failure)
+    return retry.call_with_retry(read, lambda _error: None)
 
 
 def _version_tag(image: str) -> str:
@@ -124,7 +150,7 @@ def _platform_mismatches(
     manifest_path = PLATFORM_MANIFESTS[service_name]
     try:
         manifest = fetch(manifest_path)
-    except (urllib.error.URLError, TimeoutError) as error:
+    except FETCH_FAILURES as error:
         reason = error.reason if isinstance(error, urllib.error.URLError) else error
         return [f"platform {manifest_path}: cannot fetch it ({reason})"]
     platform_images = [
