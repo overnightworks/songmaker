@@ -1,7 +1,0 @@
-claim_id = "6f881c79e9534b70862d548e41028c25"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "8324f4518ccfaa37c6c17c4ea4ca4f2416ff3df9"
-branch = "claude/issue-3974-one-refused-answer-from-github-no-longer"
-scope = ["quality/baseline.toml", "scripts/check_pinned_images_match.py", "tests/scripts/test_check_pinned_images_match.py"]
-opened_commit = "8efaa8907c1aa6e1582ab33d6ca887770c4e7ef7"
