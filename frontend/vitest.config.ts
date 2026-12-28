@@ -41,7 +41,6 @@ export default defineConfig({
 			include: ['src/**/*.{ts,svelte}'],
 			exclude: [
 				'src/lib/index.ts',
-				'src/lib/api/types.ts',
 				// Written by design-catalogs and proven by its --check.
 				'src/lib/words/**',
 				'src/service-worker.ts'
