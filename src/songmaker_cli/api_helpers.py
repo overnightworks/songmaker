@@ -553,7 +553,7 @@ def check_lora_ready_for_generation(
     if lora.deleted_at is not None:
         raise Refusal(422, "voiceRefusal.deleted")
     if lora.status != LoraStatus.READY:
-        raise Refusal(422, "voiceRefusal.notReady", status=lora.status)
+        raise Refusal(422, "voiceRefusal.notReady")
     return lora
 
 

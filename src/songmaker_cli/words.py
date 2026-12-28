@@ -3451,15 +3451,15 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'paramField.defaultMissing': 'Default missing for {key}',
         'paramField.resetTitle': "Back to the model's default",
         'paramField.resetLabel': "{field}: Back to the model's default",
-        'voiceRefusal.deleted': 'LoRA is deleted',
+        'voiceRefusal.deleted': 'This voice has been deleted.',
         'voiceRefusal.modifyDuringTraining': 'The voice is in training and cannot be changed now.',
         'voiceRefusal.deleteDuringTraining': 'The voice is in training and cannot be deleted now.',
         'voiceRefusal.alreadyTraining': 'This voice is already in training.',
-        'voiceRefusal.notReady': 'LoRA is not ready (status={status})',
+        'voiceRefusal.notReady': 'This voice is not ready to sing. Check its training under My Voices, or choose another voice.',
         'voiceRefusal.nameRequired': 'Name is required',
         'voiceRefusal.limit': 'Could not create voice\nYou have reached the limit of {limit} voices. Delete a voice before creating another.',
-        'voiceRefusal.slugConflict': "LoRA slug conflict for '{name}'",
-        'voiceRefusal.sampleLimit': 'LoRA already has the maximum of {maximum} samples',
+        'voiceRefusal.slugConflict': 'Could not create voice\nTry again, or use a name other than “{name}”.',
+        'voiceRefusal.sampleLimit': 'This voice already has the maximum of {maximum} samples. Remove one to add another.',
         'voiceRefusal.captionRequired': 'Caption is required',
         'voiceRefusal.lyricsRequired': 'Lyrics are required',
         'voiceRefusal.captionEmpty': 'Caption cannot be empty',
@@ -4011,8 +4011,8 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'generationRefusal.notFound': 'Generation not found',
         'generationRefusal.someNotFound': 'One or more generations not found',
         'generationRefusal.audioMissing': 'Audio file not found',
-        'voiceRefusal.notFound': 'LoRA not found',
-        'voiceRefusal.sampleNotFound': 'LoRA sample not found',
+        'voiceRefusal.notFound': 'Voice not found',
+        'voiceRefusal.sampleNotFound': 'Sample not found',
         'conversationRefusal.notFound': 'Conversation not found',
         'presetRefusal.notFound': 'Preset not found',
         'modelRefusal.notFound': 'Model not found',
@@ -4225,7 +4225,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'generate.noModels': 'No models enabled. Ask admin to enable one.',
         'generate.selectModel': 'Select a model first',
         'generate.startFailed': 'Generation failed',
-        'jobWait.voiceTraining': 'Waiting for LoRA training on this GPU.',
+        'jobWait.voiceTraining': 'Waiting for a voice training to finish.',
         'jobWait.gpuStateUnsettled': "Waiting while the GPU's state is checked after a restart.",
         'jobWait.queuedGenerations': 'Waiting for queued generations on this GPU.',
         'jobFailure.audioDownloadFailed': 'Failed to download generated audio',
@@ -4262,17 +4262,17 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'chatFailure.requestFailed': 'Chat request failed',
         'chatFailure.completionFailed': 'Chat completion failed',
         'chatFailure.problem': '{problem}: {detail}',
-        'voiceFailure.notFound': 'LoRA not found',
-        'voiceFailure.deleted': 'LoRA is deleted',
+        'voiceFailure.notFound': 'Voice not found',
+        'voiceFailure.deleted': 'This voice has been deleted.',
         'voiceFailure.workerTrainingFailed': 'Worker training failed',
         'voiceFailure.crashed': 'Training crashed or was interrupted',
-        'voiceFailure.drainTimeout': 'Generation queue did not drain before LoRA training could start',
+        'voiceFailure.drainTimeout': 'The training could not start because the graphics card stayed busy. Try again later.',
         'voiceFailure.cancelled': 'The training was cancelled or took too long.',
         'voiceFailure.gpuOutOfMemory': 'The graphics card does not have enough memory for {model}. Pick another model.',
         'voiceFailure.modelNotStarted': '{model} could not be started.',
         'voiceFailure.samplesNotPrepared': 'Not every recording could be prepared.',
-        'voiceFailure.modeUnsupported': 'Worker completed LoRA training with unsupported model mode: {workerMode}',
-        'voiceFailure.modeMismatch': 'Worker completed LoRA training with model mode {workerMode}, expected {requestedMode}',
+        'voiceFailure.modeUnsupported': 'The training used a model that is not offered: {workerMode}. Train the voice again.',
+        'voiceFailure.modeMismatch': 'The training used {workerMode} instead of {requestedMode}. Train the voice again.',
         'voiceFailure.recorded': '{cause}',
         'jobEnd.generateCompleted': 'generate completed',
         'jobEnd.generatePartial': 'generate partially completed',
@@ -5000,15 +5000,15 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'paramField.defaultMissing': 'Standardwert fehlt für {key}',
         'paramField.resetTitle': 'Zurück zum Standardwert des Modells',
         'paramField.resetLabel': '{field}: zurück zum Standardwert des Modells',
-        'voiceRefusal.deleted': 'Die LoRA ist gelöscht',
+        'voiceRefusal.deleted': 'Diese Stimme wurde gelöscht.',
         'voiceRefusal.modifyDuringTraining': 'Die Stimme ist im Training und kann jetzt nicht geändert werden.',
         'voiceRefusal.deleteDuringTraining': 'Die Stimme ist im Training und kann jetzt nicht gelöscht werden.',
         'voiceRefusal.alreadyTraining': 'Die Stimme ist schon im Training.',
-        'voiceRefusal.notReady': 'Die LoRA ist nicht bereit (Status={status})',
+        'voiceRefusal.notReady': 'Diese Stimme kann noch nicht singen. Sieh unter „Meine Stimmen“ nach ihrem Training oder wähl eine andere Stimme.',
         'voiceRefusal.nameRequired': 'Ein Name ist erforderlich',
         'voiceRefusal.limit': 'Stimme konnte nicht angelegt werden\nDu hast die Grenze von {limit} Stimmen erreicht. Lösch eine Stimme, bevor du eine weitere anlegst.',
-        'voiceRefusal.slugConflict': 'LoRA-Slug-Konflikt für „{name}“',
-        'voiceRefusal.sampleLimit': 'Die LoRA hat bereits die Höchstzahl von {maximum} Samples',
+        'voiceRefusal.slugConflict': 'Stimme konnte nicht angelegt werden\nVersuch es noch einmal oder nimm einen anderen Namen als „{name}“.',
+        'voiceRefusal.sampleLimit': 'Diese Stimme hat schon die Höchstzahl von {maximum} Samples. Entfern eines, um ein neues hinzuzufügen.',
         'voiceRefusal.captionRequired': 'Eine Caption ist erforderlich',
         'voiceRefusal.lyricsRequired': 'Ein Songtext ist erforderlich',
         'voiceRefusal.captionEmpty': 'Die Caption darf nicht leer sein',
@@ -5560,8 +5560,8 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'generationRefusal.notFound': 'Generierung nicht gefunden',
         'generationRefusal.someNotFound': 'Eine oder mehrere Generierungen nicht gefunden',
         'generationRefusal.audioMissing': 'Audiodatei nicht gefunden',
-        'voiceRefusal.notFound': 'LoRA nicht gefunden',
-        'voiceRefusal.sampleNotFound': 'LoRA-Sample nicht gefunden',
+        'voiceRefusal.notFound': 'Stimme nicht gefunden',
+        'voiceRefusal.sampleNotFound': 'Sample nicht gefunden',
         'conversationRefusal.notFound': 'Gespräch nicht gefunden',
         'presetRefusal.notFound': 'Preset nicht gefunden',
         'modelRefusal.notFound': 'Modell nicht gefunden',
@@ -5774,7 +5774,7 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'generate.noModels': 'Keine Modelle freigeschaltet. Bitte einen Admin, eins freizuschalten.',
         'generate.selectModel': 'Wähl zuerst ein Modell',
         'generate.startFailed': 'Generierung fehlgeschlagen',
-        'jobWait.voiceTraining': 'Wartet auf ein LoRA-Training auf dieser GPU.',
+        'jobWait.voiceTraining': 'Wartet, bis das Training einer Stimme fertig ist.',
         'jobWait.gpuStateUnsettled': 'Wartet, bis der Zustand der GPU nach einem Neustart geprüft ist.',
         'jobWait.queuedGenerations': 'Wartet auf eingereihte Generierungen auf dieser GPU.',
         'jobFailure.audioDownloadFailed': 'Das generierte Audio konnte nicht heruntergeladen werden',
@@ -5811,17 +5811,17 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'chatFailure.requestFailed': 'Chat-Anfrage fehlgeschlagen',
         'chatFailure.completionFailed': 'Chat-Antwort fehlgeschlagen',
         'chatFailure.problem': '{problem}: {detail}',
-        'voiceFailure.notFound': 'LoRA nicht gefunden',
-        'voiceFailure.deleted': 'Die LoRA ist gelöscht',
+        'voiceFailure.notFound': 'Stimme nicht gefunden',
+        'voiceFailure.deleted': 'Diese Stimme wurde gelöscht.',
         'voiceFailure.workerTrainingFailed': 'Das Training auf dem Worker ist fehlgeschlagen',
         'voiceFailure.crashed': 'Das Training ist abgestürzt oder wurde unterbrochen',
-        'voiceFailure.drainTimeout': 'Die Generierungs-Warteschlange wurde nicht leer, bevor das LoRA-Training starten konnte',
+        'voiceFailure.drainTimeout': 'Das Training konnte nicht starten, weil die Grafikkarte belegt blieb. Versuch es später noch einmal.',
         'voiceFailure.cancelled': 'Das Training wurde abgebrochen oder dauerte zu lange.',
         'voiceFailure.gpuOutOfMemory': 'Für {model} reicht der Speicher der Grafikkarte nicht. Wähl ein anderes Modell.',
         'voiceFailure.modelNotStarted': '{model} ließ sich nicht starten.',
         'voiceFailure.samplesNotPrepared': 'Nicht alle Aufnahmen ließen sich vorbereiten.',
-        'voiceFailure.modeUnsupported': 'Der Worker hat das LoRA-Training mit einem nicht unterstützten Modellmodus abgeschlossen: {workerMode}',
-        'voiceFailure.modeMismatch': 'Der Worker hat das LoRA-Training mit dem Modellmodus {workerMode} abgeschlossen, erwartet war {requestedMode}',
+        'voiceFailure.modeUnsupported': 'Das Training lief mit einem Modell, das nicht angeboten wird: {workerMode}. Trainier die Stimme noch einmal.',
+        'voiceFailure.modeMismatch': 'Das Training lief mit {workerMode} statt {requestedMode}. Trainier die Stimme noch einmal.',
         'voiceFailure.recorded': '{cause}',
         'jobEnd.generateCompleted': 'Generierung abgeschlossen',
         'jobEnd.generatePartial': 'Generierung teilweise abgeschlossen',
@@ -6356,7 +6356,7 @@ class _Constructor37(Protocol):
 
 
 class _Values38(TypedDict):
-    status: str
+    limit: str
 
 
 class _Constructor38(Protocol):
@@ -6364,7 +6364,7 @@ class _Constructor38(Protocol):
 
 
 class _Values39(TypedDict):
-    limit: str
+    maximum: str
 
 
 class _Constructor39(Protocol):
@@ -6372,7 +6372,8 @@ class _Constructor39(Protocol):
 
 
 class _Values40(TypedDict):
-    maximum: str
+    accepted: str
+    extension: str
 
 
 class _Constructor40(Protocol):
@@ -6380,8 +6381,7 @@ class _Constructor40(Protocol):
 
 
 class _Values41(TypedDict):
-    accepted: str
-    extension: str
+    maxMb: str
 
 
 class _Constructor41(Protocol):
@@ -6389,7 +6389,8 @@ class _Constructor41(Protocol):
 
 
 class _Values42(TypedDict):
-    maxMb: str
+    have: str
+    minimum: str
 
 
 class _Constructor42(Protocol):
@@ -6397,8 +6398,7 @@ class _Constructor42(Protocol):
 
 
 class _Values43(TypedDict):
-    have: str
-    minimum: str
+    waiting: str
 
 
 class _Constructor43(Protocol):
@@ -6406,7 +6406,8 @@ class _Constructor43(Protocol):
 
 
 class _Values44(TypedDict):
-    waiting: str
+    jobType: str
+    limit: str
 
 
 class _Constructor44(Protocol):
@@ -6414,8 +6415,8 @@ class _Constructor44(Protocol):
 
 
 class _Values45(TypedDict):
-    jobType: str
-    limit: str
+    maximum: str
+    minimum: str
 
 
 class _Constructor45(Protocol):
@@ -6423,8 +6424,7 @@ class _Constructor45(Protocol):
 
 
 class _Values46(TypedDict):
-    maximum: str
-    minimum: str
+    keys: str
 
 
 class _Constructor46(Protocol):
@@ -6432,7 +6432,8 @@ class _Constructor46(Protocol):
 
 
 class _Values47(TypedDict):
-    keys: str
+    jobId: str
+    mode: str
 
 
 class _Constructor47(Protocol):
@@ -6440,8 +6441,7 @@ class _Constructor47(Protocol):
 
 
 class _Values48(TypedDict):
-    jobId: str
-    mode: str
+    cause: str
 
 
 class _Constructor48(Protocol):
@@ -6449,7 +6449,7 @@ class _Constructor48(Protocol):
 
 
 class _Values49(TypedDict):
-    cause: str
+    workerId: str
 
 
 class _Constructor49(Protocol):
@@ -6457,7 +6457,7 @@ class _Constructor49(Protocol):
 
 
 class _Values50(TypedDict):
-    workerId: str
+    status: str
 
 
 class _Constructor50(Protocol):
@@ -7591,21 +7591,21 @@ _Messages = TypedDict('_Messages', {
     'voiceRefusal.modifyDuringTraining': ReadOnly[_Constructor1],
     'voiceRefusal.deleteDuringTraining': ReadOnly[_Constructor1],
     'voiceRefusal.alreadyTraining': ReadOnly[_Constructor1],
-    'voiceRefusal.notReady': ReadOnly[_Constructor38],
+    'voiceRefusal.notReady': ReadOnly[_Constructor1],
     'voiceRefusal.nameRequired': ReadOnly[_Constructor1],
-    'voiceRefusal.limit': ReadOnly[_Constructor39],
+    'voiceRefusal.limit': ReadOnly[_Constructor38],
     'voiceRefusal.slugConflict': ReadOnly[_Constructor30],
-    'voiceRefusal.sampleLimit': ReadOnly[_Constructor40],
+    'voiceRefusal.sampleLimit': ReadOnly[_Constructor39],
     'voiceRefusal.captionRequired': ReadOnly[_Constructor1],
     'voiceRefusal.lyricsRequired': ReadOnly[_Constructor1],
     'voiceRefusal.captionEmpty': ReadOnly[_Constructor1],
     'voiceRefusal.lyricsEmpty': ReadOnly[_Constructor1],
-    'voiceRefusal.unsupportedFormat': ReadOnly[_Constructor41],
-    'voiceRefusal.fileTooLarge': ReadOnly[_Constructor42],
+    'voiceRefusal.unsupportedFormat': ReadOnly[_Constructor40],
+    'voiceRefusal.fileTooLarge': ReadOnly[_Constructor41],
     'voiceRefusal.fileEmpty': ReadOnly[_Constructor1],
-    'voiceRefusal.tooFewSamples': ReadOnly[_Constructor43],
+    'voiceRefusal.tooFewSamples': ReadOnly[_Constructor42],
     'voiceRefusal.samplesIncomplete': ReadOnly[_Constructor1],
-    'voiceRefusal.trainingQueueFull': ReadOnly[_Constructor44],
+    'voiceRefusal.trainingQueueFull': ReadOnly[_Constructor43],
     'generationRefusal.sourceNoAudio': ReadOnly[_Constructor1],
     'generationRefusal.ffmpegMissing': ReadOnly[_Constructor1],
     'generationRefusal.wavConversionFailed': ReadOnly[_Constructor1],
@@ -7616,25 +7616,25 @@ _Messages = TypedDict('_Messages', {
     'jobRefusal.queueUnavailable': ReadOnly[_Constructor1],
     'jobRefusal.queueFull': ReadOnly[_Constructor1],
     'jobRefusal.activeJob': ReadOnly[_Constructor1],
-    'jobRefusal.hourlyLimit': ReadOnly[_Constructor45],
+    'jobRefusal.hourlyLimit': ReadOnly[_Constructor44],
     'cowriterRefusal.browserLogin': ReadOnly[_Constructor1],
     'cowriterRefusal.turnRunning': ReadOnly[_Constructor1],
     'cowriterRefusal.takeNotInSong': ReadOnly[_Constructor1],
     'takeRefusal.notPlayable': ReadOnly[_Constructor1],
     'settingsRefusal.modelUnavailable': ReadOnly[_Constructor31],
     'settingsRefusal.invalidDefaultConfig': ReadOnly[_Constructor1],
-    'settingsRefusal.tailBudgetRange': ReadOnly[_Constructor46],
-    'settingsRefusal.unknownKeys': ReadOnly[_Constructor47],
+    'settingsRefusal.tailBudgetRange': ReadOnly[_Constructor45],
+    'settingsRefusal.unknownKeys': ReadOnly[_Constructor46],
     'settingsRefusal.negativeValue': ReadOnly[_Constructor36],
     'presetRefusal.nameTaken': ReadOnly[_Constructor1],
     'adminRefusal.unknownModelMode': ReadOnly[_Constructor31],
     'adminRefusal.noOnlineWorkers': ReadOnly[_Constructor1],
     'adminRefusal.alreadyDownloaded': ReadOnly[_Constructor31],
-    'adminRefusal.alreadyDownloading': ReadOnly[_Constructor48],
+    'adminRefusal.alreadyDownloading': ReadOnly[_Constructor47],
     'workerRefusal.unreachable': ReadOnly[_Constructor12],
-    'workerRefusal.relayed': ReadOnly[_Constructor49],
-    'workerRefusal.notResponding': ReadOnly[_Constructor50],
-    'workerRefusal.returnedStatus': ReadOnly[_Constructor38],
+    'workerRefusal.relayed': ReadOnly[_Constructor48],
+    'workerRefusal.notResponding': ReadOnly[_Constructor49],
+    'workerRefusal.returnedStatus': ReadOnly[_Constructor50],
     'coverRefusal.tooLarge': ReadOnly[_Constructor1],
     'coverRefusal.unreadable': ReadOnly[_Constructor1],
     'coverRefusal.unsupportedType': ReadOnly[_Constructor1],
@@ -7910,7 +7910,7 @@ _Messages = TypedDict('_Messages', {
     'referenceRefusal.noFilename': ReadOnly[_Constructor1],
     'referenceRefusal.filenameInvalid': ReadOnly[_Constructor1],
     'referenceRefusal.filenameTooLong': ReadOnly[_Constructor76],
-    'referenceRefusal.formatUnsupported': ReadOnly[_Constructor41],
+    'referenceRefusal.formatUnsupported': ReadOnly[_Constructor40],
     'referenceRefusal.fileTooLarge': ReadOnly[_Constructor76],
     'referenceRefusal.fileTooSmall': ReadOnly[_Constructor1],
     'referenceRefusal.inUse': ReadOnly[_Constructor1],
@@ -8103,7 +8103,7 @@ _Messages = TypedDict('_Messages', {
     'conversationRefusal.notFound': ReadOnly[_Constructor1],
     'presetRefusal.notFound': ReadOnly[_Constructor1],
     'modelRefusal.notFound': ReadOnly[_Constructor1],
-    'workerRefusal.notFound': ReadOnly[_Constructor50],
+    'workerRefusal.notFound': ReadOnly[_Constructor49],
     'voicesPage.documentTitle': ReadOnly[_Constructor9],
     'voicesPage.heading': ReadOnly[_Constructor1],
     'voicesPage.showDeleted': ReadOnly[_Constructor1],
@@ -8302,8 +8302,8 @@ _Messages = TypedDict('_Messages', {
     'jobFailure.noWorkers': ReadOnly[_Constructor1],
     'jobFailure.internal': ReadOnly[_Constructor1],
     'jobFailure.unexpected': ReadOnly[_Constructor1],
-    'jobFailure.workerReported': ReadOnly[_Constructor49],
-    'jobFailure.recorded': ReadOnly[_Constructor49],
+    'jobFailure.workerReported': ReadOnly[_Constructor48],
+    'jobFailure.recorded': ReadOnly[_Constructor48],
     'jobFailure.generationFailed': ReadOnly[_Constructor1],
     'jobFailure.generationUnavailable': ReadOnly[_Constructor1],
     'jobFailure.gpuOutOfMemory': ReadOnly[_Constructor1],
@@ -8341,7 +8341,7 @@ _Messages = TypedDict('_Messages', {
     'voiceFailure.samplesNotPrepared': ReadOnly[_Constructor1],
     'voiceFailure.modeUnsupported': ReadOnly[_Constructor112],
     'voiceFailure.modeMismatch': ReadOnly[_Constructor113],
-    'voiceFailure.recorded': ReadOnly[_Constructor49],
+    'voiceFailure.recorded': ReadOnly[_Constructor48],
     'jobEnd.generateCompleted': ReadOnly[_Constructor1],
     'jobEnd.generatePartial': ReadOnly[_Constructor1],
     'jobEnd.generateCancelled': ReadOnly[_Constructor1],

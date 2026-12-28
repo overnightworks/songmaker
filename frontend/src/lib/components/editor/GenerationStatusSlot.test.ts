@@ -141,7 +141,7 @@ describe('GenerationStatusSlot', () => {
 			'v8 · Queued #3'
 		);
 		expect(slot?.querySelector('.status-line.reason')?.textContent).toBe(
-			'Waiting for LoRA training on this GPU.'
+			'Waiting for a voice training to finish.'
 		);
 	});
 

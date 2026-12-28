@@ -20,7 +20,7 @@ from songmaker_cli.jobs._runtime import (
 )
 from songmaker_cli.jobs.generation import apply_user_lora_path
 from songmaker_cli.jobs.take_persistence import extract_user_lora_id
-from songmaker_cli.words import SOURCE_LANGUAGE, message_text
+from songmaker_cli.words import SOURCE_LANGUAGE, message_text, text
 
 pytestmark = pytest.mark.integration
 
@@ -111,6 +111,7 @@ def test_check_lora_ready_rejects_non_ready(db_factory) -> None:
         with pytest.raises(HTTPException) as exc:
             check_lora_ready_for_generation(session, lora_id, auth)
     assert exc.value.status_code == 422
+    assert exc.value.detail == text(SOURCE_LANGUAGE, "voiceRefusal.notReady")
 
 
 def test_check_lora_ready_rejects_deleted(db_factory) -> None:

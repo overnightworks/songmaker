@@ -107,3 +107,4 @@ class TestQueueWaitMigration(StoredMessageMigrationContract):
     old_column = OLD_COLUMN
     new_column = NEW_COLUMN
     insert_row = staticmethod(_insert_job)
+    reworded_sentences = frozenset({"Waiting for LoRA training on this GPU."})

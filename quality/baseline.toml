@@ -320,7 +320,6 @@ tests = 1
 "tests/songmaker_cli/test_reference_audio_reconciliation.py" = { helpers = 2 }
 "tests/songmaker_cli/test_reference_audio_reconciliation_postgres.py" = { helpers = 2 }
 "tests/songmaker_cli/test_refusals_library.py" = { twins = 1 }
-"tests/songmaker_cli/test_refusals_not_found.py" = { twins = 1 }
 "tests/songmaker_cli/test_request_policies_rate_limit.py" = { twins = 2 }
 "tests/songmaker_cli/test_resource_event_api.py" = { helpers = 5 }
 "tests/songmaker_cli/test_resource_event_api_stream_bounds.py" = { helpers = 2 }

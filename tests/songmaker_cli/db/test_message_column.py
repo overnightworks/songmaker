@@ -167,7 +167,7 @@ def test_no_message_is_sql_null_when_added_without_one_and_when_cleared(pg_facto
             '"phase":null,"take_index":null,"take_count":null,"current_epoch":null,'
             '"train_epochs":null,"remaining_time_estimate":"calculating",'
             '"completed_takes":null,"error":null,"error_message":null,"error_type":null,'
-            '"retry_after_seconds":null,"queue_reason":"Waiting for LoRA training on this GPU.",'
+            '"retry_after_seconds":null,"queue_reason":"Waiting for a voice training to finish.",'
             '"queue_reason_message":{"key":"jobWait.voiceTraining","values":{}},'
             '"queue_position":null,"started_at":"2026-10-24T10:00:00+00:00",'
             '"completed_at":null}',
@@ -240,18 +240,18 @@ def test_a_job_failure_written_before_words_the_same(pg_factory, stored, sentenc
         ),
         pytest.param(
             '{"key": "voiceFailure.modeUnsupported", "values": {"workerMode": "\'x\'"}}',
-            "Worker completed LoRA training with unsupported model mode: 'x'",
+            "The training used a model that is not offered: 'x'. Train the voice again.",
             id="worker-mode",
         ),
         pytest.param(
             '{"key": "voiceFailure.modeMismatch", '
             '"values": {"workerMode": "\'sft\'", "requestedMode": "\'turbo\'"}}',
-            "Worker completed LoRA training with model mode 'sft', expected 'turbo'",
+            "The training used 'sft' instead of 'turbo'. Train the voice again.",
             id="worker-and-requested-mode",
         ),
     ],
 )
-def test_a_voice_failure_written_before_words_the_same(pg_factory, stored, sentence):
+def test_a_voice_failure_written_before_is_worded_from_its_token(pg_factory, stored, sentence):
     with pg_factory() as session:
         _insert_voice_row(session, "old", error=stored)
         session.commit()

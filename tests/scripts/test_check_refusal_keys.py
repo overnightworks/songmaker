@@ -51,10 +51,11 @@ def _scan(
     retired_text: str | None = None,
     extra_arguments: tuple[str, ...] = (),
     module: str = "route.py",
+    words: str = WORDS_MODULE,
 ) -> tuple[int, str]:
     package = tmp_path / "songmaker_cli"
     package.mkdir(exist_ok=True)
-    (package / "words.py").write_text(WORDS_MODULE, encoding="utf-8")
+    (package / "words.py").write_text(words, encoding="utf-8")
     (package / module).parent.mkdir(parents=True, exist_ok=True)
     (package / module).write_text(source, encoding="utf-8")
     versions = package / MIGRATIONS
@@ -73,6 +74,31 @@ def _scan(
     )
     captured = capsys.readouterr()
     return code, captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    ("language", "entry"),
+    [
+        ("en", '"LoRA not found"'),
+        ("de", '"LoRA-Sample nicht gefunden"'),
+        ("de", '{"one": "{count} Stimme", "other": "{count} loras"}'),
+    ],
+    ids=["source-sentence", "translation-compound", "plural-form"],
+)
+def test_a_catalog_text_that_says_lora_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], language: str, entry: str
+) -> None:
+    words = (
+        'SOURCE_LANGUAGE = "en"\n'
+        'WORDS = {"en": {}, "de": {}}\n'
+        f'WORDS["{language}"]["voiceRefusal.notFound"] = {entry}\n'
+    )
+
+    code, output = _scan(tmp_path, capsys, "x = 1\n", stored=(), words=words)
+
+    assert code == 1, output
+    assert f"'voiceRefusal.notFound' ({language}) says LoRA" in output
+    assert "violations=1" in output
 
 
 @pytest.mark.parametrize(

@@ -50,7 +50,7 @@ from songmaker_cli.job_types import JobStatus, WorkerLivenessSignal
 from songmaker_cli.jobs.generation import load_song_meta
 from songmaker_cli.middleware.gzip import SelectiveGZipMiddleware
 from songmaker_cli.request_policies import API_CACHE_CONTROL
-from songmaker_cli.words import SOURCE_LANGUAGE, Message, message, message_text
+from songmaker_cli.words import SOURCE_LANGUAGE, Message, message, message_text, text
 
 pytestmark = pytest.mark.integration
 
@@ -3351,7 +3351,11 @@ def test_mutations_hide_resources_deleted_after_the_access_check(
     [
         pytest.param("deleted-song", "Song not found", id="restore-deleted-song"),
         pytest.param("deleted-album", "Song not found", id="restore-deleted-album"),
-        pytest.param("sample-without-parent", "LoRA sample not found", id="lora-sample-parent"),
+        pytest.param(
+            "sample-without-parent",
+            text(SOURCE_LANGUAGE, "voiceRefusal.sampleNotFound"),
+            id="lora-sample-parent",
+        ),
         pytest.param("foreign-private-take", "Generation not found", id="own-generation"),
     ],
 )
