@@ -222,7 +222,7 @@ describe('buildQueueViewModel', () => {
 });
 
 describe('currentPlaylistIndex', () => {
-	it('finds the playing place among two of one take after the entries were built anew', () => {
+	it('finds the playing place among several places of one take after the entries were built anew', () => {
 		const entries = ['pe1', 'pe2', 'pe3'].map((id) =>
 			makePlaylistEntry({ ...playlistEntryDefaults, id })
 		);
