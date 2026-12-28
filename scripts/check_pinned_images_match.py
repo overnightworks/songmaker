@@ -46,8 +46,10 @@ PLATFORM_MANIFESTS = {
     "redis": "infrastructure/redis/redis.yaml",
     "garage": "infrastructure/objectstore/garage.yaml",
 }
-# One file's tries and the waits between them (2, 4 and 8 seconds) stay under a minute.
-FETCH_TIMEOUT_SECONDS = 10
+# urlopen gives this to each address it connects to in turn and to each read, not to a whole
+# try. With the file server's four IPv4 addresses all silent, 4 tries of 4 addresses and the
+# waits between them (2, 4 and 8 seconds) take 54 seconds.
+FETCH_TIMEOUT_SECONDS = 2.5
 FETCH_RETRIES = 3
 FETCH_BACKOFF_BASE_SECONDS = 1.0
 FETCH_BACKOFF_CAP_SECONDS = 8.0

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import socket
 import textwrap
 import urllib.error
 import urllib.request
@@ -398,6 +399,31 @@ def test_platform_leg_asks_once_for_a_file_that_is_not_there(
     assert _check_against_served_platform(tmp_path) == 1
     assert "cannot fetch it (Not Found)" in capsys.readouterr().err
     assert asked == Counter(checker.PLATFORM_MANIFESTS.values())
+
+
+def test_one_file_gives_up_within_a_minute_when_no_address_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spent_seconds: list[float] = []
+
+    class SilentSocket(socket.socket):
+        def connect(self, address: object) -> None:
+            spent_seconds.append(self.gettimeout() or float("inf"))
+            raise TimeoutError("timed out")
+
+    # The file server's host has four IPv4 addresses, and each is tried in turn.
+    addresses = [
+        (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (f"192.0.2.{n}", 443))
+        for n in range(1, 5)
+    ]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr(socket, "socket", SilentSocket)
+    monkeypatch.setattr("redis.retry.sleep", spent_seconds.append)
+
+    with pytest.raises(urllib.error.URLError):
+        checker.fetch_platform_manifest(checker.PLATFORM_MANIFESTS["redis"])
+
+    assert sum(spent_seconds) < 60
 
 
 def test_repository_pins_match() -> None:
