@@ -385,20 +385,23 @@ def test_a_fetch_that_fails_and_may_pass_is_repeated(
     asyncio.run(proof())
 
 
+# An empty result arrives whole, so it is released; the adoption refuses it.
 @pytest.mark.parametrize(
-    ("answer", "attempts", "limit"),
+    ("answer", "attempts", "limit", "released"),
     [
-        pytest.param(_announcing(len(FAKE_ADAPTER_BYTES), b"voi"), 3, None, id="always-cut"),
-        pytest.param(_replying(Response(status_code=404)), 1, None, id="gone"),
-        pytest.param(None, 1, len(FAKE_ADAPTER_BYTES) - 1, id="too-large"),
-        pytest.param(_replying(Response(b"")), 1, None, id="empty"),
-        pytest.param(_Held(), 3, None, id="silent"),
-        pytest.param(_a_byte_now_and_then, 1, None, id="a-byte-now-and-then"),
+        pytest.param(
+            _announcing(len(FAKE_ADAPTER_BYTES), b"voi"), 3, None, False, id="always-cut",
+        ),
+        pytest.param(_replying(Response(status_code=404)), 1, None, False, id="gone"),
+        pytest.param(None, 1, len(FAKE_ADAPTER_BYTES) - 1, False, id="too-large"),
+        pytest.param(_replying(Response(b"")), 1, None, True, id="empty"),
+        pytest.param(_Held(), 3, None, False, id="silent"),
+        pytest.param(_a_byte_now_and_then, 1, None, False, id="a-byte-now-and-then"),
     ],
 )
 def test_a_fetch_that_fails_keeps_the_earlier_voice(
     on_a_worker, short_fetch, monkeypatch, answer: Answer | None, attempts: int,
-    limit: int | None,
+    limit: int | None, released: bool,
 ) -> None:
     if limit is not None:
         monkeypatch.setenv("GENERATION_RESULT_MAX_BYTES", str(limit))
@@ -412,6 +415,7 @@ def test_a_fetch_that_fails_keeps_the_earlier_voice(
             await training.train()
 
             assert training.worker.steps.count("fetch") == attempts
+            assert ("release" in training.worker.steps) is released
             assert training.job_status() == JobStatus.FAILED
             assert training.voice().error_message == message["voiceFailure.workerTrainingFailed"]()
             training.assert_the_earlier_voice_is_kept()
@@ -423,13 +427,27 @@ def test_music_gives_up_a_fetch_before_the_worker_drops_the_result() -> None:
     assert lora_training.ADAPTER_FETCH_TOTAL_SECONDS < task_store.TERMINAL_RETENTION_SECONDS
 
 
-def test_a_release_the_worker_refuses_does_not_fail_the_training(on_a_worker) -> None:
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(_replying(Response(status_code=500)), id="refused"),
+        pytest.param(_Held(), id="never-answered"),
+    ],
+)
+def test_a_release_that_fails_does_not_fail_the_training(
+    on_a_worker, monkeypatch, answer: Answer,
+) -> None:
+    # Only the release's total limit may end an unanswered one here, not an attempt's silence.
+    monkeypatch.setattr(lora_training, "ADAPTER_FETCH_ATTEMPT_SECONDS", 60.0)
+    monkeypatch.setattr(lora_training, "ADAPTER_RELEASE_TOTAL_SECONDS", 0.2)
+
     async def proof() -> None:
         async with on_a_worker() as training:
-            training.worker.answers["release"] = _replying(Response(status_code=500))
+            training.worker.answers["release"] = answer
 
             await training.train()
 
+            assert training.worker.steps[-1] == "release"
             training.assert_it_landed()
 
     asyncio.run(proof())
