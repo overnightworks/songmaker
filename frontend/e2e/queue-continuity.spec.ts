@@ -104,6 +104,17 @@ async function seedPlaylistOf(library: SeededLibrary, takes: SeededTake[]): Prom
 	}
 }
 
+// A seeded take then lasts twelve seconds, long enough to act while it plays.
+async function playAtQuarterSpeed(page: Page) {
+	await page.addInitScript(() => {
+		const nativePlay = HTMLMediaElement.prototype.play;
+		HTMLMediaElement.prototype.play = function () {
+			this.playbackRate = 0.25;
+			return nativePlay.call(this);
+		};
+	});
+}
+
 // On the phone shuffle lives in Now Playing, opened from the mini player.
 async function toggleShuffle(page: Page, shell: Shell, playingSongTitle: string) {
 	const transport = page.getByRole('contentinfo');
@@ -152,13 +163,7 @@ test('REQ-LISTENING-04: shuffle while a library take plays keeps the position re
 	const guard = new FlowGuard(page);
 	const shell = shellOf(testInfo);
 	const timeline = await PlaybackTimeline.watch(page);
-	await page.addInitScript(() => {
-		const nativePlay = HTMLMediaElement.prototype.play;
-		HTMLMediaElement.prototype.play = function () {
-			this.playbackRate = 0.25;
-			return nativePlay.call(this);
-		};
-	});
+	await playAtQuarterSpeed(page);
 	await page.goto(LIBRARY_PATH);
 	const transport = page.getByRole('contentinfo');
 	await transport.getByRole('button', { name: words['transport.play'], exact: true }).click();
@@ -262,6 +267,40 @@ test('Next between two places of one take in a playlist moves the audio to the s
 	await expectTransportMovesOn(page, trackOf(library, twice), trackOf(library, once));
 	expect(timeline.elementsPlayed).toBe(1);
 	expect(timeline.sourceSwaps).toBe(0);
+	guard.assertClean();
+});
+
+// A playlist may hold one take in two places: a tap on the later one plays and
+// marks that place, not the first one that holds the same audio.
+test('a tap on the second place of one take in a playlist plays and marks that row', async ({
+	page
+}) => {
+	const guard = new FlowGuard(page);
+	const library = readSeededLibrary();
+	const [twice, once] = library.playlistTakes;
+	const slug = await seedPlaylistOf(library, [twice, once, twice]);
+	const timeline = await PlaybackTimeline.watch(page);
+	const transport = page.getByRole('contentinfo');
+	const rows = workspace(page).locator('.song-row');
+	const playingMarkIn = (row: number) =>
+		rows.nth(row).getByRole('img', { name: words['playingMark.playing'], exact: true });
+	await playAtQuarterSpeed(page);
+
+	await page.goto(`/playlist/${slug}`);
+	await workspace(page)
+		.getByRole('button', { name: words['collectionHeader.playPlaylist'], exact: true })
+		.click();
+	await expect.poll(() => timeline.requestsOf(trackOf(library, once))).toBeGreaterThanOrEqual(1);
+	await expect.poll(() => PlaybackTimeline.clockOf(page)).toBeGreaterThan(PLAYING_FOR_SECONDS);
+	await transport.getByRole('button', { name: words['transport.pause'], exact: true }).click();
+	const heldAt = await PlaybackTimeline.clockOf(page);
+	await expect(playingMarkIn(0)).toBeVisible();
+	// The card's corner, clear of the controls on it: the whole row is the target.
+	await rows.nth(2).click({ position: { x: 4, y: 4 } });
+
+	await expect(playingMarkIn(2)).toBeVisible();
+	await expect(playingMarkIn(0)).toHaveCount(0);
+	await expect.poll(() => PlaybackTimeline.clockOf(page)).toBeLessThan(heldAt);
 	guard.assertClean();
 });
 

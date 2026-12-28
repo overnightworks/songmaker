@@ -18,7 +18,9 @@ import {
 import {
 	adjacentQueueTake,
 	buildQueueViewModel,
+	currentPlaylistIndex,
 	playbackSource,
+	playlistEntryToPlaybackInfo,
 	queueContext,
 	songTakeQueue
 } from '#lib/stores/queue.ts';
@@ -216,6 +218,18 @@ describe('buildQueueViewModel', () => {
 		expect(vm.currentIndex).toBe(0);
 		expect(vm.items[0]).toEqual(expect.objectContaining({ versionNumber: 4, generationNumber: 1 }));
 		expect(vm.upNext).toEqual(expect.objectContaining({ generationId: 'g2' }));
+	});
+});
+
+describe('currentPlaylistIndex', () => {
+	it('finds the playing place among several places of one take after the entries were built anew', () => {
+		const entries = ['pe1', 'pe2', 'pe3'].map((id) =>
+			makePlaylistEntry({ ...playlistEntryDefaults, id })
+		);
+		const playing = playlistEntryToPlaybackInfo(entries[2]);
+		const rebuilt = entries.map((entry) => ({ ...entry }));
+
+		expect(currentPlaylistIndex({ entries: rebuilt, index: 0 }, playing)).toBe(2);
 	});
 });
 
