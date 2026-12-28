@@ -19,6 +19,7 @@ import {
 	LIBRARY_PATH
 } from './helpers';
 import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
+import { PlaybackTimeline } from './playback-timeline';
 import {
 	BASE_URL,
 	readSeededLibrary,
@@ -31,14 +32,7 @@ import {
 
 // A three-second take plus the next take's start, with room for a slow runner.
 const TRACK_CHANGE_TIMEOUT_MS = 15_000;
-const MEDIA_EVENT_BINDING = 'reportMediaEvent';
-const PLAYED_ELEMENTS_KEY = 'e2ePlayedMediaElements';
 const TOAST_BINDING = 'reportToast';
-const STOPPING_EVENTS = ['pause', 'ended'];
-const SEEKING_EVENT = 'seeking';
-// A new source on an element that already held one empties it first.
-const SOURCE_SWAP_EVENT = 'emptied';
-const WATCHED_EVENTS = [...STOPPING_EVENTS, SEEKING_EVENT, SOURCE_SWAP_EVENT];
 // The fixture take is three seconds long, so a take's second place on the
 // deck starts about three seconds in.
 const SECOND_PLACE_STARTS_AFTER_SECONDS = 2.5;
@@ -46,124 +40,9 @@ const SECOND_PLACE_STARTS_AFTER_SECONDS = 2.5;
 const PLAYING_FOR_SECONDS = 0.5;
 // Far enough past the shuffle toggle that a seek back would already have landed.
 const PLAYS_ON_PAST_THE_TOGGLE_SECONDS = 0.5;
-const RECOVERY_QUERY = 'recover';
 // The deck's contract (continuousDeck.ts): three downloads in a row fail,
 // then it parks until the player retries.
 const DECK_DOWNLOAD_ATTEMPTS = 3;
-
-/**
- * When each take's audio was first requested and how often, which elements
- * played from which kind of source, where they seeked to, and which stopped
- * or swapped their source. The player's decks are detached `Audio` elements,
- * out of reach of any DOM query, so every element that plays reports its own
- * events through a binding and is kept on the window for its clock.
- */
-class PlaybackTimeline {
-	private readonly requested = new Map<string, number>();
-	private readonly requestCounts = new Map<string, number>();
-	private readonly playingElements = new Set<number>();
-	readonly stops: string[] = [];
-	readonly seeks: number[] = [];
-	readonly sourcesPlayed: string[] = [];
-	readonly recoveryRequests: string[] = [];
-	readonly backwardSeeks: number[] = [];
-	position = 0;
-	sourceSwaps = 0;
-
-	static async watch(page: Page): Promise<PlaybackTimeline> {
-		const timeline = new PlaybackTimeline();
-		page.on('request', (sent) => timeline.recordRequest(sent.url()));
-		await page.exposeFunction(
-			MEDIA_EVENT_BINDING,
-			(element: number, event: string, source: string, position: number) => {
-				if (event === 'seek-back') timeline.backwardSeeks.push(position);
-				else if (event === 'timeupdate') timeline.position = position;
-				else timeline.recordMediaEvent(element, event, source, position);
-			}
-		);
-		await page.addInitScript(
-			({ binding, elementsKey, watchedEvents }) => {
-				const elementIds = new WeakMap<HTMLMediaElement, number>();
-				const played: HTMLMediaElement[] = [];
-				Reflect.set(window, elementsKey, played);
-				const position = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
-				if (!position?.set) throw new Error('HTMLMediaElement has no currentTime setter');
-				const setPosition = position.set;
-				Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
-					...position,
-					set(this: HTMLMediaElement, to: number) {
-						const from = this.currentTime;
-						if (to < from)
-							Reflect.get(window, binding).call(
-								window,
-								elementIds.get(this),
-								'seek-back',
-								this.src,
-								from - to
-							);
-						setPosition.call(this, to);
-					}
-				});
-				const nativePlay = HTMLMediaElement.prototype.play;
-				HTMLMediaElement.prototype.play = function () {
-					if (!elementIds.has(this)) {
-						const id = played.push(this) - 1;
-						elementIds.set(this, id);
-						const report = (event: string) =>
-							Reflect.get(window, binding).call(window, id, event, this.src, this.currentTime);
-						report('play');
-						this.addEventListener('timeupdate', () => report('timeupdate'));
-						for (const event of watchedEvents) this.addEventListener(event, () => report(event));
-					}
-					return nativePlay.call(this);
-				};
-			},
-			{
-				binding: MEDIA_EVENT_BINDING,
-				elementsKey: PLAYED_ELEMENTS_KEY,
-				watchedEvents: WATCHED_EVENTS
-			}
-		);
-		return timeline;
-	}
-
-	requestedAt(track: SeededTrack): number | undefined {
-		return this.requested.get(track.audioPath);
-	}
-
-	requestsOf(track: SeededTrack): number {
-		return this.requestCounts.get(track.audioPath) ?? 0;
-	}
-
-	// The clock of the one element the deck plays on, 0 until it first plays.
-	static clockOf(page: Page): Promise<number> {
-		return page.evaluate(
-			(elementsKey) =>
-				(Reflect.get(window, elementsKey) as HTMLMediaElement[])[0]?.currentTime ?? 0,
-			PLAYED_ELEMENTS_KEY
-		);
-	}
-
-	get elementsPlayed(): number {
-		return this.playingElements.size;
-	}
-
-	private recordRequest(url: string): void {
-		const parsed = new URL(url);
-		const path = decodeURIComponent(parsed.pathname);
-		if (!this.requested.has(path)) this.requested.set(path, performance.now());
-		this.requestCounts.set(path, (this.requestCounts.get(path) ?? 0) + 1);
-		if (parsed.searchParams.has(RECOVERY_QUERY)) this.recoveryRequests.push(url);
-	}
-
-	private recordMediaEvent(element: number, event: string, source: string, position: number): void {
-		if (!this.playingElements.has(element)) this.sourcesPlayed.push(new URL(source).protocol);
-		this.playingElements.add(element);
-		if (STOPPING_EVENTS.includes(event)) this.stops.push(`${event} on element ${element}`);
-		if (event === SEEKING_EVENT) this.seeks.push(position);
-		if (event === SOURCE_SWAP_EVENT) this.sourceSwaps += 1;
-	}
-}
 
 /**
  * Every toast the page shows, in order. A toast leaves after a few seconds,

@@ -18,7 +18,13 @@ export interface AppendRequest {
 	take: PlaybackInfo;
 	url: string;
 	placement: 'end' | 'next';
+	succeed: () => void;
 	fail: (error: Error) => void;
+}
+
+export interface MoveRequest {
+	take: PlaybackInfo;
+	seconds: number;
 }
 
 // The continuous deck as the player sees it: what it was asked to append, and
@@ -33,8 +39,10 @@ export interface DeckDouble {
 	closed: boolean;
 	retries: number;
 	drops: number;
-	seeks: number[];
-	scrubs: number[];
+	moves: MoveRequest[];
+	// What the deck answers a move with where a test states its decision; unset,
+	// it lands where asked. Null is a place it no longer holds.
+	answer: number | null | undefined;
 }
 
 export const continuousDecks = { supported: false, attached: [] as DeckDouble[] };
@@ -59,8 +67,8 @@ export function continuousDeckModule() {
 		closed = false;
 		retries = 0;
 		drops = 0;
-		seeks: number[] = [];
-		scrubs: number[] = [];
+		moves: MoveRequest[] = [];
+		answer: number | null | undefined = undefined;
 
 		private constructor(private readonly element: HTMLMediaElement) {}
 
@@ -74,14 +82,12 @@ export function continuousDeckModule() {
 			return deck;
 		}
 
-		seekTo(seconds: number): void {
-			this.seeks.push(seconds);
-			this.element.currentTime = seconds;
-		}
-
-		scrubTo(seconds: number): void {
-			this.scrubs.push(seconds);
-			this.element.currentTime = seconds;
+		moveTo(take: PlaybackInfo, seconds: number): number | null {
+			this.moves.push({ take, seconds });
+			const standsAt = this.answer === undefined ? seconds : this.answer;
+			const held = this.manifest.findLast((entry) => entry.take === take);
+			if (standsAt !== null) this.element.currentTime = (held?.start_offset ?? 0) + standsAt;
+			return standsAt;
 		}
 
 		entryAt(seconds: number): HeldTake | undefined {
@@ -103,8 +109,8 @@ export function continuousDeckModule() {
 		private request(take: PlaybackInfo, url: string, placement: 'end' | 'next'): Promise<void> {
 			if (this.ended)
 				return Promise.reject(new TakeNotAppended(take, 'stream-ended', `${url} came late`));
-			return new Promise((_resolve, reject) =>
-				this.requests.push({ take, url, placement, fail: reject })
+			return new Promise((succeed, fail) =>
+				this.requests.push({ take, url, placement, succeed, fail })
 			);
 		}
 
@@ -213,9 +219,13 @@ export class FakeAudio {
 	}
 	load(): void {
 		this.error = null;
+		this.readyState = 0;
 		this.fire('loadstart');
 	}
 	fire(name: string, init?: Partial<Event>): void {
+		// An element that announces its metadata, or that it can play, knows its take.
+		if (name === 'loadedmetadata' || name === 'canplay')
+			this.readyState = Math.max(this.readyState, HTMLMediaElement.HAVE_METADATA);
 		const event = { type: name, ...init } as Event;
 		const ls = this.listeners.get(name);
 		if (!ls) return;

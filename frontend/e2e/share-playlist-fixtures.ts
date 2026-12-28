@@ -65,10 +65,20 @@ async function rangeableAudio(route: Route, audio: Buffer): Promise<void> {
 	});
 }
 
-export async function mockPlaylist(page: Page, payload = playlistPayload()): Promise<void> {
+// The fixture take is 32 kbit/s throughout, so its repeated audio runs this long.
+export const audioSeconds = (audio: Buffer): number => audio.length / 4000;
+
+export async function mockPlaylist(
+	page: Page,
+	payload = playlistPayload(),
+	firstTake?: Buffer
+): Promise<void> {
 	await page.route(`**${PLAYLIST_API}`, (route) => route.fulfill({ json: payload }));
 	const audio = repeatedAudio();
 	await page.route(`**${PLAYLIST_API}/audio/*`, (route) => rangeableAudio(route, audio));
+	// Registered later, so it answers for the first song before the route above.
+	if (firstTake)
+		await page.route(`**${PLAYLIST_API}/audio/1.mp3`, (route) => rangeableAudio(route, firstTake));
 	await page.route(`**${PLAYLIST_API}/album-covers/*`, (route) => {
 		const number = Number(new URL(route.request().url()).pathname.split('/').at(-1));
 		return route.fulfill({
