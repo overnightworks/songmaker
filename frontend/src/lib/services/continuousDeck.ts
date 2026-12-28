@@ -92,7 +92,6 @@ export class ContinuousDeck<Take> {
 	private stepsInFlight = 0;
 	private brokenBy: Error | null = null;
 	private ending: Promise<void> | null = null;
-	private playableFrom = 0;
 	private readonly closing = new AbortController();
 	private requestInFlight: AbortController | null = null;
 	private wakeParkedDownload: (() => void) | null = null;
@@ -132,7 +131,7 @@ export class ContinuousDeck<Take> {
 	// Whether the entry's start is still buffered, so that a seek to its offset
 	// plays it from the beginning.
 	isPlayableFromStart(entry: Readonly<DeckEntry<Take>>): boolean {
-		return entry.start_offset >= this.playableFrom;
+		return entry.start_offset >= this.keptFrom();
 	}
 
 	/**
@@ -147,7 +146,7 @@ export class ContinuousDeck<Take> {
 	seekTo(seconds: number): void {
 		const { element, mediaSource } = this.ports;
 		if (mediaSource.readyState === 'open')
-			mediaSource.setLiveSeekableRange(this.playableFrom, Math.max(seconds, this.playableFrom));
+			mediaSource.setLiveSeekableRange(this.keptFrom(), Math.max(seconds, this.keptFrom()));
 		element.currentTime = seconds;
 	}
 
@@ -178,7 +177,7 @@ export class ContinuousDeck<Take> {
 		const place = this.pending.some((pending) => pending.entry === entry)
 			? wanted
 			: Math.min(wanted, entry.start_offset + entry.duration);
-		const keptFrom = keptFromOf(mediaSource.sourceBuffers[0]);
+		const keptFrom = this.keptFrom();
 		if (place < keptFrom) return null;
 		// The stream has no known length, so without the live seekable range the
 		// browser would stop the seek where the buffer ends.
@@ -229,6 +228,13 @@ export class ContinuousDeck<Take> {
 	retryDownload(): void {
 		this.requestInFlight?.abort(new Error('The player retried the download'));
 		this.wakeParkedDownload?.();
+	}
+
+	// The earliest second the buffer still holds, or will hold: audio it has
+	// freed, by the deck's removals or the browser's own, is never appended again.
+	private keptFrom(): number {
+		const { buffered, timestampOffset } = this.ports.mediaSource.sourceBuffers[0];
+		return buffered.length > 0 ? buffered.start(0) : timestampOffset;
 	}
 
 	// A failed step fails every later one: a take appended behind audio the
@@ -425,7 +431,6 @@ export class ContinuousDeck<Take> {
 		const buffered = buffer.buffered;
 		if (buffered.length === 0 || buffered.start(0) >= seconds) return false;
 		await this.update(buffer, () => buffer.remove(buffered.start(0), seconds));
-		this.playableFrom = seconds;
 		return true;
 	}
 
@@ -497,13 +502,6 @@ async function cancelFailureOf(response: Response): Promise<Error | undefined> {
 	} catch (error) {
 		return asError(error);
 	}
-}
-
-// The earliest second the buffer still holds, or will hold: audio it has freed,
-// by the deck's removals or the browser's own, is never appended again.
-function keptFromOf(buffer: SourceBuffer): number {
-	const { buffered } = buffer;
-	return buffered.length > 0 ? buffered.start(0) : buffer.timestampOffset;
 }
 
 function asError(error: unknown): Error {

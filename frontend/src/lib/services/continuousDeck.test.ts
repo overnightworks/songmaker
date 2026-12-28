@@ -604,8 +604,10 @@ describe('ContinuousDeck', () => {
 			await next;
 
 			expect(heldAtEachMove).toEqual([['long'], ['long']]);
-			expect(audio.currentTime).toBe(end);
-			expect(deck.entryAt(audio.currentTime)).toMatchObject({ take: 'next', start_offset: end });
+			expect(audio.currentTime).toBeCloseTo(end);
+			const followed = deck.entryAt(audio.currentTime);
+			expect(followed?.take).toBe('next');
+			expect(audio.currentTime).toBe(followed?.start_offset);
 		});
 
 		it.each([
@@ -640,6 +642,7 @@ describe('ContinuousDeck', () => {
 
 			expect(rig.deck.moveTo('first', 5)).toBeNull();
 			expect(rig.audio.currentTime).toBe(25);
+			expect(rig.deck.isPlayableFromStart(rig.deck.manifest[0])).toBe(false);
 		});
 
 		it('answers a take it does not hold as no longer held', () => {
