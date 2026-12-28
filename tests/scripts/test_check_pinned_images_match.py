@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import io
 import json
 import textwrap
 import urllib.error
+import urllib.request
+from collections import Counter
 from collections.abc import Callable
+from email.message import Message
+from functools import partial
+from http.client import IncompleteRead, RemoteDisconnected
 from pathlib import Path
 
 import check_pinned_images_match as checker
@@ -306,6 +312,82 @@ def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
     messages = capsys.readouterr().err.splitlines()
     assert len(messages) == len(checker.PLATFORM_MANIFESTS)
     assert all("name resolution failed" in message for message in messages)
+
+
+def _refusal(code: int, reason: str) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("https://example.invalid", code, reason, Message(), None)
+
+
+def _serve_platform(
+    monkeypatch: pytest.MonkeyPatch, failures: list[Exception], lasting: Exception | None = None
+) -> Counter[str]:
+    """Each file is refused with ``failures`` first, then served unless ``lasting`` refuses it.
+
+    Returns how often each file was asked for.
+    """
+    manifests = _platform_manifests(POSTGRES_PIN, REDIS_PIN)
+    asked: Counter[str] = Counter()
+
+    def urlopen(url: str, *, timeout: float) -> io.BytesIO:
+        path = url.split(checker.PLATFORM_RAW_LOCATION)[1]
+        asked[path] += 1
+        if asked[path] <= len(failures):
+            raise failures[asked[path] - 1]
+        if lasting is not None:
+            raise lasting
+        return io.BytesIO(manifests[path].encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return asked
+
+
+def _check_against_served_platform(directory: Path) -> int:
+    compose = _write_compose(directory, POSTGRES_PIN, REDIS_PIN)
+    workflow = _write_workflow(directory, POSTGRES_PIN, REDIS_PIN)
+    fetch = partial(checker.fetch_platform_manifest, backoff_base_seconds=0)
+    return _check(compose, workflow, fetch)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(_refusal(503, "Backend.max_conn reached"), id="503"),
+        pytest.param(_refusal(429, "Too Many Requests"), id="429"),
+        pytest.param(urllib.error.URLError("connection refused"), id="connect_error"),
+        pytest.param(TimeoutError("timed out"), id="read_timeout"),
+        pytest.param(RemoteDisconnected("closed without response"), id="disconnect"),
+        pytest.param(IncompleteRead(b"kind:"), id="cut_off_answer"),
+    ],
+)
+def test_platform_leg_passes_when_a_passing_failure_is_followed_by_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    _serve_platform(monkeypatch, [failure])
+
+    assert _check_against_served_platform(tmp_path) == 0
+
+
+def test_platform_leg_names_file_and_reason_when_the_refusal_lasts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = _serve_platform(monkeypatch, [], _refusal(503, "Backend.max_conn reached"))
+
+    assert _check_against_served_platform(tmp_path) == 1
+    assert capsys.readouterr().err.splitlines() == [
+        f"platform {path}: cannot fetch it (Backend.max_conn reached)"
+        for path in checker.PLATFORM_MANIFESTS.values()
+    ]
+    assert all(times > 1 for times in asked.values())
+
+
+def test_platform_leg_asks_once_for_a_file_that_is_not_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = _serve_platform(monkeypatch, [], _refusal(404, "Not Found"))
+
+    assert _check_against_served_platform(tmp_path) == 1
+    assert "cannot fetch it (Not Found)" in capsys.readouterr().err
+    assert asked == Counter(checker.PLATFORM_MANIFESTS.values())
 
 
 def test_repository_pins_match() -> None:
