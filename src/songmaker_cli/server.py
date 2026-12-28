@@ -99,7 +99,6 @@ from songmaker_cli.request_policies import (
     MEDIA_PATH_PREFIX,
     SHARED_PATH_PREFIX,
     SIGN_IN_PATHS,
-    STATIC_ASSET_PREFIX,
     build_body_size_policy,
     build_csrf_origin_policy,
     build_rate_limit_policy,
@@ -395,7 +394,7 @@ def create_app(
         if request.url.path.startswith((API_PATH_PREFIX, MEDIA_PATH_PREFIX)):
             return not_found_response(request, exc)
         if (
-            not request.url.path.startswith((STATIC_ASSET_PREFIX, SHARED_PATH_PREFIX))
+            not request.url.path.startswith(SHARED_PATH_PREFIX)
             and request.url.path not in ROOT_STATIC_PATHS
             and page_shell is not None
         ):

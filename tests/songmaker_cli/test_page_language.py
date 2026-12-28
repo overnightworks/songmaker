@@ -158,20 +158,27 @@ def test_the_frontends_page_template_takes_the_servers_language(
 def test_a_failed_sign_in_shows_the_shell_in_the_resolved_language(
     oidc_world: World,
 ) -> None:
-    german = {"Accept-Language": "de"}
-
-    response = oidc_world.client.get("/auth/callback", headers=german, follow_redirects=False)
-    repeated = oidc_world.client.get(
-        "/auth/callback",
-        headers=german | {"If-None-Match": response.headers["etag"]},
-        follow_redirects=False,
+    response = oidc_world.client.get(
+        "/auth/callback", headers={"Accept-Language": "de"}, follow_redirects=False,
     )
 
-    assert (response.status_code, repeated.status_code) == (403, 403)
-    assert _lang_of(repeated.text) == "de"
+    assert response.status_code == 403
+    assert _lang_of(response.text) == "de"
     assert "accept-language" in response.headers["vary"].lower()
     # The sign-in policy's `no-store` replaces the shell's own `no-cache` on this path.
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_a_failed_sign_in_is_never_answered_as_unchanged(oidc_world: World) -> None:
+    refused = oidc_world.client.get("/auth/callback", follow_redirects=False)
+
+    repeated = oidc_world.client.get(
+        "/auth/callback",
+        headers={"If-None-Match": refused.headers["etag"]},
+        follow_redirects=False,
+    )
+
+    assert repeated.status_code == 403
 
 
 @pytest.mark.parametrize(
