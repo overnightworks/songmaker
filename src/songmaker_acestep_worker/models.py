@@ -200,6 +200,11 @@ class TrainLoraRequest(BaseModel):
     @model_validator(mode="after")
     def _require_one_handoff(self) -> TrainLoraRequest:
         paths = (self.dataset_dir, self.output_dir)
+        if not self.samples and paths == (None, None):
+            raise ValueError(
+                "A training names no samples: send uploaded samples,"
+                " or a dataset_dir with an output_dir",
+            )
         names_one_form = paths == (None, None) if self.samples else None not in paths
         if not names_one_form:
             raise ValueError(

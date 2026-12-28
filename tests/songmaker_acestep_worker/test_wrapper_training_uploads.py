@@ -317,6 +317,19 @@ def test_a_malformed_training_request_is_refused_before_any_task(
     assert asyncio.run(scenario()) == (422, 0)
 
 
+def test_a_training_request_naming_nothing_is_refused_for_naming_no_samples(
+    uploading_worker: Callable[[], Any],
+) -> None:
+    async def scenario() -> str:
+        async with uploading_worker() as worker:
+            response = await worker.train(
+                await worker.reserve_hold(), dataset_dir=None, output_dir=None,
+            )
+            return response.json()["detail"][0]["msg"]
+
+    assert "names no samples" in asyncio.run(scenario())
+
+
 def test_the_path_based_training_still_hands_its_adapter_to_the_shared_directory(
     uploading_worker: Callable[[], Any],
 ) -> None:
