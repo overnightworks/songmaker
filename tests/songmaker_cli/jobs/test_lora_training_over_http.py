@@ -423,6 +423,34 @@ def test_a_fetch_that_fails_keeps_the_earlier_voice(
     asyncio.run(proof())
 
 
+@pytest.mark.parametrize("appears", ["before-the-training", "while-the-worker-trains"])
+def test_a_training_folder_an_earlier_run_left_is_removed(on_a_worker, appears: str) -> None:
+    async def proof() -> None:
+        async with on_a_worker() as training:
+            temporary = training.voice_dir / USER_LORA_TRAINING_TMP_DIRNAME
+            there_at_the_submit = []
+
+            def leave() -> None:
+                temporary.mkdir()
+                (temporary / "left-behind").write_bytes(b"left")
+
+            async def at_the_submit() -> None:
+                there_at_the_submit.append(temporary.exists())
+                if appears == "while-the-worker-trains":
+                    leave()
+
+            training.worker.answers["submit"] = _first(at_the_submit)
+            if appears == "before-the-training":
+                leave()
+
+            await training.train()
+
+            assert there_at_the_submit == [False]
+            training.assert_it_landed()
+
+    asyncio.run(proof())
+
+
 def test_music_gives_up_a_fetch_before_the_worker_drops_the_result() -> None:
     assert lora_training.ADAPTER_FETCH_TOTAL_SECONDS < task_store.TERMINAL_RETENTION_SECONDS
 
