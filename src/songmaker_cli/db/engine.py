@@ -125,7 +125,7 @@ def _script_head() -> str:
 def _stored_revision(url: URL | str) -> str | None:
     from alembic.runtime.migration import MigrationContext
 
-    engine = create_engine(url)
+    engine = create_startup_engine(url)
     try:
         with engine.connect() as connection:
             return MigrationContext.configure(connection).get_current_revision()
