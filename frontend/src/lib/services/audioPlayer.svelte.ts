@@ -300,7 +300,7 @@ class AudioPlayer {
 			this.loadFromUrl(info, url, opts);
 			return;
 		}
-		this.startTake(info, url, opts, (el) => this.attachDeck(el, info, url));
+		this.startOnAFreshDeck(info, url, opts);
 	}
 
 	// Readies the take a later load() is expected to ask for: on the continuous
@@ -432,6 +432,10 @@ class AudioPlayer {
 		this.scheduleStallRecovery();
 	}
 
+	private startOnAFreshDeck(info: PlaybackInfo, url: string, opts: LoadOptions): void {
+		this.startTake(info, url, opts, (el) => this.attachDeck(el, info, url));
+	}
+
 	private attachDeck(el: HTMLAudioElement, info: PlaybackInfo, url: string): void {
 		this.pauseRequestedByApp = false;
 		const session: DeckSession = {
@@ -458,7 +462,10 @@ class AudioPlayer {
 	}
 
 	private handToDeck(session: DeckSession, appended: Promise<void>): void {
-		appended.catch((error: unknown) => this.deckFailed(session, error));
+		appended.then(
+			() => this.endDeckWhereTheTakeRanOut(session),
+			(error: unknown) => this.deckFailed(session, error)
+		);
 	}
 
 	// A load the deck can play on into is a seek: the element keeps its one
@@ -478,10 +485,9 @@ class AudioPlayer {
 		const startAt = opts.startAt ?? 0;
 		const playsOnWhereItIs = entry === session.playing && startAt === this.currentTime;
 		session.playing = entry;
-		if (!playsOnWhereItIs) session.deck.seekTo(entry.start_offset + startAt);
+		// The deck holds the take from its start, so the place is never freed.
+		if (!playsOnWhereItIs) this.movePlayhead(el, entry.take, startAt);
 		this.currentUrl = url;
-		this.currentTime = startAt;
-		this.lastObservedTime = startAt;
 		this.duration = takeDuration(entry);
 		this.setCurrent(entry.take);
 		const autoplay = opts.autoplay ?? true;
@@ -517,10 +523,35 @@ class AudioPlayer {
 	// while the queue names a next take is buffering, which recovery rides out
 	// until that take is appended.
 	private endDeckAtItsLastTake(session: DeckSession, el: HTMLAudioElement): boolean {
-		if (session.deck.appending || this.queueNamesATakeAfter(session.playing) || !ranOutOfAudio(el))
-			return false;
+		if (!this.ranOutInTheLastTake(session, el)) return false;
 		session.deck.endStream().catch((error: unknown) => this.deckFailed(session, error));
 		return true;
+	}
+
+	private ranOutInTheLastTake(session: DeckSession, el: HTMLAudioElement): boolean {
+		return (
+			!session.deck.appending && !this.queueNamesATakeAfter(session.playing) && ranOutOfAudio(el)
+		);
+	}
+
+	// A take that arrived whole can end before the place a jump wants. The deck
+	// then stands the playhead at its end, when the take's last bytes arrive or
+	// when the element first knows a take already whole. An element already
+	// playing sends no second waiting: its listener has reached the queue's
+	// end. One that never started is started for a listener who asks for sound,
+	// so that its waiting ends the queue: a stream ended before that would
+	// answer with a canplay, and the play that follows it takes the take from
+	// its start. Without that ask the take stands ready, and Play reaches the
+	// element.
+	private endDeckWhereTheTakeRanOut(session: DeckSession): void {
+		const el = this.audio;
+		if (session !== this.deckSession || !el || !this.ranOutInTheLastTake(session, el)) return;
+		if (!this.asksForSound(el)) {
+			if (this.status === 'loading') this.status = 'ready';
+		} else if (el.paused) {
+			if (this.gaveUpOnStall) this.failure = null;
+			this.playTheAskedForSound(el);
+		} else this.endDeckAtItsLastTake(session, el);
 	}
 
 	private queueNamesATakeAfter(entry: Readonly<DeckEntry<PlaybackInfo>> | null): boolean {
@@ -561,8 +592,12 @@ class AudioPlayer {
 		this.loadFromUrl(info, info.audioUrl, {
 			restart: true,
 			startAt: this.currentTime,
-			autoplay: this.autoplayPending || !el.paused
+			autoplay: this.asksForSound(el)
 		});
+	}
+
+	private asksForSound(el: HTMLAudioElement): boolean {
+		return this.autoplayPending || !el.paused;
 	}
 
 	// Never waits for canplay: a deck with future data has already passed it,
@@ -684,31 +719,41 @@ class AudioPlayer {
 	}
 
 	seek(seconds: number): void {
-		if (!this.audio || this.duration <= 0) return;
-		if (this.pendingRecoverySeek !== null) {
-			this.startLoadingTakeAt(Math.max(0, Math.min(seconds, this.duration)));
+		const el = this.audio;
+		const take = this.current;
+		if (!el || !take || this.duration <= 0) return;
+		const wanted = Math.max(0, Math.min(seconds, this.duration));
+		if (this.pendingRecoverySeek !== null || el.readyState < HTMLMediaElement.HAVE_METADATA) {
+			this.startLoadingTakeAt(wanted);
 			return;
 		}
-		const entry = this.deckSession?.playing;
-		const reachable = entry ? Math.min(this.duration, entry.duration) : this.duration;
-		const target = (entry?.start_offset ?? 0) + Math.max(0, Math.min(seconds, reachable));
-		if (this.deckSession) this.deckSession.deck.scrubTo(target);
-		else this.audio.currentTime = target;
+		if (this.movePlayhead(el, take, wanted)) return;
+		this.startOnAFreshDeck(take, take.audioUrl, {
+			startAt: wanted,
+			autoplay: this.asksForSound(el)
+		});
 	}
 
-	// A take still waiting for the place it starts at is moved there, not its
-	// element: the element would take a seek before its data arrives and then
-	// drop it (#1330).
+	// A take still waiting for the place it starts at, or whose element does not
+	// know it yet, starts at the new place: the element would take a seek before
+	// its data arrives and then drop it (#1330).
 	private startLoadingTakeAt(seconds: number): void {
 		this.pendingRecoverySeek = seconds;
 		this.currentTime = seconds;
 	}
 
-	// On the continuous deck the deck moves the playhead, so that a restore past
-	// what has arrived waits there instead of stopping where the buffer ends.
-	private seekElement(el: HTMLAudioElement, seconds: number): void {
-		if (this.deckSession) this.deckSession.deck.seekTo(seconds);
+	// The one way the playhead moves within a take. On the continuous deck the
+	// deck decides where it lands, waiting there for audio still on its way;
+	// false is a place it has freed. The new place counts as observed, so that a
+	// changed position alone is never taken for playback.
+	private movePlayhead(el: HTMLAudioElement, take: PlaybackInfo | null, seconds: number): boolean {
+		let standsAt: number | null = seconds;
+		if (this.deckSession && take) standsAt = this.deckSession.deck.moveTo(take, seconds);
 		else el.currentTime = seconds;
+		if (standsAt === null) return false;
+		this.currentTime = standsAt;
+		this.lastObservedTime = standsAt;
+		return true;
 	}
 
 	// Resets playback state (pause, drop the current take) but keeps the underlying <audio> element and its listeners —
@@ -1208,18 +1253,19 @@ class AudioPlayer {
 
 	private applyPendingRecoverySeek(el: HTMLAudioElement): void {
 		if (this.pendingRecoverySeek === null) return;
-		const seekTime =
-			this.duration > 0
-				? Math.min(this.pendingRecoverySeek, this.duration)
-				: this.pendingRecoverySeek;
+		// On the deck a take without a stored length shows only what has arrived,
+		// which the place kept for it must not be cut to.
+		const length = this.deckSession ? this.current?.generation.audio_duration_sec : this.duration;
+		const seekTime = length ? Math.min(this.pendingRecoverySeek, length) : this.pendingRecoverySeek;
 		try {
-			this.seekElement(el, seekTime);
-			this.currentTime = seekTime;
-			this.lastObservedTime = seekTime;
+			// A place is kept only for a fresh source, which has freed nothing yet.
+			this.movePlayhead(el, this.current, seekTime);
 			this.pendingRecoverySeek = null;
 		} catch {
 			// Some browsers reject early seeks until more metadata is available.
+			return;
 		}
+		if (this.deckSession) this.endDeckWhereTheTakeRanOut(this.deckSession);
 	}
 
 	private async probeUrl(url: string): Promise<ProbeAnswer> {
