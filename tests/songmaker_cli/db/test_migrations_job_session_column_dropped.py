@@ -73,13 +73,15 @@ def test_a_held_value_stops_the_step_with_the_count_of_its_rows_and_changes_noth
             "VALUES (:id, 'cover', 'queued', 0, :held, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             id=job_id, held=held,
         )
-    before = (schema_of(engine, "jobs"), stored_rows(engine, "jobs"))
+    schema_before = schema_of(engine, "jobs")
+    rows_before = stored_rows(engine, "jobs")
 
     with pytest.raises(RuntimeError, match=r"^2 job\(s\)") as refusal:
         command.upgrade(config, REVISION)
 
     assert value not in str(refusal.value)
-    assert (schema_of(engine, "jobs"), stored_rows(engine, "jobs")) == before
+    assert schema_of(engine, "jobs") == schema_before
+    assert stored_rows(engine, "jobs") == rows_before
     assert revision_of(engine) == PREVIOUS_REVISION
 
 
