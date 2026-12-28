@@ -11,6 +11,8 @@ import threading
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 
+from sqlalchemy.engine import URL
+
 LOOPBACK = "127.0.0.1"
 CHUNK_BYTES = 65536
 ACCEPT_POLL_SECONDS = 0.2
@@ -152,3 +154,10 @@ def running[Proxy: TcpProxy](proxy: Proxy) -> Iterator[Proxy]:
         yield proxy
     finally:
         proxy.close()
+
+
+@contextmanager
+def proxied_database(url: URL) -> Iterator[tuple[TcpProxy, URL]]:
+    """A running proxy in front of the server ``url`` names, and ``url`` through it."""
+    with running(TcpProxy((url.host, url.port))) as proxy:
+        yield proxy, url.set(host=LOOPBACK, port=proxy.port)

@@ -5,8 +5,7 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
-from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -15,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 from support.alembic_process import ALEMBIC, alembic_upgrade
 from support.postgres_lock_harness import wait_until_blocked_behind
-from support.tcp_proxy import LOOPBACK, TcpProxy, running
+from support.tcp_proxy import LOOPBACK, proxied_database
 
 from songmaker_cli.constants import STORE_STARTUP_CONNECT_TIMEOUT_SECONDS
 from songmaker_cli.db.engine import MIGRATION_LOCK_ID, require_database_at_head
@@ -24,6 +23,8 @@ pytestmark = pytest.mark.integration
 
 # Far above what an upgrade needs and far below the driver's own connect limit of 130 s.
 PROCESS_TIMEOUT_SECONDS = 60
+WAIT_STARTED_LINE = "INFO  [songmaker_cli.db.engine] database_wait.started"
+DATABASE_ANSWERED_LINE = "INFO  [songmaker_cli.db.engine] database.answered"
 # What the migration needs none of.
 SETTINGS_VARIABLES = (
     "POSTGRES_PASSWORD", "REDIS_URL", "SESSION_SECRET", "SONGMAKER_INTERNAL_TOKEN",
@@ -50,26 +51,25 @@ def _exit_of(process: subprocess.Popen[str]) -> tuple[int, str]:
     return process.returncode, output
 
 
-@contextmanager
-def _proxied(url: URL) -> Iterator[tuple[TcpProxy, URL]]:
-    with running(TcpProxy((url.host, url.port))) as proxy:
-        yield proxy, url.set(host=LOOPBACK, port=proxy.port)
-
-
-def test_a_first_connection_without_an_answer_is_tried_again(empty_postgresql_url: URL) -> None:
-    with _proxied(empty_postgresql_url) as (proxy, url):
+def test_a_first_connection_without_an_answer_is_tried_again_and_the_wait_is_logged(
+    empty_postgresql_url: URL,
+) -> None:
+    with proxied_database(empty_postgresql_url) as (proxy, url):
         proxy.leave_unanswered(1)
         with _alembic_upgrade(url) as process:
             status, errors = _exit_of(process)
 
     assert status == 0, errors
+    # Whole lines: the wait carries neither the address nor the password of the database.
+    wait_lines = [line for line in errors.splitlines() if "songmaker_cli.db.engine]" in line]
+    assert wait_lines == [WAIT_STARTED_LINE, DATABASE_ANSWERED_LINE]
     require_database_at_head(empty_postgresql_url)
 
 
 def test_the_migrations_own_connection_without_an_answer_ends_the_process(
     empty_postgresql_url: URL,
 ) -> None:
-    with _proxied(empty_postgresql_url) as (proxy, url):
+    with proxied_database(empty_postgresql_url) as (proxy, url):
         proxy.leave_unanswered(2)
         with _alembic_upgrade(url) as process:
             status, errors = _exit_of(process)
@@ -90,6 +90,8 @@ def test_a_database_that_never_answers_ends_the_process_after_the_bound(
 
     assert status != 0
     assert "connection timeout expired" in errors
+    assert WAIT_STARTED_LINE in errors
+    assert DATABASE_ANSWERED_LINE not in errors
 
 
 def test_the_wait_for_the_migration_lock_has_no_limit(empty_postgresql_url: URL) -> None:
