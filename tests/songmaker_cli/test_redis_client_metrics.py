@@ -10,9 +10,9 @@ import fakeredis
 import pytest
 from support.redis_proxy import redis_proxy
 from support.web_app import (
-    BUILT_SHELL,
     make_app_context,
     web_client,
+    write_web_build,
 )
 
 from songmaker_cli.app_context import AppContext
@@ -101,9 +101,7 @@ def _make_server_project(tmp_path: Path):
     data_dir.mkdir(parents=True)
     project_root = tmp_path
     (project_root / "pyproject.toml").write_text("[project]\nname = 'test'\n")
-    sk_dir = project_root / "frontend" / "build"
-    sk_dir.mkdir(parents=True)
-    (sk_dir / "index.html").write_text(BUILT_SHELL)
+    write_web_build(project_root)
     return audio_dir, data_dir, project_root
 
 

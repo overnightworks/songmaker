@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -17,7 +18,7 @@ from songmaker_cli.constants import NO_ACCESS_PATH
 from songmaker_cli.page_language import request_language
 from songmaker_cli.words import text
 
-SIGN_IN_FAILED_STATUS: int = 403
+SIGN_IN_FAILED_STATUS: Final = HTTPStatus.FORBIDDEN
 # The answer of a checkout without a built page; a machine reads it, no person.
 SIGN_IN_FAILED_DETAIL: Final[str] = "Login failed"
 
@@ -29,7 +30,7 @@ def _refuse_sign_in(request: Request, refusal: SignInRefusal) -> Response:
         return RedirectResponse(NO_ACCESS_PATH, status_code=303)
     shell = request.app.state.page_shell
     if shell is not None:
-        return shell.answer(request, status_code=SIGN_IN_FAILED_STATUS)
+        return shell.page(request, status_code=SIGN_IN_FAILED_STATUS)
     return JSONResponse({"detail": SIGN_IN_FAILED_DETAIL}, status_code=SIGN_IN_FAILED_STATUS)
 
 

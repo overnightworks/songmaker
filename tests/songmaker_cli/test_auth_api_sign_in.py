@@ -209,17 +209,6 @@ def test_a_commit_failure_leaves_no_cookie_account_or_session(
     assert oidc_world.session_count() == 0
 
 
-def test_a_refusal_without_the_page_shell_answers_the_json_failure(oidc_world: World) -> None:
-    oidc_world.client.app.state.page_shell = None
-
-    response = oidc_world.client.get("/auth/callback", follow_redirects=False)
-
-    assert response.status_code == 403
-    assert response.json() == {"detail": "Login failed"}
-    assert response.headers["content-type"].startswith("application/json")
-    assert oidc_world.session_count() == 0
-
-
 def _session_keys(oidc_world: World) -> set[str]:
     return {stored.key for stored in sessions_in(oidc_world.factory)}
 

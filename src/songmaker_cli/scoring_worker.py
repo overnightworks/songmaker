@@ -14,18 +14,15 @@ import logging
 from pathlib import Path
 
 from songmaker_cli.constants import SCORING_SERVICE_NAME
-from songmaker_cli.job_payloads import ScorePayload
-from songmaker_cli.job_queue import ClaimedJob, JobQueue
-from songmaker_cli.job_types import JobFunction, WorkerLivenessSignal
+from songmaker_cli.job_payloads import JobPayload, ScorePayload
+from songmaker_cli.job_queue import JobQueue
+from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.jobs import run_scoring_job
 from songmaker_cli.scoring.subprocess_runner import ScorerProcess, set_scorer_process
-from songmaker_cli.words import message
-from songmaker_cli.worker_base import WorkerBase, logged_job
+from songmaker_cli.worker_base import WorkerBase
 from songmaker_cli.worker_liveness import WorkerReadinessSettings
 
 log = logging.getLogger(__name__)
-
-TIMEOUT_ERROR_TYPE = "timeout"
 
 
 class ScoringWorker(WorkerBase):
@@ -41,27 +38,13 @@ class ScoringWorker(WorkerBase):
         super().__init__(settings, readiness_file=readiness_file)
         self._places = asyncio.Semaphore(self._settings.scoring_max_jobs)
         self._scorer = ScorerProcess() if scorer is None else scorer
-        self._run_logged = logged_job(
-            JobFunction.SCORE, self._run_payload, status_of=self.job_status,
-        )
 
-    async def run_claimed(self, claimed: ClaimedJob) -> None:
-        """Run the claimed row within the job time limit.
+    async def run_job(self, job_id: str, payload: JobPayload | None) -> None:
+        """Score the take the row names.
 
-        The scorer thread of a job cut at the limit cannot be cancelled; its late result
-        writes nothing, because the row has ended.
+        The scorer thread of a cut job cannot be cancelled; once its row has ended, its late
+        result writes nothing.
         """
-        try:
-            async with asyncio.timeout(self._settings.worker_job_timeout):
-                await self._run_logged(claimed.job_id, claimed.payload)
-        except TimeoutError:
-            log.error("scoring_job.timed_out", extra={"job_id": claimed.job_id})
-            await asyncio.to_thread(
-                self.fail_job, claimed.job_id, message["jobFailure.tookTooLong"](),
-                TIMEOUT_ERROR_TYPE,
-            )
-
-    async def _run_payload(self, job_id: str, payload) -> None:
         if not isinstance(payload, ScorePayload):
             await asyncio.to_thread(self.fail_job_without_payload, job_id)
             return

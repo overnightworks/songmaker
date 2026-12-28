@@ -432,6 +432,9 @@ class JobVerdict:
 JOB_ERROR_SERVER_RESTARTED: Final = JobVerdict(
     error_message=message["jobFailure.serverRestarted"](), error_type="server_restart",
 )
+JOB_ERROR_TOOK_TOO_LONG: Final = JobVerdict(
+    error_message=message["jobFailure.tookTooLong"](), error_type="timeout",
+)
 
 
 def queue_wait_start(session: Session, job: Job) -> datetime | None:

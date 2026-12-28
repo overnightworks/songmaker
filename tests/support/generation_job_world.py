@@ -217,10 +217,12 @@ def saved_takes(factory: sessionmaker[Session]) -> list[Generation]:
         return session.query(Generation).filter_by(song_id="s1").all()
 
 
-def job_outcome(factory: sessionmaker[Session]) -> tuple[str, Message | None, str | None]:
-    """The seeded generate job's status and failure pair."""
+def job_outcome(
+    factory: sessionmaker[Session], job_id: str = "j1",
+) -> tuple[str, Message | None, str | None]:
+    """A job's status and failure pair, the seeded generate job's unless ``job_id`` names one."""
     with factory() as session:
-        job = get_job(session, "j1")
+        job = get_job(session, job_id)
         return job.status, job.error_message, job.error_type
 
 

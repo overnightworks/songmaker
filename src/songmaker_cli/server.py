@@ -22,10 +22,10 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, Response
 from logline import configure, set_route
 from starlette.middleware import Middleware
+from webauth.page_shell import PageShell
 from webauth.ports import WallClock
 from webauth.web_auth import (
     IssuerCalls,
@@ -63,7 +63,6 @@ from songmaker_cli.constants import (
 )
 from songmaker_cli.conversation_api import end_running_chat_turns
 from songmaker_cli.cover_runner import cover_runner_loop, reconcile_reaped_cover_jobs
-from songmaker_cli.health_api import compute_script_hashes
 from songmaker_cli.health_types import BackgroundLoopName, BackgroundLoopRegistry
 from songmaker_cli.lifecycle import (
     cleanup_expired_resource_events,
@@ -88,7 +87,7 @@ from songmaker_cli.oidc_client import (
     build_bearer_gate,
     build_oidc_client_config,
 )
-from songmaker_cli.page_language import APP_LANGUAGES, PageShell
+from songmaker_cli.page_language import APP_LANGUAGES, request_language
 from songmaker_cli.refusals import (
     Refusal,
     install_refusal_handler,
@@ -100,7 +99,6 @@ from songmaker_cli.request_policies import (
     MEDIA_PATH_PREFIX,
     SHARED_PATH_PREFIX,
     SIGN_IN_PATHS,
-    STATIC_ASSET_PREFIX,
     build_body_size_policy,
     build_csrf_origin_policy,
     build_rate_limit_policy,
@@ -317,6 +315,16 @@ def build_web_auth(
     )
 
 
+def _load_page_shell(build: Path) -> PageShell | None:
+    """The built pages, or `None` without a build; a build webauth cannot serve stops the start."""
+    if not (build / "index.html").exists():
+        return None
+    # No choice of theme is written: the page's own script applies the one this browser stores.
+    return PageShell.load(
+        build, APP_LANGUAGES, language_of=request_language, theme_of=lambda _request: None,
+    )
+
+
 def _report_the_full_route(request: Request) -> None:
     """Give the request line the route's template with the prefixes of the routers it sits in.
 
@@ -354,7 +362,9 @@ def create_app(
 
     settings = get_settings()
     realm = app.state.realm = RealmSettings()
-    script_hashes = compute_script_hashes(project_root / "frontend" / "build" / "index.html")
+    sveltekit_dir = project_root / "frontend" / "build"
+    page_shell = app.state.page_shell = _load_page_shell(sveltekit_dir)
+    script_hashes = () if page_shell is None else page_shell.script_hashes
     auth = build_web_auth(ctx, settings, realm, script_hashes, issuer_calls, wall_clock)
     app.state.web_auth = auth
     app.state.http_metrics = RedisHttpMetrics(ctx.redis)
@@ -371,30 +381,24 @@ def create_app(
     )
 
     _install_error_handlers(app)
-    sveltekit_dir = project_root / "frontend" / "build"
-    sveltekit_app_dir = sveltekit_dir / "_app"
-
-    if sveltekit_app_dir.exists():
-        app.mount("/_app", StaticFiles(directory=str(sveltekit_app_dir)), name="sveltekit-app")
-
+    if page_shell is not None:
+        app.router.routes.append(page_shell.asset_mount)
     _install_root_static_files(app, sveltekit_dir)
-    page_shell = PageShell.read(sveltekit_dir / "index.html")
-    app.state.page_shell = page_shell
 
     # The security-critical middleware order is the composition call's (`build_web_auth`): the
     # install after the last route places webauth's stack between the two slots.
     auth.install(app, bearer=build_bearer_gate(settings, mcp_resource), people=None)
 
     @app.exception_handler(404)
-    def spa_fallback(request: Request, exc: HTTPException) -> HTMLResponse | JSONResponse:
+    def spa_fallback(request: Request, exc: HTTPException) -> Response:
         if request.url.path.startswith((API_PATH_PREFIX, MEDIA_PATH_PREFIX)):
             return not_found_response(request, exc)
         if (
-            not request.url.path.startswith((STATIC_ASSET_PREFIX, SHARED_PATH_PREFIX))
+            not request.url.path.startswith(SHARED_PATH_PREFIX)
             and request.url.path not in ROOT_STATIC_PATHS
             and page_shell is not None
         ):
-            return page_shell.answer(request)
+            return page_shell.page(request)
         return JSONResponse({"detail": HTTP_NOT_FOUND}, status_code=404)
 
     return app

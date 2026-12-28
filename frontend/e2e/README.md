@@ -223,12 +223,14 @@ the same window. What the rate limiter actually counts is measured from
 `docker compose logs songmaker-web`'s request lines (one `request.ended` line per
 request, carrying its route template, client address and time), grouped by client
 address and filtered to the API class by the same rate-limit policy the server uses
-(`scripts/e2e_rate_window.py`). A request no route answered (a page document, a static
-file, a 404) has no template and is not counted, so the printed peak can sit below what
-the limiter counted. The E2E workflow's "Busiest API and sign-in rate-limit
-windows" step prints that busiest 60-second API window after every Playwright run
-(in CI once per shard job, locally once for both projects), counting setup, cleanup, retries and browser traffic, so the figure cannot go
-stale. The CI stack's `IP_RATE_LIMIT: "8000"` override
+(`scripts/e2e_rate_window.py`). A build asset's line names the asset mount `/_app`, never
+the file, and is not counted, as the policy exempts those files. A request no route
+answered (a page document, an unknown address) has no template and is not counted, so the
+printed peak can sit below what the limiter counted. The E2E workflow's "Busiest API and
+sign-in rate-limit windows" step prints that busiest 60-second API window after every
+Playwright run (in CI once per shard job, locally once for both projects), counting setup,
+cleanup, retries and browser traffic, so the figure cannot go stale. The CI stack's
+`IP_RATE_LIMIT: "8000"` override
 (`docker/docker-compose.test.yml`) is kept at least three times above that
 peak, with room for one CI retry landing inside the same window (#1555). The
 same step prints the busiest sign-in window, measured over its own 600-second

@@ -38,6 +38,7 @@ from redis.asyncio import Redis as AsyncRedis
 from support.cowriter_gateway import agent_config
 from support.object_store import configured_bucket
 from support.realm import REALM_ENVIRONMENT
+from support.web_app import write_web_build
 from tandem import Leases
 from tandem.testing import settle_epoch
 
@@ -46,7 +47,6 @@ from songmaker_cli.constants import REDIS_KEY_PREFIX
 from songmaker_cli.cron_schedule import Cron
 from songmaker_cli.db.models import Job
 from songmaker_cli.job_types import WorkerLivenessSignal
-from songmaker_cli.page_language import LANGUAGE_PLACEHOLDER
 from songmaker_cli.settings import Settings
 from songmaker_cli.worker_liveness import (
     WorkerReadinessSettings,
@@ -230,10 +230,7 @@ class WebProcesses:
         directory = self._process_directory(name)
         directory.mkdir()
         (directory / "pyproject.toml").write_text("[project]\nname = 'test'\n", encoding="utf-8")
-        (directory / "frontend" / "build").mkdir(parents=True)
-        (directory / "frontend" / "build" / "index.html").write_text(
-            f'<html lang="{LANGUAGE_PLACEHOLDER}"></html>', encoding="utf-8",
-        )
+        write_web_build(directory)
         log_path = directory / "server.log"
         log = log_path.open("wb")
         process = subprocess.Popen(
