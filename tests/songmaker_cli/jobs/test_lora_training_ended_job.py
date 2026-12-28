@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -75,14 +74,14 @@ def _a_training_run(seeded, pg_factory, target_mode: str = "turbo"):
 @pytest.mark.parametrize(
     "trainer_ending",
     [
-        "recreates-its-output",
-        "recreates-its-output-with-another-mode",
+        "reports-a-result",
+        "reports-a-result-of-another-mode",
         "reports-an-error",
         "cancelled",
     ],
 )
 def test_a_training_whose_job_ended_while_it_ran_lands_nothing(
-    seeded, pg_factory, tmp_path, has_previous_adapter, status_the_owner_pass_leaves,
+    seeded, pg_factory, has_previous_adapter, status_the_owner_pass_leaves,
     trainer_ending,
 ) -> None:
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
@@ -101,13 +100,11 @@ def test_a_training_whose_job_ended_while_it_ran_lands_nothing(
             return
         if trainer_ending == "cancelled":
             raise asyncio.CancelledError
-        mode = "sft" if trainer_ending == "recreates-its-output-with-another-mode" else "turbo"
-        yield ("done", {"result": {"mode": mode, "adapter_dir": "", "num_samples": 3}})
+        mode = "sft" if trainer_ending == "reports-a-result-of-another-mode" else "turbo"
+        yield ("done", {"result": {"mode": mode, "num_samples": 3}})
 
-    recreates_its_output = trainer_ending.startswith("recreates-its-output")
-    trainer_output = temporary_dir if recreates_its_output else tmp_path / "stand-in"
     training = _a_training_run(seeded, pg_factory)
-    with patch_worker_calls(str(trainer_output), events=trainer_that_outlives_its_job):
+    with patch_worker_calls(events=trainer_that_outlives_its_job):
         if trainer_ending == "cancelled":
             with pytest.raises(asyncio.CancelledError):
                 asyncio.run(training)
@@ -131,7 +128,6 @@ def test_a_training_whose_job_ended_while_it_ran_lands_nothing(
 def test_a_failed_adapter_replacement_marks_nothing_once_the_row_ended(
     seeded, pg_factory, monkeypatch,
 ) -> None:
-    lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
     give_the_voice_an_adapter(pg_factory, seeded, model_mode=MODEL_DEFAULT_MODE)
     left_by_the_owner_pass = None
     original_wording = lora_training.sanitize_training_error
@@ -145,7 +141,7 @@ def test_a_failed_adapter_replacement_marks_nothing_once_the_row_ended(
     monkeypatch.setattr(
         lora_training, "sanitize_training_error", end_the_row_before_the_failure_is_written,
     )
-    with patch_worker_calls(str(lora_root / USER_LORA_TRAINING_TMP_DIRNAME)):
+    with patch_worker_calls():
         asyncio.run(_a_training_run(seeded, pg_factory, target_mode="sft"))
 
     with pg_factory() as session:
@@ -153,21 +149,21 @@ def test_a_failed_adapter_replacement_marks_nothing_once_the_row_ended(
         assert _voice_and_audits(session, seeded["lora_id"]) == left_by_the_owner_pass
 
 
-def test_a_training_whose_row_ended_while_its_dataset_was_built_marks_nothing(
+def test_a_training_whose_row_ended_while_its_recordings_went_up_marks_nothing(
     seeded, pg_factory, monkeypatch,
 ) -> None:
     left_by_the_owner_pass = None
-    original_symlink = lora_training.os.symlink
+    upload = lora_training.upload_samples
 
-    def end_the_row_while_the_dataset_is_built(source, destination, *args, **kwargs) -> None:
+    async def end_the_row_while_the_recordings_go_up(*args, **kwargs):
         nonlocal left_by_the_owner_pass
-        if left_by_the_owner_pass is None:
-            left_by_the_owner_pass = _fail_the_job_through_the_owner_pass(pg_factory, seeded)
-            Path(destination).parent.mkdir(exist_ok=True)
-        original_symlink(source, destination, *args, **kwargs)
+        left_by_the_owner_pass = await asyncio.to_thread(
+            _fail_the_job_through_the_owner_pass, pg_factory, seeded,
+        )
+        return await upload(*args, **kwargs)
 
-    monkeypatch.setattr(lora_training.os, "symlink", end_the_row_while_the_dataset_is_built)
-    with patch_worker_calls("unused"):
+    monkeypatch.setattr(lora_training, "upload_samples", end_the_row_while_the_recordings_go_up)
+    with patch_worker_calls():
         asyncio.run(_a_training_run(seeded, pg_factory))
 
     with pg_factory() as session:
@@ -193,7 +189,7 @@ def test_a_progress_tier_reaches_the_voice_only_while_the_row_is_active(
                 voice_after_each_tier.append(_voice_and_audits(session, seeded["lora_id"]))
         yield ("error", {"error": "trainer lost its output"})
 
-    with patch_worker_calls("unused", events=trainer_that_reports_its_tiers):
+    with patch_worker_calls(events=trainer_that_reports_its_tiers):
         asyncio.run(_a_training_run(seeded, pg_factory))
 
     if row_ends:

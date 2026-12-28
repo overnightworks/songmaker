@@ -1,4 +1,4 @@
-"""The bytes between the music worker and a GPU worker: a task's result comes down.
+"""The bytes between the music worker and a GPU worker: inputs go up, a task's result comes down.
 
 Callers pass the worker's address, the headers, the size bound and the time limits; a failed
 transfer says whether asking again can help.
@@ -7,15 +7,32 @@ transfer says whether asking again can help.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
-from collections.abc import Sequence
+import os
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from io import BufferedReader
 from typing import BinaryIO, Final
 
 import httpx
+from pydantic import BaseModel, ValidationError
+
+from songmaker_acestep_engine.models import (
+    AbsentInputs,
+    InputRef,
+    InputSuffix,
+    TrainingSample,
+)
+from songmaker_acestep_engine.thread_handoff import acquire_in_thread
 
 log = logging.getLogger(__name__)
 
 _RESULT_TOO_LARGE: Final = "Worker result is larger than music takes from a worker"
+_UPLOAD_CHUNK_BYTES: Final = 64 * 1024
+
+OpenInput = Callable[[], BufferedReader]
+"""Opens one file that goes to the worker, at its start."""
 
 
 class WorkerTransferError(RuntimeError):
@@ -32,6 +49,118 @@ def _failed(transfer: str, error: httpx.HTTPError) -> WorkerTransferError:
         error, httpx.TimeoutException | httpx.NetworkError | httpx.RemoteProtocolError,
     ) or (isinstance(error, httpx.HTTPStatusError) and error.response.is_server_error)
     return WorkerTransferError(f"Worker {transfer} failed: {error}", retryable=retryable)
+
+
+@dataclass(frozen=True)
+class TrainingRecording:
+    """One recording of a voice as music holds it."""
+
+    open: OpenInput
+    suffix: InputSuffix
+    caption: str
+    lyrics: str
+
+
+class _AbsentAnswer(BaseModel):
+    detail: AbsentInputs
+
+
+@dataclass(frozen=True)
+class UploadedSamples:
+    """A training's recordings as inputs of one worker, named by their content."""
+
+    samples: list[TrainingSample]
+    base_url: str
+    headers: dict[str, str]
+    timeout: httpx.Timeout
+    recordings: Mapping[InputRef, OpenInput]
+
+    async def send_absent(self, answer: httpx.Response) -> None:
+        """Send again what the worker's answer says it does not hold.
+
+        The answer comes from the worker, so it only picks among what music named itself.
+        """
+        try:
+            absent = _AbsentAnswer.model_validate_json(answer.content).detail.absent
+        except ValidationError as error:
+            raise WorkerTransferError("Worker did not name the absent samples") from error
+        if not set(absent) <= self.recordings.keys():
+            raise WorkerTransferError("Worker asked for a sample music never named")
+        await self.send(dict.fromkeys(absent))
+
+    async def send(self, refs: Iterable[InputRef]) -> None:
+        for ref in refs:
+            await upload_input(
+                self.base_url, ref, self.recordings[ref],
+                headers=self.headers, timeout=self.timeout,
+            )
+
+
+async def upload_samples(
+    base_url: str,
+    recordings: Sequence[TrainingRecording],
+    *,
+    headers: dict[str, str],
+    timeout: httpx.Timeout,
+) -> UploadedSamples:
+    """Name every recording by its content, then send each distinct file once."""
+    named: dict[InputRef, OpenInput] = {}
+    samples = []
+    for recording in recordings:
+        ref = InputRef(sha256=await _digest(recording.open), suffix=recording.suffix)
+        named[ref] = recording.open
+        samples.append(
+            TrainingSample(audio=ref, caption=recording.caption, lyrics=recording.lyrics),
+        )
+    uploaded = UploadedSamples(samples, base_url, headers, timeout, named)
+    await uploaded.send(named)
+    return uploaded
+
+
+async def upload_input(
+    base_url: str,
+    ref: InputRef,
+    open_input: OpenInput,
+    *,
+    headers: dict[str, str],
+    timeout: httpx.Timeout,
+) -> None:
+    """Send one file into the worker's pool of inputs; one attempt."""
+    source = await acquire_in_thread(open_input, _close)
+    try:
+        size = os.fstat(source.fileno()).st_size
+        # Only the status counts: the answer's body is never read, so its size cannot matter.
+        async with (
+            httpx.AsyncClient(timeout=timeout) as client,
+            client.stream(
+                "PUT", f"{base_url}/inputs/{ref.sha256}",
+                params={"suffix": ref.suffix.value},
+                headers={**headers, "Content-Length": str(size)},
+                content=_chunks(source),
+            ) as response,
+        ):
+            response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise _failed("input upload", exc) from exc
+    finally:
+        source.close()
+
+
+async def _digest(open_input: OpenInput) -> str:
+    source = await acquire_in_thread(open_input, _close)
+    try:
+        return (await asyncio.to_thread(hashlib.file_digest, source, "sha256")).hexdigest()
+    finally:
+        source.close()
+
+
+def _close(source: BufferedReader) -> None:
+    source.close()
+
+
+async def _chunks(source: BufferedReader) -> AsyncIterator[bytes]:
+    while chunk := await asyncio.to_thread(source.read, _UPLOAD_CHUNK_BYTES):
+        yield chunk
 
 
 def _result_url(base_url: str, task_id: str) -> str:

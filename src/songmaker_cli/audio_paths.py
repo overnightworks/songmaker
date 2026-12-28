@@ -7,8 +7,9 @@ import os
 import stat
 from collections.abc import Sequence
 from contextlib import ExitStack, suppress
+from io import BufferedReader
 from pathlib import Path, PurePosixPath
-from typing import Final
+from typing import BinaryIO, Final
 
 log = logging.getLogger(__name__)
 
@@ -101,8 +102,34 @@ def open_directory_without_links(
     return descriptor
 
 
-def _lora_owner_relative_root(user_id: str) -> PurePosixPath:
-    return PurePosixPath(USER_LORAS_DIRNAME) / user_id
+def open_regular_file_without_links(root: Path, relative_path: str) -> BufferedReader:
+    """The file at ``relative_path`` below ``root``, opened for reading.
+
+    No part below ``root`` may be a symlink. A named pipe in its place is refused without
+    waiting for its writer. No refusal names the path.
+    """
+    require_canonical_audio_filename(relative_path)
+    *directories, name = PurePosixPath(relative_path).parts
+    with ExitStack() as stack:
+        directory = open_directory_without_links(stack, root, directories, create=False)
+        descriptor = os.open(
+            name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory,
+        )
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise OSError("not a regular file")
+    return os.fdopen(descriptor, "rb")
+
+
+def create_file_without_links(directory: int, name: str, mode: int) -> BinaryIO:
+    """A new file ``name`` below the ``directory`` descriptor, opened for writing.
+
+    It is never opened through an existing name, a symlink included.
+    """
+    descriptor = os.open(
+        name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=directory,
+    )
+    return os.fdopen(descriptor, "wb")
 
 
 def all_loras_root(audio_dir: Path) -> Path:
@@ -110,14 +137,9 @@ def all_loras_root(audio_dir: Path) -> Path:
     return audio_dir / USER_LORAS_DIRNAME
 
 
-def lora_owner_root(audio_dir: Path, user_id: str) -> Path:
-    """The directory holding every voice of one person."""
-    return audio_dir / _lora_owner_relative_root(user_id)
-
-
 def lora_relative_root(user_id: str, lora_id: str) -> PurePosixPath:
     """One voice's directory relative to the audio root, as its rows store it."""
-    return _lora_owner_relative_root(user_id) / lora_id
+    return PurePosixPath(USER_LORAS_DIRNAME) / user_id / lora_id
 
 
 def lora_root(audio_dir: Path, user_id: str, lora_id: str) -> Path:

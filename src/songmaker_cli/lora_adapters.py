@@ -1,23 +1,45 @@
 """Where a voice's adapter lives: the object its row's value keys, else the claim directory `lora/`.
 
-A retraining swaps the directory with `lora.previous`; a failed training settles an interrupted
+A fetched adapter is written into `training_tmp/` and recorded with its model before a retraining
+swaps the directory with `lora.previous`; a failed training settles an interrupted
 swap before it writes its voice, a crash leaves that to the web's reconciliation.
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager, suppress
 from enum import Enum
-from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, BinaryIO, Final
 
-from songmaker_cli.audio_paths import stored_file_key
+from pydantic import BaseModel, ValidationError
+
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
+from songmaker_cli.audio_paths import (
+    create_file_without_links,
+    lora_relative_root,
+    lora_root,
+    open_directory_without_links,
+    stored_file_key,
+)
+from songmaker_cli.constants import MODEL_AVAILABLE_MODES, USER_LORA_TRAINING_TMP_DIRNAME
 
 if TYPE_CHECKING:
     from songmaker_cli.object_store import ObjectStore
 
+log = logging.getLogger(__name__)
+
 LORA_ADAPTER_DESCRIPTION: Final = "LoRA adapter"
+_COMPLETED_TRAINING_MODE_FILENAME: Final = "training_tmp.model_mode"
+
+
+class CompletedLoraTrainingModeRecord(BaseModel):
+    job_id: str
+    model_mode: str
 
 
 class AdapterSurvival(Enum):
@@ -99,6 +121,126 @@ def restore_previous_lora_adapter(final_dir: Path, previous_dir: Path) -> bool:
 def _require_lora_adapter_directory(path: Path, description: str) -> None:
     if path.exists() and not path.is_dir():
         raise RuntimeError(f"{description} path is not a directory: {path}")
+
+
+def remove_left_training_output(tmp_output: Path) -> None:
+    """Remove the training output an earlier run left; a link in its place is refused."""
+    if tmp_output.exists():
+        shutil.rmtree(tmp_output)
+
+
+def _part_name(job_id: str) -> str:
+    return f"{job_id}.part"
+
+
+@contextmanager
+def new_adapter_part(audio_dir: Path, voice_root: PurePosixPath, job_id: str) -> Iterator[BinaryIO]:
+    """The file a job's fetched adapter is written to, in a `training_tmp` made new for it.
+
+    The GPU worker may write the voice's directory: no link is followed and no existing name
+    is opened.
+    """
+    remove_left_training_output(audio_dir / voice_root / USER_LORA_TRAINING_TMP_DIRNAME)
+    with ExitStack() as stack:
+        voice = open_directory_without_links(stack, audio_dir, voice_root.parts, create=True)
+        os.mkdir(USER_LORA_TRAINING_TMP_DIRNAME, dir_fd=voice)
+        tmp_output = _open_tmp_output(stack, audio_dir, voice_root)
+        with create_file_without_links(tmp_output, _part_name(job_id), 0o666) as part:
+            yield part
+
+
+def _open_tmp_output(stack: ExitStack, audio_dir: Path, voice_root: PurePosixPath) -> int:
+    parts = (*voice_root.parts, USER_LORA_TRAINING_TMP_DIRNAME)
+    return open_directory_without_links(stack, audio_dir, parts, create=False)
+
+
+def flush_to_disk(part: BinaryIO) -> None:
+    part.flush()
+    os.fsync(part.fileno())
+
+
+def adopt_adapter_part(audio_dir: Path, voice_root: PurePosixPath, job_id: str) -> bool:
+    """Give a job's fetched adapter its name in `training_tmp`; an empty part is none."""
+    part = _part_name(job_id)
+    with ExitStack() as stack:
+        tmp_output = _open_tmp_output(stack, audio_dir, voice_root)
+        if not os.stat(part, dir_fd=tmp_output, follow_symlinks=False).st_size:
+            return False
+        os.rename(part, LOKR_WEIGHTS_FILENAME, src_dir_fd=tmp_output, dst_dir_fd=tmp_output)
+    return True
+
+
+def completed_training_mode_path(audio_dir: Path, user_id: str, lora_id: str) -> Path:
+    return lora_root(audio_dir, user_id, lora_id) / _COMPLETED_TRAINING_MODE_FILENAME
+
+
+def completed_training_mode_tmp_path(audio_dir: Path, user_id: str, lora_id: str) -> Path:
+    path = completed_training_mode_path(audio_dir, user_id, lora_id)
+    return path.with_name(f"{path.name}.new")
+
+
+def record_completed_training_model_mode(
+    audio_dir: Path,
+    user_id: str,
+    lora_id: str,
+    job_id: str,
+    model_mode: str,
+) -> None:
+    """Record the model of the adapter a job is about to move into the voice.
+
+    The temporary file is removed and made new: no link a GPU worker planted is followed.
+    """
+    name = completed_training_mode_path(audio_dir, user_id, lora_id).name
+    temporary_name = completed_training_mode_tmp_path(audio_dir, user_id, lora_id).name
+    record = CompletedLoraTrainingModeRecord(job_id=job_id, model_mode=model_mode)
+    with ExitStack() as stack:
+        voice = open_directory_without_links(
+            stack, audio_dir, lora_relative_root(user_id, lora_id).parts, create=False,
+        )
+
+        def remove_temporary() -> None:
+            with suppress(FileNotFoundError):
+                os.unlink(temporary_name, dir_fd=voice)
+
+        remove_temporary()
+        try:
+            with create_file_without_links(voice, temporary_name, 0o666) as temporary:
+                temporary.write(record.model_dump_json().encode("utf-8"))
+            os.replace(temporary_name, name, src_dir_fd=voice, dst_dir_fd=voice)
+        finally:
+            remove_temporary()
+
+
+def read_completed_training_model_mode(
+    audio_dir: Path,
+    user_id: str,
+    lora_id: str,
+) -> CompletedLoraTrainingModeRecord | None:
+    path = completed_training_mode_path(audio_dir, user_id, lora_id)
+    if not path.exists():
+        return None
+    try:
+        record = CompletedLoraTrainingModeRecord.model_validate_json(
+            path.read_text(encoding="utf-8"),
+        )
+    except ValidationError as exc:
+        raise ValueError("Completed LoRA training mode record is invalid") from exc
+    if record.model_mode not in MODEL_AVAILABLE_MODES:
+        raise ValueError(
+            f"Completed LoRA training recorded invalid model mode: {record.model_mode!r}",
+        )
+    return record
+
+
+def clear_completed_training_model_mode(
+    audio_dir: Path,
+    user_id: str,
+    lora_id: str,
+) -> None:
+    try:
+        completed_training_mode_path(audio_dir, user_id, lora_id).unlink(missing_ok=True)
+    except OSError:
+        log.exception("lora_training_mode_record.remove_failed")
 
 
 def replace_claim_adapter(final_dir: Path, tmp_output: Path) -> None:

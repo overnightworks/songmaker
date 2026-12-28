@@ -48,6 +48,7 @@ from songmaker_cli.job_types import JobStatus
 from songmaker_cli.jobs import lora_training
 from songmaker_cli.jobs.lora_training import reconcile_crashed_loras
 from songmaker_cli.lifecycle import run_stale_job_reaper_tick
+from songmaker_cli.settings import get_settings
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import SOURCE_LANGUAGE, message, message_text
 
@@ -401,6 +402,7 @@ def test_a_fetch_that_fails_keeps_the_earlier_voice(
 ) -> None:
     if limit is not None:
         monkeypatch.setenv("GENERATION_RESULT_MAX_BYTES", str(limit))
+        get_settings.cache_clear()
 
     async def proof() -> None:
         async with on_a_worker() as training:

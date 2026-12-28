@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
@@ -19,7 +20,6 @@ from support.web_app import make_app_context, make_authenticated_user, make_rout
 from support.worker_http_peer import GenerationWorkerPeer, LoopbackServer
 from support.wrapper_deps import INTERNAL_TOKEN_HEADER, gpu_hold_generation
 
-from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_worker.downloads import background_tasks
 from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_cli import worker_base
@@ -32,8 +32,9 @@ from songmaker_cli.db.queries.loras import get_user_lora
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_payloads import LoraTrainingPayload
 from songmaker_cli.job_types import JobType
-from songmaker_cli.jobs import lora_training
 from songmaker_cli.music_worker import MusicWorker
+
+FETCHED_ADAPTER = b"weights"
 
 
 def seed_queued_lora(db_factory: sessionmaker[Session], tmp_path: Path) -> dict:
@@ -281,10 +282,22 @@ async def fake_events_ok(*args, **kwargs) -> AsyncIterator[tuple[str, dict]]:
         {
             "result": {
                 "mode": "sft",
-                "adapter_dir": "",
                 "num_samples": 3,
             },
         },
+    )
+
+
+async def _streamed(body: bytes) -> AsyncIterator[bytes]:
+    yield body
+
+
+@asynccontextmanager
+async def _transfer(method: str, url: str, **_: object) -> AsyncIterator[httpx.Response]:
+    """The worker's side of an upload, the adapter's fetch and its release."""
+    content = _streamed(FETCHED_ADAPTER) if method == "GET" else None
+    yield httpx.Response(
+        200 if method == "GET" else 204, content=content, request=httpx.Request(method, url),
     )
 
 
@@ -316,13 +329,13 @@ def _training_http_client(
         return response
 
     submit.post = AsyncMock(side_effect=post)
+    submit.stream = _transfer
     submit.__aenter__ = AsyncMock(return_value=submit)
     submit.__aexit__ = AsyncMock(return_value=None)
     return submit
 
 
 def patch_worker_calls(
-    adapter_dir: str,
     *,
     events=None,
     submitted_requests=None,
@@ -340,19 +353,6 @@ def patch_worker_calls(
         submit = _training_http_client(
             submitted_requests, load_model_refusal, while_loading,
         )
-
-        async def async_events(*_a, **_kw):
-            async for ev_type, data in events(*_a, **_kw):
-                if ev_type == "done" and isinstance(data.get("result"), dict):
-                    if not data["result"].get("adapter_dir"):
-                        data["result"]["adapter_dir"] = adapter_dir
-                    Path(adapter_dir).parent.mkdir(parents=True, exist_ok=True)
-                    if not Path(adapter_dir).exists():
-                        Path(adapter_dir).mkdir(parents=True)
-                        (Path(adapter_dir) / "adapter_config.json").write_text("{}")
-                        (Path(adapter_dir) / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
-                yield ev_type, data
-
         with (
             patch(
                 "songmaker_cli.jobs.lora_training.pick_worker",
@@ -360,7 +360,7 @@ def patch_worker_calls(
             ),
             patch(
                 "songmaker_cli.jobs.lora_training.iterate_task_events",
-                async_events,
+                events,
             ),
             patch(
                 "httpx.AsyncClient",
@@ -375,13 +375,15 @@ def patch_worker_calls(
 def fail_the_adapter_move_into_place(monkeypatch) -> None:
     """Fail the second rename of a training's adapter swap."""
     renames = 0
-    original_rename = lora_training.os.rename
+    original_rename = os.rename
 
-    def rename_that_fails_the_second_time(source, destination) -> None:
+    def rename_that_fails_the_second_time(source, destination, **kwargs) -> None:
         nonlocal renames
-        renames += 1
-        if renames == 2:
-            raise OSError("the move into place failed")
-        original_rename(source, destination)
+        # The swap renames by path; the fetched part is named below a descriptor.
+        if not kwargs:
+            renames += 1
+            if renames == 2:
+                raise OSError("the move into place failed")
+        original_rename(source, destination, **kwargs)
 
-    monkeypatch.setattr(lora_training.os, "rename", rename_that_fails_the_second_time)
+    monkeypatch.setattr(os, "rename", rename_that_fails_the_second_time)
