@@ -12,7 +12,7 @@ import httpx
 import pytest
 from logline import REQUEST_EVENT
 from logline.testing import captured
-from support.web_app import make_test_app, seed_user, sign_in_as
+from support.web_app import ANNOUNCER_CHUNK, make_test_app, seed_user, sign_in_as
 
 from songmaker_cli.request_policies import (
     API_BUDGET_NAME,
@@ -134,7 +134,6 @@ def test_each_client_address_has_its_own_window(policy) -> None:
         ("/api/albums", True),
         ("/health", True),
         ("/favicon.svg", False),
-        ("/_app/immutable/entry.js", False),
         ("/audio/take.mp3", False),
         ("/api/jobs/job-1/stream", False),
         (SIGN_IN_PATHS.start, False),
@@ -219,23 +218,25 @@ def record_of_the_line_the_server_writes(
 
 
 @pytest.mark.parametrize(
-    ("path", "route", "budget_name"),
+    ("path", "status", "route", "budget_name"),
     [
-        ("/api/songs/proof", "/api/songs/{song_id}", API_BUDGET_NAME),
-        ("/api/jobs/proof/stream", "/api/jobs/{job_id}/stream", STREAM_BUDGET_NAME),
+        ("/api/songs/proof", 404, "/api/songs/{song_id}", API_BUDGET_NAME),
+        ("/api/jobs/proof/stream", 404, "/api/jobs/{job_id}/stream", STREAM_BUDGET_NAME),
+        pytest.param(f"/{ANNOUNCER_CHUNK}", 200, "/_app", None, id="build asset spends none"),
     ],
 )
-def test_the_request_line_the_server_writes_names_a_route_that_spends_its_paths_budget(
+def test_the_request_line_the_server_writes_names_a_route_that_spends_what_its_path_spends(
     tmp_path: Path, pg_factory, policy,
-    path: str, route: str, budget_name: str,
+    path: str, status: int, route: str, budget_name: str | None,
 ) -> None:
     """defect:#1576 -- the report that sizes the E2E rate limit reads the line the server writes."""
     record = record_of_the_line_the_server_writes(
-        tmp_path, pg_factory, path, 404, signed_in=True,
+        tmp_path, pg_factory, path, status, signed_in=True,
     )
 
     assert (record.client_ip, record.route) == (RUNNER_IP, route)
-    assert rate_window.budget_spent_by(record, policy).name == budget_name
+    budget = rate_window.budget_spent_by(record, policy)
+    assert (None if budget is None else budget.name) == budget_name
 
 
 def test_the_request_line_of_a_signed_out_page_the_gate_refused_spends_the_api_budget(
