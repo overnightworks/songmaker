@@ -12,7 +12,7 @@
 # fork's lock and the Python minor version, so a torch bump is a bump of the fork's lock. Its
 # digest also holds file timestamps, which the release build fixes (`reproducible-layers`).
 FROM ghcr.io/astral-sh/uv:0.13.17@sha256:8378047194bd6f361220fb1a9af9cebb3f348ae967f2c7d5997d47fc3dd64fe9 AS uv
-FROM python:3.14.10-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS gpu-torch-base
+FROM python:3.14.11-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS gpu-torch-base
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
