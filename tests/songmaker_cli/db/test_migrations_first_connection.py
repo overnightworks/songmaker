@@ -5,17 +5,16 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
-import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
+from support.alembic_process import ALEMBIC, alembic_upgrade
 from support.postgres_lock_harness import wait_until_blocked_behind
-from support.repository_root import REPOSITORY_ROOT
 from support.tcp_proxy import LOOPBACK, TcpProxy, running
 
 from songmaker_cli.constants import STORE_STARTUP_CONNECT_TIMEOUT_SECONDS
@@ -29,7 +28,6 @@ PROCESS_TIMEOUT_SECONDS = 60
 SETTINGS_VARIABLES = (
     "POSTGRES_PASSWORD", "REDIS_URL", "SESSION_SECRET", "SONGMAKER_INTERNAL_TOKEN",
 )
-ALEMBIC = ("-m", "alembic")
 # The alembic command line with the start-up wait's bound taken from the first argument.
 ALEMBIC_WITH_WAIT_BOUND = (
     "-c",
@@ -38,32 +36,18 @@ ALEMBIC_WITH_WAIT_BOUND = (
 )
 
 
-@contextmanager
 def _alembic_upgrade(
     url: URL, *, program: tuple[str, ...] = ALEMBIC,
-) -> Iterator[subprocess.Popen[str]]:
-    environment = {
+) -> AbstractContextManager[subprocess.Popen[str]]:
+    without_settings = {
         name: value for name, value in os.environ.items() if name not in SETTINGS_VARIABLES
     }
-    environment["DATABASE_URL"] = url.render_as_string(hide_password=False)
-    process = subprocess.Popen(
-        [sys.executable, *program, "upgrade", "head"],
-        cwd=REPOSITORY_ROOT,
-        env=environment,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        yield process
-    finally:
-        process.kill()
-        process.communicate()
+    return alembic_upgrade(url, program=program, environment=without_settings)
 
 
 def _exit_of(process: subprocess.Popen[str]) -> tuple[int, str]:
-    _, errors = process.communicate(timeout=PROCESS_TIMEOUT_SECONDS)
-    return process.returncode, errors
+    output, _ = process.communicate(timeout=PROCESS_TIMEOUT_SECONDS)
+    return process.returncode, output
 
 
 @contextmanager
