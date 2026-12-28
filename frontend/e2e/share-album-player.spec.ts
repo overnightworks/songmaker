@@ -584,8 +584,8 @@ test.describe('one engine', () => {
 		return page.evaluate(() => (window as unknown as { mediaEvents: MediaEvents }).mediaEvents);
 	}
 
-	// A seek before the song has data is dropped, so a cell that seeks or counts what a song asked
-	// for first waits until the slider has moved: the sound is then really playing.
+	// A cell that seeks or counts what a song asked for first waits until the slider has moved:
+	// the sound is then really playing.
 	async function expectSoundPlaying(page: Page): Promise<void> {
 		const slider = seekSlider(page);
 		await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);

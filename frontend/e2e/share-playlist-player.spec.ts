@@ -15,10 +15,17 @@ import {
 } from './helpers';
 import { loadedImages } from './loaded-images';
 import {
+	CROSSING_TIMEOUT_MS,
+	deliverAudioInPieces,
+	jumpNearTheEnd,
+	PlaybackTimeline
+} from './playback-timeline';
+import {
 	PLAYLIST_API,
 	PLAYLIST_TITLE,
 	PLAYLIST_URL,
 	albumTitle,
+	audioSeconds,
 	coverOf,
 	createRealPlaylist,
 	mockPlaylist,
@@ -83,8 +90,8 @@ const slider = (page: Page) =>
 	page.locator('.now-playing.page').getByRole('slider', { name: words['transport.seek'] });
 const bar = (page: Page) => page.locator('footer.player-bar');
 
-async function openMock(page: Page, payload = playlistPayload()) {
-	await mockPlaylist(page, payload);
+async function openMock(page: Page, payload = playlistPayload(), firstTake?: Buffer) {
+	await mockPlaylist(page, payload, firstTake);
 	await page.goto(PLAYLIST_URL);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(PLAYLIST_TITLE);
 	await page.evaluate(() => document.fonts.ready);
@@ -322,8 +329,7 @@ test('P6: shuffle keeps the song playing and disabling it restores the order', a
 });
 
 // The play button shows a spinner (aria-busy) while a selected take loads and
-// swaps to Pause once it plays; a seek made before that is lost when the jump
-// lands.
+// swaps to Pause once it plays, so the seek below acts on the take that plays.
 async function seekToEndOfPlayingTake(page: Page) {
 	await expect(control(page, words['transport.pause'])).toHaveAttribute('aria-busy', 'false');
 	const maximum = Number(await slider(page).getAttribute('max'));
@@ -464,6 +470,31 @@ test('1374_rule_14 P10: unplayable entries are neither staged nor listed', async
 	await expect(
 		page.locator('.now-playing-line, .queue-row, .np-page-lyrics, .player-bar')
 	).toHaveCount(0);
+});
+
+test('1354_rule_1: a jump far past the loaded part plays from there and crosses into the next song', async ({
+	visitor: page
+}) => {
+	test.slow();
+	// About ten minutes: more than the continuous deck holds ahead of the playhead.
+	const longTake = repeatedAudio(200);
+	const payload = playlistPayload();
+	payload.entries[0].audio_duration = audioSeconds(longTake);
+	const timeline = await PlaybackTimeline.watch(page);
+	await deliverAudioInPieces(page);
+	await openMock(page, payload, longTake);
+	await control(page, words['transport.play']).click();
+
+	await jumpNearTheEnd(page, timeline, slider(page));
+
+	await expect(row(page, 2)).toHaveAttribute('aria-current', 'true', {
+		timeout: CROSSING_TIMEOUT_MS
+	});
+	await selected(page, 2);
+	expect(timeline.stops).toEqual([]);
+	expect(timeline.waits).toEqual([]);
+	expect(timeline.sourceSwaps).toBe(0);
+	expect(timeline.elementsPlayed).toBe(1);
 });
 
 test('1374_rule_10 P11: missing words and failed covers recover on the next song', async ({
