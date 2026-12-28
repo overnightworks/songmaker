@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
 import { words } from '../src/lib/words/en';
 import type { Message } from '../src/lib/words/index';
+import { RESOURCE_EVENT_STREAM_PATH } from '../src/lib/constants/resource-sync';
 
 import {
 	deleteVoiceProofData,
@@ -265,6 +266,56 @@ async function expectStopped(voice: Locator): Promise<void> {
 	).toBeEnabled();
 	await expect(voice.locator('.banner')).toHaveCount(0);
 }
+
+test('a start refused in a tab that missed a change leaves the focus on what says why', async ({
+	page,
+	context,
+	request,
+	isMobile
+}) => {
+	test.setTimeout(120_000);
+	if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
+	const source = await seedVoiceTake(request);
+	const voiceName = `E2E Stale Tab ${Date.now().toString(36)}`;
+	const voiceIds: string[] = [];
+
+	try {
+		// Without its event stream this tab hears of nothing another one does.
+		await page.route(`**${RESOURCE_EVENT_STREAM_PATH}*`, (route) => route.abort());
+		await page.goto('/settings/voices');
+		const created = await createVoice(page, voiceName);
+		voiceIds.push(created.id);
+		const voice = created.card;
+		await addThreeSamples(voice, source.songTitle, HELD_TRAINING_CAPTION);
+		await modelSelect(voice).selectOption('sft');
+
+		const otherPage = await context.newPage();
+		await otherPage.goto('/settings/voices');
+		const otherVoice = otherPage.locator('.lora-card').filter({ hasText: voiceName });
+		await expandVoice(otherVoice);
+		await trainVoice(otherVoice, 'sft');
+		await expect(otherVoice.locator('.training-progress')).toBeVisible();
+
+		await voice.locator('.train-btn').press('Enter');
+		await expect(voice.locator('.training-progress')).toBeFocused();
+
+		await otherVoice.locator('.cancel-training-btn').click();
+		await expectStopped(otherVoice);
+		await page.reload();
+		await expandVoice(voice);
+		await expect(voice.locator('.train-btn')).toBeEnabled();
+		otherPage.once('dialog', (dialog) => dialog.accept());
+		await otherVoice.locator('.remove-btn').first().click();
+		await expect(otherVoice.locator('.sample-list li')).toHaveCount(2);
+
+		await voice.locator('.train-btn').press('Enter');
+		await expect(voice.locator('.training-error')).toBeFocused();
+		await expect(voice.locator('.train-btn')).toBeDisabled();
+		await otherPage.close();
+	} finally {
+		await deleteVoiceProofData(request, voiceIds);
+	}
+});
 
 test('a cancelled training reads as cancelled at once, after a reload and in a second tab, and the voice can be trained once it has stopped', async ({
 	page,

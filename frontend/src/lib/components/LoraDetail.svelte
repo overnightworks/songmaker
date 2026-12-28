@@ -69,6 +69,7 @@
 	let pickedModel = $state<string | null>(null);
 	let confirmingRetrain = $state(false);
 	let trainButton = $state<HTMLButtonElement>();
+	let trainingRefusal = $state<HTMLElement>();
 	let trainingAwaitsFocus = $state(false);
 
 	const samples = $derived([...lora.samples].sort((a, b) => a.position - b.position));
@@ -256,6 +257,7 @@
 		confirmingRetrain = false;
 		training = true;
 		trainingError = null;
+		let reread: Promise<unknown> | undefined;
 		try {
 			const updated = await trainLora(lora.id, selectedModel);
 			if (updated.training_job_id) {
@@ -268,13 +270,25 @@
 			const message = describeFailure(e, pageText('voiceDetail.startFailed'));
 			trainingError = message;
 			addToast(message, 'error');
-			void rereadVoice();
+			reread = rereadVoice();
 		} finally {
 			training = false;
 		}
-		if (!trainingError) return;
+		if (!reread) return;
 		await tick();
 		refocusIfDropped(trainButton);
+		await reread;
+		await tick();
+		if (!trainButton?.disabled) return;
+		// A disabled button holds no focus: the training that is running takes it, else the reason.
+		if (active) trainingAwaitsFocus = true;
+		else takeFocusFromTrainButton(trainingRefusal);
+	}
+
+	// Focus the person moved elsewhere stays where it is.
+	function takeFocusFromTrainButton(next: HTMLElement | undefined) {
+		if (document.activeElement === trainButton) next?.focus();
+		else refocusIfDropped(next);
 	}
 
 	// The button that starts a training is disabled in that moment, which drops its focus or leaves
@@ -282,8 +296,7 @@
 	const takeFocusAfterStart: Attachment<HTMLElement> = (section) => {
 		if (!trainingAwaitsFocus) return;
 		trainingAwaitsFocus = false;
-		if (document.activeElement === trainButton) section.focus();
-		else refocusIfDropped(section);
+		takeFocusFromTrainButton(section);
 	};
 
 	// The card says what the voice says, so it reads it at once instead of at the page's next read,
@@ -581,7 +594,9 @@
 						: pageText('voiceDetail.trainVoice')}
 		</button>
 		{#if trainingError}
-			<p class="training-error" role="alert">{trainingError}</p>
+			<p class="training-error" role="alert" tabindex="-1" bind:this={trainingRefusal}>
+				{trainingError}
+			</p>
 		{/if}
 		{#if sampleValidationProblems.length > 0 && !active && !deleted}
 			<ul class="problems">

@@ -574,6 +574,47 @@ describe('LoraDetail', () => {
 		});
 	});
 
+	it.each([
+		{
+			reread: 'the voice is already training elsewhere',
+			refusal: { key: 'voiceRefusal.alreadyTraining', values: {} } as Message,
+			now: { status: 'queued' as const, training_job_id: 'training-job' },
+			target: '.training-progress'
+		},
+		{
+			reread: 'a sample was removed elsewhere',
+			refusal: {
+				key: 'voiceRefusal.tooFewSamples',
+				values: { minimum: '3', have: '2' }
+			} as Message,
+			now: { samples: threeSamples.slice(1) },
+			target: '.training-error'
+		}
+	])(
+		'keeps the focus off the page when a start is refused because $reread',
+		async ({ refusal, now, target: expected }) => {
+			const voice = lora({ training_model: 'sft', samples: threeSamples });
+			const props = reactiveProps({ lora: voice });
+			trainLora.mockRejectedValueOnce(refused(409, '/api/loras/l1/train', refusal));
+			refreshLora.mockImplementationOnce(async () => {
+				props.lora = lora({ ...voice, ...now });
+				return props.lora;
+			});
+			fetchJob.mockResolvedValueOnce(job());
+			trackJob.mockImplementationOnce((started) => jobStore.activeJobs.set([{ job: started }]));
+			const target = await renderProps(props);
+
+			const train = await pressTrain(target);
+
+			await vi.waitFor(() => {
+				const holder = target.querySelector(expected);
+				expect(holder).not.toBeNull();
+				expect(document.activeElement).toBe(holder);
+			});
+			expect(train.disabled).toBe(true);
+		}
+	);
+
 	it('words a failed voice reason from its message and keeps the heading', async () => {
 		const target = await render(
 			lora({
