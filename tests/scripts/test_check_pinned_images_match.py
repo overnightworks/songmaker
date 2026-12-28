@@ -292,15 +292,24 @@ def test_platform_leg_fails_with_one_message_when_the_compose_file_lacks_a_servi
 
 
 @pytest.mark.parametrize(
-    "failure",
+    ("failure", "reason"),
     [
-        urllib.error.URLError("name resolution failed"),
-        TimeoutError("name resolution failed"),
+        pytest.param(
+            urllib.error.URLError("name resolution failed"),
+            "name resolution failed",
+            id="connect-error",
+        ),
+        pytest.param(TimeoutError("timed out"), "timed out", id="read-timeout"),
+        pytest.param(
+            RemoteDisconnected("closed without response"),
+            "closed without response",
+            id="disconnect",
+        ),
+        pytest.param(IncompleteRead(b"kind:"), "IncompleteRead(5 bytes read)", id="cut-off-answer"),
     ],
-    ids=["connect-error", "read-timeout"],
 )
 def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: Exception
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: Exception, reason: str
 ) -> None:
     compose = _write_compose(tmp_path, POSTGRES_PIN, REDIS_PIN)
     workflow = _write_workflow(tmp_path, POSTGRES_PIN, REDIS_PIN)
@@ -309,9 +318,10 @@ def test_platform_leg_fails_with_one_message_per_image_when_the_fetch_fails(
         raise failure
 
     assert _check(compose, workflow, unreachable) == 1
-    messages = capsys.readouterr().err.splitlines()
-    assert len(messages) == len(checker.PLATFORM_MANIFESTS)
-    assert all("name resolution failed" in message for message in messages)
+    assert capsys.readouterr().err.splitlines() == [
+        f"platform {path}: cannot fetch it ({reason})"
+        for path in checker.PLATFORM_MANIFESTS.values()
+    ]
 
 
 def _refusal(code: int, reason: str) -> urllib.error.HTTPError:
