@@ -2683,8 +2683,18 @@ describe('continuous deck (#1187 M2)', () => {
 		it.each([
 			{ listener: 'a playing', before: () => undefined, pressesPlay: false, known: 'before' },
 			{ listener: 'a playing', before: () => undefined, pressesPlay: false, known: 'after' },
-			{ listener: 'a paused', before: () => audioPlayer.toggle(), pressesPlay: true, known: 'before' },
-			{ listener: 'a paused', before: () => audioPlayer.toggle(), pressesPlay: true, known: 'after' }
+			{
+				listener: 'a paused',
+				before: () => audioPlayer.toggle(),
+				pressesPlay: true,
+				known: 'before'
+			},
+			{
+				listener: 'a paused',
+				before: () => audioPlayer.toggle(),
+				pressesPlay: true,
+				known: 'after'
+			}
 		])(
 			"ends the queue's never-started last take short of a jump's place for $listener listener, the element knowing it $known it arrived whole",
 			async ({ before, pressesPlay, known }) => {

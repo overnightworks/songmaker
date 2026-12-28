@@ -530,9 +530,7 @@ class AudioPlayer {
 
 	private ranOutInTheLastTake(session: DeckSession, el: HTMLAudioElement): boolean {
 		return (
-			!session.deck.appending &&
-			!this.queueNamesATakeAfter(session.playing) &&
-			ranOutOfAudio(el)
+			!session.deck.appending && !this.queueNamesATakeAfter(session.playing) && ranOutOfAudio(el)
 		);
 	}
 
@@ -848,7 +846,6 @@ class AudioPlayer {
 		on('loadedmetadata', () => {
 			this.duration = this.deckTakeDuration(el) ?? (el.duration || 0);
 			this.applyPendingRecoverySeek(el);
-			if (this.deckSession) this.endDeckWhereTheTakeRanOut(this.deckSession);
 		});
 		on('canplay', () => {
 			// A late answer takes the given-up message back and plays on unless the
@@ -1264,7 +1261,9 @@ class AudioPlayer {
 			this.pendingRecoverySeek = null;
 		} catch {
 			// Some browsers reject early seeks until more metadata is available.
+			return;
 		}
+		if (this.deckSession) this.endDeckWhereTheTakeRanOut(this.deckSession);
 	}
 
 	private async probeUrl(url: string): Promise<ProbeAnswer> {
