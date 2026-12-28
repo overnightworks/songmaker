@@ -8,9 +8,11 @@ import pytest
 
 @pytest.fixture
 def no_task_left_pending(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
-    """Fails a test whose event loop's task is destroyed while still pending.
+    """Fails a test for which asyncio logs a task destroyed while pending or a failure left unread.
 
-    asyncio logs that only when the garbage collector reaches the task, so teardown collects."""
+    asyncio logs that when the task is freed: during the test by reference counting, or only when
+    the garbage collector reaches it, so teardown collects."""
     yield
     gc.collect()
-    assert [record.getMessage() for record in caplog.records if record.name == "asyncio"] == []
+    records = [*caplog.get_records("call"), *caplog.records]
+    assert [record.getMessage() for record in records if record.name == "asyncio"] == []
