@@ -1,8 +1,0 @@
-claim_id = "dbf752f6d0224cdaa1bb69045b610789"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "dc6bf30c1576abbfd7d60aac5dd9ff4dd14db572"
-branch = "claude/issue-3777-a-jump-to-a-playlist-s-second-place-of-o"
-scope = ["docs/architecture.md", "frontend/e2e/queue-continuity.spec.ts", "frontend/src/lib/services/audioPlayer.svelte.ts", "frontend/src/lib/services/audioPlayer.test.ts", "frontend/src/lib/services/playbackTypes.ts", "frontend/src/lib/stores/queue.test.ts", "frontend/src/lib/stores/queue.ts", "quality/baseline.toml"]
-opened_commit = "8c3d3bc2c781e4c8d2f75788c227575fe6212f4f"
-whole_reason = "One rule for telling places apart, with its three readers and its tests."
