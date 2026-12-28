@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
-from sqlalchemy.orm import sessionmaker
+from webauth.ports import AccountKind
 from webauth.testing.store_contract import STORE_CHECKS, StoreAdapter, StoreCheck
 
 from songmaker_cli.auth_stores import DatabaseSignInTransaction
+from songmaker_cli.db.engine import connect_db
+from songmaker_cli.db.models import User
 
 pytestmark = pytest.mark.integration
 
 
 def _sign_in_transaction_on(url: URL) -> DatabaseSignInTransaction:
-    return DatabaseSignInTransaction(sessionmaker(bind=create_engine(url), expire_on_commit=False))
+    return DatabaseSignInTransaction(connect_db(url))
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,27 @@ class _SignInTransactionOnTheSameDatabase:
 
 
 @dataclass(frozen=True)
+class _ReadAccount:
+    """The account fields webauth reads, as plain values."""
+
+    id: str
+    username: str
+    role: str
+    kind: AccountKind
+
+
+def _read_inside_the_block(result: object) -> object:
+    """``result`` with its account read while loaded: the row expires at the commit."""
+    match result:
+        case User():
+            return _ReadAccount(result.id, result.username, result.role, result.kind)
+        case object(user=User() as user):
+            return replace(result, user=_read_inside_the_block(user))
+        case _:
+            return result
+
+
+@dataclass(frozen=True)
 class _StoreInItsOwnTransaction:
     """Runs each call of one store inside its own sign-in entry, as webauth does."""
 
@@ -39,7 +61,8 @@ class _StoreInItsOwnTransaction:
     def __getattr__(self, method: str):
         def call_in_its_own_transaction(*arguments, **keywords):
             with self.transaction() as stores:
-                return getattr(getattr(stores, self.store_of), method)(*arguments, **keywords)
+                store = getattr(stores, self.store_of)
+                return _read_inside_the_block(getattr(store, method)(*arguments, **keywords))
 
         return call_in_its_own_transaction
 

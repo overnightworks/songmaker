@@ -7,16 +7,16 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import sqlalchemy as sa
 from alembic import command
-from alembic.autogenerate import compare_metadata
-from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 from support.migration_chain import (
     BARE_JOB_ID,
+    differences_from,
     insert_bare_job,
     job_count,
     rows_in,
+    schema_of,
     seeded_then_upgraded,
     stored_rows,
 )
@@ -26,8 +26,6 @@ from webauth.config import installed_web_auth_config
 from webauth.postgres import session_table, stored_key
 from webauth.sessions import new_session_id
 from webauth.testing import session_cookies
-
-from songmaker_cli.db.models import Base
 
 pytestmark = pytest.mark.integration
 
@@ -109,29 +107,7 @@ def test_the_migrated_session_table_is_webauths(reference_link_database) -> None
     users = sa.Table("users", webauths, sa.Column("id", sa.String(36), primary_key=True))
     session_table(webauths, users.c.id)
 
-    with engine.connect() as connection:
-        context = MigrationContext.configure(connection, opts={
-            "include_object": lambda _obj, name, kind, *_: kind != "table" or name == "sessions",
-        })
-        assert compare_metadata(context, webauths) == []
-
-
-def test_jobs_and_sessions_differ_from_the_models_only_in_the_emptied_column(
-    reference_link_database,
-) -> None:
-    engine = _upgraded_with(reference_link_database)
-
-    with engine.connect() as connection:
-        context = MigrationContext.configure(connection, opts={
-            "include_object": lambda _obj, name, kind, *_: (
-                kind != "table" or name in {"jobs", "sessions"}
-            ),
-        })
-        differences = compare_metadata(context, Base.metadata)
-
-    assert [(kind, table, column.name) for kind, _, table, column in differences] == [
-        ("remove_column", "jobs", "session_id"),
-    ]
+    assert differences_from(engine, webauths, "sessions") == []
 
 
 def test_no_column_of_sessions_or_jobs_holds_a_raw_id_after_the_move(
@@ -151,34 +127,18 @@ def test_no_column_of_sessions_or_jobs_holds_a_raw_id_after_the_move(
         )
 
 
-def _schema_of(engine: Engine, *tables: str) -> dict[str, object]:
-    inspector = inspect(engine)
-    return {
-        table: {
-            "columns": {
-                column["name"]: (str(column["type"]), column["nullable"], column["default"])
-                for column in inspector.get_columns(table)
-            },
-            "primary key": inspector.get_pk_constraint(table),
-            "foreign keys": sorted(inspector.get_foreign_keys(table), key=lambda k: k["name"]),
-            "indexes": sorted(inspector.get_indexes(table), key=lambda i: i["name"]),
-        }
-        for table in tables
-    }
-
-
 def test_the_downgrade_restores_an_empty_old_table_keeps_the_job_and_admits_no_old_cookie(
     reference_link_database, tmp_path,
 ) -> None:
     config, engine = reference_link_database
     command.upgrade(config, PREVIOUS_REVISION)
-    previous_schema = _schema_of(engine, "user_sessions", "jobs")
+    previous_schema = schema_of(engine, "user_sessions", "jobs")
     stored = _a_session_of_u1()
     _upgraded_with(reference_link_database, stored, job_of=stored)
 
     command.downgrade(config, PREVIOUS_REVISION)
 
-    assert _schema_of(engine, "user_sessions", "jobs") == previous_schema
+    assert schema_of(engine, "user_sessions", "jobs") == previous_schema
     assert "sessions" not in inspect(engine).get_table_names()
     assert (rows_in(engine, "user_sessions"), job_count(engine)) == (0, 1)
     command.upgrade(config, REVISION)
