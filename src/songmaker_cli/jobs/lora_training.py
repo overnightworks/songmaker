@@ -610,16 +610,17 @@ def _read_lora_training_result(data: dict) -> TrainLoraTaskResultDTO:
 
 async def race_with_renewal(awaitable, renew_task: asyncio.Task[None]):
     operation_task = asyncio.create_task(awaitable)
-    done, _ = await asyncio.wait(
-        {operation_task, renew_task},
-        return_when=asyncio.FIRST_COMPLETED,
-    )
-    if operation_task in done:
-        return await operation_task
-    if renew_task in done:
+    try:
+        done, _ = await asyncio.wait(
+            {operation_task, renew_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if operation_task in done:
+            return operation_task.result()
         await _cancel_child_task(operation_task)
         return await renew_task
-    return await operation_task
+    finally:
+        await _cancel_child_task(operation_task, suppress_failure=True)
 
 
 async def _cancel_child_task(

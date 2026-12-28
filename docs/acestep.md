@@ -250,9 +250,19 @@ Operators need to know what's in Redis to debug stuck state. `songmaker_acestep_
 
 The Worker Pool panel mirrors a live hold as Training with the remaining hold lease; this projection never owns, renews, or releases the hold.
 
+#### The ACE-Step worker's lease
+
+Each ACE-Step worker holds a tandem lease: family `acestep-worker` under `songmaker-gpu`, holder the worker id, 15 s long (keys `songmaker-gpu:tandem:v1:l:acestep-worker:...`). Every reader takes the state key as the worker's sign of life; nothing reads the lease.
+
+Each heartbeat tick (5 s) writes the state key first. A healthy worker (`gpu_healthy` true in that state) then renews the lease; otherwise it ends the one held under its id. A clean shutdown ends it too. A worker that is killed and back within 15 s goes on with its predecessor's lease while its GPU is healthy. A tick whose state write fails makes no lease call, so key and lease run out together.
+
+A refused or failed lease call is logged as `heartbeat.publish_failed`, whose `part` names what failed (`state`, `lease_renewal`, `lease_end`, `state_removal`). It stops neither the worker's start, its state key nor its shutdown, so a Redis whose rules gain the key pattern after the worker started gets the lease at the next tick.
+
+The worker serves the lapses of this family itself, for as long as its process runs, also with a broken GPU. No lapse has an effect, so while no worker runs, an ended or expired lease waits for the next start. An entry tandem cannot decode ends the serving: the worker logs `lapse_serving.failed` and runs on without it.
+
 #### Locks in Redis
 
-Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Locks`: `download` and `tick` under the key prefix `songmaker`, `gpu` under `songmaker-gpu`, which gives the GPU holds a tandem epoch of their own, apart from the app's leases and locks. tandem owns their keys (`<prefix>:tandem:v1:lock:<family>:...`), and a lock is read with `Locks.state` or, inside a script that writes beside it, with `tandem.lock_state`.
+Three single-flights are [tandem](https://github.com/overnightworks/tandem) `Locks`: `download` and `tick` under the key prefix `songmaker`, `gpu` under `songmaker-gpu`, which gives the GPU worker's hold and [lease](#the-ace-step-workers-lease) a tandem epoch of their own, apart from the app's leases and locks. tandem owns their keys (`<prefix>:tandem:v1:lock:<family>:...`), and a lock is read with `Locks.state` or, inside a script that writes beside it, with `tandem.lock_state`.
 
 | Family | Name | Holder | Lasts | Purpose |
 |---|---|---|---|---|
@@ -532,18 +542,29 @@ ACE-Step records a failed task's own words in its worker result record. The clie
 
 This contract covers jobs that reach `mark_failed`. A job that dies before that point (before its failure handler) writes no terminal cache entry at all — a client sees a bare timeout instead of a cause. The fork's `run_one_job_runtime` calls model initialisation and handler selection outside its failure handler, so that gap is unpatched at the pinned commit.
 
-`AceStepClient._poll_result` decodes the entry through `ResultItem`, logs an `acestep_task.failed` record carrying only the `task_id`, and raises `GenerationFailedError` with the traceback's **last line** (the exception and its message, e.g. `RuntimeError: Music generation failed: Insufficient free VRAM: need ~2.0 GB, only 1.3 GB available`), capped at `MAX_CAUSE_CHARS`. It never raises an empty message: without any detail it uses the named reason `generation failed (no detail from ACE-Step)`. The worker's generate runner puts an `AceStepError` message into the task error verbatim (other exception types keep their `TypeName: message` form); the scheduler relays that event as `WorkerGenerationFailed` (or `WorkerGpuOutOfMemory` for the typed GPU-memory kind), while an empty error field remains a `WorkerProtocolError`. The Generate job layer logs every `WorkerTaskFailed` cause with the job ID, including protocol errors and the `Worker stream went silent` diagnostic. For general worker and protocol failures, `jobs/generation_failure.py` selects both the persisted message, `jobFailure.generationFailed` ("Generating failed — try again."), and `error_type`, `generation_error`; the worker's own words stay in the logs and are never stored. Partial jobs store the same cause token in `jobs.error_message` and the takes they finished in `jobs.completed_takes` beside `take_count`. Songmaker's own sanitized errors, such as timeouts, keep their own messages. Every job read (the last-failed-generation, individual job, job stream and cancellation responses) carries the token as `error_message` and `completed_takes`, and answers `error`, the same failure as the agent's English sentence, built from them in one place (`JobResponse.from_orm`): a partial reads `c/n completed, f failed: cause`. Old rows are migrated once: an old Generate row whose cause is not a Songmaker message becomes `jobFailure.generationFailed` and its raw worker text is dropped for good.
+`AceStepClient._poll_result` decodes the entry through `ResultItem`, logs an `acestep_task.failed` record carrying the `task_id`, the `error_type` and, for a [GPU memory failure](#gpu-memory-failures-in-worker-tasks), its code and figures, never ACE-Step's text, and raises `GenerationFailedError` with the traceback's **last line** (the exception and its message, e.g. `RuntimeError: Music generation failed: Insufficient free VRAM: need ~2.0 GB, only 1.3 GB available`), capped at `MAX_CAUSE_CHARS`. It never raises an empty message: without any detail it uses the named reason `generation failed (no detail from ACE-Step)`. The worker's generate runner puts an `AceStepError` message into the task error verbatim (other exception types keep their `TypeName: message` form); the scheduler relays that event as `WorkerGenerationFailed` (or `WorkerGpuOutOfMemory` for the typed GPU-memory kind), while an empty error field remains a `WorkerProtocolError`. The Generate job layer logs every `WorkerTaskFailed` cause with the job ID, including protocol errors and the `Worker stream went silent` diagnostic. For general worker and protocol failures, `jobs/generation_failure.py` selects both the persisted message, `jobFailure.generationFailed` ("Generating failed — try again."), and `error_type`, `generation_error`; the worker's own words stay in the logs and are never stored. Partial jobs store the same cause token in `jobs.error_message` and the takes they finished in `jobs.completed_takes` beside `take_count`. Songmaker's own sanitized errors, such as timeouts, keep their own messages. Every job read (the last-failed-generation, individual job, job stream and cancellation responses) carries the token as `error_message` and `completed_takes`, and answers `error`, the same failure as the agent's English sentence, built from them in one place (`JobResponse.from_orm`): a partial reads `c/n completed, f failed: cause`. Old rows are migrated once: an old Generate row whose cause is not a Songmaker message becomes `jobFailure.generationFailed` and its raw worker text is dropped for good.
 
 If auto-loading a model fails, the scheduler translates the HTTP status error into `WorkerGenerationUnavailable`. Its cause is the string `detail` field of a JSON object response, otherwise the response body, or `Worker returned <status> with no detail` for an empty or whitespace-only body. This includes HTTP 409 capacity errors. Direct model loads use the same cause reader. Generate jobs persist `jobFailure.generationUnavailable` ("Generating isn't available right now.") with `error_type = generation_unavailable` and log the cause; direct admin load jobs persist the full cause as the `cause` of `jobFailure.workerReported`, without a new length cap. When generate, repaint or cover finds no running music worker or no online ACE-Step worker, it returns HTTP 503 with `{detail, message, error_type, job_id}`, where detail is "Generating isn't available right now.", `message` the token of that sentence and error_type `generation_unavailable`, and stores the job as FAILED with the same token and type. The same Generate classification covers no worker at admission, a mode still missing after one reload, stream silence, and exhausted reconnects. Load and submit transport failures before a response (including connection and read timeouts) preserve their original exception as the cause; they do not trigger an additional request. The existing one-time mode reload and bounded stream reconnection remain. Availability reaches every read as the stored token, partial results included. LoRA holds remain queued. LoRA training words its own failures (see [LoRA training handoff](#lora-training-handoff)). The job-level regression tests in [`tests/songmaker_cli/test_jobs.py`](../tests/songmaker_cli/test_jobs.py) pin the different persistence contracts and exercise auto-load errors through the real scheduler.
 
 ### GPU memory failures in worker tasks
 
 For failed generation results, the client classifies the full selected cause
-before shortening it. `Insufficient free VRAM`, `CUDA out of memory`,
-`OutOfMemoryError`, and `Insufficient KV cache to schedule sequence` produce
-`GpuOutOfMemoryError`, a subclass of `GenerationFailedError`. `MemoryError`
-alone and bare `out of memory` remain ordinary generation failures. The
+before shortening it. A cause holding one of the markers in the table below
+produces `GpuOutOfMemoryError`, a subclass of `GenerationFailedError`.
+`MemoryError` alone and bare `out of memory` remain ordinary generation failures. The
 existing diagnostic selection, logging and shortening rules above still apply.
+
+The `acestep_task.failed` record of such a failure names the limit in `reason`
+and gives the sizes the full cause states, in GiB (ACE-Step's own "GB" is GiB)
+and rounded to three decimals. Where a text holds several markers, the first row
+decides. A size the text does not state leaves its field out.
+
+| `reason` | marker | `needed_gb` | `free_gb` |
+|---|---|---|---|
+| `insufficient_free_vram` | `Insufficient free VRAM` (pre-flight) | the take's whole need | the memory the pre-flight counts as free |
+| `cuda_out_of_memory` | `CUDA out of memory` (the card's allocator) | the one allocation that failed | the device's free memory |
+| `out_of_memory_error` | `OutOfMemoryError` (class name alone) | none | none |
+| `insufficient_kv_cache` | `Insufficient KV cache to schedule sequence` (language model) | none: it counts blocks | none |
 
 The generate runner maps only that exception type to
 `error_kind: "gpu_out_of_memory"`. Task GET responses and SSE events carry the

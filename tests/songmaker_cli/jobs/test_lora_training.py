@@ -1943,6 +1943,44 @@ def test_race_owner_cancelled_while_awaiting_its_cancelled_operation_ends_cancel
     _run(exercise())
 
 
+@pytest.mark.parametrize(
+    "failure_while_cancelled",
+    [None, RuntimeError("request failed while being cancelled")],
+    ids=["ends_cancelled", "fails_while_being_cancelled"],
+)
+def test_race_owner_cancelled_while_the_operation_is_pending_ends_it_first_and_ends_cancelled(
+    failure_while_cancelled: Exception | None,
+    no_task_left_pending: None,
+) -> None:
+    from songmaker_cli.jobs.lora_training import race_with_renewal
+
+    async def exercise() -> None:
+        operation_started = asyncio.Event()
+        operation_ended = asyncio.Event()
+
+        async def pending_operation() -> None:
+            operation_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                if failure_while_cancelled is not None:
+                    raise failure_while_cancelled from None
+                raise
+            finally:
+                operation_ended.set()
+
+        renew_task = asyncio.create_task(asyncio.Event().wait())
+        racing = asyncio.create_task(race_with_renewal(pending_operation(), renew_task))
+        await operation_started.wait()
+        racing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await racing
+        assert operation_ended.is_set()
+        renew_task.cancel()
+
+    _run(exercise())
+
+
 def test_lora_reserve_checks_waiting_generations_after_selecting_the_worker(
     seeded,
     db_factory,

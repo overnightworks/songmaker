@@ -7,12 +7,23 @@ from datetime import timedelta
 import fakeredis
 import fakeredis.aioredis
 import pytest
-from support.redis_server import aged_epochs
-from support.wrapper_deps import settled_fake_redis
+from redis.exceptions import NoPermissionError
+from support.wrapper_deps import (
+    RefusingRedis,
+    acestep_lease,
+    failed_heartbeat_parts,
+    gpu_reporting_heartbeat,
+    settled_fake_redis,
+    settled_server,
+)
 from tandem import Liveness
 
 from songmaker_acestep_engine.constants import admitted_key, worker_state_key
-from songmaker_acestep_engine.worker_redis import GPU_HOLD_LASTS, gpu_hold_locks
+from songmaker_acestep_engine.worker_redis import (
+    GPU_HOLD_LASTS,
+    acestep_worker_leases,
+    gpu_hold_locks,
+)
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, reserve_gpu_hold
 
 pytestmark = pytest.mark.integration
@@ -110,8 +121,7 @@ def test_clear_orphaned_queue_leaves_a_hold_taken_after_its_state_read() -> None
     worker_id = "acestep-worker-0"
 
     async def go():
-        server = fakeredis.FakeServer()
-        fakeredis.FakeRedis(server=server).mset(aged_epochs())
+        server = settled_server()
         other = fakeredis.aioredis.FakeRedis(server=server, decode_responses=False)
         previous = await gpu_hold_locks(other).acquire(worker_id)
         assert previous is not None
@@ -193,7 +203,7 @@ def test_publish_failure_logged_not_raised(caplog: pytest.LogCaptureFixture) -> 
         await loop.stop()
 
     _run(go())
-    assert any(r.message == "heartbeat.publish_failed" for r in caplog.records)
+    assert "state" in failed_heartbeat_parts(caplog.records)
 
 
 def test_stop_without_start_is_safe() -> None:
@@ -241,3 +251,142 @@ def test_stop_ends_cancelled_when_cancelled_while_waiting_for_the_loop() -> None
         return loop.is_running
 
     assert not _run(go())
+
+
+WORKER = "acestep-worker-0"
+HEALTHY = {"gpu_healthy": True}
+BROKEN = {"gpu_healthy": False}
+
+
+def test_healthy_ticks_hold_the_lease_under_one_generation() -> None:
+    async def go():
+        redis = settled_fake_redis()
+        loop = gpu_reporting_heartbeat(redis, WORKER, HEALTHY)
+        await loop.publish_once()
+        first = await acestep_lease(redis, WORKER)
+        await loop.publish_once()
+        return first, await acestep_lease(redis, WORKER)
+
+    first, second = _run(go())
+
+    assert first.liveness is Liveness.ALIVE
+    assert second.liveness is Liveness.ALIVE
+    assert second.generation == first.generation
+
+
+@pytest.mark.parametrize("broken", [BROKEN, {}], ids=["unhealthy", "health-not-said"])
+def test_a_broken_gpu_ends_the_lease_in_its_tick_and_recovery_starts_a_new_one(
+    broken: dict[str, object],
+) -> None:
+    async def go():
+        redis = settled_fake_redis()
+        gpu = dict(HEALTHY)
+        loop = gpu_reporting_heartbeat(redis, WORKER, gpu)
+        seen = []
+        for reported in (HEALTHY, broken, broken, HEALTHY):
+            gpu.clear()
+            gpu.update(reported)
+            await loop.publish_once()
+            lease = await acestep_lease(redis, WORKER)
+            seen.append((lease, await redis.exists(worker_state_key(WORKER))))
+        return seen
+
+    seen = _run(go())
+
+    assert [lease.liveness for lease, _ in seen] == [
+        Liveness.ALIVE, Liveness.GONE, Liveness.GONE, Liveness.ALIVE,
+    ]
+    assert seen[3][0].generation != seen[0][0].generation
+    assert [state_key for _, state_key in seen] == [1, 1, 1, 1]
+
+
+@pytest.mark.parametrize(
+    ("gpu", "goes_on"), [(HEALTHY, True), (BROKEN, False)], ids=["healthy", "broken"],
+)
+def test_a_restarted_worker_goes_on_with_its_predecessors_lease_only_when_healthy(
+    gpu: dict[str, object], goes_on: bool,
+) -> None:
+    async def go():
+        redis = settled_fake_redis()
+        await gpu_reporting_heartbeat(redis, WORKER, HEALTHY).publish_once()
+        predecessor = await acestep_lease(redis, WORKER)
+        successor = gpu_reporting_heartbeat(redis, WORKER, gpu)
+        await successor.clear_orphaned_queue()
+        await successor.publish_once()
+        return predecessor, await acestep_lease(redis, WORKER)
+
+    predecessor, lease = _run(go())
+
+    assert predecessor.liveness is Liveness.ALIVE
+    if goes_on:
+        assert lease.generation == predecessor.generation
+    else:
+        assert lease.liveness is Liveness.GONE
+
+
+def test_a_tick_whose_state_write_failed_makes_no_lease_call() -> None:
+    async def go():
+        redis = RefusingRedis()
+        redis.refused = {"set"}
+        loop = gpu_reporting_heartbeat(redis, WORKER, HEALTHY)
+        with pytest.raises(NoPermissionError):
+            await loop.publish_once()
+        redis.refused = set()
+        return await acestep_lease(redis, WORKER)
+
+    assert _run(go()).liveness is Liveness.GONE
+
+
+async def _refuse_the_lease_scripts(redis: RefusingRedis) -> None:
+    redis.refused = {"evalsha"}
+
+
+async def _garble_the_generation(redis: RefusingRedis) -> None:
+    keys = acestep_worker_leases(redis).keys
+    seconds, _ = await redis.time()
+    await redis.zadd(keys.expiry, {WORKER: (seconds + 60) * 1000})
+    await redis.hset(keys.generation, WORKER, b"\xff")
+
+
+@pytest.mark.parametrize(
+    "fail_the_lease", [_refuse_the_lease_scripts, _garble_the_generation],
+    ids=["refused", "undecodable"],
+)
+@pytest.mark.parametrize(
+    ("gpu", "part"), [(HEALTHY, "lease_renewal"), (BROKEN, "lease_end")],
+    ids=["healthy", "broken"],
+)
+def test_a_failed_lease_call_stops_neither_the_tick_nor_the_shutdown(
+    fail_the_lease,
+    gpu: dict[str, object],
+    part: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def go():
+        redis = RefusingRedis()
+        await fail_the_lease(redis)
+        loop = gpu_reporting_heartbeat(redis, WORKER, gpu)
+        await loop.publish_once()
+        published = await redis.exists(worker_state_key(WORKER))
+        await loop.shutdown()
+        return published, await redis.exists(worker_state_key(WORKER))
+
+    published, left = _run(go())
+
+    assert (published, left) == (1, 0)
+    assert failed_heartbeat_parts(caplog.records) == [part, "lease_end"]
+
+
+def test_shutdown_survives_a_refused_removal_of_the_state_key(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def go():
+        redis = RefusingRedis()
+        loop = gpu_reporting_heartbeat(redis, WORKER, HEALTHY)
+        await loop.publish_once()
+        redis.refused = {"delete"}
+        await loop.shutdown()
+        return await acestep_lease(redis, WORKER)
+
+    assert _run(go()).liveness is Liveness.GONE
+    assert failed_heartbeat_parts(caplog.records) == ["state_removal"]

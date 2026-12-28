@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from support.web_app import BUILT_SHELL, make_app_context, make_fake_redis, web_client
+from support.web_app import make_app_context, make_fake_redis, web_client, write_web_build
 
 from songmaker_cli.server import create_app
 
@@ -27,8 +27,7 @@ def test_an_app_starts_and_stops_after_another_apps_loop_ended_with_a_release_pe
     data_dir = tmp_path / "data"
     audio_dir.mkdir()
     data_dir.mkdir()
-    (tmp_path / "frontend" / "build").mkdir(parents=True)
-    (tmp_path / "frontend" / "build" / "index.html").write_text(BUILT_SHELL)
+    write_web_build(tmp_path)
 
     class _NeverReleasingSlots:
         async def release(self, _token: str) -> bool:
