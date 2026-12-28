@@ -38,6 +38,7 @@ from songmaker_acestep_worker.heartbeat import (
     release_gpu_hold,
     renew_gpu_hold,
     reserve_gpu_hold,
+    serve_acestep_lapses,
 )
 from songmaker_acestep_worker.last_error import LastError
 from songmaker_acestep_worker.lora_training import TrainingUploads
@@ -748,13 +749,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await deps.heartbeat.clear_orphaned_queue()
     deps.heartbeat.start()
     sweep_task = asyncio.create_task(deps.task_store.sweep_terminal_tasks())
+    lapse_task = asyncio.create_task(serve_acestep_lapses(deps.redis))
     try:
         yield
     finally:
         try:
             sweep_task.cancel()
             registration_task.cancel()
-            await asyncio.wait([sweep_task, registration_task])
+            lapse_task.cancel()
+            await asyncio.wait([sweep_task, registration_task, lapse_task])
         finally:
             await deps.heartbeat.shutdown()
             await deps.cache.evict_all()
