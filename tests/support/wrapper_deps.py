@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from collections.abc import Awaitable, Callable
+import logging
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 import fakeredis
 import fakeredis.aioredis
+from redis.asyncio import Redis
+from redis.exceptions import NoPermissionError
 from support.redis_server import aged_epochs
+from tandem import LeaseState
 
 from songmaker_acestep_engine.models import AceStepConfig
-from songmaker_acestep_engine.worker_redis import gpu_hold_locks
+from songmaker_acestep_engine.worker_redis import acestep_worker_leases, gpu_hold_locks
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, reserve_gpu_hold
 from songmaker_acestep_worker.lora_training import TrainingUploads
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache, VramReader
@@ -46,12 +50,39 @@ def http_scope(
     }
 
 
+def settled_server() -> fakeredis.FakeServer:
+    server = fakeredis.FakeServer()
+    fakeredis.FakeRedis(server=server).mset(aged_epochs())
+    return server
+
+
 def settled_fake_redis() -> fakeredis.aioredis.FakeRedis:
     """A worker's Redis that has run longer than a GPU hold lasts, as it finds it in operation."""
-    server = fakeredis.FakeServer()
-    sync_client = fakeredis.FakeRedis(server=server)
-    sync_client.mset(aged_epochs())
-    return fakeredis.aioredis.FakeRedis(server=server, decode_responses=False)
+    return fakeredis.aioredis.FakeRedis(server=settled_server(), decode_responses=False)
+
+
+class RefusingRedis(fakeredis.aioredis.FakeRedis):
+    """A settled worker's Redis that refuses the commands named in ``refused``."""
+
+    def __init__(self) -> None:
+        super().__init__(server=settled_server(), decode_responses=False)
+        self.refused: set[str] = set()
+
+    async def set(self, *args, **kwargs):
+        self._refuse("set")
+        return await super().set(*args, **kwargs)
+
+    async def delete(self, *args, **kwargs):
+        self._refuse("delete")
+        return await super().delete(*args, **kwargs)
+
+    async def evalsha(self, *args, **kwargs):
+        self._refuse("evalsha")
+        return await super().evalsha(*args, **kwargs)
+
+    def _refuse(self, command: str) -> None:
+        if command in self.refused:
+            raise NoPermissionError(command)
 
 
 def make_deps(
@@ -60,8 +91,9 @@ def make_deps(
     vram_reader: VramReader | None = None,
     model_sizes: dict[str, float] | None = None,
     model_loader: Callable[[str], Awaitable[LoadedModel]] | None = None,
+    redis: fakeredis.aioredis.FakeRedis | None = None,
 ) -> tuple[WorkerDeps, fakeredis.aioredis.FakeRedis]:
-    redis = settled_fake_redis()
+    redis = settled_fake_redis() if redis is None else redis
     loaded_log: list[str] = []
 
     async def loader(mode: str) -> LoadedModel:
@@ -115,6 +147,31 @@ def make_deps(
 async def gpu_hold_generation(redis: fakeredis.aioredis.FakeRedis, worker_id: str) -> str | None:
     """The generation of the worker's live GPU hold, or None when none is held."""
     return (await gpu_hold_locks(redis).state(worker_id)).generation
+
+
+async def acestep_lease(redis: Redis, worker_id: str) -> LeaseState:
+    """What the lease of the ACE-Step worker says of it now."""
+    return (await acestep_worker_leases(redis).state([worker_id]))[worker_id]
+
+
+def gpu_reporting_heartbeat(
+    redis: Redis, worker_id: str, gpu: Mapping[str, object],
+) -> HeartbeatLoop:
+    """A heartbeat whose published state is what ``gpu`` holds at each tick."""
+
+    async def state() -> dict[str, object]:
+        return dict(gpu)
+
+    return HeartbeatLoop(redis=redis, worker_id=worker_id, state_provider=state)
+
+
+def failed_heartbeat_parts(records: Iterable[logging.LogRecord]) -> list[str]:
+    """What of the heartbeat each of its logged failures names, in their order."""
+    return [
+        record.__dict__["part"]
+        for record in records
+        if record.getMessage() == "heartbeat.publish_failed"
+    ]
 
 
 async def reserved_gpu_hold(redis: fakeredis.aioredis.FakeRedis, worker_id: str) -> str:
