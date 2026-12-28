@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import socket
 import textwrap
 import urllib.error
 import urllib.request
@@ -406,18 +405,24 @@ def test_one_file_gives_up_within_a_minute_when_no_address_answers(
 ) -> None:
     spent_seconds: list[float] = []
 
-    class SilentSocket(socket.socket):
-        def connect(self, address: object) -> None:
-            spent_seconds.append(self.gettimeout() or float("inf"))
+    class SilentSocket:
+        def __init__(self, *_address_family: object) -> None:
+            self.timeout_seconds = float("inf")
+
+        def settimeout(self, seconds: float) -> None:
+            self.timeout_seconds = seconds
+
+        def connect(self, _address: object) -> None:
+            spent_seconds.append(self.timeout_seconds)
             raise TimeoutError("timed out")
 
+        def close(self) -> None:
+            pass
+
     # The file server's host has four IPv4 addresses, and each is tried in turn.
-    addresses = [
-        (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (f"192.0.2.{n}", 443))
-        for n in range(1, 5)
-    ]
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: addresses)
-    monkeypatch.setattr(socket, "socket", SilentSocket)
+    addresses = [(None, None, None, "", (f"192.0.2.{n}", 443)) for n in range(1, 5)]
+    monkeypatch.setattr("socket.getaddrinfo", lambda *_args, **_kwargs: addresses)
+    monkeypatch.setattr("socket.socket", SilentSocket)
     monkeypatch.setattr("redis.retry.sleep", spent_seconds.append)
 
     with pytest.raises(urllib.error.URLError):
