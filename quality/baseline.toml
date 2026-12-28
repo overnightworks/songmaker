@@ -32,7 +32,7 @@
 "runTurn" = 71
 
 [function_lines."frontend/src/lib/services/audioPlayer-test-fixtures.ts"]
-"continuousDeckModule" = 88
+"continuousDeckModule" = 86
 
 [function_lines."frontend/src/lib/services/audioPlayer.svelte.ts"]
 "attachListeners" = 101
