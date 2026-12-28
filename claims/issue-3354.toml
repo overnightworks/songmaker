@@ -1,0 +1,8 @@
+claim_id = "b6f4e9f7927049b8a5982da6c8821e72"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+role = "builder"
+base = "23ee067d9fa5455a37044a7ad8b79724d007dc68"
+branch = "claude/issue-3354-german-error-when-words-do-not-load"
+scope = ["docs/architecture.md", "frontend/e2e/words-load-failure.spec.ts", "frontend/src/app.d.ts", "frontend/src/hooks.client.test.ts", "frontend/src/hooks.client.ts", "frontend/vite.config.ts", "frontend/vitest.config.ts", "scripts/dead-exports.allow"]
+opened_commit = "22dd9cfbbef39371ec9ebc4280e5e819902e8e8c"
+whole_reason = "One hook with the build constant it reads, its type, its allow-list line and its tests."
