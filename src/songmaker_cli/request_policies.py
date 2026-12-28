@@ -60,7 +60,7 @@ MEDIA_PATH_PREFIX: Final = "/audio/"
 JOB_STREAM_PATH: Final = PathShape(starts_with="/api/jobs/", ends_with="/stream")
 
 # Every Range-served audio endpoint outside `/audio/*`, one regex per
-# literal route in sharing_api.py and reference_api.py -- each requires
+# literal route in sharing_api.py, reference_api.py and lora_api.py -- each requires
 # the `audio` segment at the exact position that route defines, so a slug
 # that literally reads "audio" cannot slide a real metadata route
 # (`/shared/{slug}`, `/shared/{slug}/cover`) into the Media class by shape
@@ -73,8 +73,8 @@ JOB_STREAM_PATH: Final = PathShape(starts_with="/api/jobs/", ends_with="/stream"
 # path under a sibling prefix is classified by its own pattern below and never
 # by the bare-slug one; excluding them costs the bare-slug pattern nothing.
 # (The router matches `/shared/playlist/audio/cover` to the bare-slug audio
-# route first, but share slugs are UUIDs, so neither slug exists.) All are
-# `FileResponse`, which serves Range requests -- the same seek/scrub pattern
+# route first, but share slugs are UUIDs, so neither slug exists.) All serve
+# Range requests -- the same seek/scrub pattern
 # as `/audio/*`, just for a stranger listening to a public share instead of
 # the owner's own player. A public share is the operator's public face:
 # a listener range-requesting a shared album must not be locked out by the
@@ -85,6 +85,7 @@ AUDIO_ROUTE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
     re.compile(r"^/shared/gen/[^/]+/audio/.+$"),         # /shared/gen/{slug}/audio/{filename}
     re.compile(r"^/shared/playlist/[^/]+/audio/.+$"),    # /shared/playlist/{slug}/audio/{filename}
     re.compile(r"^/api/references/[^/]+/audio\Z"),       # reference_api.api_reference_audio
+    re.compile(r"^/api/loras/[^/]+/samples/[^/]+/audio\Z"),  # lora_api.api_sample_audio
 )
 
 # Static PWA root assets are fetched by the browser and the service worker

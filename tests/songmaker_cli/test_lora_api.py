@@ -14,7 +14,10 @@ from support.lora_api_world import (
     client_for_user,
     make_lora,
     make_take,
+    post_sample_upload,
+    sample_audio_url,
     sample_routes,
+    sample_stored_path,
 )
 from support.web_app import make_authenticated_user, make_router_app, web_client
 from tandem import StoreError
@@ -333,8 +336,9 @@ def test_add_sample_from_own_take_copies_audio_and_take_version(
     sample = response.json()
     assert sample["caption"] == "Warm tenor over piano"
     assert sample["lyrics"] == "A line from the take"
-    assert (ctx.audio_dir / sample["audio_path"]).read_bytes() == b"source take bytes"
-    assert sample["audio_path"] != f"{USER_A}/{take_id}.mp3"
+    stored_path = sample_stored_path(ctx, sample["id"])
+    assert (ctx.audio_dir / stored_path).read_bytes() == b"source take bytes"
+    assert stored_path != f"{USER_A}/{take_id}.mp3"
 
 
 def test_add_sample_from_foreign_take_returns_404(
@@ -479,7 +483,8 @@ def test_versionless_own_take_is_listed_and_copied_with_empty_metadata(
     sample = response.json()
     assert sample["caption"] == ""
     assert sample["lyrics"] == ""
-    assert (ctx.audio_dir / sample["audio_path"]).read_bytes() == b"reimported take"
+    stored_path = sample_stored_path(ctx, sample["id"])
+    assert (ctx.audio_dir / stored_path).read_bytes() == b"reimported take"
 
 
 def test_add_sample_from_generation_rejects_audio_path_payload(
@@ -557,8 +562,10 @@ def test_add_sample_happy_path(
     payload = resp.json()
     assert payload["caption"] == "chill verse"
     assert payload["lyrics"] == "oh yeah"
-    assert payload["audio_path"].endswith(".wav")
-    assert (ctx.audio_dir / payload["audio_path"]).read_bytes() == audio
+    assert "audio_path" not in payload
+    stored_path = sample_stored_path(ctx, payload["id"])
+    assert stored_path.endswith(".wav")
+    assert (ctx.audio_dir / stored_path).read_bytes() == audio
 
 
 def test_add_sample_rejects_wrong_extension(
@@ -884,7 +891,7 @@ def test_delete_sample_removes_row_and_file(
     )
     assert resp.status_code == 200
     sample = resp.json()
-    file_path = ctx.audio_dir / sample["audio_path"]
+    file_path = ctx.audio_dir / sample_stored_path(ctx, sample["id"])
     assert file_path.exists()
 
     resp = client.delete(f"/api/loras/{lora_id}/samples/{sample['id']}")
@@ -967,6 +974,58 @@ def test_delete_sample_cross_user_404(client_and_ctx: tuple[TestClient, AppConte
     client_b = web_client(app_b)
     resp = client_b.delete(f"/api/loras/{lora_id}/samples/{sample_id}")
     assert resp.status_code == 404
+
+
+# ── Hear sample ───────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("user_id", "role", "asked_voice", "asked_sample"),
+    [
+        (USER_B, "user", "own", "own"),
+        ("u-admin", "admin", "own", "own"),
+        (USER_A, "user", "own", "unknown"),
+        (USER_A, "user", "other", "own"),
+        (USER_A, "user", "unknown", "own"),
+    ],
+    ids=[
+        "another-person", "admin", "unknown-sample", "sample-of-another-voice", "unknown-voice",
+    ],
+)
+def test_a_sample_nobody_may_hear_at_that_address_answers_sample_not_found(
+    client_and_ctx: tuple[TestClient, AppContext],
+    user_id: str, role: str, asked_voice: str, asked_sample: str,
+) -> None:
+    client, ctx = client_and_ctx
+    lora_id = make_lora(ctx)
+    with ctx.db() as session:
+        other_id = create_user_lora(session, USER_A, "Other", "other").id
+        session.commit()
+    sample_id = post_sample_upload(client, lora_id, "").json()["id"]
+    voices = {"own": lora_id, "other": other_id, "unknown": "no-such-voice"}
+    samples = {"own": sample_id, "unknown": "no-such-sample"}
+
+    response = client_for_user(ctx, user_id, role=role).get(
+        sample_audio_url(voices[asked_voice], samples[asked_sample]),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["message"]["key"] == "voiceRefusal.sampleNotFound"
+
+
+def test_a_sample_of_a_voice_in_training_still_plays(
+    client_and_ctx: tuple[TestClient, AppContext],
+) -> None:
+    client, ctx = client_and_ctx
+    lora_id = make_lora(ctx)
+    sample_id = post_sample_upload(client, lora_id, "").json()["id"]
+    with ctx.db() as session:
+        update_user_lora(session, lora_id, status=LoraStatus.TRAINING)
+        session.commit()
+
+    response = client.get(sample_audio_url(lora_id, sample_id))
+
+    assert response.status_code == 200
 
 
 # ── Training preflight ────────────────────────────────────────────────

@@ -1020,7 +1020,6 @@ export interface UserLoraSampleFromGenerationRequest {
 export interface UserLoraSampleItem {
 	id: string;
 	user_lora_id: string;
-	audio_path: string;
 	caption: string;
 	lyrics: string;
 	position: number;

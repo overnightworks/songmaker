@@ -7,7 +7,8 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from webauth.ports import AuthenticatedUser
@@ -76,11 +77,17 @@ from songmaker_cli.job_payloads import LoraTrainingPayload
 from songmaker_cli.job_queue import JobQueue, publish_queue_wake
 from songmaker_cli.job_types import JobType
 from songmaker_cli.refusals import Refusal
+from songmaker_cli.request_policies import API_CACHE_CONTROL
 from songmaker_cli.settings import get_settings
-from songmaker_cli.stored_files import copy_take_file, delete_voice_sample_file, take_is_present
+from songmaker_cli.stored_files import (
+    copy_take_file,
+    delete_voice_sample_file,
+    stored_audio_response,
+    take_is_present,
+)
 
 if TYPE_CHECKING:
-    from songmaker_cli.db.models import UserLora
+    from songmaker_cli.db.models import UserLora, UserLoraSample
 
 router = APIRouter()
 
@@ -91,6 +98,16 @@ def _sample_relative_path(user_id: str, lora_id: str, sample_id: str, suffix: st
         / USER_LORA_SAMPLES_DIRNAME
         / f"{sample_id}{suffix}"
     ).as_posix()
+
+
+def _sample_of_voice(
+    session: Session, lora_id: str, sample_id: str, user: AuthenticatedUser,
+) -> UserLoraSample:
+    """The owner's sample, only under the address of its own voice."""
+    sample = check_lora_sample_access(get_user_lora_sample(session, sample_id), user)
+    if sample.user_lora_id != lora_id:
+        raise voice_sample_not_found()
+    return sample
 
 
 def _upload_size(upload: UploadFile) -> int:
@@ -381,6 +398,28 @@ def api_add_sample(
     return UserLoraSampleResponse.from_orm(sample)
 
 
+@router.get(
+    "/loras/{lora_id}/samples/{sample_id}/audio",
+    response_class=Response,
+    responses={404: {"description": "Sample or its audio does not exist"}},
+    openapi_extra=exclude_route(Exclusion.BROWSER_ONLY),
+)
+def api_sample_audio(
+    lora_id: str,
+    sample_id: str,
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+    session: Session = Depends(get_db_session),
+    ctx: AppContext = Depends(get_app_context),
+) -> Response:
+    stored_path = _sample_of_voice(session, lora_id, sample_id, user).audio_path
+    session.commit()  # end the transaction: the pooled connection must not outlive the transfer
+    return stored_audio_response(
+        ctx, stored_path, request.headers.get("range"),
+        public=False, cache_control=API_CACHE_CONTROL,
+    )
+
+
 @router.patch(
     "/loras/{lora_id}/samples/{sample_id}",
     description="Change the caption, lyrics or position of a sample of an own idle LoRA.",
@@ -398,10 +437,7 @@ def api_patch_sample(
     user: AuthenticatedUser = Depends(get_current_user),
     session: Session = Depends(get_db_session),
 ) -> UserLoraSampleResponse:
-    sample = get_user_lora_sample(session, sample_id)
-    check_lora_sample_access(sample, user)
-    if sample.user_lora_id != lora_id:
-        raise voice_sample_not_found()
+    sample = _sample_of_voice(session, lora_id, sample_id, user)
     _reject_if_active_or_deleted(sample.user_lora)
 
     caption = data.caption.strip() if data.caption is not None else None
@@ -434,10 +470,7 @@ def api_delete_sample(
     session: Session = Depends(get_db_session),
     ctx: AppContext = Depends(get_app_context),
 ) -> StatusResponse:
-    sample = get_user_lora_sample(session, sample_id)
-    check_lora_sample_access(sample, user)
-    if sample.user_lora_id != lora_id:
-        raise voice_sample_not_found()
+    sample = _sample_of_voice(session, lora_id, sample_id, user)
     _reject_if_active_or_deleted(sample.user_lora)
 
     rel_path = delete_user_lora_sample(session, sample_id)

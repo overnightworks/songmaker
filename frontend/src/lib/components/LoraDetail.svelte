@@ -7,7 +7,11 @@
 	import { addLoraSample, patchLoraSample, deleteLoraSample } from '#lib/api/client.ts';
 	import { describeFailure } from '#lib/api/fetch.ts';
 	import { cancelJob, fetchJob } from '#lib/api/jobs.ts';
-	import { addLoraSampleFromGeneration, listOwnPlayableTakes } from '#lib/api/loras.ts';
+	import {
+		addLoraSampleFromGeneration,
+		listOwnPlayableTakes,
+		loraSampleAudioUrl
+	} from '#lib/api/loras.ts';
 	import { activeJobs, isActiveJobStatus, removeJob, trackJob } from '#lib/stores/jobs.ts';
 	import {
 		refreshLora,
@@ -371,7 +375,8 @@
 				<li class="sample-row">
 					<div class="sample-head">
 						<span class="pos">{pageText('voiceDetail.samplePosition', { position })}</span>
-						<audio controls preload="none" src={`/audio/${sample.audio_path}`}></audio>
+						<audio controls preload="none" src={loraSampleAudioUrl(sample.user_lora_id, sample.id)}
+						></audio>
 						<button
 							class="remove-btn"
 							disabled={active || deleted}

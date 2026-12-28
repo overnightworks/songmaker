@@ -14,15 +14,23 @@ from support.lora_api_world import (
     make_take,
     post_sample_from_take,
     post_sample_upload,
+    sample_audio_url,
     sample_routes,
     take_stored_path,
 )
-from support.object_store import StoredFilePlace, an_unreachable_object_store, write_object
+from support.object_store import (
+    StoredFilePlace,
+    a_checkout_recording_object_store,
+    an_unreachable_object_store,
+    write_object,
+)
 
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import stored_file_key
+from songmaker_cli.constants import AUDIO_FILE_NOT_FOUND
 from songmaker_cli.db.models import UserLoraSample
 from songmaker_cli.object_store import ObjectStore, ObjectStoreUnavailableError
+from songmaker_cli.request_policies import API_CACHE_CONTROL
 
 pytestmark = pytest.mark.integration
 
@@ -68,7 +76,8 @@ def test_a_take_held_in_either_place_is_copied_into_a_sample(
     response = post_sample_from_take(client, lora_id, TAKE_ID)
 
     assert response.status_code == 200
-    assert (ctx.audio_dir / response.json()["audio_path"]).read_bytes() == expected_bytes
+    heard = client.get(sample_audio_url(lora_id, response.json()["id"]))
+    assert heard.content == expected_bytes
 
 
 def test_a_take_held_in_neither_place_adds_no_sample(
@@ -110,6 +119,67 @@ def _upload_sample(
             stored_file_key(sample_row.audio_path), BUCKET_BYTES, content_type="audio/wav",
         )
     return sample_row
+
+
+SAMPLE_HELD_IN = [
+    pytest.param((CLAIM,), b"RIFFxxxxWAVE", id="claim"),
+    pytest.param((BUCKET,), BUCKET_BYTES, id="bucket"),
+    pytest.param((CLAIM, BUCKET), BUCKET_BYTES, id="both"),
+]
+
+
+@pytest.mark.parametrize(("places", "held_bytes"), SAMPLE_HELD_IN)
+def test_the_owner_hears_a_sample_whole_and_by_range_without_the_browser_keeping_it(
+    places: tuple[StoredFilePlace, ...], held_bytes: bytes,
+    client_and_ctx_on_store: ClientOnStore, object_store: ObjectStore,
+) -> None:
+    client, ctx = client_and_ctx_on_store(object_store)
+    lora_id = make_lora(ctx)
+    sample = _upload_sample(client, ctx, lora_id, places)
+    url = sample_audio_url(lora_id, sample.id)
+
+    whole = client.get(url)
+    partial = client.get(url, headers={"Range": "bytes=2-5"})
+    beyond = client.get(url, headers={"Range": f"bytes={10 * len(held_bytes)}-"})
+
+    assert whole.status_code == 200
+    assert whole.content == held_bytes
+    assert whole.headers["Content-Type"] == "audio/wav"
+    assert whole.headers["Cache-Control"] == API_CACHE_CONTROL
+    assert partial.status_code == 206
+    assert partial.headers["Content-Range"] == f"bytes 2-5/{len(held_bytes)}"
+    assert partial.content == held_bytes[2:6]
+    assert partial.headers["Cache-Control"] == API_CACHE_CONTROL
+    assert beyond.status_code == 416
+
+
+def test_a_sample_held_in_neither_place_answers_404(
+    client_and_ctx_on_store: ClientOnStore, object_store: ObjectStore,
+) -> None:
+    client, ctx = client_and_ctx_on_store(object_store)
+    lora_id = make_lora(ctx)
+    sample = _upload_sample(client, ctx, lora_id, ())
+
+    response = client.get(sample_audio_url(lora_id, sample.id))
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": AUDIO_FILE_NOT_FOUND}
+
+
+@pytest.mark.usefixtures("object_store")
+@pytest.mark.parametrize("places", [(CLAIM,), (BUCKET,)], ids=["claim", "bucket"])
+def test_the_database_connection_is_returned_before_the_sample_is_sent(
+    places: tuple[StoredFilePlace, ...], client_and_ctx_on_store: ClientOnStore,
+) -> None:
+    store = a_checkout_recording_object_store()
+    client, ctx = client_and_ctx_on_store(store)
+    store.engine = ctx.db.kw["bind"]
+    lora_id = make_lora(ctx)
+    sample = _upload_sample(client, ctx, lora_id, places)
+
+    client.get(sample_audio_url(lora_id, sample.id))
+
+    assert set(store.checked_out_during_reads) == {0}
 
 
 @pytest.mark.parametrize("places", [(CLAIM,), (BUCKET,), (CLAIM, BUCKET)])

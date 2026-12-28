@@ -17,7 +17,8 @@ import {
 	patchLoraSample,
 	deleteLoraSample,
 	listOwnPlayableTakes,
-	trainLora
+	trainLora,
+	loraSampleAudioUrl
 } from './loras';
 import { ApiError } from './fetch';
 
@@ -189,6 +190,10 @@ describe('LoRA API client', () => {
 		const [url, init] = mockFetch.mock.calls[0];
 		expect(url).toBe('/api/loras/l1/samples/s1');
 		expect(init.method).toBe('DELETE');
+	});
+
+	it('loraSampleAudioUrl names the sample under its voice, each id encoded', () => {
+		expect(loraSampleAudioUrl('a/b', 'c?d')).toBe('/api/loras/a%2Fb/samples/c%3Fd/audio');
 	});
 
 	it('trainLora sends POST with the picked model to /train', async () => {

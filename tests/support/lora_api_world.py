@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
 from songmaker_cli.app_context import AppContext
-from songmaker_cli.db.models import Album, Generation, Song, User, Version
+from songmaker_cli.db.models import Album, Generation, Song, User, UserLoraSample, Version
 from songmaker_cli.db.queries.loras import create_user_lora
 
 if TYPE_CHECKING:
@@ -128,6 +128,16 @@ def take_stored_path(ctx: AppContext, take_id: str) -> str:
     """The stored path the take's row names."""
     with ctx.db() as session:
         return session.get(Generation, take_id).mp3_path
+
+
+def sample_stored_path(ctx: AppContext, sample_id: str) -> str:
+    """The stored path the sample's row names."""
+    with ctx.db() as session:
+        return session.get(UserLoraSample, sample_id).audio_path
+
+
+def sample_audio_url(lora_id: str, sample_id: str) -> str:
+    return f"/api/loras/{lora_id}/samples/{sample_id}/audio"
 
 
 def client_for_user(ctx: AppContext, user_id: str, role: str = "user") -> TestClient:

@@ -117,8 +117,20 @@ def take_response(
 ) -> Response:
     """Serve a take: from the bucket, else from the claim.
 
-    The caller has already decided that this person may hear the take. The path is refused
-    unless canonical before the bucket is asked.
+    The caller has already decided that this person may hear the take.
+    """
+    return stored_audio_response(
+        ctx, stored_path, byte_range, public=public, cache_control=AUDIO_FILE_CACHE_CONTROL,
+    )
+
+
+def stored_audio_response(
+    ctx: AppContext, stored_path: str, byte_range: str | None, *, public: bool, cache_control: str,
+) -> Response:
+    """Serve a stored audio file: from the bucket, else from the claim.
+
+    The caller has already decided that this person may hear it. The path is refused unless
+    canonical before the bucket is asked.
     """
     key = stored_file_key(stored_path)
     try:
@@ -127,10 +139,12 @@ def take_response(
             key,
             byte_range,
             media_type=audio_media_type(stored_path),
-            cache_control=AUDIO_FILE_CACHE_CONTROL,
+            cache_control=cache_control,
         )
     except ObjectMissingError:
-        return _claim_response(ctx.audio_dir, stored_path, public=public)
+        return _claim_response(
+            ctx.audio_dir, stored_path, public=public, cache_control=cache_control,
+        )
 
 
 def _claim_path(audio_dir: Path, stored_path: str, *, public: bool) -> Path:
@@ -143,7 +157,9 @@ def _claim_path(audio_dir: Path, stored_path: str, *, public: bool) -> Path:
     return audio_path
 
 
-def _claim_response(audio_dir: Path, stored_path: str, *, public: bool) -> FileResponse:
+def _claim_response(
+    audio_dir: Path, stored_path: str, *, public: bool, cache_control: str,
+) -> FileResponse:
     try:
         audio_path = _claim_path(audio_dir, stored_path, public=public)
     except AudioFileNotFoundError as exc:
@@ -151,7 +167,7 @@ def _claim_response(audio_dir: Path, stored_path: str, *, public: bool) -> FileR
     return FileResponse(
         audio_path,
         media_type=audio_media_type(audio_path),
-        headers={"Cache-Control": AUDIO_FILE_CACHE_CONTROL},
+        headers={"Cache-Control": cache_control},
     )
 
 
