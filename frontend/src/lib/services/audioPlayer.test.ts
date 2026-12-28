@@ -2680,6 +2680,42 @@ describe('continuous deck (#1187 M2)', () => {
 			}
 		);
 
+		// An element that starts with nothing left to play says it waits.
+		function playsWithNothingLeft(): void {
+			fakeAudio.playMock.mockImplementation(() => {
+				fakeAudio.paused = false;
+				queueMicrotask(() => {
+					fakeAudio.fire('play');
+					fakeAudio.fire('waiting');
+				});
+				return Promise.resolve();
+			});
+		}
+
+		it('takes the given-up words back when a never-started last take arrives late and short', async () => {
+			vi.useFakeTimers();
+			playsWithNothingLeft();
+			audioPlayer.load(first);
+			holds([first, 0, 6]);
+			deck().appending = true;
+			audioPlayer.seek(8);
+			await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
+			const givenUp = audioPlayer.error;
+
+			deck().answer = 6;
+			fakeAudio.bufferedUntil = 6;
+			fakeAudio.fire('loadedmetadata');
+			deck().appending = false;
+			deck().requests[0].succeed();
+			await vi.advanceTimersByTimeAsync(0);
+
+			expect({ givenUp, error: audioPlayer.error, ended: deck().ended }).toEqual({
+				givenUp: STALLED,
+				error: null,
+				ended: true
+			});
+		});
+
 		it.each([
 			{ listener: 'a playing', before: () => undefined, pressesPlay: false, known: 'before' },
 			{ listener: 'a playing', before: () => undefined, pressesPlay: false, known: 'after' },
@@ -2698,15 +2734,7 @@ describe('continuous deck (#1187 M2)', () => {
 		])(
 			"ends the queue's never-started last take short of a jump's place for $listener listener, the element knowing it $known it arrived whole",
 			async ({ before, pressesPlay, known }) => {
-				// An element that starts with nothing left to play says it waits.
-				fakeAudio.playMock.mockImplementation(() => {
-					fakeAudio.paused = false;
-					queueMicrotask(() => {
-						fakeAudio.fire('play');
-						fakeAudio.fire('waiting');
-					});
-					return Promise.resolve();
-				});
+				playsWithNothingLeft();
 				audioPlayer.load(first);
 				holds([first, 0, 6]);
 				deck().appending = true;

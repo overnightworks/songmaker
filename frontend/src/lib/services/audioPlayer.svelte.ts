@@ -548,8 +548,10 @@ class AudioPlayer {
 		if (session !== this.deckSession || !el || !this.ranOutInTheLastTake(session, el)) return;
 		if (!this.asksForSound(el)) {
 			if (this.status === 'loading') this.status = 'ready';
-		} else if (el.paused) this.playTheAskedForSound(el);
-		else this.endDeckAtItsLastTake(session, el);
+		} else if (el.paused) {
+			if (this.gaveUpOnStall) this.failure = null;
+			this.playTheAskedForSound(el);
+		} else this.endDeckAtItsLastTake(session, el);
 	}
 
 	private queueNamesATakeAfter(entry: Readonly<DeckEntry<PlaybackInfo>> | null): boolean {
