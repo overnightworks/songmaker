@@ -20,9 +20,10 @@
 	import { formatTime } from '#lib/utils/format.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 	import { historyLayerState } from '#lib/stores/layers.ts';
-	import { focusFirstIn, handleFocusTrapKeydown } from '#lib/utils/focus-trap.ts';
+	import { handleFocusTrapKeydown, refocusIfDropped } from '#lib/utils/focus-trap.ts';
 	import { subscribeCompactLayout } from '#lib/utils/compact-layout.ts';
 	import AiNotice from './AiNotice.svelte';
+	import BottomSheet from './BottomSheet.svelte';
 	import Icon from './Icon.svelte';
 	import TransportButtonIcon from './TransportButtonIcon.svelte';
 	import NowPlayingLyrics from './NowPlayingLyrics.svelte';
@@ -68,7 +69,9 @@
 		subtitle,
 		takeMenu,
 		collectionHead,
-		songs
+		songs,
+		recipe,
+		recipeStrip
 	}: {
 		transportElement?: HTMLDivElement;
 		stacked?: boolean;
@@ -127,18 +130,25 @@
 		// The take's scores, its subtitle line and its one menu, which stands in the title row.
 		scores?: Snippet;
 		subtitle?: Snippet;
-		takeMenu?: Snippet;
+		takeMenu?: Snippet<[toggleRecipe: () => void]>;
+		// The take's recipe: the card, absent while no take is resolved, and the
+		// strip that stands under the Scores of the full surface.
+		recipe?: Snippet<[close: () => void]>;
+		recipeStrip?: Snippet<[unfolded: boolean, toggle: () => void]>;
 	} = $props();
 
 	const frequentHitbox = `min-width: ${HITBOX_FREQUENT_PX}px; min-height: ${HITBOX_FREQUENT_PX}px`;
 	const isDocked = $derived(surface === 'docked');
 	const isPage = $derived(surface === 'page');
 	const isLayer = $derived(surface === 'full');
-	const sheetOpen = historyLayerState('now-playing-sheet', false);
+	// One sheet at a time, so the focus trap always knows which one is open.
+	const openSheet = historyLayerState<'panel' | 'recipe' | null>('now-playing-sheet', null);
+	const unfoldsRecipe = $derived(surface === 'full' && !stacked);
+	let recipeUnfolded = $state(false);
 
 	let root: HTMLDivElement | undefined = $state();
 	let mobilePanelSeeded = false;
-	let mobileSheet: HTMLDivElement | undefined = $state();
+	let sheetElement: HTMLDivElement | undefined = $state();
 
 	const albumLine = $derived(
 		[info.albumTitle, info.artist].filter((part) => part.length > 0).join(' · ')
@@ -161,7 +171,7 @@
 		return subscribeCompactLayout((value) => {
 			stacked = value;
 			if (!value) {
-				$sheetOpen = false;
+				openSheet.update((sheet) => (sheet === 'panel' ? null : sheet));
 				return;
 			}
 			// The requested panel (rightPanelOpenOnMount) seeds the sheet once per
@@ -169,7 +179,7 @@
 			// must not reopen it.
 			if (!mobilePanelSeeded) {
 				mobilePanelSeeded = true;
-				if (rightPanelOpenOnMount) $sheetOpen = true;
+				if (rightPanelOpenOnMount) $openSheet = 'panel';
 			}
 		}, NOW_PLAYING_STACKED_MEDIA);
 	});
@@ -183,19 +193,44 @@
 	});
 
 	function onWindowKeydown(event: KeyboardEvent): void {
-		// Only the full surface is a layer: the docked panel and the page
-		// neither trap focus nor answer Escape — the page's own level-up owns
-		// that key, exactly as it would with no panel at all.
-		if (!isLayer || !root) return;
-		const trap = $sheetOpen ? mobileSheet : root;
-		if (trap) handleFocusTrapKeydown(trap, event);
+		// An open sheet takes the keys on every surface. Without one only the full
+		// surface is a layer: the docked panel and the page neither trap focus nor
+		// answer Escape — the page's own level-up owns that key.
+		const trap = $openSheet ? sheetElement : isLayer ? root : undefined;
+		// The workspace beside the docked panel stays usable, so Tab pressed
+		// there is not pulled into the panel's sheet.
+		const tabsBeside = isDocked && event.key === 'Tab' && !trap?.contains(document.activeElement);
+		if (trap && !tabsBeside) handleFocusTrapKeydown(trap, event);
 	}
 
-	async function openMobilePanel(): Promise<void> {
-		$sheetOpen = true;
-		await tick();
-		if (mobileSheet) focusFirstIn(mobileSheet);
+	function toggleRecipe(): void {
+		if (unfoldsRecipe) recipeUnfolded = !recipeUnfolded;
+		else $openSheet = 'recipe';
 	}
+
+	function closeRecipe(): void {
+		recipeUnfolded = false;
+		openSheet.update((sheet) => (sheet === 'recipe' ? null : sheet));
+	}
+
+	// Without a resolved take there is nothing to show, and a change of layout
+	// leaves the other form of the card nowhere to stand.
+	$effect(() => {
+		if (!recipe || (unfoldsRecipe ? $openSheet === 'recipe' : recipeUnfolded)) closeRecipe();
+	});
+
+	// A change of the playing take rebuilds the title row, so the menu button that
+	// opened the card may be gone: the new one takes the focus instead.
+	let recipeWasShown = false;
+	$effect(() => {
+		const shown = recipeUnfolded || $openSheet === 'recipe';
+		if (recipeWasShown && !shown) {
+			void tick().then(() =>
+				refocusIfDropped(root?.querySelector<HTMLElement>('.title-line .menu-trigger') ?? undefined)
+			);
+		}
+		recipeWasShown = shown;
+	});
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -220,7 +255,7 @@
 			>
 				{info.songTitle}
 			</svelte:element>
-			{@render takeMenu?.()}
+			{@render takeMenu?.(toggleRecipe)}
 		</div>
 		{@render subtitle?.()}
 		{#if !subtitle}<span class="cover-line"><AiNotice look="badge" lead={albumLine} /></span>{/if}
@@ -419,6 +454,12 @@
 					<section class="np-lyrics-col">
 						{@render lyrics()}
 						{@render scores?.()}
+						{#if !isDocked}
+							{@render recipeStrip?.(recipeUnfolded, toggleRecipe)}
+							{#if recipeUnfolded && recipe}
+								<div class="np-recipe">{@render recipe(closeRecipe)}</div>
+							{/if}
+						{/if}
 					</section>
 
 					{#if rightPanel}
@@ -433,9 +474,9 @@
 				<button
 					type="button"
 					class="mobile-panel-trigger"
-					onclick={openMobilePanel}
+					onclick={() => ($openSheet = 'panel')}
 					aria-haspopup="dialog"
-					aria-expanded={$sheetOpen}
+					aria-expanded={$openSheet === 'panel'}
 				>
 					{#if upNextTitle}
 						<span class="trigger-up-next">
@@ -447,28 +488,30 @@
 						<Icon name="chevron-up" size={14} />
 					</span>
 				</button>
-				{#if $sheetOpen}
-					<button
-						type="button"
-						class="mobile-sheet-backdrop"
-						tabindex="-1"
-						aria-label={pageText('nowPlaying.closeSheet', { sheet: sheetLabel })}
-						onclick={() => ($sheetOpen = false)}
-					></button>
-					<div
-						bind:this={mobileSheet}
-						class="mobile-sheet"
-						role="dialog"
-						aria-modal="true"
-						aria-label={sheetLabel}
-						tabindex="-1"
-					>
-						{@render rightPanel()}
-					</div>
-				{/if}
 			{/if}
 		{/if}
 	{/key}
+
+	<!-- Outside the key above: a sheet stays open, and keeps the focus, while the playing take changes. -->
+	{#if $openSheet === 'panel' && rightPanel && stacked}
+		<BottomSheet
+			label={sheetLabel}
+			closeLabel={pageText('nowPlaying.closeSheet', { sheet: sheetLabel })}
+			onclose={() => ($openSheet = null)}
+			bind:element={sheetElement}
+		>
+			{@render rightPanel()}
+		</BottomSheet>
+	{:else if $openSheet === 'recipe' && recipe}
+		<BottomSheet
+			label={pageText('takeMenu.recipe')}
+			closeLabel={pageText('nowPlaying.closeSheet', { sheet: pageText('takeMenu.recipe') })}
+			onclose={closeRecipe}
+			bind:element={sheetElement}
+		>
+			{@render recipe(closeRecipe)}
+		</BottomSheet>
+	{/if}
 </div>
 
 <style>
@@ -710,6 +753,14 @@
 	.np-right-col {
 		overflow-y: auto;
 	}
+	/* The unfolded card scrolls inside itself; the words give up the height. */
+	.np-recipe {
+		flex: 0 1 auto;
+		display: flex;
+		flex-direction: column;
+		min-height: 9rem;
+		max-height: 65%;
+	}
 	.mobile-panel-trigger {
 		flex-shrink: 0;
 		display: flex;
@@ -738,31 +789,6 @@
 		letter-spacing: 0.5px;
 		color: var(--text);
 	}
-	.mobile-sheet-backdrop {
-		position: fixed;
-		z-index: 1;
-		inset: 0 0 var(--player-height);
-		width: 100%;
-		border: 0;
-		background: color-mix(in srgb, #000 42%, transparent);
-		cursor: default;
-	}
-	.mobile-sheet {
-		position: fixed;
-		z-index: 3;
-		left: 0;
-		right: 0;
-		bottom: var(--player-height);
-		max-height: min(70vh, 32rem);
-		padding: 0.9rem 1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
-		background: var(--header-bg);
-		border-top: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		gap: 0.7rem;
-		min-height: 0;
-	}
-
 	.now-playing.docked {
 		position: relative;
 		inset: auto;
