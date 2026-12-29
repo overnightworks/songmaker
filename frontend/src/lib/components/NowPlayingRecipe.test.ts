@@ -15,7 +15,6 @@ import {
 	closeNowPlaying,
 	forgetSongGenerationLoadsForTests,
 	nowPlayingDockable,
-	nowPlayingPanel,
 	nowPlayingSurface
 } from '#lib/stores/player.ts';
 import { menuRow } from '#lib/test-utils/collection-menu.ts';
@@ -44,7 +43,6 @@ afterEach(async () => {
 	audioPlayer.destroy();
 	closeNowPlaying();
 	nowPlayingDockable.set(false);
-	nowPlayingPanel.set('queue');
 	songList.set([]);
 	resetLibraryDataForTests();
 	forgetSongGenerationLoadsForTests();

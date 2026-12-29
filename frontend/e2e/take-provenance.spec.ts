@@ -19,7 +19,7 @@ import {
 	type FoldedSong
 } from './foldedSong';
 import { ONLY_IN_SHELL, workspace } from './helpers';
-import { openThisTakeFromBar } from './play-album';
+import { openNowPlayingFromBar } from './play-album';
 import { archiveOwnedAlbum } from './seed';
 
 const EDITED_LYRICS = 'Lyrics nobody saved';
@@ -108,8 +108,8 @@ const historyIndex = (page: Page) =>
 			(window as unknown as { navigation: { currentEntry: { index: number } } }).navigation
 				.currentEntry.index
 	);
-// Now Playing's own layers: the dialog and its This-take panel.
-const NOW_PLAYING_LAYERS = 2;
+// Now Playing's own layer: the dialog.
+const NOW_PLAYING_LAYERS = 1;
 
 async function expectOnTheSong(page: Page, song: JumpSong, hash: string): Promise<void> {
 	await expect
@@ -274,16 +274,11 @@ test.describe(
 			await startDirtyDraft(page);
 			await provenanceLink(page, song).click();
 			await expect(takeRow(page, song.source)).toBeInViewport();
-			await openThisTakeFromBar(page, 'mobile', song.title);
+			await openNowPlayingFromBar(page, 'mobile', song.title);
 			const nowPlaying = page.getByRole('dialog', { name: song.title });
 			await expect(nowPlaying).toBeVisible();
 
-			// Now Playing's inner This-take panel is its topmost layer and takes the
-			// first Back; the second Back closes the dialog itself.
 			const entryIndex = await historyIndex(page);
-			await page.goBack();
-			await expect.poll(() => historyIndex(page)).toBe(entryIndex - 1);
-			await expect(nowPlaying).toBeVisible();
 			await page.goBack();
 			await expect.poll(() => historyIndex(page)).toBe(entryIndex - NOW_PLAYING_LAYERS);
 			await expect(nowPlaying).toHaveCount(0);

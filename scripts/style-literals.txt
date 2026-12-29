@@ -27,7 +27,6 @@ lib/components/NowPlayingFrame.svelte 20
 lib/components/NowPlayingJudging.svelte 3
 lib/components/NowPlayingLyrics.svelte 5
 lib/components/NowPlayingQueue.svelte 7
-lib/components/NowPlayingTake.svelte 1
 lib/components/OfflineStrip.svelte 1
 lib/components/ParamControls.svelte 5
 lib/components/PhoneAppBar.svelte 1

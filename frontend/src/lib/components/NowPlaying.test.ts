@@ -21,7 +21,6 @@ import {
 	libraryQueueSkipped,
 	nowPlayingDockable,
 	nowPlayingOpen,
-	nowPlayingPanel,
 	nowPlayingSurface,
 	openNowPlaying,
 	selectedSongId,
@@ -33,7 +32,6 @@ import { queueContext, songTakeQueue } from '#lib/stores/queue.ts';
 import { audioPlayer } from '#lib/services/audioPlayer.svelte.ts';
 import { setLibraryTakePool } from '#lib/stores/playbackSettings.ts';
 import { selectedPlaylistDetail } from '#lib/stores/playlists.ts';
-import { HITBOX_FREQUENT_PX } from '#lib/constants/hitbox.ts';
 import {
 	reportResourceStreamReachable,
 	resetConnectivityForTests
@@ -42,12 +40,6 @@ import { toasts } from '#lib/stores/toast.ts';
 import { describeBackClosesOverlay } from '#lib/test-utils/library-history.ts';
 import { setDesktopNowPlayingSurface } from '#lib/stores/playbackSettings.ts';
 import { followShellLayers, resetNavigationForTests } from '#lib/stores/navigation.ts';
-import {
-	clearHitboxStyles,
-	injectHitboxStyles,
-	minHeightPx,
-	setPointer
-} from '#lib/test-utils/hitbox.ts';
 import { laidOutSeekLine, pointerOnSeekLine } from '#lib/test-utils/seek-line.ts';
 import { clearComponentStyles, injectComponentStyles } from '#lib/test-utils/component-styles.ts';
 import nowPlayingFrameSource from './NowPlayingFrame.svelte?raw';
@@ -162,7 +154,6 @@ afterEach(async () => {
 	vi.clearAllMocks();
 	vi.restoreAllMocks();
 	document.body.replaceChildren();
-	clearHitboxStyles();
 	clearComponentStyles();
 	document.documentElement.dataset.pointer = '';
 	audioPlayer.current = null;
@@ -182,7 +173,6 @@ afterEach(async () => {
 	setShuffle(false);
 	setLibraryTakePool('picks');
 	libraryQueueSkipped.set([]);
-	nowPlayingPanel.set('queue');
 	resetCollectionForTests();
 	vi.unstubAllGlobals();
 });
@@ -199,21 +189,6 @@ async function renderSurface(playback: PlaybackInfo) {
 }
 
 describe('NowPlaying', () => {
-	it('sizes the Queue | This take tabs to the frequent hitbox on a coarse pointer', async () => {
-		// #163/6: the two tabs are the only way into the queue on a phone.
-		injectHitboxStyles();
-		await renderSurface(info());
-		setPointer('coarse');
-
-		const tabs = Array.from(
-			target.querySelectorAll<HTMLButtonElement>('.panel-toggle [role="tab"]')
-		);
-		expect(tabs).toHaveLength(2);
-		for (const tab of tabs) {
-			expect(minHeightPx(tab, tab.textContent ?? 'tab')).toBe(HITBOX_FREQUENT_PX);
-		}
-	});
-
 	it('shows the playing take and its version lyrics, not a later draft', async () => {
 		songList.set([song(playingSongDefaults())]);
 		await renderSurface(info({ lyrics: 'old verse' }));
@@ -527,72 +502,6 @@ describe('NowPlaying', () => {
 		);
 	});
 
-	it('toggles between Queue and This take', async () => {
-		songList.set([song(playingSongDefaults())]);
-		await renderSurface(info());
-		const tabs = target.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-		expect(tabs).toHaveLength(2);
-		expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
-		expect(target.querySelector('.np-queue')).not.toBeNull();
-
-		tabs[1]?.click();
-		await tick();
-		expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
-		expect(target.querySelector('.np-queue')).toBeNull();
-		expect(target.querySelector('.np-take')).not.toBeNull();
-	});
-
-	it('keeps the This take tab present and selected when a take is playing', async () => {
-		songList.set([song(playingSongDefaults())]);
-		nowPlayingPanel.set('take');
-		await renderSurface(info());
-		const takeTab = Array.from(target.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
-			(tab) => tab.textContent?.trim() === words['nowPlaying.takeTab']
-		);
-		expect(takeTab).toBeDefined();
-		expect(takeTab?.getAttribute('aria-selected')).toBe('true');
-		expect(target.querySelector('.np-take')).not.toBeNull();
-		expect(target.querySelector('.np-queue')).toBeNull();
-	});
-
-	it('wires the panel tabs to their panel via aria-controls/role=tabpanel', async () => {
-		songList.set([song(playingSongDefaults())]);
-		await renderSurface(info());
-		const tabs = target.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-		const panel = target.querySelector('[role="tabpanel"]');
-		expect(panel).not.toBeNull();
-		for (const tab of tabs) {
-			expect(tab.getAttribute('aria-controls')).toBe(panel?.id);
-		}
-		expect(panel?.getAttribute('aria-labelledby')).toBe(tabs[0]?.id);
-	});
-
-	it('moves the panel tab selection and focus with the arrow keys', async () => {
-		songList.set([song(playingSongDefaults())]);
-		await renderSurface(info());
-		const tabs = target.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-		tabs[0]?.focus();
-
-		tabs[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-		await tick();
-		expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
-		expect(document.activeElement).toBe(tabs[1]);
-
-		tabs[1]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-		await tick();
-		expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
-		expect(document.activeElement).toBe(tabs[0]);
-	});
-
-	it('the take panel stays absent while the generation is not yet loaded', async () => {
-		songList.set([]);
-		await renderSurface(info());
-		const tabs = target.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-		tabs[1]?.click();
-		await tick();
-		expect(target.querySelector('.np-take')).toBeNull();
-	});
-
 	it('renders current-only, no up next, for a classic queue whose native takes have not built yet', async () => {
 		queueContext.set({ type: 'library' });
 		await renderSurface(info());
@@ -610,15 +519,15 @@ describe('NowPlaying', () => {
 		await tick();
 
 		expect(target.querySelector('.now-playing.docked')).not.toBeNull();
-		expect(target.querySelector('.np-right-col')).not.toBeNull();
+		expect(target.querySelector('.np-queue-col')).not.toBeNull();
 		expect(target.querySelector('.mobile-panel-trigger')).toBeNull();
 		expect(target.querySelector('.transport')).toBeNull();
 	});
 
-	it('stacks into a single column and opens the panel as a sheet on a narrow/coarse layout', async () => {
+	it('stacks into a single column and opens the Queue as a sheet on a narrow/coarse layout', async () => {
 		document.documentElement.dataset.pointer = 'coarse';
 		await renderSurface(info());
-		expect(target.querySelector('.np-right-col')).toBeNull();
+		expect(target.querySelector('.np-queue-col')).toBeNull();
 		expect(target.querySelector('.bottom-sheet')).toBeNull();
 
 		target.querySelector<HTMLButtonElement>('.mobile-panel-trigger')?.click();
@@ -631,33 +540,11 @@ describe('NowPlaying', () => {
 
 		target
 			.querySelector<HTMLButtonElement>(
-				`button[aria-label="${words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.rightPanel'] })}"]`
+				`button[aria-label="${words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.queueTab'] })}"]`
 			)
 			?.click();
 		await tick();
 		expect(target.querySelector('.bottom-sheet')).toBeNull();
-	});
-
-	it('labels the stacked trigger Queue and keeps the sheet closed when the queue panel is requested', async () => {
-		document.documentElement.dataset.pointer = 'coarse';
-		await renderSurface(info());
-		expect(target.querySelector('.bottom-sheet')).toBeNull();
-		expect(target.querySelector('.mobile-panel-trigger')?.textContent).toContain(
-			words['nowPlaying.queueTab']
-		);
-	});
-
-	it('seeds the sheet open from a take-row request on a stacked layout, never labelling the trigger Queue', async () => {
-		document.documentElement.dataset.pointer = 'coarse';
-		songList.set([song(playingSongDefaults())]);
-		nowPlayingPanel.set('take');
-		await renderSurface(info());
-
-		expect(target.querySelector('.bottom-sheet')).not.toBeNull();
-		expect(target.querySelector('.np-take')).not.toBeNull();
-		const triggerText = target.querySelector('.mobile-panel-trigger')?.textContent ?? '';
-		expect(triggerText).toContain(words['nowPlaying.takeTab']);
-		expect(triggerText).not.toContain(words['nowPlaying.queueTab']);
 	});
 
 	it('moves focus into the mobile sheet when it opens', async () => {
@@ -690,7 +577,7 @@ describe('NowPlaying', () => {
 
 function sheetBackdrop(target: HTMLElement): HTMLButtonElement | null {
 	return target.querySelector<HTMLButtonElement>(
-		`button[aria-label="${words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.rightPanel'] })}"]`
+		`button[aria-label="${words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.queueTab'] })}"]`
 	);
 }
 
@@ -700,7 +587,7 @@ describeBackClosesOverlay({
 		document.documentElement.dataset.pointer = 'coarse';
 		const playback = info();
 		audioPlayer.current = playback;
-		openNowPlaying('queue');
+		openNowPlaying();
 		target = document.createElement('div');
 		document.body.append(target);
 		mounted = mount(NowPlaying, { target, props: { info: playback } });

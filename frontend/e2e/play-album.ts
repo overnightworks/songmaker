@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { words } from '../src/lib/words/en';
 import { nameStartingWith, workspace, type Shell } from './helpers';
 
@@ -28,38 +28,24 @@ export async function openNowPlayingFromBar(
 		.click();
 }
 
-/**
- * Now Playing's This take panel, raised from the bar. On the phone the panel
- * is a sheet: a song of one take opens it already (and on This take), a
- * song of several leaves it shut behind the tab strip's trigger.
- */
-export async function openThisTakeFromBar(
-	page: Page,
-	shell: Shell,
-	songTitle: string
-): Promise<void> {
-	await openNowPlayingFromBar(page, shell, songTitle);
-	const takeTab = page.getByRole('tab', { name: words['nowPlaying.takeTab'] });
-	if (shell === 'mobile') {
-		const closedSheetTrigger = page.getByRole('dialog', { name: songTitle }).getByRole('button', {
-			name: new RegExp(`${words['nowPlaying.queueTab']}$`),
-			expanded: false
-		});
-		// The sheet either opens itself on mount or waits behind its trigger.
-		await expect(takeTab.or(closedSheetTrigger)).toBeVisible();
-		if (await closedSheetTrigger.isVisible()) await closedSheetTrigger.click();
-	}
-	await takeTab.click();
+/** The phone's Queue row at the bottom of Now Playing, shut until it is tapped. */
+export function queueRow(nowPlaying: Locator, text: typeof words = words): Locator {
+	return nowPlaying.getByRole('button', {
+		name: new RegExp(`${text['nowPlaying.queueTab']}$`),
+		expanded: false
+	});
+}
+
+/** The sheet the Queue row opens. */
+export function queueSheet(page: Page): Locator {
+	return page.getByRole('dialog', { name: words['nowPlaying.queueTab'], exact: true });
 }
 
 /**
  * Now Playing leaves for the playing song through its take menu: Open
- * version, or Go to song for an imported take. The phone's This take sheet,
- * when it stands open over the title row, is closed first.
+ * version, or Go to song for an imported take.
  */
 export async function leaveNowPlayingForSong(page: Page): Promise<void> {
-	const sheetBackdrop = page.locator('.bottom-sheet-backdrop');
-	if (await sheetBackdrop.isVisible()) await sheetBackdrop.click();
 	await page
 		.locator('.now-playing')
 		.getByRole('button', { name: words['takeMenu.label'], exact: true })

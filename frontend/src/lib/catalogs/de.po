@@ -2954,30 +2954,6 @@ msgctxt "takeActions.useSeed"
 msgid "Seed from take {number}"
 msgstr "Seed aus Take {number}"
 
-msgctxt "nowPlayingTake.label"
-msgid "Take {number}"
-msgstr "Take {number}"
-
-msgctxt "nowPlayingTake.importedHeading"
-msgid "Imported take"
-msgstr "Importierter Take"
-
-msgctxt "nowPlayingTake.heading"
-msgid "v{version} · take {take}"
-msgstr "v{version} · Take {take}"
-
-msgctxt "nowPlayingTake.headingDuration"
-msgid "v{version} · take {take} · {duration}"
-msgstr "v{version} · Take {take} · {duration}"
-
-msgctxt "nowPlayingTake.headingMode"
-msgid "v{version} · take {take} · {mode}"
-msgstr "v{version} · Take {take} · {mode}"
-
-msgctxt "nowPlayingTake.headingDurationMode"
-msgid "v{version} · take {take} · {duration} · {mode}"
-msgstr "v{version} · Take {take} · {duration} · {mode}"
-
 msgctxt "nowPlayingJudging.label"
 msgid "Judge this take"
 msgstr "Diesen Take bewerten"
@@ -5817,10 +5793,6 @@ msgctxt "nowPlaying.nextSong"
 msgid "Next song"
 msgstr "Nächster Song"
 
-msgctxt "nowPlaying.rightPanel"
-msgid "Now Playing panel"
-msgstr "Bereich „Läuft gerade“"
-
 msgctxt "nowPlaying.closeSheet"
 msgid "Close {sheet}"
 msgstr "{sheet} schließen"
@@ -5828,10 +5800,6 @@ msgstr "{sheet} schließen"
 msgctxt "nowPlaying.queueTab"
 msgid "Queue"
 msgstr "Warteschlange"
-
-msgctxt "nowPlaying.takeTab"
-msgid "This take"
-msgstr "Dieser Take"
 
 msgctxt "nowPlaying.queueHeading"
 msgid "Queue · {source}"

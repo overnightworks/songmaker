@@ -1,12 +1,7 @@
 <script lang="ts">
 	import { pageText } from '#lib/utils/page-words.ts';
 	import type { Attachment } from 'svelte/attachments';
-	import {
-		albumList,
-		songList,
-		albumSongsErrorMessage,
-		albumSongsLoad
-	} from '#lib/stores/libraryData.ts';
+	import { albumList, albumSongsErrorMessage } from '#lib/stores/libraryData.ts';
 	import { playbackPresentation } from '#lib/stores/playbackPresentation.ts';
 	import { idlePlayTarget } from '#lib/stores/idlePlayTarget.ts';
 	import {
@@ -22,9 +17,8 @@
 		shuffleLabel,
 		toggleShuffle
 	} from '#lib/stores/player.ts';
-	import { buildQueueViewModel, playbackSource, queueContext } from '#lib/stores/queue.ts';
+	import { playbackSource } from '#lib/stores/queue.ts';
 	import { openAlbum } from '#lib/stores/navigation.ts';
-	import { queueHoldsOneTake } from '#lib/utils/playable.ts';
 	import { addToast } from '#lib/stores/toast.ts';
 	import { openCollection } from '#lib/stores/collection.ts';
 	import {
@@ -64,9 +58,7 @@
 	const isPlaying = $derived(barTransport === 'playing');
 	const isLoading = $derived(transportIsBusy(barTransport));
 
-	const songs = $derived($songList);
 	const docked = $derived($nowPlayingSurface === 'docked');
-	const ctx = $derived($queueContext);
 	const idleTarget = $derived(
 		idlePlayTarget({
 			collection: $openCollection,
@@ -122,19 +114,7 @@
 	function onNowPlayingClick(): void {
 		if (!shownTake) return;
 		if (docked) closeNowPlaying();
-		// This take for a queue of one, Queue for several; the surface keeps the
-		// tab it opened on, so a queue that grows while open does not move it.
-		else openNowPlaying(queueOpensOnThisTake() ? 'take' : 'queue');
-	}
-
-	function queueOpensOnThisTake(): boolean {
-		const queued = buildQueueViewModel(ctx, current, songs).items.length;
-		if (ctx.type !== 'album') return queueHoldsOneTake(queued, null);
-		const albumId = ctx.albumId;
-		return queueHoldsOneTake(queued, {
-			songs: songs.filter((s) => s.album_id === albumId),
-			load: $albumSongsLoad[albumId]
-		});
+		else openNowPlaying();
 	}
 
 	$effect(() => {

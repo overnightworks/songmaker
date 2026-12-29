@@ -691,12 +691,6 @@ export type Words = {
     readonly "takeActions.rescoreQueued": string;
     readonly "takeActions.rescoreFailed": string;
     readonly "takeActions.useSeed": (gaps: { readonly number: string }) => string;
-    readonly "nowPlayingTake.label": (gaps: { readonly number: string }) => string;
-    readonly "nowPlayingTake.importedHeading": string;
-    readonly "nowPlayingTake.heading": (gaps: { readonly take: string; readonly version: string }) => string;
-    readonly "nowPlayingTake.headingDuration": (gaps: { readonly duration: string; readonly take: string; readonly version: string }) => string;
-    readonly "nowPlayingTake.headingMode": (gaps: { readonly mode: string; readonly take: string; readonly version: string }) => string;
-    readonly "nowPlayingTake.headingDurationMode": (gaps: { readonly duration: string; readonly mode: string; readonly take: string; readonly version: string }) => string;
     readonly "nowPlayingJudging.label": string;
     readonly "nowPlayingJudging.pick": string;
     readonly "nowPlayingJudging.keep": string;
@@ -1374,10 +1368,8 @@ export type Words = {
     readonly "nowPlaying.playAgain": string;
     readonly "nowPlaying.previousSong": string;
     readonly "nowPlaying.nextSong": string;
-    readonly "nowPlaying.rightPanel": string;
     readonly "nowPlaying.closeSheet": (gaps: { readonly sheet: string }) => string;
     readonly "nowPlaying.queueTab": string;
-    readonly "nowPlaying.takeTab": string;
     readonly "nowPlaying.queueHeading": (gaps: { readonly source: string }) => string;
     readonly "nowPlaying.upNext": (gaps: { readonly title: string }) => string;
     readonly "nowPlaying.fromSource": (gaps: { readonly title: string }) => string;
@@ -2320,12 +2312,6 @@ export const words: Words = {
     "takeActions.rescoreQueued": "Re-scoring this take…",
     "takeActions.rescoreFailed": "Re-score failed",
     "takeActions.useSeed": (gaps: { readonly number: string }) => "Seed from take " + gaps.number,
-    "nowPlayingTake.label": (gaps: { readonly number: string }) => "Take " + gaps.number,
-    "nowPlayingTake.importedHeading": "Imported take",
-    "nowPlayingTake.heading": (gaps: { readonly take: string; readonly version: string }) => "v" + gaps.version + " · take " + gaps.take,
-    "nowPlayingTake.headingDuration": (gaps: { readonly duration: string; readonly take: string; readonly version: string }) => "v" + gaps.version + " · take " + gaps.take + " · " + gaps.duration,
-    "nowPlayingTake.headingMode": (gaps: { readonly mode: string; readonly take: string; readonly version: string }) => "v" + gaps.version + " · take " + gaps.take + " · " + gaps.mode,
-    "nowPlayingTake.headingDurationMode": (gaps: { readonly duration: string; readonly mode: string; readonly take: string; readonly version: string }) => "v" + gaps.version + " · take " + gaps.take + " · " + gaps.duration + " · " + gaps.mode,
     "nowPlayingJudging.label": "Judge this take",
     "nowPlayingJudging.pick": "Pick",
     "nowPlayingJudging.keep": "Keep",
@@ -3080,10 +3066,8 @@ export const words: Words = {
     "nowPlaying.playAgain": "Play again",
     "nowPlaying.previousSong": "Previous song",
     "nowPlaying.nextSong": "Next song",
-    "nowPlaying.rightPanel": "Now Playing panel",
     "nowPlaying.closeSheet": (gaps: { readonly sheet: string }) => "Close " + gaps.sheet,
     "nowPlaying.queueTab": "Queue",
-    "nowPlaying.takeTab": "This take",
     "nowPlaying.queueHeading": (gaps: { readonly source: string }) => "Queue · " + gaps.source,
     "nowPlaying.upNext": (gaps: { readonly title: string }) => "Up next: " + gaps.title,
     "nowPlaying.fromSource": (gaps: { readonly title: string }) => "from " + gaps.title,

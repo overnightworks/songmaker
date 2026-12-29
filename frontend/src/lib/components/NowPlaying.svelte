@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { get } from 'svelte/store';
 	import type { GenerationItem, SongItem } from '#lib/api/types.ts';
 	import type { PlaybackInfo } from '#lib/services/playbackTypes.ts';
 	import {
@@ -28,7 +27,6 @@
 		libraryQueueSkipped,
 		navigateToPlaying,
 		nowPlayingDockable,
-		nowPlayingPanel,
 		nowPlayingSurface,
 		playNextSong,
 		playPrevSong,
@@ -60,7 +58,6 @@
 	import NowPlayingQueue from './NowPlayingQueue.svelte';
 	import NowPlayingRecipeStrip from './NowPlayingRecipeStrip.svelte';
 	import NowPlayingScores from './NowPlayingScores.svelte';
-	import NowPlayingTake from './NowPlayingTake.svelte';
 	import TakeRecipeCard from './TakeRecipeCard.svelte';
 	import TakeMenu from './editor/TakeMenu.svelte';
 
@@ -68,19 +65,6 @@
 	// wiring — every one of its actions is a player-store action, so the mount
 	// site only has to say which take is playing.
 	let { info }: { info: PlaybackInfo } = $props();
-
-	// Seeded once from the shared request store, not bound to it: a take-row
-	// click (playPlaylistEntryAndShowNowPlaying) leaves it on 'take' before
-	// opening this surface, while PlayerBar's own Now Playing button opens on the tab
-	// its queue calls for. Each open is a fresh mount, so this stays correct
-	// without the tab flipping under the listener while the panel is open.
-	let rightPanelTab: 'queue' | 'take' = $state(get(nowPlayingPanel));
-	let queueTabBtn: HTMLButtonElement | undefined = $state();
-	let takeTabBtn: HTMLButtonElement | undefined = $state();
-
-	const mobileTriggerLabel = $derived(
-		pageText(rightPanelTab === 'take' ? 'nowPlaying.takeTab' : 'nowPlaying.queueTab')
-	);
 
 	// The frame reports which layout it chose, so the scores and the subtitle
 	// take the narrow form where it stacks.
@@ -183,13 +167,6 @@
 		addToast(describeFailure(err, pageText('nowPlaying.takeDetailsFailed')), 'error');
 	}
 
-	function onTabsKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-		event.preventDefault();
-		rightPanelTab = rightPanelTab === 'queue' ? 'take' : 'queue';
-		(rightPanelTab === 'queue' ? queueTabBtn : takeTabBtn)?.focus();
-	}
-
 	function onChoosePool(next: LibraryTakePool): void {
 		void chooseLibraryTakePool(next);
 	}
@@ -220,7 +197,7 @@
 	}
 
 	// P and K judge the playing take like the judging card's Pick and Keep do, from
-	// anywhere in the surface (docked or full, whichever tab is open) and never
+	// anywhere in the surface (docked or full) and never
 	// while a text field has focus (the judging card's note, an editable title
 	// elsewhere on the page). isEditableElement is the same check the app's own
 	// global Escape handling uses (utils/escape-level-up), so it also yields to a
@@ -242,63 +219,18 @@
 	}
 </script>
 
-{#snippet rightPanel()}
-	<div
-		class="panel-toggle"
-		role="tablist"
-		aria-label={pageText('nowPlaying.rightPanel')}
-		tabindex="-1"
-		onkeydown={onTabsKeydown}
-	>
-		<button
-			bind:this={queueTabBtn}
-			type="button"
-			id="np-tab-queue"
-			data-hitbox="text"
-			role="tab"
-			class:on={rightPanelTab === 'queue'}
-			aria-selected={rightPanelTab === 'queue'}
-			aria-controls="np-tabpanel"
-			tabindex={rightPanelTab === 'queue' ? 0 : -1}
-			onclick={() => (rightPanelTab = 'queue')}
-		>
-			{pageText('nowPlaying.queueTab')}
-		</button>
-		<button
-			bind:this={takeTabBtn}
-			type="button"
-			id="np-tab-take"
-			data-hitbox="text"
-			role="tab"
-			class:on={rightPanelTab === 'take'}
-			aria-selected={rightPanelTab === 'take'}
-			aria-controls="np-tabpanel"
-			tabindex={rightPanelTab === 'take' ? 0 : -1}
-			onclick={() => (rightPanelTab = 'take')}
-		>
-			{pageText('nowPlaying.takeTab')}
-		</button>
-	</div>
-	<div
-		id="np-tabpanel"
-		class="panel-content"
-		role="tabpanel"
-		aria-labelledby={rightPanelTab === 'queue' ? 'np-tab-queue' : 'np-tab-take'}
-	>
-		{#if rightPanelTab === 'queue'}
-			<NowPlayingQueue
-				queue={queueVm}
-				contextLabel={source?.title ?? null}
-				currentSongTitle={shownInfo.songTitle}
-				{takePool}
-				onJump={jumpToQueueIndex}
-				{skipped}
-				{skippedComplete}
-				windowEnded={$windowEnded}
-			/>
-		{:else if playingGeneration}
-			<NowPlayingTake generation={playingGeneration} />
-		{/if}
+{#snippet queue()}
+	<div class="queue-scroll">
+		<NowPlayingQueue
+			queue={queueVm}
+			contextLabel={source?.title ?? null}
+			currentSongTitle={shownInfo.songTitle}
+			{takePool}
+			onJump={jumpToQueueIndex}
+			{skipped}
+			{skippedComplete}
+			windowEnded={$windowEnded}
+		/>
 	</div>
 {/snippet}
 
@@ -405,13 +337,10 @@
 	shuffleLabel={$shuffleLabel}
 	onToggleShuffle={() => toggleShuffle()}
 	upNextTitle={queueVm.upNext?.songTitle ?? null}
-	rightPanelLabel={mobileTriggerLabel}
-	sheetLabel={pageText('nowPlaying.rightPanel')}
-	rightPanelOpenOnMount={rightPanelTab === 'take'}
 	{lyricsEmptyLabel}
 	lyricsCues={playingGeneration?.whisper_cues ?? null}
 	whisperText={playingGeneration?.whisper_text ?? null}
-	{rightPanel}
+	{queue}
 	{judging}
 	{scores}
 	{subtitle}
@@ -470,31 +399,8 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.panel-toggle {
-		display: flex;
-		gap: 0.3rem;
-		flex-shrink: 0;
-	}
-	.panel-toggle button {
-		flex: 1;
-		padding: 0.4rem 0.6rem;
-		border: 1px solid var(--border);
-		border-radius: var(--btn-radius-sm);
-		background: transparent;
-		color: var(--text-muted);
-		font-family: var(--font-display);
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.5px;
-		cursor: pointer;
-	}
-	.panel-toggle button.on {
-		border-color: var(--accent);
-		color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-	}
 	/* The floor a short dock shrinks it to: the Queue heading and its first row. */
-	.panel-content {
+	.queue-scroll {
 		min-height: 4.5rem;
 		overflow-y: auto;
 	}

@@ -205,8 +205,7 @@ test.describe('song page at phone width', () => {
 				.click();
 			// The phone bar says where the music comes from (#1058, frame C2); the
 			// player names the take on Now Playing, opened from the bar's title: on
-			// its cover line, exactly, since the take panel's heading, which renders
-			// once the song has loaded, starts with the same label.
+			// its cover line.
 			await openNowPlayingFromBar(page, 'mobile', songTitle);
 			const nowPlaying = page.getByRole('dialog', { name: songTitle });
 			await expect(

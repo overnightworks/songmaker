@@ -1,5 +1,5 @@
 import { GROUPS, openSearchSheet, phoneSearchResult, searchSheet } from './phone-search';
-import { leaveNowPlayingForSong, openThisTakeFromBar } from './play-album';
+import { leaveNowPlayingForSong, openNowPlayingFromBar, queueRow, queueSheet } from './play-album';
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
 import { mockPlaylist, playlistPayload, PLAYLIST_URL } from './share-playlist-fixtures';
 import { words } from '../src/lib/words/en';
@@ -107,28 +107,25 @@ async function openSongsTakes(page: Page, playlist: SeededPlaylist): Promise<Loc
 	return songsTakes(page, 'mobile');
 }
 
-function takeSheet(page: Page): Locator {
-	return page.getByRole('dialog', { name: words['nowPlaying.rightPanel'] });
-}
-
-async function openTakeSheetOverNowPlaying(page: Page, playlist: SeededPlaylist): Promise<void> {
+async function openQueueSheetOverNowPlaying(page: Page, playlist: SeededPlaylist): Promise<void> {
 	await seededTakeRow(await openSongsTakes(page, playlist)).click();
-	await openThisTakeFromBar(page, 'mobile', firstSong(playlist));
-	await expect(takeSheet(page)).toBeVisible();
+	await openNowPlayingFromBar(page, 'mobile', firstSong(playlist));
+	await queueRow(page.getByRole('dialog', { name: firstSong(playlist) })).click();
+	await expect(queueSheet(page)).toBeVisible();
 }
 
 // The sheet has no close button of its own: its dimmed backdrop closes it.
 // Now Playing's header stays above the backdrop, so the tap lands on the
 // strip of backdrop just above the sheet.
-async function tapBesideTakeSheet(page: Page): Promise<void> {
+async function tapBesideQueueSheet(page: Page): Promise<void> {
 	const backdrop = page.getByRole('button', {
-		name: words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.rightPanel'] })
+		name: words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.queueTab'] })
 	});
 	const [backdropBox, sheetBox] = await Promise.all([
 		backdrop.boundingBox(),
-		takeSheet(page).boundingBox()
+		queueSheet(page).boundingBox()
 	]);
-	if (!backdropBox || !sheetBox) throw new Error('The This take sheet is not on screen');
+	if (!backdropBox || !sheetBox) throw new Error('The Queue sheet is not on screen');
 	await backdrop.click({ position: { x: 8, y: sheetBox.y - backdropBox.y - 8 } });
 }
 
@@ -420,12 +417,12 @@ const OVERLAY_ROWS: OverlayRow[] = [
 	unsavedDraftRow(),
 	ADD_TO_PICKER_ROW,
 	{
-		name: 'Back over Now Playing closes the This take sheet first, and the next Back closes Now Playing',
+		name: 'Back over Now Playing closes the Queue sheet first, and the next Back closes Now Playing',
 		shell: 'mobile',
-		open: openTakeSheetOverNowPlaying,
+		open: openQueueSheetOverNowPlaying,
 		leave: goBack,
 		expectLeft: async (page, _pages, playlist) => {
-			await expect(takeSheet(page)).toBeHidden();
+			await expect(queueSheet(page)).toBeHidden();
 			await expect(page.getByRole('dialog', { name: firstSong(playlist) })).toBeVisible();
 		},
 		afterwards: async (page, _pages, playlist) => {
@@ -438,15 +435,15 @@ const OVERLAY_ROWS: OverlayRow[] = [
 	// Back pressed right after it is underway; each landing says by its entry
 	// which layers it left, so the Back closes Now Playing and nothing more.
 	{
-		name: 'a tap beside the This take sheet plus an immediate Back closes one layer more and keeps the song',
+		name: 'a tap beside the Queue sheet plus an immediate Back closes one layer more and keeps the song',
 		shell: 'mobile',
-		open: openTakeSheetOverNowPlaying,
+		open: openQueueSheetOverNowPlaying,
 		leave: async (page) => {
-			await tapBesideTakeSheet(page);
+			await tapBesideQueueSheet(page);
 			await page.goBack();
 		},
 		expectLeft: async (page, _pages, playlist) => {
-			await expect(takeSheet(page)).toBeHidden();
+			await expect(queueSheet(page)).toBeHidden();
 			await expect(page.getByRole('dialog', { name: firstSong(playlist) })).toBeHidden();
 			await expectSongStands(page, 'mobile', firstSong(playlist));
 		},

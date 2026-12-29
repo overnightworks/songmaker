@@ -93,7 +93,6 @@ import {
 	nowPlayingDockable,
 	nowPlayingFullChosen,
 	nowPlayingOpen,
-	nowPlayingPanel,
 	nowPlayingSurface,
 	openNowPlaying,
 	playTake,
@@ -267,7 +266,6 @@ afterEach(() => {
 	audioPlayer.status = 'idle';
 	toasts.set([]);
 	nowPlayingSurface.set('closed');
-	nowPlayingPanel.set('queue');
 	nowPlayingDockable.set(false);
 	registerNowPlayingTrigger(null);
 	setDesktopNowPlayingSurface('docked');
@@ -1237,7 +1235,6 @@ describe('a clicked playlist row', () => {
 
 		expect(get(queueContext)).toEqual(playlistQueue(entries, 1));
 		expect(get(nowPlayingOpen)).toBe(true);
-		expect(get(nowPlayingPanel)).toBe('take');
 	});
 
 	it('leaves the entry it is already playing playing, and does not start it over', async () => {
@@ -1256,7 +1253,6 @@ describe('a clicked playlist row', () => {
 		expect(audioPlayer.status).toBe('playing');
 		expect(audioPlayer.load).not.toHaveBeenCalled();
 		expect(get(nowPlayingOpen)).toBe(true);
-		expect(get(nowPlayingPanel)).toBe('take');
 	});
 
 	describe('when the playlist holds one take twice', () => {
@@ -3446,10 +3442,9 @@ describe('jumpToQueueIndex', () => {
 });
 
 describe('openNowPlaying / closeNowPlaying', () => {
-	it('openNowPlaying opens on the requested panel', () => {
-		openNowPlaying('take');
+	it('openNowPlaying opens Now Playing', () => {
+		openNowPlaying();
 
-		expect(get(nowPlayingPanel)).toBe('take');
 		expect(get(nowPlayingOpen)).toBe(true);
 	});
 
@@ -3457,7 +3452,7 @@ describe('openNowPlaying / closeNowPlaying', () => {
 		const trigger = document.createElement('button');
 		document.body.append(trigger);
 		registerNowPlayingTrigger(trigger);
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		closeNowPlaying();
 		await Promise.resolve();
@@ -3481,7 +3476,7 @@ describe('openNowPlaying / closeNowPlaying', () => {
 		const trigger = document.createElement('button');
 		document.body.append(trigger);
 		registerNowPlayingTrigger(trigger);
-		openNowPlaying('queue');
+		openNowPlaying();
 		// The full surface hides the bar, which unregisters its button.
 		registerNowPlayingTrigger(null);
 
@@ -3497,7 +3492,7 @@ describe('Now Playing surface', () => {
 	it('opens full screen where no docked panel fits', () => {
 		nowPlayingDockable.set(false);
 
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		expect(get(nowPlayingSurface)).toBe('full');
 	});
@@ -3505,36 +3500,36 @@ describe('Now Playing surface', () => {
 	it('opens docked by default where a docked panel fits', () => {
 		nowPlayingDockable.set(true);
 
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		expect(get(nowPlayingSurface)).toBe('docked');
 	});
 
 	it('opens on the desktop surface the listener last chose', () => {
 		nowPlayingDockable.set(true);
-		openNowPlaying('queue');
+		openNowPlaying();
 		expandNowPlaying();
 		closeNowPlaying();
 
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		expect(get(nowPlayingSurface)).toBe('full');
 	});
 
 	it('leaves the remembered desktop choice alone when a compact viewport forces full screen', () => {
 		nowPlayingDockable.set(false);
-		openNowPlaying('queue');
+		openNowPlaying();
 		closeNowPlaying();
 		nowPlayingDockable.set(true);
 
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		expect(get(nowPlayingSurface)).toBe('docked');
 	});
 
 	it('Escape steps from full screen back to the docked panel where one fits', () => {
 		nowPlayingDockable.set(true);
-		openNowPlaying('queue');
+		openNowPlaying();
 		expandNowPlaying();
 
 		escapeNowPlaying();
@@ -3544,7 +3539,7 @@ describe('Now Playing surface', () => {
 
 	it('Escape closes the docked panel', () => {
 		nowPlayingDockable.set(true);
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		escapeNowPlaying();
 
@@ -3553,7 +3548,7 @@ describe('Now Playing surface', () => {
 
 	it('Escape closes a full surface that has no docked panel to fall back to', () => {
 		nowPlayingDockable.set(false);
-		openNowPlaying('queue');
+		openNowPlaying();
 
 		escapeNowPlaying();
 
@@ -3562,7 +3557,7 @@ describe('Now Playing surface', () => {
 
 	it('turns a docked panel into the full surface when the viewport loses room for it', () => {
 		nowPlayingDockable.set(true);
-		openNowPlaying('queue');
+		openNowPlaying();
 		expect(get(nowPlayingSurface)).toBe('docked');
 
 		nowPlayingDockable.set(false);
@@ -3581,14 +3576,14 @@ describe('Now Playing surface', () => {
 	it.each([
 		{
 			way: 'opened where no docked panel fits',
-			reach: () => openNowPlaying('queue'),
+			reach: () => openNowPlaying(),
 			chosen: true
 		},
 		{
 			way: 'expanded from the docked panel',
 			reach: () => {
 				nowPlayingDockable.set(true);
-				openNowPlaying('queue');
+				openNowPlaying();
 				expandNowPlaying();
 			},
 			chosen: true
@@ -3597,17 +3592,17 @@ describe('Now Playing surface', () => {
 			way: 'opened straight onto the remembered full surface',
 			reach: () => {
 				nowPlayingDockable.set(true);
-				openNowPlaying('queue');
+				openNowPlaying();
 				expandNowPlaying();
 				closeNowPlaying();
-				openNowPlaying('queue');
+				openNowPlaying();
 			},
 			chosen: true
 		},
 		{
 			way: 'kept full while the window grows room for the panel',
 			reach: () => {
-				openNowPlaying('queue');
+				openNowPlaying();
 				nowPlayingDockable.set(true);
 			},
 			chosen: true
@@ -3616,7 +3611,7 @@ describe('Now Playing surface', () => {
 			way: 'forced full by a window losing room for the docked panel',
 			reach: () => {
 				nowPlayingDockable.set(true);
-				openNowPlaying('queue');
+				openNowPlaying();
 				nowPlayingDockable.set(false);
 			},
 			chosen: false
@@ -3625,7 +3620,7 @@ describe('Now Playing surface', () => {
 			way: 'docked again',
 			reach: () => {
 				nowPlayingDockable.set(true);
-				openNowPlaying('queue');
+				openNowPlaying();
 				expandNowPlaying();
 				dockNowPlaying();
 			},
@@ -3634,7 +3629,7 @@ describe('Now Playing surface', () => {
 		{
 			way: 'closed',
 			reach: () => {
-				openNowPlaying('queue');
+				openNowPlaying();
 				closeNowPlaying();
 			},
 			chosen: false
@@ -3650,7 +3645,7 @@ describe('Now Playing surface', () => {
 
 	it('dockNowPlaying returns to the panel and remembers it', () => {
 		nowPlayingDockable.set(true);
-		openNowPlaying('queue');
+		openNowPlaying();
 		expandNowPlaying();
 
 		dockNowPlaying();
