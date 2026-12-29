@@ -9,7 +9,7 @@ import {
 	workspace
 } from './helpers';
 import { readSeededLibrary, seedPlaylist } from './seed';
-import { openNowPlayingFromBar, openThisTakeFromBar } from './play-album';
+import { openNowPlayingFromBar } from './play-album';
 
 // Phone Back/× restores the origin without duplicate history (#1002). A take opens
 // a sheet clear of × (#1052); Back closes the sheet first (#1119). Playlists play
@@ -20,7 +20,6 @@ interface NowPlayingOrigin {
 	playing: string;
 	origin: Locator;
 	cameFrom: Locator;
-	opensOnTakeSheet: boolean;
 }
 
 const NOW_PLAYING_ORIGINS: {
@@ -46,13 +45,12 @@ const NOW_PLAYING_ORIGINS: {
 			await playedCard.tap({ position: { x: 4, y: playedCardBox.height - 4 } });
 			await expect(page.getByRole('contentinfo').getByText(playing)).toBeVisible();
 			await expect(origin).toBeVisible();
-			await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeHidden();
+			await expect(page.locator('.now-playing')).toHaveCount(0);
 			await openNowPlayingFromBar(page, 'mobile', playing);
 			return {
 				playing,
 				origin,
-				cameFrom: workspace(page).getByRole('heading', { name: words['places.playlists'] }),
-				opensOnTakeSheet: false
+				cameFrom: workspace(page).getByRole('heading', { name: words['places.playlists'] })
 			};
 		}
 	},
@@ -74,13 +72,11 @@ const NOW_PLAYING_ORIGINS: {
 					name: nameStartingWith(words['takeRow.takeLabel']({ number: String(SEEDED_TAKE_NUMBER) }))
 				})
 				.click();
-			await openThisTakeFromBar(page, 'mobile', playing);
-			await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeVisible();
+			await openNowPlayingFromBar(page, 'mobile', playing);
 			return {
 				playing,
 				origin,
-				cameFrom: workspace(page).getByRole('heading', { name: library.albumTitle }),
-				opensOnTakeSheet: true
+				cameFrom: workspace(page).getByRole('heading', { name: library.albumTitle })
 			};
 		}
 	}
@@ -92,14 +88,7 @@ const NOW_PLAYING_LEAVES: {
 }[] = [
 	{
 		name: 'Back',
-		leave: async (page, { playing, opensOnTakeSheet }) => {
-			if (opensOnTakeSheet) {
-				await page.goBack();
-				await expect(
-					page.getByRole('dialog', { name: words['nowPlaying.rightPanel'] })
-				).toBeHidden();
-				await expect(page.getByRole('dialog', { name: playing })).toBeVisible();
-			}
+		leave: async (page) => {
 			await page.goBack();
 		}
 	},
@@ -117,9 +106,7 @@ const NOW_PLAYING_LEAVES: {
 	},
 	{
 		name: '× right after open',
-		leave: async (page, { playing, opensOnTakeSheet }) => {
-			const takeSheet = page.getByRole('dialog', { name: words['nowPlaying.rightPanel'] });
-			if (opensOnTakeSheet) await expect(takeSheet).toBeVisible();
+		leave: async (page, { playing }) => {
 			await page
 				.getByRole('dialog', { name: playing })
 				.getByRole('button', { name: words['nowPlaying.close'], exact: true })

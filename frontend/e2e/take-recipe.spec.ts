@@ -220,11 +220,6 @@ test(
 	{ tag: ONLY_IN_SHELL.mobile },
 	async ({ page }) => {
 		const surface = await openNowPlaying(page, 'mobile');
-		// A queue of one take opens the This take sheet over the title row.
-		const queueSheetBackdrop = page.locator('.bottom-sheet-backdrop');
-		await expect(queueSheetBackdrop).toBeVisible();
-		await queueSheetBackdrop.click();
-
 		await chooseRecipe(page, surface);
 
 		const sheet = surface.getByRole('dialog', { name: words['takeMenu.recipe'] });

@@ -10,7 +10,7 @@ import { words, type Key } from '../src/lib/words/en';
 import { languages, loadWords, sourceLanguage, type Language } from '../src/lib/words/index';
 import { templates } from '../src/lib/words/templates';
 import { escapeForRegExp, ONLY_IN_SHELL, workspace, type Shell } from './helpers';
-import { openNowPlayingFromBar, playOpenAlbum } from './play-album';
+import { openNowPlayingFromBar, playOpenAlbum, queueRow } from './play-album';
 import { readSeededLibrary, seedPlaylist, type SeededLibrary } from './seed';
 
 /** What a page shows while it loads, in the language's own words: the pass reads a page once it has loaded. */
@@ -135,13 +135,11 @@ const surfaces: Surface[] = [
 				library.albumTracks[0].songTitle,
 				text
 			);
-			// The phone keeps the right panel shut behind a trigger named for the queue tab.
+			// The phone keeps the Queue shut behind the row that carries its name.
 			await expect(
 				isPhone
-					? page.getByRole('dialog').getByRole('button', {
-							name: new RegExp(`${escapeForRegExp(text['nowPlaying.queueTab'])}$`)
-						})
-					: page.getByRole('tab', { name: text['nowPlaying.takeTab'] })
+					? queueRow(page.getByRole('dialog'), text)
+					: page.getByRole('region', { name: text['nowPlaying.queueTab'] })
 			).toBeVisible();
 		}
 	},

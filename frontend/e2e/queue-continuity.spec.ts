@@ -169,10 +169,6 @@ test('REQ-LISTENING-04: shuffle while a library take plays keeps the position re
 	await transport.getByRole('button', { name: words['transport.play'], exact: true }).click();
 	await expect.poll(() => timeline.position).toBeGreaterThan(0);
 	await openNowPlayingFromBar(page, shell, readSeededLibrary().pickedSongTitle);
-	// The library's pool of one pick queues a single take, so Now Playing opens
-	// on This take; Escape then puts the sheet away on the phone.
-	await page.getByRole('tab', { name: words['nowPlaying.queueTab'], exact: true }).click();
-	if (shell === 'mobile') await page.keyboard.press('Escape');
 	const controls = shell === 'desktop' ? transport : page.getByRole('dialog');
 	const shuffle = controls.getByRole('button', {
 		name: nameStartingWith(words['share.shuffle'], words['share.disableShuffle'])

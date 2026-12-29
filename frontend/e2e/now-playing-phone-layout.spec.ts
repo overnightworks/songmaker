@@ -42,7 +42,7 @@ test.describe('phone Now Playing first screen', { tag: ONLY_IN_SHELL.mobile }, (
 		expect(album.ok()).toBe(true);
 		const { id: albumId } = (await album.json()) as { id: string };
 		try {
-			// Two takes keep the take sheet shut behind the Queue row; a second song makes the album two songs.
+			// A second song makes the album two songs, so the Queue row says what is Up next.
 			const songId = await seedTakeStripSong(albumId, TWO_LINE_TITLE, 2, LONG_LYRICS);
 			await seedTakeStripSong(albumId, 'E2E Phone layout second song', 1);
 			if (scored) await scoreTheTakes(page, songId);

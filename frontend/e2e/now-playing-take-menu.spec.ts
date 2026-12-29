@@ -272,9 +272,10 @@ test(
 
 		const parts = [
 			docked.getByRole('region', { name: words['nowPlayingScores.heading'] }),
-			docked.getByRole('tab', { name: words['nowPlaying.queueTab'] }),
-			docked.getByRole('tab', { name: words['nowPlaying.takeTab'] }),
-			docked.getByRole('tabpanel').getByRole('listitem').first()
+			docked
+				.getByRole('region', { name: words['nowPlaying.queueTab'] })
+				.getByRole('listitem')
+				.first()
 		];
 		const dock = await docked.evaluate((own) => own.getBoundingClientRect().toJSON() as DOMRect);
 		for (const part of parts) {

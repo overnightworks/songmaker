@@ -137,31 +137,21 @@ async function openWallTile(page: Page, title: string): Promise<void> {
 		.click();
 }
 
-function judgingSheet(page: Page): Locator {
-	return page.getByRole('dialog', { name: words['nowPlaying.rightPanel'] });
-}
-
 /**
- * The click rule (#140): a take row plays the take and shows it in Now Playing
- * on This take. The desktop shell docks the panel — a complementary landmark
- * named after the playing song, with the surface underneath it left in place —
- * while the compact shell has no room to dock and stacks into the judging
- * sheet.
+ * The click rule (#140): a rail playlist row plays the take and shows it in Now
+ * Playing. The desktop shell docks it — a complementary landmark named after
+ * the playing song, with the surface underneath it left in place — while the
+ * compact shell has no room to dock and opens the full surface, its Queue sheet
+ * shut.
  */
 async function expectTakeShownInNowPlaying(
 	page: Page,
 	shell: Shell,
 	playingSongTitle: string
 ): Promise<void> {
-	await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toHaveAttribute(
-		'aria-selected',
-		'true'
-	);
-	if (shell === 'desktop') {
-		await expect(page.getByRole('complementary', { name: playingSongTitle })).toBeVisible();
-		return;
-	}
-	await expect(judgingSheet(page)).toBeVisible();
+	await expect(
+		page.getByRole(shell === 'desktop' ? 'complementary' : 'dialog', { name: playingSongTitle })
+	).toBeVisible();
 }
 
 /**
@@ -175,16 +165,14 @@ function shellTransport(page: Page, shell: Shell, playingSongTitle: string): Loc
 		: page.getByRole('dialog', { name: playingSongTitle });
 }
 
-/** Leaves Now Playing. On mobile its sheet takes the first Escape, the overlay the second. */
+/** Leaves Now Playing: the × on the desktop, Escape on the phone. */
 async function closeNowPlaying(page: Page, shell: Shell): Promise<void> {
 	if (shell === 'desktop') {
 		await page.getByRole('button', { name: words['nowPlaying.close'], exact: true }).click();
 	} else {
 		await page.keyboard.press('Escape');
-		await expect(judgingSheet(page)).toBeHidden();
-		await page.keyboard.press('Escape');
 	}
-	await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeHidden();
+	await expect(page.locator('.now-playing')).toHaveCount(0);
 }
 
 async function openAlbumFromNavigation(page: Page, shell: Shell, title: string): Promise<void> {
@@ -449,7 +437,7 @@ test('1354_37b_64: plays the album pick, curates a playlist and serves the publi
 		transport.getByRole('button', { name: words['transport.play'], exact: true })
 	).toBeVisible();
 	await expect(playingMarkIn(takeControl)).toHaveClass(/paused/);
-	await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toHaveCount(0);
+	await expect(page.locator('.now-playing')).toHaveCount(0);
 
 	if (shell === 'desktop') {
 		const takeRow = surface.locator('.take-row').filter({ hasText: library.takeLabel });
@@ -498,7 +486,7 @@ test('1354_37b_64: plays the album pick, curates a playlist and serves the publi
 		if (!playedCardBox) throw new Error('Expected a visible playlist row');
 		await playedCard.click({ position: { x: 4, y: playedCardBox.height - 4 } });
 		await expect(pauseButton(transport)).toBeVisible();
-		await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toHaveCount(0);
+		await expect(page.locator('.now-playing')).toHaveCount(0);
 		await expect(surface.getByRole('heading', { name: playlist.title })).toBeVisible();
 		await expect(entryRows).toHaveText([
 			containing(secondPlaylistSong),
