@@ -748,7 +748,7 @@ async def _prepare_and_submit_lora(
                 worker.base_url,
                 _training_recordings(audio_dir, samples),
                 headers=worker_request_headers(),
-                timeout=httpx.Timeout(_LORA_SUBMIT_TIMEOUT_SECONDS),
+                stall_timeout=httpx.Timeout(_LORA_SUBMIT_TIMEOUT_SECONDS),
             ),
             renew_task,
         )

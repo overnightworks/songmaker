@@ -1,7 +1,8 @@
 """The bytes between the music worker and a GPU worker: inputs go up, a task's result comes down.
 
 Callers pass the worker's address, the headers, the size bound and the time limits; a failed
-transfer says whether asking again can help.
+transfer says whether asking again can help. A ``stall_timeout`` bounds each wait for the
+worker, never a transfer as a whole.
 """
 
 from __future__ import annotations
@@ -72,7 +73,7 @@ class UploadedSamples:
     samples: list[TrainingSample]
     base_url: str
     headers: dict[str, str]
-    timeout: httpx.Timeout
+    stall_timeout: httpx.Timeout
     recordings: Mapping[InputRef, OpenInput]
 
     async def send_absent(self, answer: httpx.Response) -> None:
@@ -92,7 +93,7 @@ class UploadedSamples:
         for ref in refs:
             await upload_input(
                 self.base_url, ref, self.recordings[ref],
-                headers=self.headers, timeout=self.timeout,
+                headers=self.headers, timeout=self.stall_timeout,
             )
 
 
@@ -101,7 +102,7 @@ async def upload_samples(
     recordings: Sequence[TrainingRecording],
     *,
     headers: dict[str, str],
-    timeout: httpx.Timeout,
+    stall_timeout: httpx.Timeout,
 ) -> UploadedSamples:
     """Name every recording by its content, then send each distinct file once."""
     named: dict[InputRef, OpenInput] = {}
@@ -112,7 +113,7 @@ async def upload_samples(
         samples.append(
             TrainingSample(audio=ref, caption=recording.caption, lyrics=recording.lyrics),
         )
-    uploaded = UploadedSamples(samples, base_url, headers, timeout, named)
+    uploaded = UploadedSamples(samples, base_url, headers, stall_timeout, named)
     await uploaded.send(named)
     return uploaded
 
