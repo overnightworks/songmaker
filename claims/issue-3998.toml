@@ -1,8 +1,0 @@
-claim_id = "7a2d7d4673f84bf19eb85127e2b80cc4"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "0ae1063b6791f1463de7236c9d11d13e375b19b4"
-branch = "claude/issue-3998-pinned-checkpoint-download"
-scope = ["docs/acestep.md", "quality/baseline.toml", "scripts/dead-symbols.allow", "scripts/download_models.sh", "src/songmaker_cli/settings.py", "tests/scripts/test_download_models.py", "tests/songmaker_cli/test_settings.py"]
-opened_commit = "e8912d105a857bb744630d2bdb5ebffefdbfab5a"
-whole_reason = "The script, the settings field that exists only for it, its documentation and its test are one change."
