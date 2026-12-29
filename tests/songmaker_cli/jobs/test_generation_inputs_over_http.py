@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
@@ -210,6 +211,10 @@ class _Studio:
 
     def outcome(self) -> tuple:
         return job_outcome(self.db, self.job_id)
+
+    def heartbeat(self) -> datetime:
+        with self.db() as session:
+            return get_job(session, self.job_id).heartbeat_at
 
     def new_take(self) -> Generation:
         with self.db() as session:
@@ -481,21 +486,26 @@ def test_a_reload_between_two_submits_still_runs_a_take_whose_reference_was_lost
 ) -> None:
     async def proof() -> None:
         async with studio(reference=True) as opened:
-            loads = []
-
-            async def load(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-                loads.append(True)
-                if len(loads) == 2:
-                    opened.peer.deps.input_pool.held.clear()
-                await app(scope, receive, send)
-
-            opened.worker.answers["load"] = load
-            opened.worker.answers["submit"] = replying(
+            loads, submits = [], []
+            refused_once = replying(
                 JSONResponse(
                     {"detail": MODE_NOT_LOADED_DETAIL.format(mode="sft")}, status_code=409,
                 ),
                 times=1,
             )
+
+            async def load(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+                loads.append(opened.heartbeat())
+                if len(loads) == 2:
+                    opened.peer.deps.input_pool.held.clear()
+                await app(scope, receive, send)
+
+            async def submit(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+                submits.append(opened.heartbeat())
+                await refused_once(app, scope, receive, send)
+
+            opened.worker.answers["load"] = load
+            opened.worker.answers["submit"] = submit
             await opened.queue("generate")
 
             await opened.run()
@@ -504,6 +514,8 @@ def test_a_reload_between_two_submits_still_runs_a_take_whose_reference_was_lost
             assert opened.worker.steps[:7] == [
                 "load", "upload", "submit", "load", "submit", "upload", "submit",
             ]
+            # The submit after the reload arrives at a later beat than the reload itself.
+            assert submits[1] > loads[1]
 
     asyncio.run(proof())
 
@@ -551,8 +563,7 @@ def test_the_jobs_heartbeat_moves_after_the_model_load_and_after_each_file(studi
             beats = []
 
             async def noting(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-                with opened.db() as session:
-                    beats.append(get_job(session, opened.job_id).heartbeat_at)
+                beats.append(opened.heartbeat())
                 await app(scope, receive, send)
 
             for step in ("load", "upload", "submit"):
