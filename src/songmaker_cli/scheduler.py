@@ -54,6 +54,7 @@ from songmaker_cli.job_timing import (
     GENERATE_SUBMIT_TIMEOUT_SECONDS,
 )
 from songmaker_cli.settings import get_settings
+from songmaker_cli.worker_transfer import WorkerTransferError, fetch_result, release_result
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +63,6 @@ GenerationProgressCallback = Callable[[AceStepPhase, float], Awaitable[None] | N
 ProgressEventHandler = Callable[[dict], Awaitable[None]]
 HeartbeatCallback = Callable[[], Awaitable[None] | None]
 WORKER_STREAM_WENT_SILENT = JOB_ERROR_WORKER_STREAM_SILENT
-WORKER_RESULT_TOO_LARGE = "Worker result is larger than the longest take allowed"
 WORKER_ERROR_GPU_OUT_OF_MEMORY: Final = "gpu_out_of_memory"
 WORKER_ERROR_SAMPLES_NOT_PREPARED: Final = "samples_not_prepared"
 NO_ONLINE_ACESTEP_WORKERS_DETAIL: Final = "No online ACE-Step workers"
@@ -561,72 +561,31 @@ async def _fetch_generation_result(
     path, take = await acquire_in_thread(_open_take_file, _discard_take_file)
     try:
         try:
-            await _stream_generation_result(worker, task_id, take, options)
+            await fetch_result(
+                worker.base_url, task_id, take,
+                headers=worker_request_headers(),
+                limit=get_settings().generation_result_max_bytes,
+                stall_timeout=httpx.Timeout(
+                    options.result_fetch_timeout_seconds,
+                    connect=options.sse_connect_timeout_seconds,
+                ),
+                transport=options.transport,
+            )
+        except WorkerTransferError as exc:
+            raise WorkerTaskFailed(str(exc)) from exc
         finally:
             await asyncio.to_thread(take.close)
-        await _release_generation_result(worker, task_id, options)
+        await release_result(
+            worker.base_url, task_id,
+            worker_id=worker.id,
+            headers=worker_request_headers(),
+            stall_timeout=options.result_fetch_timeout_seconds,
+            transport=options.transport,
+        )
     except BaseException:
         path.unlink(missing_ok=True)
         raise
     return path
-
-
-async def _stream_generation_result(
-    worker: PickedWorker, task_id: str, take: BinaryIO, options: DispatchOptions,
-) -> None:
-    # A content-encoded body could expand past the limit inside the decoder, before any
-    # byte is counted: music asks for identity, refuses anything else and counts raw bytes.
-    limit = get_settings().generation_result_max_bytes
-    timeout = httpx.Timeout(
-        options.result_fetch_timeout_seconds, connect=options.sse_connect_timeout_seconds,
-    )
-    try:
-        async with (
-            httpx.AsyncClient(timeout=timeout, transport=options.transport) as client,
-            client.stream(
-                "GET", f"{worker.base_url}/tasks/{task_id}/result",
-                headers={**worker_request_headers(), "Accept-Encoding": "identity"},
-            ) as response,
-        ):
-            response.raise_for_status()
-            if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
-                raise WorkerTaskFailed("Worker result arrived content-encoded")
-            if int(response.headers.get("content-length", 0)) > limit:
-                raise WorkerTaskFailed(WORKER_RESULT_TOO_LARGE)
-            received = 0
-            async for chunk in response.aiter_raw():
-                received += len(chunk)
-                if received > limit:
-                    raise WorkerTaskFailed(WORKER_RESULT_TOO_LARGE)
-                await asyncio.to_thread(take.write, chunk)
-    except httpx.HTTPError as exc:
-        raise WorkerTaskFailed(f"Worker result fetch failed: {exc}") from exc
-
-
-async def _release_generation_result(
-    worker: PickedWorker, task_id: str, options: DispatchOptions,
-) -> None:
-    """Free the worker's copy; a failure only delays the worker's own expiry sweep.
-
-    Only the status counts: the answer's body is never read, so its size cannot matter.
-    """
-    try:
-        async with (
-            httpx.AsyncClient(
-                timeout=options.result_fetch_timeout_seconds, transport=options.transport,
-            ) as client,
-            client.stream(
-                "DELETE", f"{worker.base_url}/tasks/{task_id}/result",
-                headers=worker_request_headers(),
-            ) as response,
-        ):
-            response.raise_for_status()
-    except httpx.HTTPError as exc:
-        log.warning(
-            "worker_result.kept",
-            extra={"worker_id": worker.id, "task_id": task_id},
-            exc_info=exc,
-        )
 
 
 async def _consume_stream_event[_TaskResultT: BaseModel](

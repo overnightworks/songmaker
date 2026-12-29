@@ -39,8 +39,9 @@ from songmaker_cli.job_timing import (
 )
 from songmaker_cli.job_types import JobType
 
-# The most a worker may hand music for one take. Songmaker asks ACE-Step for `audio_format:
-# "wav"` (songmaker_acestep_engine/client.py); the pinned vendor/acestep saves that with
+# The most a worker may hand music as one result: a take's WAV or a training's adapter. The
+# take sets the size. Songmaker asks ACE-Step for `audio_format: "wav"`
+# (songmaker_acestep_engine/client.py); the pinned vendor/acestep saves that with
 # `torchaudio.save(..., backend="soundfile")` in acestep/audio_utils.py: stereo at 48 kHz, at
 # most 4 bytes per sample (a float tensor saves as 32-bit FLOAT). A song request asks
 # for at most SONG_DURATION_MAX_SECONDS (constants.py) as `audio_duration`. The product,

@@ -33,10 +33,11 @@ class LoraAuthPeer:
     def __init__(self, token: str) -> None:
         self.token = token
         self.requests: list[tuple[str, str | None]] = []
-        self.adapter_dir: Path | None = None
         self.app = Starlette(
             routes=[
-                Route("/{path:path}", self.respond, methods=["GET", "POST"]),
+                Route(
+                    "/{path:path}", self.respond, methods=["GET", "POST", "PUT", "DELETE"],
+                ),
             ]
         )
 
@@ -50,16 +51,17 @@ class LoraAuthPeer:
             return JSONResponse({"token": "lora-hold"})
         if path in {"/gpu_hold/renew", "/gpu_hold/release", "/load_model"}:
             return JSONResponse({})
+        if path.startswith("/inputs/"):
+            await request.body()
+            return Response(status_code=204)
         if path == "/tasks/train_lora":
-            payload = await request.json()
-            self.adapter_dir = Path(payload["output_dir"])
-            self.adapter_dir.mkdir(parents=True)
-            (self.adapter_dir / "adapter_config.json").write_text("{}")
-            (self.adapter_dir / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
             return JSONResponse({"task_id": "training"})
+        if path == "/tasks/training/result":
+            if request.method == "DELETE":
+                return Response(status_code=204)
+            return Response(b"weights", media_type="application/octet-stream")
         if path == "/tasks/training/stream":
-            assert self.adapter_dir is not None
-            result = {"mode": "sft", "adapter_dir": str(self.adapter_dir), "num_samples": 1}
+            result = {"mode": "sft", "num_samples": 1}
             return Response(
                 f"event: done\ndata: {json.dumps({'result': result})}\n\n",
                 media_type="text/event-stream",
@@ -169,7 +171,7 @@ def test_lora_job_sends_configured_token_and_fails_on_worker_token_mismatch(
                         assert lora.status == lora_status
                         assert get_job(session, "job").status == job_status
                         assert (lora.storage_path is not None) == adapter_published
-                    assert bool(list(tmp_path.rglob("adapter_config.json"))) == adapter_published
+                    assert bool(list(tmp_path.rglob(LOKR_WEIGHTS_FILENAME))) == adapter_published
                     for path in paths:
                         assert (path, internal_token) in peer.requests
             finally:

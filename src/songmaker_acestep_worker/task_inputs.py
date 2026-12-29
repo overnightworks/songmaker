@@ -25,6 +25,7 @@ from starlette.requests import ClientDisconnect
 
 from songmaker_acestep_engine.models import (
     SHA256_PATTERN,
+    AbsentInputs,
     AceStepConfig,
     InputRef,
     InputSuffix,
@@ -184,7 +185,7 @@ class InputPool:
         if absent:
             raise HTTPException(
                 status_code=INPUT_ABSENT_STATUS,
-                detail={"absent": [ref.model_dump(mode="json") for ref in absent]},
+                detail=AbsentInputs(absent=absent).model_dump(mode="json"),
             )
         for ref in named:
             self._pin(ref)

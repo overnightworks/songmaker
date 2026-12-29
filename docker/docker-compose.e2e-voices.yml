@@ -41,7 +41,6 @@ services:
       WORKER_PORT: "8001"
       FAKE_GENERATION_OCCUPANCY_PROMPT: "E2E voices occupancy prompt"
     volumes:
-      - audiofiles:/app/data/audio
       - type: bind
         source: ./tests/support/fake_training_worker.py
         target: /app/tests/support/fake_training_worker.py

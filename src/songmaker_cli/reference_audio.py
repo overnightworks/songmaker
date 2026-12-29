@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from songmaker_cli.audio_files import read_audio_duration
 from songmaker_cli.audio_paths import (
     NotADirectoryComponentError,
+    create_file_without_links,
     is_plain_path_component,
     open_directory_without_links,
 )
@@ -230,12 +231,7 @@ def _storage_path(user_id: str, name: str) -> str:
 
 
 def _write_reference(directory: int, name: str, content: bytes, user_id: str) -> None:
-    descriptor = os.open(
-        name,
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-        0o600,
-        dir_fd=directory,
-    )
+    descriptor = create_file_without_links(directory, name, 0o600)
     try:
         with os.fdopen(descriptor, "wb") as output:
             output.write(content)
