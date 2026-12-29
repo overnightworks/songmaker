@@ -192,7 +192,8 @@ async def fetch_result(
                 try:
                     await _stream_result(
                         _result_url(base_url, task_id), sink,
-                        headers=headers, limit=limit, timeout=stall_timeout, transport=transport,
+                        headers=headers, limit=limit, stall_timeout=stall_timeout,
+                        transport=transport,
                     )
                     return
                 except WorkerTransferError as error:
@@ -219,14 +220,14 @@ async def _stream_result(
     *,
     headers: dict[str, str],
     limit: int,
-    timeout: httpx.Timeout,
+    stall_timeout: httpx.Timeout,
     transport: httpx.AsyncBaseTransport | None,
 ) -> None:
     # A content-encoded body could expand past the limit inside the decoder, before any
     # byte is counted: music asks for identity, refuses anything else and counts raw bytes.
     try:
         async with (
-            httpx.AsyncClient(timeout=timeout, transport=transport) as client,
+            httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
             client.stream(
                 "GET", url, headers={**headers, "Accept-Encoding": "identity"},
             ) as response,
