@@ -253,7 +253,7 @@ async def release_result(
     *,
     worker_id: str,
     headers: dict[str, str],
-    timeout: float,
+    stall_timeout: float,
     total_seconds: float | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> None:
@@ -264,7 +264,7 @@ async def release_result(
     try:
         async with (
             asyncio.timeout(total_seconds),
-            httpx.AsyncClient(timeout=timeout, transport=transport) as client,
+            httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
             client.stream("DELETE", _result_url(base_url, task_id), headers=headers) as response,
         ):
             response.raise_for_status()

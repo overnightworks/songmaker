@@ -579,7 +579,7 @@ async def _fetch_generation_result(
             worker.base_url, task_id,
             worker_id=worker.id,
             headers=worker_request_headers(),
-            timeout=options.result_fetch_timeout_seconds,
+            stall_timeout=options.result_fetch_timeout_seconds,
             transport=options.transport,
         )
     except BaseException:

@@ -1372,7 +1372,7 @@ async def _fetch_adapter(
         worker.base_url, task_id,
         worker_id=worker.id,
         headers=worker_request_headers(),
-        timeout=ADAPTER_FETCH_ATTEMPT_SECONDS,
+        stall_timeout=ADAPTER_FETCH_ATTEMPT_SECONDS,
         total_seconds=ADAPTER_RELEASE_TOTAL_SECONDS,
     )
 
