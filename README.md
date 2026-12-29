@@ -32,7 +32,7 @@ The commands for local tests and the static checks are in [AGENTS.md](AGENTS.md#
 - [docs/VISION.md](docs/VISION.md): what Songmaker does, who uses it today, and what it deliberately is not
 - Ruled product sentences, one page per surface: [catalog](docs/catalog.md), [library](docs/library.md), [generation](docs/generation.md), [co-writer](docs/co-writer.md), [sharing](docs/sharing.md)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the overview: context, building blocks, the generate flow, deployment
-- [docs/architecture.md](docs/architecture.md): the frontend's structure, state and surfaces
+- [docs/architecture.md](docs/architecture.md): the frontend's layers, history, Now Playing, share pages and API client
 - [docs/security.md](docs/security.md): auth, sessions, CSRF, rate limiting, security headers, trust boundaries
 - [docs/testing.md](docs/testing.md): test structure, fixtures, coverage targets
 - [docs/acestep.md](docs/acestep.md): ACE-Step integration, model variants, worker pool, generation parameters
