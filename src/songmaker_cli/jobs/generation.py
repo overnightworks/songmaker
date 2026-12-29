@@ -9,8 +9,9 @@ import os
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -514,15 +515,27 @@ def create_auto_score_job(
         return job.id
 
 
+class AutoScoreOutcome(Enum):
+    QUEUED = auto()
+    NO_LIVE_WORKER = auto()
+    TAKE_GONE = auto()
+    CREATION_FAILED = auto()
+
+
 async def auto_score_generation(
     redis: Redis,
     db_factory: sessionmaker[Session],
     gen_id: str,
     song_id: str,
-) -> None:
-    """Queue this generation's auto-score job and wake the scoring queue, or do nothing.
+    *,
+    before_creation: Callable[[], Awaitable[None]] | None = None,
+) -> AutoScoreOutcome:
+    """Queue this generation's auto-score job and wake the scoring queue; say what happened.
 
-    Never raises: called from the generation job's own success path, right
+    ``before_creation`` runs once a live worker is found and before the job is created. What it
+    raises reaches the caller, and then no job is created.
+
+    Never raises on its own: called from the generation job's own success path, right
     after ``completed`` is already counted, so a problem here must stay a
     scoring-side concern and never turn a successful generation into a
     reported failure.
@@ -539,14 +552,18 @@ async def auto_score_generation(
         WorkerLivenessSignal.SCORING, worker_kind_leases(redis, WorkerLivenessSignal.SCORING),
     ):
         log.warning("auto_score.skipped", extra={"generation_id": gen_id})
-        return
+        return AutoScoreOutcome.NO_LIVE_WORKER
+    if before_creation is not None:
+        await before_creation()
     try:
         job_id = await asyncio.to_thread(create_auto_score_job, db_factory, gen_id, song_id)
     except Exception:
         log.exception("auto_score_job.failed", extra={"generation_id": gen_id})
-        return
-    if job_id:
-        await publish_queue_wake(app_wake_channel(redis), JobQueue.SCORE)
+        return AutoScoreOutcome.CREATION_FAILED
+    if job_id is None:
+        return AutoScoreOutcome.TAKE_GONE
+    await publish_queue_wake(app_wake_channel(redis), JobQueue.SCORE)
+    return AutoScoreOutcome.QUEUED
 
 
 def make_generation_progress_callback(

@@ -54,13 +54,16 @@ class ScoringRedis(SettledFakeAsyncRedis):
     def __init__(self, *, worker_running: bool = True) -> None:
         super().__init__()
         if worker_running:
-            scoring_leases = worker_kind_leases(self, WorkerLivenessSignal.SCORING)
-            asyncio.run(scoring_leases.renew("scoring-worker"))
+            self.start_worker()
         self._listener = fakeredis.FakeRedis(server=self.server).pubsub(
             ignore_subscribe_messages=False,
         )
         self._listener.subscribe(wake_channel(REDIS_KEY_PREFIX))
         self._listener.get_message(timeout=SUBSCRIBED_WITHIN_SECONDS)  # the confirmation
+
+    def start_worker(self) -> None:
+        scoring_leases = worker_kind_leases(self, WorkerLivenessSignal.SCORING)
+        asyncio.run(scoring_leases.renew("scoring-worker"))
 
     def woken_queues(self) -> list[JobQueue]:
         woken: list[JobQueue] = []

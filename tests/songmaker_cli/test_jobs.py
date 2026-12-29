@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1085,12 +1086,23 @@ def test_generation_job_auto_score_is_not_counted_against_the_users_rate_limit(
         assert count_user_jobs_in_window(session, "u1", JobType.SCORE, 3600) == 0
 
 
-def test_generation_job_queues_no_auto_score_when_scoring_worker_is_down(
-    seeded_db, tmp_path: Path,
+@pytest.mark.parametrize(
+    ("worker_running", "job_refusal"),
+    [
+        pytest.param(False, None, id="scoring-worker-down"),
+        pytest.param(True, RuntimeError("no database"), id="job-creation-fails"),
+    ],
+)
+def test_generation_job_succeeds_when_no_auto_score_can_be_queued(
+    seeded_db, tmp_path: Path, worker_running: bool, job_refusal: Exception | None,
 ) -> None:
     dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
-    redis = ScoringRedis(worker_running=False)
-    with dispatch, post_process, defaults:
+    redis = ScoringRedis(worker_running=worker_running)
+    refused_creation = (
+        nullcontext() if job_refusal is None
+        else patch("songmaker_cli.jobs.generation.create_job", side_effect=job_refusal)
+    )
+    with dispatch, post_process, defaults, refused_creation:
         run_async(
             run_generation_job(
                 "j1",
