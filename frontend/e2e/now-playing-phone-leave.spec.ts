@@ -9,11 +9,11 @@ import {
 	workspace
 } from './helpers';
 import { readSeededLibrary, seedPlaylist } from './seed';
-import { openNowPlayingFromBar } from './play-album';
+import { openNowPlayingFromBar, queueRow, queueSheet } from './play-album';
 
-// Phone Back/× restores the origin without duplicate history (#1002). A take opens
-// a sheet clear of × (#1052); Back closes the sheet first (#1119). Playlists play
-// in place (#1010), so open through the mini-player. Imported songs have one take.
+// Phone Back/× restores the origin without duplicate history. A reload or × also
+// leaves in one step from under the open Queue sheet, whose backdrop stops short
+// of the header's ×. Playlists play in place, so open through the mini-player.
 const SEEDED_TAKE_NUMBER = 1;
 
 interface NowPlayingOrigin {
@@ -82,6 +82,11 @@ const NOW_PLAYING_ORIGINS: {
 	}
 ];
 
+async function openQueueSheet(page: Page, { playing }: NowPlayingOrigin): Promise<void> {
+	await queueRow(page.getByRole('dialog', { name: playing })).tap();
+	await expect(queueSheet(page)).toBeVisible();
+}
+
 const NOW_PLAYING_LEAVES: {
 	name: string;
 	leave: (page: Page, opened: NowPlayingOrigin) => Promise<void>;
@@ -98,7 +103,8 @@ const NOW_PLAYING_LEAVES: {
 		// once its library has loaded the app steps back off each of them onto
 		// an entry no layer marks, and Back is meant from then on.
 		name: 'a reload',
-		leave: async (page) => {
+		leave: async (page, opened) => {
+			await openQueueSheet(page, opened);
 			await expect.poll(() => standsOnLayerEntry(page)).toBe(true);
 			await page.reload();
 			await expect.poll(() => standsOnLayerEntry(page)).toBe(false);
@@ -106,9 +112,10 @@ const NOW_PLAYING_LEAVES: {
 	},
 	{
 		name: '× right after open',
-		leave: async (page, { playing }) => {
+		leave: async (page, opened) => {
+			await openQueueSheet(page, opened);
 			await page
-				.getByRole('dialog', { name: playing })
+				.getByRole('dialog', { name: opened.playing })
 				.getByRole('button', { name: words['nowPlaying.close'], exact: true })
 				.tap();
 		}

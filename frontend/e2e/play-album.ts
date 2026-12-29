@@ -36,6 +36,11 @@ export function queueRow(nowPlaying: Locator, text: typeof words = words): Locat
 	});
 }
 
+/** The sheet the Queue row opens. */
+export function queueSheet(page: Page): Locator {
+	return page.getByRole('dialog', { name: words['nowPlaying.queueTab'], exact: true });
+}
+
 /**
  * Now Playing leaves for the playing song through its take menu: Open
  * version, or Go to song for an imported take.

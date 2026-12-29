@@ -1,5 +1,5 @@
 import { GROUPS, openSearchSheet, phoneSearchResult, searchSheet } from './phone-search';
-import { leaveNowPlayingForSong, openNowPlayingFromBar, queueRow } from './play-album';
+import { leaveNowPlayingForSong, openNowPlayingFromBar, queueRow, queueSheet } from './play-album';
 import { expect, test, type APIRequestContext, type Locator, type Page } from './coverage-test';
 import { mockPlaylist, playlistPayload, PLAYLIST_URL } from './share-playlist-fixtures';
 import { words } from '../src/lib/words/en';
@@ -105,10 +105,6 @@ async function openSongsTakes(page: Page, playlist: SeededPlaylist): Promise<Loc
 	await openSongFromEntryPencil(page, playlist);
 	await expectSongStands(page, 'mobile', firstSong(playlist));
 	return songsTakes(page, 'mobile');
-}
-
-function queueSheet(page: Page): Locator {
-	return page.getByRole('dialog', { name: words['nowPlaying.queueTab'], exact: true });
 }
 
 async function openQueueSheetOverNowPlaying(page: Page, playlist: SeededPlaylist): Promise<void> {
