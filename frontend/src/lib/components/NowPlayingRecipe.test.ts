@@ -191,6 +191,23 @@ describe('Now Playing take menu Recipe', () => {
 	});
 
 	it.each([
+		{ case: 'unfolded card when the panel docks', from: 'full' as const, to: ['docked', 'full'] },
+		{ case: 'open sheet when the panel expands', from: 'docked' as const, to: ['full'] }
+	] as const)('closes the $case', async ({ from, to }) => {
+		await renderNowPlayingRecipe({ surface: from });
+		await chooseRecipe();
+
+		for (const surface of to) {
+			nowPlayingSurface.set(surface);
+			await tick();
+			await tick();
+		}
+
+		expect(card()).toBeNull();
+		expect(openSheets()).toHaveLength(0);
+	});
+
+	it.each([
 		{ case: 'unfolded', stacked: false },
 		{ case: 'in the sheet', stacked: true }
 	])('closes the card $case once no take is resolved', async ({ stacked: isStacked }) => {
