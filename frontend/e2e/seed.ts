@@ -235,16 +235,6 @@ function execWithStdin(
 	});
 }
 
-/**
- * Seeds `RAIL_FILLER_ALBUM_COUNT` songless albums titled
- * `${titlePrefix}-0`, `${titlePrefix}-1`, ... directly against the database,
- * inside the web container, in one process -- not through
- * `RAIL_FILLER_ALBUM_COUNT` individual `POST /api/albums` calls. Those never
- * exercised API semantics of their own (see `scripts/seed_e2e_filler_albums.py`
- * for the full reasoning, issue #344) and their only cost to the server's IP
- * rate limiter was existing. Uses the same `docker compose` recipe the CI
- * workflow and this suite's own README already run under.
- */
 /** Runs one statement in the stack's database; `:'name'` takes the variable of that name. */
 async function runSql(statement: string, variables: Record<string, string>): Promise<void> {
 	await execWithStdin(
@@ -268,6 +258,16 @@ async function runSql(statement: string, variables: Record<string, string>): Pro
 	);
 }
 
+/**
+ * Seeds `RAIL_FILLER_ALBUM_COUNT` songless albums titled
+ * `${titlePrefix}-0`, `${titlePrefix}-1`, ... directly against the database,
+ * inside the web container, in one process -- not through
+ * `RAIL_FILLER_ALBUM_COUNT` individual `POST /api/albums` calls. Those never
+ * exercised API semantics of their own (see `scripts/seed_e2e_filler_albums.py`
+ * for the full reasoning, issue #344) and their only cost to the server's IP
+ * rate limiter was existing. Uses the same `docker compose` recipe the CI
+ * workflow and this suite's own README already run under.
+ */
 async function seedFillerAlbums(titlePrefix: string): Promise<void> {
 	try {
 		await execFileAsync(
