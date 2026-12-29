@@ -858,15 +858,12 @@ export function jumpToQueueIndex(index: number): void {
 	playNativeIndex(ctx, index);
 }
 
-// Which Now Playing surface is showing, and which of its right-panel tabs it
-// opens on. Owned here (not by PlayerBar or the layout, which only read them)
-// so any surface — a take row, a deep link — can open Now Playing straight to
-// the judging panel without routing through PlayerBar's own click handlers.
+// Which Now Playing surface is showing. Owned here (not by PlayerBar or the
+// layout, which only read it) so any opener can show Now Playing without
+// routing through PlayerBar's own click handlers.
 type NowPlayingSurface = 'closed' | NowPlayingSurfaceKind;
 export const nowPlayingSurface = writable<NowPlayingSurface>('closed');
 export const nowPlayingOpen = derived(nowPlayingSurface, (surface) => surface !== 'closed');
-type NowPlayingPanel = 'queue' | 'take';
-export const nowPlayingPanel = writable<NowPlayingPanel>('queue');
 
 // Whether the viewport has room for the docked panel beside the workspace.
 // The layout owns that media query — the same width/pointer switch the frame
@@ -892,8 +889,8 @@ export const nowPlayingFullChosen = readonly(fullSurfaceChosen);
 
 // The element to return focus to when Now Playing closes. PlayerBar
 // registers its own "Now Playing" button here once on mount — every opener
-// (PlayerBar's button, a TakesList row, NowPlayingTake's Repaint/Cover action)
-// shares that single restore target instead of each tracking its own.
+// (PlayerBar's button, a rail playlist row) shares that single restore target
+// instead of each tracking its own.
 let nowPlayingFocusTrigger: HTMLElement | null = null;
 let restoreFocusOnRegister = false;
 
@@ -918,11 +915,10 @@ function restoreNowPlayingTriggerFocus(closedFromFullSurface: boolean): void {
 
 // The single open/close owner for Now Playing: every surface that opens or
 // closes it (PlayerBar's button, a rail playlist row via
-// playPlaylistEntryAndShowNowPlaying, NowPlayingTake's Repaint/Cover action) routes through these two functions
-// instead of poking `nowPlayingSurface`/`nowPlayingPanel` directly, so surface
-// selection and focus restoration happen the same way for every entry point.
-export function openNowPlaying(panel: NowPlayingPanel): void {
-	nowPlayingPanel.set(panel);
+// playPlaylistEntryAndShowNowPlaying) routes through these two functions
+// instead of poking `nowPlayingSurface` directly, so surface selection and
+// focus restoration happen the same way for every entry point.
+export function openNowPlaying(): void {
 	const surface = get(nowPlayingDockable) ? get(desktopNowPlayingSurface) : 'full';
 	nowPlayingSurface.set(surface);
 	fullSurfaceChosen.set(surface === 'full');
@@ -1014,14 +1010,14 @@ function playlistEntryRow(playlist: PlaylistDetailItem, index: number): TakeRow 
 }
 
 // What a click on a rail playlist row means where it has no page of its own to
-// show the result: play the entry and surface Now Playing straight on its
-// judging panel. Clicking the entry already loaded only brings up the panel.
+// show the result: play the entry and show Now Playing. Clicking the entry
+// already loaded only brings up Now Playing.
 export async function playPlaylistEntryAndShowNowPlaying(
 	playlist: PlaylistDetailItem,
 	index: number
 ): Promise<void> {
 	await playRow(playlistEntryRow(playlist, index));
-	openNowPlaying('take');
+	openNowPlaying();
 }
 
 // A row on the playlist page (#1010): it plays from here and leaves the

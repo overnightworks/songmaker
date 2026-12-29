@@ -692,12 +692,6 @@ type Key = Literal[
     'takeActions.rescoreQueued',
     'takeActions.rescoreFailed',
     'takeActions.useSeed',
-    'nowPlayingTake.label',
-    'nowPlayingTake.importedHeading',
-    'nowPlayingTake.heading',
-    'nowPlayingTake.headingDuration',
-    'nowPlayingTake.headingMode',
-    'nowPlayingTake.headingDurationMode',
     'nowPlayingJudging.label',
     'nowPlayingJudging.pick',
     'nowPlayingJudging.keep',
@@ -1375,10 +1369,8 @@ type Key = Literal[
     'nowPlaying.playAgain',
     'nowPlaying.previousSong',
     'nowPlaying.nextSong',
-    'nowPlaying.rightPanel',
     'nowPlaying.closeSheet',
     'nowPlaying.queueTab',
-    'nowPlaying.takeTab',
     'nowPlaying.queueHeading',
     'nowPlaying.upNext',
     'nowPlaying.fromSource',
@@ -2123,12 +2115,6 @@ type MessageKey = Literal[
     'takeActions.rescoreQueued',
     'takeActions.rescoreFailed',
     'takeActions.useSeed',
-    'nowPlayingTake.label',
-    'nowPlayingTake.importedHeading',
-    'nowPlayingTake.heading',
-    'nowPlayingTake.headingDuration',
-    'nowPlayingTake.headingMode',
-    'nowPlayingTake.headingDurationMode',
     'nowPlayingJudging.label',
     'nowPlayingJudging.pick',
     'nowPlayingJudging.keep',
@@ -2801,10 +2787,8 @@ type MessageKey = Literal[
     'nowPlaying.playAgain',
     'nowPlaying.previousSong',
     'nowPlaying.nextSong',
-    'nowPlaying.rightPanel',
     'nowPlaying.closeSheet',
     'nowPlaying.queueTab',
-    'nowPlaying.takeTab',
     'nowPlaying.queueHeading',
     'nowPlaying.upNext',
     'nowPlaying.fromSource',
@@ -3652,12 +3636,6 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'takeActions.rescoreQueued': 'Re-scoring this take…',
         'takeActions.rescoreFailed': 'Re-score failed',
         'takeActions.useSeed': 'Seed from take {number}',
-        'nowPlayingTake.label': 'Take {number}',
-        'nowPlayingTake.importedHeading': 'Imported take',
-        'nowPlayingTake.heading': 'v{version} · take {take}',
-        'nowPlayingTake.headingDuration': 'v{version} · take {take} · {duration}',
-        'nowPlayingTake.headingMode': 'v{version} · take {take} · {mode}',
-        'nowPlayingTake.headingDurationMode': 'v{version} · take {take} · {duration} · {mode}',
         'nowPlayingJudging.label': 'Judge this take',
         'nowPlayingJudging.pick': 'Pick',
         'nowPlayingJudging.keep': 'Keep',
@@ -4368,10 +4346,8 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'nowPlaying.playAgain': 'Play again',
         'nowPlaying.previousSong': 'Previous song',
         'nowPlaying.nextSong': 'Next song',
-        'nowPlaying.rightPanel': 'Now Playing panel',
         'nowPlaying.closeSheet': 'Close {sheet}',
         'nowPlaying.queueTab': 'Queue',
-        'nowPlaying.takeTab': 'This take',
         'nowPlaying.queueHeading': 'Queue · {source}',
         'nowPlaying.upNext': 'Up next: {title}',
         'nowPlaying.fromSource': 'from {title}',
@@ -5207,12 +5183,6 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'takeActions.rescoreQueued': 'Dieser Take wird neu bewertet…',
         'takeActions.rescoreFailed': 'Neubewertung fehlgeschlagen',
         'takeActions.useSeed': 'Seed aus Take {number}',
-        'nowPlayingTake.label': 'Take {number}',
-        'nowPlayingTake.importedHeading': 'Importierter Take',
-        'nowPlayingTake.heading': 'v{version} · Take {take}',
-        'nowPlayingTake.headingDuration': 'v{version} · Take {take} · {duration}',
-        'nowPlayingTake.headingMode': 'v{version} · Take {take} · {mode}',
-        'nowPlayingTake.headingDurationMode': 'v{version} · Take {take} · {duration} · {mode}',
         'nowPlayingJudging.label': 'Diesen Take bewerten',
         'nowPlayingJudging.pick': 'Fürs Album',
         'nowPlayingJudging.keep': 'Behalten',
@@ -5923,10 +5893,8 @@ WORDS: Mapping[Language, Mapping[Key, str | Mapping[Category, str]]] = {
         'nowPlaying.playAgain': 'Noch einmal abspielen',
         'nowPlaying.previousSong': 'Vorheriger Song',
         'nowPlaying.nextSong': 'Nächster Song',
-        'nowPlaying.rightPanel': 'Bereich „Läuft gerade“',
         'nowPlaying.closeSheet': '{sheet} schließen',
         'nowPlaying.queueTab': 'Warteschlange',
-        'nowPlaying.takeTab': 'Dieser Take',
         'nowPlaying.queueHeading': 'Warteschlange · {source}',
         'nowPlaying.upNext': 'Als Nächstes: {title}',
         'nowPlaying.fromSource': 'aus {title}',
@@ -6587,9 +6555,7 @@ class _Constructor61(Protocol):
 
 
 class _Values62(TypedDict):
-    duration: str
-    take: str
-    version: str
+    id: str
 
 
 class _Constructor62(Protocol):
@@ -6597,9 +6563,7 @@ class _Constructor62(Protocol):
 
 
 class _Values63(TypedDict):
-    mode: str
-    take: str
-    version: str
+    day: str
 
 
 class _Constructor63(Protocol):
@@ -6607,10 +6571,8 @@ class _Constructor63(Protocol):
 
 
 class _Values64(TypedDict):
-    duration: str
-    mode: str
-    take: str
-    version: str
+    day: str
+    time: str
 
 
 class _Constructor64(Protocol):
@@ -6618,7 +6580,8 @@ class _Constructor64(Protocol):
 
 
 class _Values65(TypedDict):
-    id: str
+    messages: str
+    name: str
 
 
 class _Constructor65(Protocol):
@@ -6626,7 +6589,9 @@ class _Constructor65(Protocol):
 
 
 class _Values66(TypedDict):
-    day: str
+    app: str
+    artist: str
+    title: str
 
 
 class _Constructor66(Protocol):
@@ -6634,8 +6599,8 @@ class _Constructor66(Protocol):
 
 
 class _Values67(TypedDict):
-    day: str
-    time: str
+    app: str
+    title: str
 
 
 class _Constructor67(Protocol):
@@ -6643,8 +6608,9 @@ class _Constructor67(Protocol):
 
 
 class _Values68(TypedDict):
-    messages: str
-    name: str
+    app: str
+    number: str
+    title: str
 
 
 class _Constructor68(Protocol):
@@ -6652,9 +6618,9 @@ class _Constructor68(Protocol):
 
 
 class _Values69(TypedDict):
-    app: str
-    artist: str
+    position: str
     title: str
+    total: str
 
 
 class _Constructor69(Protocol):
@@ -6662,8 +6628,7 @@ class _Constructor69(Protocol):
 
 
 class _Values70(TypedDict):
-    app: str
-    title: str
+    artist: str
 
 
 class _Constructor70(Protocol):
@@ -6671,9 +6636,7 @@ class _Constructor70(Protocol):
 
 
 class _Values71(TypedDict):
-    app: str
-    number: str
-    title: str
+    path: str
 
 
 class _Constructor71(Protocol):
@@ -6681,9 +6644,7 @@ class _Constructor71(Protocol):
 
 
 class _Values72(TypedDict):
-    position: str
-    title: str
-    total: str
+    username: str
 
 
 class _Constructor72(Protocol):
@@ -6691,7 +6652,7 @@ class _Constructor72(Protocol):
 
 
 class _Values73(TypedDict):
-    artist: str
+    max: str
 
 
 class _Constructor73(Protocol):
@@ -6699,7 +6660,7 @@ class _Constructor73(Protocol):
 
 
 class _Values74(TypedDict):
-    path: str
+    pool: str
 
 
 class _Constructor74(Protocol):
@@ -6707,7 +6668,8 @@ class _Constructor74(Protocol):
 
 
 class _Values75(TypedDict):
-    username: str
+    gpu: str
+    vram: str
 
 
 class _Constructor75(Protocol):
@@ -6715,7 +6677,7 @@ class _Constructor75(Protocol):
 
 
 class _Values76(TypedDict):
-    max: str
+    total: str
 
 
 class _Constructor76(Protocol):
@@ -6723,7 +6685,8 @@ class _Constructor76(Protocol):
 
 
 class _Values77(TypedDict):
-    pool: str
+    elapsed: str
+    mode: str
 
 
 class _Constructor77(Protocol):
@@ -6731,8 +6694,7 @@ class _Constructor77(Protocol):
 
 
 class _Values78(TypedDict):
-    gpu: str
-    vram: str
+    seconds: str
 
 
 class _Constructor78(Protocol):
@@ -6740,7 +6702,7 @@ class _Constructor78(Protocol):
 
 
 class _Values79(TypedDict):
-    total: str
+    lastSeen: str
 
 
 class _Constructor79(Protocol):
@@ -6748,8 +6710,7 @@ class _Constructor79(Protocol):
 
 
 class _Values80(TypedDict):
-    elapsed: str
-    mode: str
+    detail: str
 
 
 class _Constructor80(Protocol):
@@ -6757,7 +6718,7 @@ class _Constructor80(Protocol):
 
 
 class _Values81(TypedDict):
-    seconds: str
+    worker: str
 
 
 class _Constructor81(Protocol):
@@ -6765,7 +6726,8 @@ class _Constructor81(Protocol):
 
 
 class _Values82(TypedDict):
-    lastSeen: str
+    minutes: str
+    seconds: str
 
 
 class _Constructor82(Protocol):
@@ -6773,7 +6735,8 @@ class _Constructor82(Protocol):
 
 
 class _Values83(TypedDict):
-    detail: str
+    hours: str
+    minutes: str
 
 
 class _Constructor83(Protocol):
@@ -6781,6 +6744,7 @@ class _Constructor83(Protocol):
 
 
 class _Values84(TypedDict):
+    mode: str
     worker: str
 
 
@@ -6789,8 +6753,7 @@ class _Constructor84(Protocol):
 
 
 class _Values85(TypedDict):
-    minutes: str
-    seconds: str
+    size: str
 
 
 class _Constructor85(Protocol):
@@ -6798,8 +6761,8 @@ class _Constructor85(Protocol):
 
 
 class _Values86(TypedDict):
-    hours: str
-    minutes: str
+    total: str
+    used: str
 
 
 class _Constructor86(Protocol):
@@ -6807,8 +6770,7 @@ class _Constructor86(Protocol):
 
 
 class _Values87(TypedDict):
-    mode: str
-    worker: str
+    free: str
 
 
 class _Constructor87(Protocol):
@@ -6816,7 +6778,7 @@ class _Constructor87(Protocol):
 
 
 class _Values88(TypedDict):
-    size: str
+    percent: str
 
 
 class _Constructor88(Protocol):
@@ -6824,8 +6786,7 @@ class _Constructor88(Protocol):
 
 
 class _Values89(TypedDict):
-    total: str
-    used: str
+    hour: str
 
 
 class _Constructor89(Protocol):
@@ -6833,7 +6794,8 @@ class _Constructor89(Protocol):
 
 
 class _Values90(TypedDict):
-    free: str
+    archived: str
+    deleted: str
 
 
 class _Constructor90(Protocol):
@@ -6841,7 +6803,8 @@ class _Constructor90(Protocol):
 
 
 class _Values91(TypedDict):
-    percent: str
+    max: str
+    used: str
 
 
 class _Constructor91(Protocol):
@@ -6849,7 +6812,7 @@ class _Constructor91(Protocol):
 
 
 class _Values92(TypedDict):
-    hour: str
+    position: str
 
 
 class _Constructor92(Protocol):
@@ -6857,8 +6820,8 @@ class _Constructor92(Protocol):
 
 
 class _Values93(TypedDict):
-    archived: str
-    deleted: str
+    current: str
+    total: str
 
 
 class _Constructor93(Protocol):
@@ -6866,8 +6829,7 @@ class _Constructor93(Protocol):
 
 
 class _Values94(TypedDict):
-    max: str
-    used: str
+    minutes: str
 
 
 class _Constructor94(Protocol):
@@ -6875,7 +6837,8 @@ class _Constructor94(Protocol):
 
 
 class _Values95(TypedDict):
-    position: str
+    count: int
+    have: str
 
 
 class _Constructor95(Protocol):
@@ -6883,8 +6846,8 @@ class _Constructor95(Protocol):
 
 
 class _Values96(TypedDict):
-    current: str
-    total: str
+    model: str
+    previous: str
 
 
 class _Constructor96(Protocol):
@@ -6892,7 +6855,7 @@ class _Constructor96(Protocol):
 
 
 class _Values97(TypedDict):
-    minutes: str
+    formats: str
 
 
 class _Constructor97(Protocol):
@@ -6901,7 +6864,7 @@ class _Constructor97(Protocol):
 
 class _Values98(TypedDict):
     count: int
-    have: str
+    files: str
 
 
 class _Constructor98(Protocol):
@@ -6909,8 +6872,8 @@ class _Constructor98(Protocol):
 
 
 class _Values99(TypedDict):
-    model: str
-    previous: str
+    limit: str
+    used: str
 
 
 class _Constructor99(Protocol):
@@ -6918,7 +6881,7 @@ class _Constructor99(Protocol):
 
 
 class _Values100(TypedDict):
-    formats: str
+    filename: str
 
 
 class _Constructor100(Protocol):
@@ -6926,8 +6889,7 @@ class _Constructor100(Protocol):
 
 
 class _Values101(TypedDict):
-    count: int
-    files: str
+    uses: str
 
 
 class _Constructor101(Protocol):
@@ -6935,8 +6897,8 @@ class _Constructor101(Protocol):
 
 
 class _Values102(TypedDict):
-    limit: str
-    used: str
+    number: str
+    version: str
 
 
 class _Constructor102(Protocol):
@@ -6944,7 +6906,8 @@ class _Constructor102(Protocol):
 
 
 class _Values103(TypedDict):
-    filename: str
+    length: str
+    number: str
 
 
 class _Constructor103(Protocol):
@@ -6952,7 +6915,9 @@ class _Constructor103(Protocol):
 
 
 class _Values104(TypedDict):
-    uses: str
+    length: str
+    number: str
+    version: str
 
 
 class _Constructor104(Protocol):
@@ -6960,7 +6925,6 @@ class _Constructor104(Protocol):
 
 
 class _Values105(TypedDict):
-    number: str
     version: str
 
 
@@ -6969,8 +6933,8 @@ class _Constructor105(Protocol):
 
 
 class _Values106(TypedDict):
-    length: str
-    number: str
+    count: int
+    index: str
 
 
 class _Constructor106(Protocol):
@@ -6978,9 +6942,10 @@ class _Constructor106(Protocol):
 
 
 class _Values107(TypedDict):
-    length: str
-    number: str
-    version: str
+    cause: str
+    completed: str
+    count: int
+    failed: str
 
 
 class _Constructor107(Protocol):
@@ -6988,7 +6953,8 @@ class _Constructor107(Protocol):
 
 
 class _Values108(TypedDict):
-    version: str
+    detail: str
+    problem: str
 
 
 class _Constructor108(Protocol):
@@ -6996,8 +6962,7 @@ class _Constructor108(Protocol):
 
 
 class _Values109(TypedDict):
-    count: int
-    index: str
+    workerMode: str
 
 
 class _Constructor109(Protocol):
@@ -7005,10 +6970,8 @@ class _Constructor109(Protocol):
 
 
 class _Values110(TypedDict):
-    cause: str
-    completed: str
-    count: int
-    failed: str
+    requestedMode: str
+    workerMode: str
 
 
 class _Constructor110(Protocol):
@@ -7016,8 +6979,8 @@ class _Constructor110(Protocol):
 
 
 class _Values111(TypedDict):
-    detail: str
-    problem: str
+    cause: str
+    name: str
 
 
 class _Constructor111(Protocol):
@@ -7025,7 +6988,8 @@ class _Constructor111(Protocol):
 
 
 class _Values112(TypedDict):
-    workerMode: str
+    length: str
+    position: str
 
 
 class _Constructor112(Protocol):
@@ -7033,8 +6997,7 @@ class _Constructor112(Protocol):
 
 
 class _Values113(TypedDict):
-    requestedMode: str
-    workerMode: str
+    source: str
 
 
 class _Constructor113(Protocol):
@@ -7042,8 +7005,7 @@ class _Constructor113(Protocol):
 
 
 class _Values114(TypedDict):
-    cause: str
-    name: str
+    sheet: str
 
 
 class _Constructor114(Protocol):
@@ -7051,37 +7013,12 @@ class _Constructor114(Protocol):
 
 
 class _Values115(TypedDict):
-    length: str
-    position: str
-
-
-class _Constructor115(Protocol):
-    def __call__(self, /, **values: Unpack[_Values115]) -> Message: ...
-
-
-class _Values116(TypedDict):
-    source: str
-
-
-class _Constructor116(Protocol):
-    def __call__(self, /, **values: Unpack[_Values116]) -> Message: ...
-
-
-class _Values117(TypedDict):
-    sheet: str
-
-
-class _Constructor117(Protocol):
-    def __call__(self, /, **values: Unpack[_Values117]) -> Message: ...
-
-
-class _Values118(TypedDict):
     album: str
     count: int
 
 
-class _Constructor118(Protocol):
-    def __call__(self, /, **values: Unpack[_Values118]) -> Message: ...
+class _Constructor115(Protocol):
+    def __call__(self, /, **values: Unpack[_Values115]) -> Message: ...
 
 
 _Messages = TypedDict('_Messages', {
@@ -7770,12 +7707,6 @@ _Messages = TypedDict('_Messages', {
     'takeActions.rescoreQueued': ReadOnly[_Constructor1],
     'takeActions.rescoreFailed': ReadOnly[_Constructor1],
     'takeActions.useSeed': ReadOnly[_Constructor5],
-    'nowPlayingTake.label': ReadOnly[_Constructor5],
-    'nowPlayingTake.importedHeading': ReadOnly[_Constructor1],
-    'nowPlayingTake.heading': ReadOnly[_Constructor17],
-    'nowPlayingTake.headingDuration': ReadOnly[_Constructor62],
-    'nowPlayingTake.headingMode': ReadOnly[_Constructor63],
-    'nowPlayingTake.headingDurationMode': ReadOnly[_Constructor64],
     'nowPlayingJudging.label': ReadOnly[_Constructor1],
     'nowPlayingJudging.pick': ReadOnly[_Constructor1],
     'nowPlayingJudging.keep': ReadOnly[_Constructor1],
@@ -7817,7 +7748,7 @@ _Messages = TypedDict('_Messages', {
     'songRefusal.titleRequired': ReadOnly[_Constructor1],
     'songRefusal.titleTooLong': ReadOnly[_Constructor1],
     'songRefusal.moveTargetMissing': ReadOnly[_Constructor1],
-    'songRefusal.restoreAlbumDeleted': ReadOnly[_Constructor65],
+    'songRefusal.restoreAlbumDeleted': ReadOnly[_Constructor62],
     'songRefusal.notPlayable': ReadOnly[_Constructor1],
     'songRefusal.playlistLacksSong': ReadOnly[_Constructor1],
     'songRefusal.referenceMissing': ReadOnly[_Constructor1],
@@ -7842,11 +7773,11 @@ _Messages = TypedDict('_Messages', {
     'cowriter.deleteConversationWarning': ReadOnly[_Constructor1],
     'cowriter.deleteConversation': ReadOnly[_Constructor1],
     'cowriter.newConversationLine': ReadOnly[_Constructor1],
-    'cowriter.lineSince': ReadOnly[_Constructor66],
-    'cowriter.lineArchived': ReadOnly[_Constructor66],
-    'cowriter.conversationSince': ReadOnly[_Constructor67],
-    'cowriter.archivedRow': ReadOnly[_Constructor67],
-    'cowriter.confirmRow': ReadOnly[_Constructor68],
+    'cowriter.lineSince': ReadOnly[_Constructor63],
+    'cowriter.lineArchived': ReadOnly[_Constructor63],
+    'cowriter.conversationSince': ReadOnly[_Constructor64],
+    'cowriter.archivedRow': ReadOnly[_Constructor64],
+    'cowriter.confirmRow': ReadOnly[_Constructor65],
     'cowriter.messageCount': ReadOnly[_Constructor6],
     'cowriter.today': ReadOnly[_Constructor1],
     'cowriter.toolTarget': ReadOnly[_Constructor2],
@@ -7898,16 +7829,16 @@ _Messages = TypedDict('_Messages', {
     'shareStatus.invalidLink': ReadOnly[_Constructor1],
     'shareStatus.openApp': ReadOnly[_Constructor9],
     'shareStatus.retry': ReadOnly[_Constructor1],
-    'shareAlbumPage.documentTitle': ReadOnly[_Constructor69],
+    'shareAlbumPage.documentTitle': ReadOnly[_Constructor66],
     'shareAlbumPage.fallbackTitle': ReadOnly[_Constructor9],
-    'sharePlaylistPage.documentTitle': ReadOnly[_Constructor70],
+    'sharePlaylistPage.documentTitle': ReadOnly[_Constructor67],
     'sharePlaylistPage.fallbackTitle': ReadOnly[_Constructor9],
-    'shareSongPage.documentTitle': ReadOnly[_Constructor69],
+    'shareSongPage.documentTitle': ReadOnly[_Constructor66],
     'shareSongPage.fallbackTitle': ReadOnly[_Constructor9],
-    'shareTakePage.documentTitle': ReadOnly[_Constructor71],
+    'shareTakePage.documentTitle': ReadOnly[_Constructor68],
     'shareTakePage.fallbackTitle': ReadOnly[_Constructor9],
-    'share.nowPlaying': ReadOnly[_Constructor72],
-    'share.albumSubtitle': ReadOnly[_Constructor73],
+    'share.nowPlaying': ReadOnly[_Constructor69],
+    'share.albumSubtitle': ReadOnly[_Constructor70],
     'share.albumSubtitleNoArtist': ReadOnly[_Constructor1],
     'share.playlistSubtitle': ReadOnly[_Constructor6],
     'share.noLyrics': ReadOnly[_Constructor1],
@@ -7918,7 +7849,7 @@ _Messages = TypedDict('_Messages', {
     'shareButton.copiedToast': ReadOnly[_Constructor1],
     'shareButton.unsharedToast': ReadOnly[_Constructor1],
     'shareButton.failedToast': ReadOnly[_Constructor1],
-    'shareToggle.sharedTooltip': ReadOnly[_Constructor74],
+    'shareToggle.sharedTooltip': ReadOnly[_Constructor71],
     'shareLink.copiedToast': ReadOnly[_Constructor1],
     'shareLink.copyFailedToast': ReadOnly[_Constructor1],
     'shareDialog.title': ReadOnly[_Constructor1],
@@ -7928,7 +7859,7 @@ _Messages = TypedDict('_Messages', {
     'legal.imprint': ReadOnly[_Constructor1],
     'legal.privacy': ReadOnly[_Constructor1],
     'legal.terms': ReadOnly[_Constructor1],
-    'account.menu': ReadOnly[_Constructor75],
+    'account.menu': ReadOnly[_Constructor72],
     'account.menuClose': ReadOnly[_Constructor1],
     'account.signOutFailed': ReadOnly[_Constructor1],
     'auth.loading': ReadOnly[_Constructor1],
@@ -7939,16 +7870,16 @@ _Messages = TypedDict('_Messages', {
     'referenceRefusal.notFound': ReadOnly[_Constructor1],
     'referenceRefusal.noFilename': ReadOnly[_Constructor1],
     'referenceRefusal.filenameInvalid': ReadOnly[_Constructor1],
-    'referenceRefusal.filenameTooLong': ReadOnly[_Constructor76],
+    'referenceRefusal.filenameTooLong': ReadOnly[_Constructor73],
     'referenceRefusal.formatUnsupported': ReadOnly[_Constructor40],
-    'referenceRefusal.fileTooLarge': ReadOnly[_Constructor76],
+    'referenceRefusal.fileTooLarge': ReadOnly[_Constructor73],
     'referenceRefusal.fileTooSmall': ReadOnly[_Constructor1],
     'referenceRefusal.inUse': ReadOnly[_Constructor1],
     'referenceRefusal.countdownStale': ReadOnly[_Constructor1],
     'jobRefusal.notFound': ReadOnly[_Constructor1],
     'jobRefusal.notCancellable': ReadOnly[_Constructor1],
     'libraryQueueRefusal.startUnplayable': ReadOnly[_Constructor1],
-    'libraryQueueRefusal.emptyPool': ReadOnly[_Constructor77],
+    'libraryQueueRefusal.emptyPool': ReadOnly[_Constructor74],
     'libraryQueueRefusal.emptyWindow': ReadOnly[_Constructor1],
     'libraryQueueRefusal.tooManyRequests': ReadOnly[_Constructor1],
     'libraryQueueRefusal.limiterUnavailable': ReadOnly[_Constructor1],
@@ -8019,8 +7950,8 @@ _Messages = TypedDict('_Messages', {
     'workerPool.heading': ReadOnly[_Constructor1],
     'workerPool.loadFailed': ReadOnly[_Constructor1],
     'workerPool.refreshFailed': ReadOnly[_Constructor1],
-    'workerPool.cardHeader': ReadOnly[_Constructor78],
-    'workerPool.vramTotal': ReadOnly[_Constructor79],
+    'workerPool.cardHeader': ReadOnly[_Constructor75],
+    'workerPool.vramTotal': ReadOnly[_Constructor76],
     'workerPool.statusLabel': ReadOnly[_Constructor1],
     'workerPool.logLabel': ReadOnly[_Constructor1],
     'workerPool.queueLabel': ReadOnly[_Constructor1],
@@ -8028,27 +7959,27 @@ _Messages = TypedDict('_Messages', {
     'workerPool.queueJobs': ReadOnly[_Constructor6],
     'workerPool.loadingSpinner': ReadOnly[_Constructor1],
     'workerPool.statusLoading': ReadOnly[_Constructor31],
-    'workerPool.statusLoadingElapsed': ReadOnly[_Constructor80],
-    'workerPool.statusTraining': ReadOnly[_Constructor81],
+    'workerPool.statusLoadingElapsed': ReadOnly[_Constructor77],
+    'workerPool.statusTraining': ReadOnly[_Constructor78],
     'workerPool.statusNoModel': ReadOnly[_Constructor1],
     'workerPool.statusBusy': ReadOnly[_Constructor6],
     'workerPool.statusIdle': ReadOnly[_Constructor1],
-    'workerPool.offlineSince': ReadOnly[_Constructor82],
-    'workerPool.gpuUnavailableDetail': ReadOnly[_Constructor83],
+    'workerPool.offlineSince': ReadOnly[_Constructor79],
+    'workerPool.gpuUnavailableDetail': ReadOnly[_Constructor80],
     'workerPool.gpuUnavailable': ReadOnly[_Constructor1],
     'workerPool.gpuHealthNotReported': ReadOnly[_Constructor1],
-    'workerPool.restartNoProcess': ReadOnly[_Constructor84],
-    'workerPool.restartBrokenGpu': ReadOnly[_Constructor84],
-    'workerPool.restartNoGpuHealth': ReadOnly[_Constructor84],
+    'workerPool.restartNoProcess': ReadOnly[_Constructor81],
+    'workerPool.restartBrokenGpu': ReadOnly[_Constructor81],
+    'workerPool.restartNoGpuHealth': ReadOnly[_Constructor81],
     'workerPool.seenNever': ReadOnly[_Constructor1],
     'workerPool.seenJustNow': ReadOnly[_Constructor1],
     'workerPool.secondsAgo': ReadOnly[_Constructor6],
     'workerPool.minutesAgo': ReadOnly[_Constructor6],
     'workerPool.hoursAgo': ReadOnly[_Constructor6],
     'workerPool.daysAgo': ReadOnly[_Constructor6],
-    'workerPool.elapsedSeconds': ReadOnly[_Constructor81],
-    'workerPool.elapsedMinutes': ReadOnly[_Constructor85],
-    'workerPool.elapsedHours': ReadOnly[_Constructor86],
+    'workerPool.elapsedSeconds': ReadOnly[_Constructor78],
+    'workerPool.elapsedMinutes': ReadOnly[_Constructor82],
+    'workerPool.elapsedHours': ReadOnly[_Constructor83],
     'workerPool.loadModel': ReadOnly[_Constructor1],
     'workerPool.load': ReadOnly[_Constructor1],
     'workerPool.loadingAction': ReadOnly[_Constructor1],
@@ -8057,15 +7988,15 @@ _Messages = TypedDict('_Messages', {
     'workerPool.unloadFailed': ReadOnly[_Constructor1],
     'workerPool.restartFailed': ReadOnly[_Constructor1],
     'workerPool.keepLoadedFailed': ReadOnly[_Constructor1],
-    'workerPool.loadingToast': ReadOnly[_Constructor87],
-    'workerPool.unloadedToast': ReadOnly[_Constructor87],
-    'workerPool.restartRequested': ReadOnly[_Constructor84],
-    'workerPool.keepLoadedOff': ReadOnly[_Constructor87],
-    'workerPool.keepLoadedOn': ReadOnly[_Constructor87],
+    'workerPool.loadingToast': ReadOnly[_Constructor84],
+    'workerPool.unloadedToast': ReadOnly[_Constructor84],
+    'workerPool.restartRequested': ReadOnly[_Constructor81],
+    'workerPool.keepLoadedOff': ReadOnly[_Constructor84],
+    'workerPool.keepLoadedOn': ReadOnly[_Constructor84],
     'workerPool.lastError': ReadOnly[_Constructor1],
     'workerPool.restart': ReadOnly[_Constructor1],
     'workerPool.restarting': ReadOnly[_Constructor1],
-    'workerPool.restartTitle': ReadOnly[_Constructor84],
+    'workerPool.restartTitle': ReadOnly[_Constructor81],
     'workerPool.restartWarning': ReadOnly[_Constructor1],
     'workerPool.restartConfirm': ReadOnly[_Constructor1],
     'workerPool.models': ReadOnly[_Constructor1],
@@ -8076,12 +8007,12 @@ _Messages = TypedDict('_Messages', {
     'workerPool.keepLoadedModel': ReadOnly[_Constructor31],
     'workerPool.unload': ReadOnly[_Constructor1],
     'workerPool.unloadModel': ReadOnly[_Constructor31],
-    'workerPool.modelSize': ReadOnly[_Constructor88],
+    'workerPool.modelSize': ReadOnly[_Constructor85],
     'workerPool.vram': ReadOnly[_Constructor1],
     'workerPool.vramLabel': ReadOnly[_Constructor1],
-    'workerPool.vramUsed': ReadOnly[_Constructor89],
-    'workerPool.vramUsedEstimated': ReadOnly[_Constructor89],
-    'workerPool.vramFree': ReadOnly[_Constructor90],
+    'workerPool.vramUsed': ReadOnly[_Constructor86],
+    'workerPool.vramUsedEstimated': ReadOnly[_Constructor86],
+    'workerPool.vramFree': ReadOnly[_Constructor87],
     'workerPool.vramEstimateReason': ReadOnly[_Constructor1],
     'workerPool.vramUnknown': ReadOnly[_Constructor1],
     'workerPool.vramOffline': ReadOnly[_Constructor1],
@@ -8099,7 +8030,7 @@ _Messages = TypedDict('_Messages', {
     'modelRegistry.downloaded': ReadOnly[_Constructor1],
     'modelRegistry.stateUnknown': ReadOnly[_Constructor1],
     'modelRegistry.notDownloaded': ReadOnly[_Constructor1],
-    'modelRegistry.downloadingProgress': ReadOnly[_Constructor91],
+    'modelRegistry.downloadingProgress': ReadOnly[_Constructor88],
     'modelRegistry.noWorkerOnline': ReadOnly[_Constructor1],
     'modelRegistry.starting': ReadOnly[_Constructor1],
     'modelRegistry.download': ReadOnly[_Constructor1],
@@ -8109,7 +8040,7 @@ _Messages = TypedDict('_Messages', {
     'takeRetention.heading': ReadOnly[_Constructor1],
     'takeRetention.explanation': ReadOnly[_Constructor1],
     'takeRetention.whatThisDoes': ReadOnly[_Constructor1],
-    'takeRetention.schedule': ReadOnly[_Constructor92],
+    'takeRetention.schedule': ReadOnly[_Constructor89],
     'takeRetention.loading': ReadOnly[_Constructor1],
     'takeRetention.days': ReadOnly[_Constructor6],
     'takeRetention.archiveAfter': ReadOnly[_Constructor1],
@@ -8124,7 +8055,7 @@ _Messages = TypedDict('_Messages', {
     'takeRetention.delete': ReadOnly[_Constructor6],
     'takeRetention.previewFailed': ReadOnly[_Constructor1],
     'takeRetention.runFailed': ReadOnly[_Constructor1],
-    'takeRetention.outcome': ReadOnly[_Constructor93],
+    'takeRetention.outcome': ReadOnly[_Constructor90],
     'generationRefusal.notFound': ReadOnly[_Constructor1],
     'generationRefusal.someNotFound': ReadOnly[_Constructor1],
     'generationRefusal.audioMissing': ReadOnly[_Constructor1],
@@ -8171,12 +8102,12 @@ _Messages = TypedDict('_Messages', {
     'voiceDetail.lockedExporting': ReadOnly[_Constructor1],
     'voiceDetail.trainingFailed': ReadOnly[_Constructor1],
     'voiceDetail.samples': ReadOnly[_Constructor1],
-    'voiceDetail.sampleCapacity': ReadOnly[_Constructor94],
+    'voiceDetail.sampleCapacity': ReadOnly[_Constructor91],
     'voiceDetail.noSamples': ReadOnly[_Constructor6],
-    'voiceDetail.samplePosition': ReadOnly[_Constructor95],
+    'voiceDetail.samplePosition': ReadOnly[_Constructor92],
     'voiceDetail.removeLabel': ReadOnly[_Constructor1],
     'voiceDetail.remove': ReadOnly[_Constructor1],
-    'voiceDetail.removeConfirm': ReadOnly[_Constructor95],
+    'voiceDetail.removeConfirm': ReadOnly[_Constructor92],
     'voiceDetail.captionLabel': ReadOnly[_Constructor1],
     'voiceDetail.lyricsLabel': ReadOnly[_Constructor1],
     'voiceDetail.addSample': ReadOnly[_Constructor1],
@@ -8197,12 +8128,12 @@ _Messages = TypedDict('_Messages', {
     'voiceDetail.training': ReadOnly[_Constructor1],
     'voiceDetail.cancel': ReadOnly[_Constructor1],
     'voiceDetail.waitingDefault': ReadOnly[_Constructor1],
-    'voiceDetail.queuePosition': ReadOnly[_Constructor95],
+    'voiceDetail.queuePosition': ReadOnly[_Constructor92],
     'voiceDetail.progressLabel': ReadOnly[_Constructor1],
-    'voiceDetail.epoch': ReadOnly[_Constructor96],
+    'voiceDetail.epoch': ReadOnly[_Constructor93],
     'voiceDetail.remainingCalculating': ReadOnly[_Constructor1],
-    'voiceDetail.remainingMinutes': ReadOnly[_Constructor97],
-    'voiceDetail.remainingHours': ReadOnly[_Constructor86],
+    'voiceDetail.remainingMinutes': ReadOnly[_Constructor94],
+    'voiceDetail.remainingHours': ReadOnly[_Constructor83],
     'voiceDetail.trainVoice': ReadOnly[_Constructor1],
     'voiceDetail.trainAgain': ReadOnly[_Constructor1],
     'voiceDetail.starting': ReadOnly[_Constructor1],
@@ -8210,16 +8141,16 @@ _Messages = TypedDict('_Messages', {
     'voiceDetail.trainButtonPreprocessing': ReadOnly[_Constructor1],
     'voiceDetail.trainButtonTraining': ReadOnly[_Constructor1],
     'voiceDetail.trainButtonExporting': ReadOnly[_Constructor1],
-    'voiceDetail.needSamples': ReadOnly[_Constructor98],
+    'voiceDetail.needSamples': ReadOnly[_Constructor95],
     'voiceDetail.sampleTextsMissing': ReadOnly[_Constructor1],
     'voiceDetail.modelChoose': ReadOnly[_Constructor1],
     'voiceDetail.modelConsequence': ReadOnly[_Constructor1],
     'voiceDetail.modelOff': ReadOnly[_Constructor16],
     'voiceDetail.retrainTitle': ReadOnly[_Constructor1],
-    'voiceDetail.retrainOtherModel': ReadOnly[_Constructor99],
+    'voiceDetail.retrainOtherModel': ReadOnly[_Constructor96],
     'voiceDetail.retrainSameModel': ReadOnly[_Constructor1],
     'voiceDetail.progressLoadFailed': ReadOnly[_Constructor1],
-    'voiceDetail.unsupportedFormat': ReadOnly[_Constructor100],
+    'voiceDetail.unsupportedFormat': ReadOnly[_Constructor97],
     'voiceDetail.pickFileFirst': ReadOnly[_Constructor1],
     'voiceDetail.captionLyricsRequired': ReadOnly[_Constructor1],
     'voiceDetail.sampleAdded': ReadOnly[_Constructor1],
@@ -8239,23 +8170,23 @@ _Messages = TypedDict('_Messages', {
     'referencesPage.upload': ReadOnly[_Constructor1],
     'referencesPage.uploadingName': ReadOnly[_Constructor30],
     'referencesPage.uploadFailed': ReadOnly[_Constructor1],
-    'referencesPage.filesFigure': ReadOnly[_Constructor101],
-    'referencesPage.sizeFigure': ReadOnly[_Constructor102],
-    'referencesPage.storageFullFiles': ReadOnly[_Constructor101],
-    'referencesPage.storageFullSize': ReadOnly[_Constructor102],
-    'referencesPage.doesNotFit': ReadOnly[_Constructor102],
+    'referencesPage.filesFigure': ReadOnly[_Constructor98],
+    'referencesPage.sizeFigure': ReadOnly[_Constructor99],
+    'referencesPage.storageFullFiles': ReadOnly[_Constructor98],
+    'referencesPage.storageFullSize': ReadOnly[_Constructor99],
+    'referencesPage.doesNotFit': ReadOnly[_Constructor99],
     'referencesPage.playFault': ReadOnly[_Constructor1],
     'referencesPage.inUseFault': ReadOnly[_Constructor1],
     'referencesPage.deleteFailed': ReadOnly[_Constructor1],
     'referencesPage.keepFailed': ReadOnly[_Constructor1],
     'referencesPage.unkeepFailed': ReadOnly[_Constructor1],
     'referencesPage.deleteTitle': ReadOnly[_Constructor1],
-    'referencesPage.deleteItem': ReadOnly[_Constructor103],
-    'referenceRow.play': ReadOnly[_Constructor103],
-    'referenceRow.pause': ReadOnly[_Constructor103],
-    'referenceRow.keep': ReadOnly[_Constructor103],
-    'referenceRow.unkeep': ReadOnly[_Constructor103],
-    'referenceRow.usedIn': ReadOnly[_Constructor104],
+    'referencesPage.deleteItem': ReadOnly[_Constructor100],
+    'referenceRow.play': ReadOnly[_Constructor100],
+    'referenceRow.pause': ReadOnly[_Constructor100],
+    'referenceRow.keep': ReadOnly[_Constructor100],
+    'referenceRow.unkeep': ReadOnly[_Constructor100],
+    'referenceRow.usedIn': ReadOnly[_Constructor101],
     'referenceRow.takes': ReadOnly[_Constructor6],
     'referenceRow.versions': ReadOnly[_Constructor6],
     'referenceUses.loading': ReadOnly[_Constructor1],
@@ -8264,10 +8195,10 @@ _Messages = TypedDict('_Messages', {
     'referenceUses.deletedTag': ReadOnly[_Constructor1],
     'referenceUses.archivedTag': ReadOnly[_Constructor1],
     'referenceUses.take': ReadOnly[_Constructor5],
-    'referenceUses.takeVersion': ReadOnly[_Constructor105],
-    'referenceUses.takeLength': ReadOnly[_Constructor106],
-    'referenceUses.takeVersionLength': ReadOnly[_Constructor107],
-    'referenceUses.version': ReadOnly[_Constructor108],
+    'referenceUses.takeVersion': ReadOnly[_Constructor102],
+    'referenceUses.takeLength': ReadOnly[_Constructor103],
+    'referenceUses.takeVersionLength': ReadOnly[_Constructor104],
+    'referenceUses.version': ReadOnly[_Constructor105],
     'generationPage.defaultHeading': ReadOnly[_Constructor1],
     'generationPage.inherit': ReadOnly[_Constructor1],
     'generationPage.myPresets': ReadOnly[_Constructor1],
@@ -8308,13 +8239,13 @@ _Messages = TypedDict('_Messages', {
     'generate.cancelOffline': ReadOnly[_Constructor1],
     'generate.cancelFailed': ReadOnly[_Constructor1],
     'generate.lastKnownProgress': ReadOnly[_Constructor1],
-    'generate.versionLabel': ReadOnly[_Constructor108],
+    'generate.versionLabel': ReadOnly[_Constructor105],
     'generate.queued': ReadOnly[_Constructor1],
-    'generate.queuedPosition': ReadOnly[_Constructor95],
-    'generate.takeOfCount': ReadOnly[_Constructor109],
+    'generate.queuedPosition': ReadOnly[_Constructor92],
+    'generate.takeOfCount': ReadOnly[_Constructor106],
     'generate.generating': ReadOnly[_Constructor1],
     'generate.reconnecting': ReadOnly[_Constructor1],
-    'generate.lastSeen': ReadOnly[_Constructor91],
+    'generate.lastSeen': ReadOnly[_Constructor88],
     'generate.phaseLoadingModel': ReadOnly[_Constructor1],
     'generate.phaseWriting': ReadOnly[_Constructor1],
     'generate.phaseRendering': ReadOnly[_Constructor1],
@@ -8343,7 +8274,7 @@ _Messages = TypedDict('_Messages', {
     'jobFailure.referenceDeletedDuringTake': ReadOnly[_Constructor1],
     'jobFailure.voiceUnavailable': ReadOnly[_Constructor1],
     'jobFailure.generationCancelled': ReadOnly[_Constructor1],
-    'jobFailure.partialTakes': ReadOnly[_Constructor110],
+    'jobFailure.partialTakes': ReadOnly[_Constructor107],
     'jobFailure.scoringWorkerDown': ReadOnly[_Constructor1],
     'jobFailure.scoringEnqueueFailed': ReadOnly[_Constructor1],
     'jobFailure.scoringAudioMissing': ReadOnly[_Constructor1],
@@ -8359,7 +8290,7 @@ _Messages = TypedDict('_Messages', {
     'chatFailure.setupFailed': ReadOnly[_Constructor1],
     'chatFailure.requestFailed': ReadOnly[_Constructor1],
     'chatFailure.completionFailed': ReadOnly[_Constructor1],
-    'chatFailure.problem': ReadOnly[_Constructor111],
+    'chatFailure.problem': ReadOnly[_Constructor108],
     'voiceFailure.notFound': ReadOnly[_Constructor1],
     'voiceFailure.deleted': ReadOnly[_Constructor1],
     'voiceFailure.workerTrainingFailed': ReadOnly[_Constructor1],
@@ -8369,8 +8300,8 @@ _Messages = TypedDict('_Messages', {
     'voiceFailure.gpuOutOfMemory': ReadOnly[_Constructor16],
     'voiceFailure.modelNotStarted': ReadOnly[_Constructor16],
     'voiceFailure.samplesNotPrepared': ReadOnly[_Constructor1],
-    'voiceFailure.modeUnsupported': ReadOnly[_Constructor112],
-    'voiceFailure.modeMismatch': ReadOnly[_Constructor113],
+    'voiceFailure.modeUnsupported': ReadOnly[_Constructor109],
+    'voiceFailure.modeMismatch': ReadOnly[_Constructor110],
     'voiceFailure.recorded': ReadOnly[_Constructor48],
     'jobEnd.generateCompleted': ReadOnly[_Constructor1],
     'jobEnd.generatePartial': ReadOnly[_Constructor1],
@@ -8383,7 +8314,7 @@ _Messages = TypedDict('_Messages', {
     'jobEnd.voiceTrainingCompleted': ReadOnly[_Constructor30],
     'jobEnd.voiceTrainingPartial': ReadOnly[_Constructor30],
     'jobEnd.voiceTrainingFailed': ReadOnly[_Constructor30],
-    'jobEnd.voiceTrainingFailedCause': ReadOnly[_Constructor114],
+    'jobEnd.voiceTrainingFailedCause': ReadOnly[_Constructor111],
     'jobEnd.modelLoadCompleted': ReadOnly[_Constructor1],
     'jobEnd.modelLoadPartial': ReadOnly[_Constructor1],
     'jobEnd.modelLoadCancelled': ReadOnly[_Constructor1],
@@ -8399,7 +8330,7 @@ _Messages = TypedDict('_Messages', {
     'transport.next': ReadOnly[_Constructor1],
     'transport.nowPlaying': ReadOnly[_Constructor1],
     'transport.seek': ReadOnly[_Constructor1],
-    'transport.seekPosition': ReadOnly[_Constructor115],
+    'transport.seekPosition': ReadOnly[_Constructor112],
     'transport.waitingForNetwork': ReadOnly[_Constructor1],
     'transport.playbackFailed': ReadOnly[_Constructor1],
     'transport.fileNotFound': ReadOnly[_Constructor1],
@@ -8419,7 +8350,7 @@ _Messages = TypedDict('_Messages', {
     'player.openNowPlaying': ReadOnly[_Constructor2],
     'player.loading': ReadOnly[_Constructor1],
     'player.nothingToPlay': ReadOnly[_Constructor1],
-    'player.startFailed': ReadOnly[_Constructor116],
+    'player.startFailed': ReadOnly[_Constructor113],
     'player.pressPlayToRetry': ReadOnly[_Constructor1],
     'player.startBlocked': ReadOnly[_Constructor1],
     'player.play': ReadOnly[_Constructor1],
@@ -8448,11 +8379,9 @@ _Messages = TypedDict('_Messages', {
     'nowPlaying.playAgain': ReadOnly[_Constructor1],
     'nowPlaying.previousSong': ReadOnly[_Constructor1],
     'nowPlaying.nextSong': ReadOnly[_Constructor1],
-    'nowPlaying.rightPanel': ReadOnly[_Constructor1],
-    'nowPlaying.closeSheet': ReadOnly[_Constructor117],
+    'nowPlaying.closeSheet': ReadOnly[_Constructor114],
     'nowPlaying.queueTab': ReadOnly[_Constructor1],
-    'nowPlaying.takeTab': ReadOnly[_Constructor1],
-    'nowPlaying.queueHeading': ReadOnly[_Constructor116],
+    'nowPlaying.queueHeading': ReadOnly[_Constructor113],
     'nowPlaying.upNext': ReadOnly[_Constructor2],
     'nowPlaying.fromSource': ReadOnly[_Constructor2],
     'nowPlaying.queueAgain': ReadOnly[_Constructor2],
@@ -8487,7 +8416,7 @@ _Messages = TypedDict('_Messages', {
     'deleteDialog.warning': ReadOnly[_Constructor1],
     'deleteDialog.confirm': ReadOnly[_Constructor1],
     'deleteDialog.cancel': ReadOnly[_Constructor1],
-    'songHeader.albumLine': ReadOnly[_Constructor118],
+    'songHeader.albumLine': ReadOnly[_Constructor115],
     'cowriter.versionChip': ReadOnly[_Constructor5],
     'albumPage.undo': ReadOnly[_Constructor1],
     'versions.loadFailed': ReadOnly[_Constructor1],

@@ -2861,30 +2861,6 @@ msgctxt "takeActions.useSeed"
 msgid "Seed from take {number}"
 msgstr ""
 
-msgctxt "nowPlayingTake.label"
-msgid "Take {number}"
-msgstr ""
-
-msgctxt "nowPlayingTake.importedHeading"
-msgid "Imported take"
-msgstr ""
-
-msgctxt "nowPlayingTake.heading"
-msgid "v{version} · take {take}"
-msgstr ""
-
-msgctxt "nowPlayingTake.headingDuration"
-msgid "v{version} · take {take} · {duration}"
-msgstr ""
-
-msgctxt "nowPlayingTake.headingMode"
-msgid "v{version} · take {take} · {mode}"
-msgstr ""
-
-msgctxt "nowPlayingTake.headingDurationMode"
-msgid "v{version} · take {take} · {duration} · {mode}"
-msgstr ""
-
 msgctxt "nowPlayingJudging.label"
 msgid "Judge this take"
 msgstr ""
@@ -5637,20 +5613,12 @@ msgctxt "nowPlaying.nextSong"
 msgid "Next song"
 msgstr ""
 
-msgctxt "nowPlaying.rightPanel"
-msgid "Now Playing panel"
-msgstr ""
-
 msgctxt "nowPlaying.closeSheet"
 msgid "Close {sheet}"
 msgstr ""
 
 msgctxt "nowPlaying.queueTab"
 msgid "Queue"
-msgstr ""
-
-msgctxt "nowPlaying.takeTab"
-msgid "This take"
 msgstr ""
 
 msgctxt "nowPlaying.queueHeading"

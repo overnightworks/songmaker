@@ -662,7 +662,7 @@ describe('docked Now Playing', () => {
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout();
 
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 
 		const panel = requireElement<HTMLElement>(target, '.now-playing.docked');
@@ -676,7 +676,7 @@ describe('docked Now Playing', () => {
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout();
 
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 
 		const panel = requireElement<HTMLElement>(target, '.now-playing.docked');
@@ -689,7 +689,7 @@ describe('docked Now Playing', () => {
 	it('does not trap Tab inside the panel, so the workspace stays reachable', async () => {
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 
 		const workspaceButton = requireElement<HTMLButtonElement>(
@@ -705,7 +705,7 @@ describe('docked Now Playing', () => {
 	it('expands to the full surface, which hides the transport bar', async () => {
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 
 		const expand = Array.from(target.querySelectorAll('button')).find(
@@ -724,7 +724,7 @@ describe('docked Now Playing', () => {
 		selectedSongId.set('s1');
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 		nowPlayingSurface.set('full');
 		await tick();
@@ -744,7 +744,7 @@ describe('docked Now Playing', () => {
 		selectedSongId.set('s1');
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 		nowPlayingDockable.set(false);
 		await tick();
@@ -760,7 +760,7 @@ describe('docked Now Playing', () => {
 	it('follows the playing take while it stays open', async () => {
 		audioPlayer.current = playing('Tide');
 		const target = await renderDesktopLayout();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 		expect(requireElement(target, '.cover-title').textContent).toBe('Tide');
 
@@ -777,7 +777,7 @@ describe('docked Now Playing', () => {
 	it('collapses the reserved transport-bar height while the full surface hides the bar', async () => {
 		audioPlayer.current = playing();
 		await renderDesktopLayout();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 		expect(document.documentElement.dataset.transportBar).toBeUndefined();
 
@@ -799,7 +799,7 @@ describe('docked Now Playing', () => {
 		audioPlayer.current = playing();
 		const target = await renderDesktopLayout(NOW_PLAYING_STACKED_MAX_PX);
 
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 
 		expect(target.querySelector('.now-playing.docked')).toBeNull();
@@ -810,7 +810,7 @@ describe('docked Now Playing', () => {
 		audioPlayer.current = playing();
 		const target = await renderLayout(LIBRARY_ROUTE_PATH);
 
-		openNowPlaying('queue');
+		openNowPlaying();
 		await tick();
 
 		expect(target.querySelector('.now-playing.docked')).toBeNull();

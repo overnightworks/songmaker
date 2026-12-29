@@ -66,7 +66,7 @@ function wholeNumber(value: number): string {
 	return new Intl.NumberFormat(pageLanguage(), { maximumFractionDigits: 0 }).format(value);
 }
 
-// The panel shows each score beside its own label, so it can keep the scorer's
+// Now Playing's Scores show each score beside its own label, so it can keep the scorer's
 // own scale. The pill shows a single unlabelled number in a take row, where an
 // 8.15 out of 10 next to an 87 out of 100 reads as the worse take — so there
 // every metric is put on the same 0-100 scale, rounded to a whole number.
