@@ -194,10 +194,11 @@ describe('Now Playing take menu Recipe', () => {
 		{ case: 'unfolded', stacked: false },
 		{ case: 'in the sheet', stacked: true }
 	])('closes the card $case once no take is resolved', async ({ stacked: isStacked }) => {
-		await renderNowPlayingRecipe({ stacked: isStacked });
+		const [take] = await renderNowPlayingRecipe({ stacked: isStacked });
 		await chooseRecipe();
 
 		await play(makeInfo({ songId: 'not-loaded' }));
+		await play(makeInfo({ generation: take }));
 
 		expect(card()).toBeNull();
 		expect(openSheets()).toHaveLength(0);
