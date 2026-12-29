@@ -93,7 +93,7 @@ class UploadedSamples:
         for ref in refs:
             await upload_input(
                 self.base_url, ref, self.recordings[ref],
-                headers=self.headers, timeout=self.stall_timeout,
+                headers=self.headers, stall_timeout=self.stall_timeout,
             )
 
 
@@ -124,7 +124,7 @@ async def upload_input(
     open_input: OpenInput,
     *,
     headers: dict[str, str],
-    timeout: httpx.Timeout,
+    stall_timeout: httpx.Timeout,
 ) -> None:
     """Send one file into the worker's pool of inputs; one attempt."""
     source = await acquire_in_thread(open_input, _close)
@@ -132,7 +132,7 @@ async def upload_input(
         size = os.fstat(source.fileno()).st_size
         # Only the status counts: the answer's body is never read, so its size cannot matter.
         async with (
-            httpx.AsyncClient(timeout=timeout) as client,
+            httpx.AsyncClient(timeout=stall_timeout) as client,
             client.stream(
                 "PUT", f"{base_url}/inputs/{ref.sha256}",
                 params={"suffix": ref.suffix.value},
