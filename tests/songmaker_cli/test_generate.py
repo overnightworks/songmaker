@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 from typing import Callable
 from unittest.mock import patch
@@ -94,7 +95,7 @@ def test_read_source_wav_expands_mono_audio_to_stereo(
         n_channels=1,
     )
 
-    source = read_source_wav(str(source_path))
+    source = read_source_wav(BytesIO(source_path.read_bytes()))
 
     assert source.sample_rate == 100
     assert source.duration == pytest.approx(0.03)
@@ -112,7 +113,7 @@ def test_read_source_wav_preserves_stereo_channels(
         n_channels=2,
     )
 
-    source = read_source_wav(str(source_path))
+    source = read_source_wav(BytesIO(source_path.read_bytes()))
 
     np.testing.assert_allclose(source.left, [0.5, -0.5])
     np.testing.assert_allclose(source.right, [-0.25, 0.25])
@@ -123,7 +124,7 @@ def test_read_source_wav_rejects_corrupt_file_naming_the_source(tmp_path: Path) 
     source_path.write_bytes(b"not a wav file at all, just garbage bytes")
 
     with pytest.raises(GenerationError, match="source WAV"):
-        read_source_wav(str(source_path))
+        read_source_wav(BytesIO(source_path.read_bytes()))
 
 
 def test_splice_repaint_crossfades_each_channel(
@@ -137,7 +138,9 @@ def test_splice_repaint_crossfades_each_channel(
     )
     repainted = _decoded_audio([1.0] * 10, [0.8] * 10)
 
-    spliced = splice_repaint_raw(repainted, _repaint_config(0.02, 0.08), str(source_path))
+    spliced = splice_repaint_raw(
+        repainted, _repaint_config(0.02, 0.08), BytesIO(source_path.read_bytes()),
+    )
 
     np.testing.assert_allclose(
         spliced.left,
@@ -161,7 +164,9 @@ def test_splice_repaint_truncates_to_shorter_audio(
     )
     repainted = _decoded_audio([0.1, 0.2, 0.3, 0.4], [0.5, 0.6, 0.7, 0.8])
 
-    spliced = splice_repaint_raw(repainted, _repaint_config(0.0, 1.0), str(source_path))
+    spliced = splice_repaint_raw(
+        repainted, _repaint_config(0.0, 1.0), BytesIO(source_path.read_bytes()),
+    )
 
     assert spliced.duration == pytest.approx(0.04)
     np.testing.assert_allclose(spliced.left, repainted.left)
@@ -190,7 +195,9 @@ def test_splice_repaint_crossfades_at_audio_boundaries(
     )
     repainted = _decoded_audio([1.0] * 10, [1.0] * 10)
 
-    spliced = splice_repaint_raw(repainted, _repaint_config(start, end), str(source_path))
+    spliced = splice_repaint_raw(
+        repainted, _repaint_config(start, end), BytesIO(source_path.read_bytes()),
+    )
 
     np.testing.assert_allclose(spliced.left, expected)
     np.testing.assert_allclose(spliced.right, expected)

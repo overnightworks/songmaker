@@ -20,8 +20,10 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from songmaker_acestep_engine.models import (
+    CACHED_INPUT_ROLES,
     AbsentInputs,
     InputRef,
+    InputRole,
     InputSuffix,
     TrainingSample,
 )
@@ -129,6 +131,39 @@ class UploadedSamples(UploadedInputs):
     """A training's recordings as inputs of one worker."""
 
     samples: list[TrainingSample]
+
+
+@dataclass(frozen=True, kw_only=True)
+class UploadedTakeInputs(UploadedInputs):
+    """A take's files as inputs of one worker, named by the role each plays."""
+
+    refs: dict[InputRole, InputRef]
+
+
+async def upload_take_inputs(
+    base_url: str,
+    inputs: Mapping[InputRole, InputFile],
+    *,
+    headers: dict[str, str],
+    stall_timeout: httpx.Timeout,
+    total_seconds: float,
+    transport: httpx.AsyncBaseTransport | None,
+    on_sent: Callable[[], Awaitable[None]],
+) -> UploadedTakeInputs:
+    """Name each of a take's files by its content and send those the worker drops afterwards.
+
+    One the worker keeps is only named here: it is sent when the worker says it lacks it.
+    """
+    refs = {role: await file.ref() for role, file in inputs.items()}
+    uploaded = UploadedTakeInputs(
+        refs=refs, base_url=base_url, headers=headers, stall_timeout=stall_timeout,
+        files={refs[role]: file.open for role, file in inputs.items()},
+        total_seconds=total_seconds, transport=transport, on_sent=on_sent,
+    )
+    await uploaded.send(
+        dict.fromkeys(ref for role, ref in refs.items() if role not in CACHED_INPUT_ROLES),
+    )
+    return uploaded
 
 
 async def upload_samples(

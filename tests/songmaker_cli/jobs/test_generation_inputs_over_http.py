@@ -53,8 +53,8 @@ from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
 
-_SOURCE = "u1/g0.wav"
-_RAW = "u1/g0.raw.wav"
+_SOURCE = "u1/takes/g0.wav"
+_RAW = "u1/takes/g0.raw.wav"
 _REFERENCE = "u1/refs/ref.wav"
 _ADAPTER_DIR = "user_loras/u1/l1/lora"
 _INPUT_FILES = {
@@ -107,7 +107,7 @@ def library(pg_factory, tmp_path: Path) -> dict:
     files = {
         _SOURCE: _wav(_SOURCE_LEVEL),
         _RAW: _wav(_RAW_LEVEL),
-        "u1/g0.mp3": b"mp3",
+        "u1/takes/g0.mp3": b"mp3",
         _REFERENCE: _wav(500),
         _INPUT_FILES["adapter"]: b"the voice adapter",
     }
@@ -125,7 +125,7 @@ def library(pg_factory, tmp_path: Path) -> dict:
         )
         a_take(
             session, "g0", "s1", owner="u1", version_id="v1",
-            mp3_path="u1/g0.mp3", wav_path=_SOURCE,
+            mp3_path="u1/takes/g0.mp3", wav_path=_SOURCE,
         )
         a_reference(
             session, "u1", name="ref.wav", storage_path=_REFERENCE, reference_id="r1",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Final
+from typing import BinaryIO, Final
 
 FILE_CHUNK_BYTES: Final = 1 << 20
 
@@ -16,7 +16,7 @@ def read_file_chunks(path: Path) -> Iterator[bytes]:
             yield chunk
 
 
-def read_audio_duration(audio_path: Path) -> float | None:
+def read_audio_duration(audio: Path | BinaryIO) -> float | None:
     """Read a file's real length in seconds, or None if it can't be read.
 
     Pure: no HTTP dependency, no request-boundary shape. Safe to call from
@@ -25,10 +25,10 @@ def read_audio_duration(audio_path: Path) -> float | None:
     try:
         from mutagen import File as MutagenFile
 
-        audio = MutagenFile(audio_path)
-        if audio is None:
+        parsed = MutagenFile(audio)
+        if parsed is None:
             return None
-        length = float(audio.info.length)
+        length = float(parsed.info.length)
     except Exception:
         return None
     return length if length > 0 else None
