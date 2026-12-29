@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import threading
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
@@ -34,8 +33,6 @@ from support.worker_http_peer import GenerationWorkerPeer, WorkerScenario, load_
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_worker.model_cache import LoadedModel
-from songmaker_acestep_worker.models import TrainLoraTaskResult
-from songmaker_acestep_worker.task_store import TaskStore
 from songmaker_cli import jobs_api
 from songmaker_cli.app_context import AppContext
 from songmaker_cli.audio_paths import lora_root
@@ -180,24 +177,20 @@ class _HeldModelLoader:
         return await load_peer_model(mode)
 
 
-async def _during_the_dataset(run: _Run) -> None:
-    building = asyncio.Event()
-    cancelled = threading.Event()
-    loop = asyncio.get_running_loop()
-    original_symlink = lora_training.os.symlink
+async def _during_the_upload(run: _Run) -> None:
+    worker_app = run.training.peer.worker_app
+    cancelled = []
 
-    def link_after_the_cancel(source, destination, *args, **kwargs) -> None:
-        loop.call_soon_threadsafe(building.set)
-        cancelled.wait()
-        original_symlink(source, destination, *args, **kwargs)
+    async def cancelled_before_a_recording_arrives(
+        scope: Scope, receive: Receive, send: Send,
+    ) -> None:
+        if scope.get("path", "").startswith("/inputs/") and not cancelled:
+            cancelled.append(True)
+            await run.cancel_while_the_training_holds_the_voice()
+        await worker_app(scope, receive, send)
 
-    run.monkeypatch.setattr(lora_training.os, "symlink", link_after_the_cancel)
+    run.training.peer.worker_app = cancelled_before_a_recording_arrives
     run.start()
-    await building.wait()
-    try:
-        await run.cancel_while_the_training_holds_the_voice()
-    finally:
-        cancelled.set()
     await run.training.ended()
 
 
@@ -234,19 +227,6 @@ async def _during_the_training(run: _Run) -> None:
     await run.training.ended()
 
 
-async def _the_training_that_finishes(
-    task_store: TaskStore, task_id: str, *, request, **_: object,
-) -> None:
-    output_dir = request.shared_directories.output_dir
-    output_dir.mkdir(parents=True)
-    (output_dir / LOKR_WEIGHTS_FILENAME).write_bytes(b"weights")
-    await task_store.mark_running(task_id)
-    await task_store.complete(
-        task_id,
-        TrainLoraTaskResult(mode=request.mode, adapter_dir=str(output_dir), num_samples=3),
-    )
-
-
 async def _after_the_done_event(run: _Run) -> None:
     worker_app = run.training.peer.worker_app
 
@@ -261,14 +241,17 @@ async def _after_the_done_event(run: _Run) -> None:
         await worker_app(scope, receive, send_after_the_cancel)
 
     run.training.peer.worker_app = cancelled_before_the_result_arrives
-    run.start(_the_training_that_finishes)
+    run.start(build_fake_worker_deps(
+        replace(run.training.peer.settings, progress_pause_seconds=0),
+        redis=run.training.peer.redis,
+    ).train_lora_runner)
     await run.training.ended()
 
 
 @pytest.mark.parametrize(
     "cancelled",
     [
-        pytest.param(_during_the_dataset, id="during-the-dataset"),
+        pytest.param(_during_the_upload, id="during-the-upload"),
         pytest.param(_during_the_model_load, id="during-the-model-load"),
         pytest.param(_during_the_training, id="during-the-training"),
         pytest.param(_after_the_done_event, id="after-the-done-event"),
@@ -403,7 +386,7 @@ def test_a_cancel_racing_the_music_worker_frees_the_voice_only_of_a_job_nothing_
 
     if claims:
         assert _voice(pg_factory, seeded).status == LoraStatus.QUEUED
-        with patch_worker_calls("unused"):
+        with patch_worker_calls():
             asyncio.run(worker.run_claimed(claims[0]))
     _assert_the_cancel_gave_the_voice_back(pg_factory, seeded, job_id, trained_before)
 
@@ -556,7 +539,7 @@ def test_a_cancel_that_meets_a_failing_end_leaves_the_new_adapter_to_the_reconci
     )
     voice_dir = _voice_dir(seeded)
     with (
-        patch_worker_calls(str(voice_dir / USER_LORA_TRAINING_TMP_DIRNAME)),
+        patch_worker_calls(),
         session_commit_failure(
             pg_factory,
             when=lambda session: get_job(session, job_id).status == JobStatus.COMPLETED,

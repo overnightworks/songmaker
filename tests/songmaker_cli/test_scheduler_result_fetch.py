@@ -21,6 +21,7 @@ from support.generation_job_world import (
     run_async,
 )
 from support.job_owner import an_owner
+from support.worker_http_peer import streamed
 
 from songmaker_cli.api_models.songs import SongCreateRequest, SongUpdateRequest
 from songmaker_cli.db.models import Generation
@@ -95,16 +96,11 @@ def _dispatch(worker: _Worker):
     return asyncio.run(_generation_dispatch(worker))
 
 
-async def _streamed(body: bytes):
-    """A body as a real worker sends it: a stream, not content the client already holds."""
-    yield body
-
-
 def _serves(body: bytes) -> Callable[[httpx.Request], httpx.Response]:
     def answer(request: httpx.Request) -> httpx.Response:
         if request.method == "DELETE":
             return httpx.Response(204)
-        return httpx.Response(200, content=_streamed(body))
+        return httpx.Response(200, content=streamed(body))
 
     return answer
 
@@ -169,7 +165,7 @@ def test_a_take_announced_over_the_limit_is_refused_before_its_body_is_read(
     music_tmp: Path,
 ) -> None:
     worker = _Worker(lambda request: httpx.Response(
-        200, headers={"Content-Length": str(_LIMIT + 1)}, content=_streamed(b"x" * (_LIMIT + 1)),
+        200, headers={"Content-Length": str(_LIMIT + 1)}, content=streamed(b"x" * (_LIMIT + 1)),
     ))
 
     with pytest.raises(WorkerTaskFailed):
@@ -183,7 +179,7 @@ def test_an_encoded_take_is_refused_and_leaves_no_file(music_tmp: Path) -> None:
     body = gzip.compress(b"\0" * (_LIMIT // 2))
     assert len(body) < _LIMIT
     worker = _Worker(lambda request: httpx.Response(
-        200, headers={"Content-Encoding": "gzip"}, content=_streamed(body),
+        200, headers={"Content-Encoding": "gzip"}, content=streamed(body),
     ))
 
     with pytest.raises(WorkerTaskFailed):
@@ -269,7 +265,7 @@ def test_a_delete_the_worker_refuses_does_not_fail_the_fetched_take(music_tmp: P
     def refuses_delete(request: httpx.Request) -> httpx.Response:
         if request.method == "DELETE":
             return httpx.Response(500)
-        return httpx.Response(200, content=_streamed(_TAKE))
+        return httpx.Response(200, content=streamed(_TAKE))
 
     fetched = _dispatch(_Worker(refuses_delete))
 
@@ -281,7 +277,7 @@ def test_a_delete_answer_with_an_endless_body_is_never_read(music_tmp: Path) -> 
 
     def endless_delete_answer(request: httpx.Request) -> httpx.Response:
         if request.method != "DELETE":
-            return httpx.Response(200, content=_streamed(_TAKE))
+            return httpx.Response(200, content=streamed(_TAKE))
 
         async def chunks():
             for _ in range(100_000):

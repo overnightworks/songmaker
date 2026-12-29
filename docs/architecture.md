@@ -632,6 +632,12 @@ sample to the claim; the sample delete route and a failed sample save (`delete_v
 remove the claim file and the object, the route after the row's commit. The announced-reference
 cron removes the claim file only.
 
+A training exchanges no file with its GPU worker on the shared volume. The music worker uploads the
+voice's recordings into the worker's pool of inputs and names them in the submit, sending once more
+what the pool no longer holds. After `done` it fetches the adapter, outside the job's row
+lock, into a `training_tmp` it makes new, and adopts it under that lock. `worker_transfer.py` owns
+these transfers and a take's fetch; [acestep.md](acestep.md) has the worker's side.
+
 A voice's adapter is a claim directory or an object. `lora_adapters.py` owns the claim's swap of
 `lora/` with `lora.previous` and its recovery, and `surviving_adapter`, where a reader tries the
 row's `storage_path` as an object key, then as the claim directory. The crashed-training

@@ -64,7 +64,9 @@ scoring worker (songmaker_cli.scoring_worker)
 
 ### LoRA training handoff
 
-A training names its samples in one of two forms, and a request with both or neither answers 422. The uploaded form lists `samples`, each an audio input of the pool (`{sha256, suffix}`, never `.safetensors`) with its `caption` and `lyrics`. Before the task takes the GPU hold, the wrapper pins the samples in the pool and answers 424 with the absent digests when one is missing, so the caller uploads and retries; a refusal after that unpins them for the retry. The runner lays the samples out as `checkpoint_dir/training/<task>/dataset` (`sample-0000.wav`, `.caption.txt`, `.lyrics.txt`, one set per sample), inside the Fork's safe root. The adapter returns through the task result route (`GET /tasks/{id}/result`, then `DELETE`): the export must hold exactly one regular `.safetensors` file, which becomes the task's result file, and any other content fails the task. The task's samples leave the pool when the training ends, whether it succeeded, failed or was cancelled, unless another running task names them. The result of an uploaded training has no `adapter_dir`. The shared-volume form (`dataset_dir`, `output_dir`) runs as described below.
+A training names its samples in one of two forms, and a request with both or neither answers 422. The uploaded form lists `samples`, each an audio input of the pool (`{sha256, suffix}`, never `.safetensors`) with its `caption` and `lyrics`. Before the task takes the GPU hold, the wrapper pins the samples in the pool and answers 424 with the absent digests when one is missing, so the caller uploads and retries; a refusal after that unpins them for the retry. The runner lays the samples out as `checkpoint_dir/training/<task>/dataset` (`sample-0000.wav`, `.caption.txt`, `.lyrics.txt`, one set per sample), inside the Fork's safe root. The adapter returns through the task result route (`GET /tasks/{id}/result`, then `DELETE`): the export must hold exactly one regular `.safetensors` file, which becomes the task's result file, and any other content fails the task. The task's samples leave the pool when the training ends, whether it succeeded, failed or was cancelled, unless another running task names them. The result of an uploaded training has no `adapter_dir`.
+
+The music worker sends this form and no path. It uploads each distinct recording once, after the card is reserved and before the model loads, and on a 424 sends once more what the answer names of its own recordings and submits again; a second 424 fails the training. After `done`, and only for a job still active, it fetches the result by the task id the worker answered into `training_tmp/<job>.part` of the voice, within one time limit below the time the worker keeps a result, then releases it and adopts it into the voice. `songmaker_cli/worker_transfer.py` owns these transfers, and a take's fetch with them. The shared-volume form (`dataset_dir`, `output_dir`) serves a music worker of an earlier release and runs as described below.
 
 A LoRA job explicitly loads its selected mode before it submits the
 Songmaker-owned training configuration. The worker then initializes
@@ -74,12 +76,12 @@ exports from the final training output into a separate export directory. Each
 training poll updates the existing TaskStore progress stream, which Songmaker
 consumes through SSE while the Fork reports progress; the timeout and heartbeat
 ordering is enforced by `validate_job_timeout_orders` in `src/songmaker_cli/settings.py`.
-In the shared-volume form only the exported adapter is copied back through the
-shared training handoff directory; the product job moves it to `user_loras/<user>/<id>/lora/` and marks
-the LoRA ready. The worker removes its workspace after success, failure, or
+In the shared-volume form the worker copies the exported adapter into the
+caller's `output_dir`. In both forms the product job moves the adapter from
+`training_tmp` to `user_loras/<user>/<id>/lora/` and marks the LoRA ready. The worker removes its workspace after success, failure, or
 cancellation when `rmtree` succeeds. A `SIGKILL` can leave
 `/opt/acestep/training/<id>` in the container layer; the product job removes the
-shared `training_tmp` handoff directory.
+voice's `training_tmp` directory.
 
 Both model loads take minutes and keep the job alive: during `/load_model` the
 job's heartbeat follows the hold renewal, and during the Fork's `/v1/init`, which

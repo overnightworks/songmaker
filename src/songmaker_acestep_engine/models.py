@@ -54,6 +54,12 @@ class TrainingSample(BaseModel):
         return audio
 
 
+class AbsentInputs(BaseModel):
+    """What a 424 says in its `detail`: the named inputs the worker does not hold."""
+
+    absent: list[InputRef]
+
+
 @dataclass(frozen=True)
 class AceStepConfig:
     """Configuration for an ACE-Step music generation request.
