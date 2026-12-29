@@ -134,9 +134,10 @@ created and the generation still has no score row, so `lifecycle.score_backfill_
 (throttled, `SCORE_BACKFILL_BATCH_SIZE` generations every
 `SCORE_BACKFILL_INTERVAL_SECONDS`) picks it up later, the same path that
 also catches up generations that predate auto-scoring. The loop leaves out,
-and counts no attempt for, a take whose score job is queued or running. A generation the
-backfill loop cannot get scored is retried up to `SCORE_BACKFILL_MAX_ATTEMPTS`
-times (tracked per generation in Redis, TTL `SCORE_BACKFILL_ATTEMPT_TTL_SECONDS`)
+and counts no attempt for, a take whose score job is queued or running. A
+generation the backfill loop cannot get scored is retried up to
+`SCORE_BACKFILL_MAX_ATTEMPTS` times (tracked per generation in Redis, TTL
+`SCORE_BACKFILL_ATTEMPT_TTL_SECONDS`)
 before it is skipped, so one chronically-broken take cannot starve the rest
 of the backlog out of every batch. Auto-score `Job` rows are system-owned
 (`user_id=None`) — intentionally invisible and not cancelable through the

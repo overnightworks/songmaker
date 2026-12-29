@@ -109,7 +109,7 @@ _GENERATION_FILE_SUFFIXES: Final = (
 
 
 def list_unscored_generation_ids(session: Session, limit: int) -> list[tuple[str, str]]:
-    """Return (generation_id, song_id) for up to ``limit`` takes no score reaches, oldest first.
+    """Return (generation_id, song_id) for up to ``limit`` unserved takes, oldest first.
 
     Such a take has no score and no queued or running score job that names it.
     """
