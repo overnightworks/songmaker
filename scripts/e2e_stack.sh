@@ -20,8 +20,8 @@
 # runs in this script's trap after the drive, outside the cap; it was measured at about 2 s without
 # the image removal.
 #
-# The exit code of `run` is COMMAND's; a failed build or start exits non-zero and still removes
-# the stack.
+# The exit code of `run` is COMMAND's; a failed build or start exits non-zero, prints the services'
+# logs and still removes the stack.
 
 set -euo pipefail
 # A failing command inside $(...) ends the run; bash drops errexit there otherwise.
@@ -146,8 +146,11 @@ run() {
     [[ -z $taken ]] || fail "project $COMPOSE_PROJECT_NAME already exists; run again"
 
     stack_started=1
-    start_stores
-    start_apps
+    if ! { start_stores && start_apps; }; then
+        # Compose names only the service that failed; the removal takes its log with it.
+        await "${compose[@]}" logs --no-color || true
+        exit 1
+    fi
     await probe-run -k 30 1700 "$@"
 }
 
