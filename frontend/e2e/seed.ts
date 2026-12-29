@@ -737,12 +737,15 @@ export const RECIPE_TAKE = {
 	}
 } as const;
 
-/** Gives the song's take stored settings and a linked reference uploaded by `api`'s account. */
+/**
+ * Gives the song's take stored settings and a linked reference uploaded by `api`'s account.
+ * The returned function deletes the take and then the reference, so no other test sees it.
+ */
 export async function seedTakeRecipe(
 	api: APIRequestContext,
 	songId: string,
 	referenceName: string
-): Promise<void> {
+): Promise<() => Promise<void>> {
 	const seed = SeedApi.fromSession(api);
 	const reference = await seed.upload<CreatedResource>('/api/references', {
 		name: referenceName,
@@ -750,6 +753,7 @@ export async function seedTakeRecipe(
 		buffer: readFileSync(TAKE_FIXTURE)
 	});
 	const song = await seed.getJson<{ generations: CreatedResource[] }>(`/api/songs/${songId}`);
+	const takeId = song.generations[0].id;
 	await runSql(
 		`UPDATE generations SET model_mode = :'model', seed = :'seed', generation_params = :'params',
 		reference_recording_id = :'reference_id' WHERE id = :'take_id';`,
@@ -758,9 +762,13 @@ export async function seedTakeRecipe(
 			seed: String(RECIPE_TAKE.seed),
 			params: JSON.stringify(RECIPE_TAKE.params),
 			reference_id: reference.id,
-			take_id: song.generations[0].id
+			take_id: takeId
 		}
 	);
+	return async () => {
+		await seed.delete(`/api/generations/${takeId}`);
+		await seed.delete(`/api/references/${reference.id}`);
+	};
 }
 
 /**

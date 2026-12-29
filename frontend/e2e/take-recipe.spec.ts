@@ -28,9 +28,11 @@ let guard: FlowGuard;
 let albumId: string;
 let songTitle: string;
 let referenceName: string;
+let deleteTakeRecipe: (() => Promise<void>) | undefined;
 
 test.beforeEach(async ({ page }) => {
 	guard = new FlowGuard(page);
+	deleteTakeRecipe = undefined;
 	const marker = runMarker();
 	const album = await page.request.post('/api/albums', {
 		headers: await sameOriginHeaders(page),
@@ -42,12 +44,17 @@ test.beforeEach(async ({ page }) => {
 	// Lyrics link the take to the song's version, so the card names both.
 	const songId = await seedTakeStripSong(albumId, songTitle, 1, 'Embers in the window light');
 	referenceName = `harbour-demo-${marker}.mp3`;
-	await seedTakeRecipe(page.request, songId, referenceName);
+	deleteTakeRecipe = await seedTakeRecipe(page.request, songId, referenceName);
 });
 
 test.afterEach(async ({ page }) => {
-	await archiveOwnedAlbum(page.request, albumId);
-	guard.assertClean();
+	try {
+		await archiveOwnedAlbum(page.request, albumId);
+		guard.assertClean();
+	} finally {
+		// After the guard: the open page may still ask for the deleted take.
+		await deleteTakeRecipe?.();
+	}
 });
 
 function menuTriggerIn(surface: Locator): Locator {
