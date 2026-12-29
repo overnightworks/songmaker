@@ -6,24 +6,29 @@ import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import fakeredis
 import pytest
-from sqlalchemy import select
+from redis.exceptions import RedisError
+from sqlalchemy import select, update
 from support.log_fields import logged_field_values
-from support.score_jobs import ScoringRedis
+from support.score_jobs import ScoringRedis, refused_score_job_inserts
 
 from songmaker_cli.constants import (
+    REDIS_KEY_PREFIX,
     SCORE_BACKFILL_ATTEMPT_TTL_SECONDS,
     SCORE_BACKFILL_ATTEMPTS_KEY_PREFIX,
     SCORE_BACKFILL_BATCH_SIZE,
+    SCORE_BACKFILL_MAX_ATTEMPTS,
 )
 from songmaker_cli.db.models import Album, Generation, Job, Score, Song, User, Version
 from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.job_payloads import ScorePayload
+from songmaker_cli.job_queue import JobQueue
 from songmaker_cli.job_types import JOB_ACTIVE_STATUSES, JobStatus, JobType
 from songmaker_cli.lifecycle import (
+    BackfillResult,
     backfill_unscored_generations,
     exhausted_backfill_ids,
     pick_unscored_generations,
@@ -56,6 +61,59 @@ def _seed_song(factory, *, album_id: str = "a1", song_id: str = "s1") -> None:
         session.add(Album(id=album_id, title="Album", artist="Artist", created_by="u1"))
         session.add(Song(id=song_id, title="Song", album_id=album_id, track_number=1))
         session.commit()
+
+
+def _tick(factory, redis: ScoringRedis) -> tuple[BackfillResult, set[str]]:
+    """Run one tick; return its result and the takes its newly queued score jobs name."""
+    with factory() as session:
+        earlier = set(session.scalars(select(Job.id)))
+    result = _run(backfill_unscored_generations(_FakeContext(db=factory), redis))
+    with factory() as session:
+        queued = session.scalars(select(Job).where(
+            Job.id.not_in(earlier),
+            Job.type == JobType.SCORE,
+            Job.status == JobStatus.QUEUED,
+        ))
+        takes = {job.payload.gen_id for job in queued}
+    assert result.dispatched == len(takes)
+    return result, takes
+
+
+def _backfill_once(factory, redis: ScoringRedis) -> set[str]:
+    return _tick(factory, redis)[1]
+
+
+def _end_every_job(factory) -> None:
+    with factory() as session:
+        session.execute(update(Job).values(status=JobStatus.FAILED))
+        session.commit()
+
+
+def _make_uncountable(redis: ScoringRedis, gen_ids: set[str]) -> None:
+    """Redis refuses the write of these takes' attempt counters."""
+    refused = {_attempt_key(gen_id) for gen_id in gen_ids}
+    incr = redis.incr
+
+    async def _incr(key: str, amount: int = 1) -> int:
+        if key in refused:
+            raise RedisError("write refused")
+        return await incr(key, amount)
+
+    redis.incr = _incr
+
+
+def _delete_once_counted(redis: ScoringRedis, factory, gen_id: str) -> None:
+    """The take is deleted while the backfill writes its attempt counter."""
+    incr = redis.incr
+
+    async def _incr(key: str, amount: int = 1) -> int:
+        if key == _attempt_key(gen_id):
+            with factory() as session:
+                session.delete(session.get(Generation, gen_id))
+                session.commit()
+        return await incr(key, amount)
+
+    redis.incr = _incr
 
 
 @pytest.fixture
@@ -102,53 +160,33 @@ def test_pick_unscored_generations_reports_the_owning_song(seeded_generations) -
     assert dict(picked) == {"g1": "s1", "g2": "s1"}
 
 
-def test_backfill_dispatches_auto_score_for_every_unscored_generation(
+def test_backfill_queues_a_score_job_for_every_unscored_take_and_no_other(
     seeded_generations,
 ) -> None:
-    ctx = _FakeContext(db=seeded_generations)
-    auto_score = AsyncMock()
-    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
-        result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
+    redis = ScoringRedis()
 
-    assert result.dispatched == 2
-    assert result.first_error is None
-    dispatched = {call.args[2] for call in auto_score.await_args_list}
-    assert dispatched == {"g1", "g2"}
+    assert _backfill_once(seeded_generations, redis) == {"g1", "g2"}
+    assert redis.woken_queues() == [JobQueue.SCORE, JobQueue.SCORE]
 
 
-def test_backfill_leaves_the_already_scored_generation_alone(seeded_generations) -> None:
-    ctx = _FakeContext(db=seeded_generations)
-    auto_score = AsyncMock()
-    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
-        _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
-
-    dispatched = {call.args[2] for call in auto_score.await_args_list}
-    assert "g0" not in dispatched
-
-
-def test_backfill_survives_one_generations_failure_and_scores_the_rest(
-    seeded_generations,
+@pytest.mark.parametrize(
+    ("uncountable", "expected"),
+    [
+        pytest.param({"g1"}, {"g2"}, id="one-take-fails"),
+        pytest.param({"g1", "g2"}, set(), id="every-take-fails"),
+    ],
+)
+def test_backfill_queues_no_job_for_a_take_whose_attempt_cannot_be_counted(
+    seeded_generations, caplog, uncountable: set[str], expected: set[str],
 ) -> None:
-    auto_score = AsyncMock(side_effect=[RuntimeError("boom"), None])
-    ctx = _FakeContext(db=seeded_generations)
-    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
-        result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
+    redis = ScoringRedis()
+    _make_uncountable(redis, uncountable)
 
-    assert result.dispatched == 1
-    assert isinstance(result.first_error, RuntimeError)
-    assert auto_score.await_count == 2
+    result, queued = _tick(seeded_generations, redis)
 
-
-def test_backfill_logs_every_failed_generation(seeded_generations, caplog) -> None:
-    auto_score = AsyncMock(side_effect=[RuntimeError("first"), RuntimeError("second")])
-    ctx = _FakeContext(db=seeded_generations)
-
-    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
-        result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
-
-    assert result.dispatched == 0
-    assert isinstance(result.first_error, RuntimeError)
-    assert logged_field_values(caplog, "generation_id") == ["g1", "g2"]
+    assert queued == expected
+    assert isinstance(result.first_error, RedisError)
+    assert logged_field_values(caplog, "generation_id") == sorted(uncountable)
 
 
 def test_backfill_respects_the_named_batch_size(tmp_path: Path, pg_factory) -> None:
@@ -163,63 +201,56 @@ def test_backfill_respects_the_named_batch_size(tmp_path: Path, pg_factory) -> N
             ))
         session.commit()
 
-    ctx = _FakeContext(db=pg_factory)
-    auto_score = AsyncMock()
-    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
-        result = _run(backfill_unscored_generations(ctx, redis=_fake_redis()))
+    result, queued = _tick(pg_factory, ScoringRedis())
 
-    assert result.dispatched == SCORE_BACKFILL_BATCH_SIZE
+    assert len(queued) == SCORE_BACKFILL_BATCH_SIZE
     assert result.first_error is None
+
+
+def test_backfill_neither_dispatches_nor_wakes_for_a_take_deleted_before_its_job_is_created(
+    seeded_generations,
+) -> None:
+    redis = ScoringRedis()
+    _delete_once_counted(redis, seeded_generations, "g1")
+
+    result, queued = _tick(seeded_generations, redis)
+
+    assert queued == {"g2"}
+    assert result.first_error is None
+    assert redis.woken_queues() == [JobQueue.SCORE]
 
 
 # ── Starvation guard (issue #222 review) ───────────────────────────
 
 
-def test_backfill_stops_picking_a_chronically_unscorable_generation(
-    tmp_path: Path, pg_factory,
+def test_backfill_skips_a_take_whose_job_is_never_created_after_its_attempts(
+    seeded_generations,
 ) -> None:
-    """A generation that never gets a Score row must not win every batch
-    forever: once it hits SCORE_BACKFILL_MAX_ATTEMPTS the next-oldest
-    unscored generation gets a turn instead.
+    redis = ScoringRedis()
 
-    Before the attempt-tracking fix, ``pick_unscored_generations`` alone
-    decides the batch and has no memory of prior attempts — with batch
-    size 1 it would return the same oldest, still-unscored generation on
-    every single tick and g_good would never be reached.
-    """
-    with pg_factory() as session:
-        session.add(User(id="u1", username="user1", role="user"))
-        session.flush()
-        session.add(Album(id="a1", title="Album", artist="Artist", created_by="u1"))
-        session.add(Song(id="s1", title="Song", album_id="a1", track_number=1))
-        session.add(Generation(
-            id="g_bad", song_id="s1", generation_number=1, mp3_path="g_bad.mp3",
-            created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
-        ))
-        session.add(Generation(
-            id="g_good", song_id="s1", generation_number=2, mp3_path="g_good.mp3",
-            created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
-        ))
-        session.commit()
+    with refused_score_job_inserts(seeded_generations, gen_id="g1"):
+        first, queued_first = _tick(seeded_generations, redis)
+        for _tick_number in range(SCORE_BACKFILL_MAX_ATTEMPTS):
+            assert _backfill_once(seeded_generations, redis) == set()
 
-    ctx = _FakeContext(db=pg_factory)
-    auto_score = AsyncMock()  # never actually creates a Score row for either
+    assert queued_first == {"g2"}
+    assert first.first_error is None
+    assert _run(redis.get(_attempt_key("g1"))) == str(SCORE_BACKFILL_MAX_ATTEMPTS).encode()
 
-    async def _three_ticks() -> None:
-        redis = _fake_redis()
-        await backfill_unscored_generations(ctx, redis)
-        await backfill_unscored_generations(ctx, redis)
-        await backfill_unscored_generations(ctx, redis)
+
+def test_backfill_reaches_the_next_take_once_an_older_one_is_exhausted(
+    seeded_generations,
+) -> None:
+    redis = ScoringRedis()
 
     with (
-        patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score),
+        refused_score_job_inserts(seeded_generations, gen_id="g1"),
         patch("songmaker_cli.constants.SCORE_BACKFILL_BATCH_SIZE", 1),
         patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 2),
     ):
-        _run(_three_ticks())
+        ticks = [_backfill_once(seeded_generations, redis) for _ in range(3)]
 
-    dispatched = [call.args[2] for call in auto_score.await_args_list]
-    assert dispatched == ["g_bad", "g_bad", "g_good"]
+    assert ticks == [set(), set(), {"g2"}]
 
 
 def test_exhausted_backfill_ids_excludes_only_ids_at_or_over_the_limit() -> None:
@@ -236,99 +267,50 @@ def test_exhausted_backfill_ids_excludes_only_ids_at_or_over_the_limit() -> None
 
 
 def test_backfill_becomes_eligible_again_once_its_attempt_key_expires(
-    tmp_path: Path, pg_factory,
+    seeded_generations,
 ) -> None:
     """The TTL is what lets a chronically-failing generation retry later
     (e.g. after a scorer bug fix) — simulated here by deleting the counter
     key directly, the same state a lapsed TTL leaves behind."""
-    _seed_song(pg_factory)
-    with pg_factory() as session:
-        session.add(Generation(id="g1", song_id="s1", generation_number=1, mp3_path="g1.mp3"))
-        session.commit()
+    redis = ScoringRedis()
 
-    ctx = _FakeContext(db=pg_factory)
-    first_attempt = AsyncMock()
-    retried = AsyncMock()
+    with patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 1):
+        assert _backfill_once(seeded_generations, redis) == {"g1", "g2"}
+        _end_every_job(seeded_generations)
+        assert _backfill_once(seeded_generations, redis) == set()
 
-    async def _scenario() -> None:
-        redis = _fake_redis()
-        with (
-            patch("songmaker_cli.jobs.generation.auto_score_generation", first_attempt),
-            patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 1),
-        ):
-            await backfill_unscored_generations(ctx, redis)  # attempt 1 — now exhausted
-            await backfill_unscored_generations(ctx, redis)  # skipped: exhausted
+        _run(redis.delete(_attempt_key("g1")))
 
-        await redis.delete(_attempt_key("g1"))
-
-        with (
-            patch("songmaker_cli.jobs.generation.auto_score_generation", retried),
-            patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 1),
-        ):
-            await backfill_unscored_generations(ctx, redis)
-
-    _run(_scenario())
-
-    assert first_attempt.await_count == 1
-    retried.assert_awaited_once()
+        assert _backfill_once(seeded_generations, redis) == {"g1"}
 
 
-def test_backfill_sets_a_ttl_on_the_attempt_counter(tmp_path: Path, pg_factory) -> None:
-    _seed_song(pg_factory)
-    with pg_factory() as session:
-        session.add(Generation(id="g1", song_id="s1", generation_number=1, mp3_path="g1.mp3"))
-        session.commit()
+def test_backfill_sets_a_ttl_on_the_attempt_counter(seeded_generations) -> None:
+    redis = ScoringRedis()
 
-    ctx = _FakeContext(db=pg_factory)
+    _backfill_once(seeded_generations, redis)
 
-    async def _scenario() -> int:
-        redis = _fake_redis()
-        await backfill_unscored_generations(ctx, redis)
-        return await redis.ttl(_attempt_key("g1"))
-
-    with patch("songmaker_cli.jobs.generation.auto_score_generation", AsyncMock()):
-        ttl = _run(_scenario())
-
-    assert 0 < ttl <= SCORE_BACKFILL_ATTEMPT_TTL_SECONDS
+    assert 0 < _run(redis.ttl(_attempt_key("g1"))) <= SCORE_BACKFILL_ATTEMPT_TTL_SECONDS
 
 
 def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
-    tmp_path: Path, pg_factory,
+    seeded_generations,
 ) -> None:
     """A tracked generation that finally has a score — however it got
     scored — has its counter actively dropped rather than left to expire,
     so it starts with a clean budget if it were ever unscored again."""
-    _seed_song(pg_factory)
-    with pg_factory() as session:
-        session.add(Generation(id="g1", song_id="s1", generation_number=1, mp3_path="g1.mp3"))
+    redis = ScoringRedis()
+    _backfill_once(seeded_generations, redis)
+    assert _run(redis.exists(_attempt_key("g1"))) == 1
+
+    _end_every_job(seeded_generations)
+    with seeded_generations() as session:
+        session.add(Score(
+            id="sc1", generation_id="g1", scorer="batch", value={"text_accuracy": 90},
+        ))
         session.commit()
 
-    ctx = _FakeContext(db=pg_factory)
-    second_tick = AsyncMock()
-
-    async def _scenario() -> tuple[int, int]:
-        redis = _fake_redis()
-        with patch("songmaker_cli.jobs.generation.auto_score_generation", AsyncMock()):
-            await backfill_unscored_generations(ctx, redis)
-        tracked_after_first_attempt = await redis.exists(_attempt_key("g1"))
-
-        with pg_factory() as session:
-            session.add(Score(
-                id="sc1", generation_id="g1", scorer="batch", value={"text_accuracy": 90},
-            ))
-            session.commit()
-
-        with patch("songmaker_cli.jobs.generation.auto_score_generation", second_tick):
-            await backfill_unscored_generations(ctx, redis)
-        tracked_after_scoring = await redis.exists(_attempt_key("g1"))
-
-        return tracked_after_first_attempt, tracked_after_scoring
-
-    tracked_after_first_attempt, tracked_after_scoring = _run(_scenario())
-
-    assert tracked_after_first_attempt == 1
-    assert tracked_after_scoring == 0
-    second_tick.assert_not_awaited()
+    assert _backfill_once(seeded_generations, redis) == {"g2"}
+    assert _run(redis.exists(_attempt_key("g1"))) == 0
 
 
 # ── A take a score job already serves ──────────────────────────────
@@ -348,20 +330,6 @@ def _job_on_the_song(
         job = create_job(session, job_type, user_id=user_id, song_id="s1", payload=payload)
         job.status = status
         session.commit()
-
-
-def _backfill_once(factory, redis: ScoringRedis) -> set[str]:
-    """Run one tick and return the takes its newly queued score jobs name."""
-    with factory() as session:
-        earlier = set(session.scalars(select(Job.id)))
-    _run(backfill_unscored_generations(_FakeContext(db=factory), redis))
-    with factory() as session:
-        queued = session.scalars(select(Job).where(
-            Job.id.not_in(earlier),
-            Job.type == JobType.SCORE,
-            Job.status == JobStatus.QUEUED,
-        ))
-        return {job.payload.gen_id for job in queued}
 
 
 @pytest.mark.parametrize(
@@ -427,3 +395,23 @@ def test_backfill_served_takes_do_not_fill_the_candidate_pool(seeded_generations
         handed_out = _backfill_once(seeded_generations, ScoringRedis())
 
     assert handed_out == {"g3"}
+
+
+# ── A scoring worker outage ────────────────────────────────────────
+
+
+def test_backfill_spends_no_attempt_during_an_outage_and_queues_after_it(
+    seeded_generations, caplog,
+) -> None:
+    redis = ScoringRedis(worker_running=False)
+
+    for _tick_number in range(SCORE_BACKFILL_MAX_ATTEMPTS):
+        result, queued = _tick(seeded_generations, redis)
+        assert queued == set()
+        assert result.first_error is None
+    assert logged_field_values(caplog, "generation_id") == ["g1"] * SCORE_BACKFILL_MAX_ATTEMPTS
+    assert _run(redis.keys(f"{REDIS_KEY_PREFIX}:score_backfill:*")) == []
+
+    redis.start_worker()
+
+    assert _backfill_once(seeded_generations, redis) == {"g1", "g2"}
