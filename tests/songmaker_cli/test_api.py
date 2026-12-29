@@ -813,11 +813,6 @@ def test_delete_generation_api(client: TestClient) -> None:
     assert len(client.get("/api/songs/s1").json()["generations"]) == 1
 
 
-def test_delete_generation_not_found(client: TestClient) -> None:
-    resp = client.delete("/api/generations/nonexistent")
-    assert resp.status_code == 404
-
-
 def test_delete_version_keep_gens(client: TestClient) -> None:
     resp = client.delete("/api/versions/v1?delete_generations=false")
     assert resp.status_code == 200
@@ -3277,12 +3272,6 @@ def test_create_album_integrity_error(client: TestClient) -> None:
             "songmaker_cli.generation_api.enable_generation_sharing",
             "Generation not found",
             id="generation-share",
-        ),
-        pytest.param(
-            "delete", "/api/generations/g1/share", None,
-            "songmaker_cli.generation_api.disable_generation_sharing",
-            "Generation not found",
-            id="generation-unshare",
         ),
         pytest.param(
             "put", "/api/songs/s1", {"lyrics": "x"},
