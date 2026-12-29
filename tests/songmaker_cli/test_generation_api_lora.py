@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from support.web_app import make_authenticated_user, make_router_app, make_router_ctx, web_client
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.api_helpers import check_lora_ready_for_generation
 from songmaker_cli.constants import LoraStatus
 from songmaker_cli.db.models import Album, Song, User, UserLora, Version
@@ -18,7 +19,7 @@ from songmaker_cli.jobs._runtime import (
     GenerationSetupError,
     sanitize_error,
 )
-from songmaker_cli.jobs.generation import apply_user_lora_path
+from songmaker_cli.jobs.generation_inputs import voice_adapter
 from songmaker_cli.jobs.take_persistence import extract_user_lora_id
 from songmaker_cli.words import SOURCE_LANGUAGE, message_text, text
 
@@ -163,18 +164,13 @@ def test_check_lora_ready_404_when_missing(db_factory) -> None:
     assert exc.value.status_code == 404
 
 
-def test_apply_user_lora_path_injects_absolute_path(db_factory, tmp_path) -> None:
-    from songmaker_acestep_engine.models import AceStepConfig
-
-    audio_dir = tmp_path / "audio"
-    audio_dir.mkdir()
+def test_a_ready_voice_names_its_adapter_file_below_the_audio_root(db_factory) -> None:
     lora_id = _make_ready_lora(db_factory, USER_A, "user_loras/alice/L/lora")
     params = BaseGenerationParams(user_lora_id=lora_id)
-    config = AceStepConfig(prompt="p", lyrics="L")
-    result = apply_user_lora_path(
-        config, params, db_factory, audio_dir, USER_A, "sft",
-    )
-    assert result.lora_path.endswith("user_loras/alice/L/lora")
+
+    adapter = voice_adapter(db_factory, params, USER_A, "sft")
+
+    assert adapter == f"user_loras/alice/L/lora/{LOKR_WEIGHTS_FILENAME}"
 
 
 def _unavailable_sentence() -> str:
@@ -185,11 +181,9 @@ def _unavailable_sentence() -> str:
     "lora_state",
     ["missing", "deleted", "not_ready", "wrong_model_mode"],
 )
-def test_apply_user_lora_path_rejects_unavailable_voice(
-    db_factory, tmp_path, lora_state: str,
+def test_an_unavailable_voice_is_refused(
+    db_factory, lora_state: str,
 ) -> None:
-    from songmaker_acestep_engine.models import AceStepConfig
-
     if lora_state == "missing":
         lora_id = "missing"
     else:
@@ -209,24 +203,16 @@ def test_apply_user_lora_path_rejects_unavailable_voice(
                 session.commit()
 
     params = BaseGenerationParams(user_lora_id=lora_id)
-    config = AceStepConfig(prompt="p", lyrics="L")
     with pytest.raises(GenerationSetupError, match=_unavailable_sentence()):
-        apply_user_lora_path(
-            config, params, db_factory, tmp_path / "audio", USER_A, "sft",
-        )
+        voice_adapter(db_factory, params, USER_A, "sft")
 
 
-def test_apply_user_lora_path_rejects_another_users_voice(db_factory, tmp_path) -> None:
-    from songmaker_acestep_engine.models import AceStepConfig
-
+def test_another_users_voice_is_refused(db_factory) -> None:
     lora_id = _make_ready_lora(db_factory, USER_B)
     params = BaseGenerationParams(user_lora_id=lora_id)
-    config = AceStepConfig(prompt="p", lyrics="L")
 
     with pytest.raises(GenerationSetupError, match=_unavailable_sentence()):
-        apply_user_lora_path(
-            config, params, db_factory, tmp_path / "audio", USER_A, "sft",
-        )
+        voice_adapter(db_factory, params, USER_A, "sft")
 
 
 def test_unavailable_voice_setup_error_is_exposed_to_the_job() -> None:
@@ -236,15 +222,8 @@ def test_unavailable_voice_setup_error_is_exposed_to_the_job() -> None:
     assert message_text(SOURCE_LANGUAGE, reason) == _unavailable_sentence()
 
 
-def test_apply_user_lora_path_noop_when_none(db_factory, tmp_path) -> None:
-    from songmaker_acestep_engine.models import AceStepConfig
-
-    params = BaseGenerationParams()
-    config = AceStepConfig(prompt="p", lyrics="L")
-    result = apply_user_lora_path(
-        config, params, db_factory, tmp_path / "audio", USER_A, "sft",
-    )
-    assert result is config
+def test_without_a_chosen_voice_there_is_no_adapter(db_factory) -> None:
+    assert voice_adapter(db_factory, BaseGenerationParams(), USER_A, "sft") is None
 
 
 def test_generate_endpoint_rejects_foreign_lora_for_admin(tmp_path, pg_factory) -> None:

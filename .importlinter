@@ -226,7 +226,9 @@ source_modules =
     songmaker_acestep_worker.constants
     songmaker_acestep_worker.last_error
     songmaker_acestep_worker.model_cache
+    songmaker_acestep_worker.models
     songmaker_acestep_worker.settings
+    songmaker_acestep_worker.task_store
     songmaker_audio_engine.constants
     songmaker_audio_engine.errors
     songmaker_audio_engine.mastering

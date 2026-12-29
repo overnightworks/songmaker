@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -74,12 +73,6 @@ async def _put_input(
     )
 
 
-async def _present(client: httpx.AsyncClient, ref: InputRef) -> bool:
-    response = await client.get(f"/inputs/{ref.sha256}", params={"suffix": ref.suffix.value})
-    assert response.status_code == 200
-    return response.json()["present"]
-
-
 async def _submit_generation(
     client: httpx.AsyncClient, inputs: dict[InputRole, InputRef], **config: str,
 ) -> httpx.Response:
@@ -101,7 +94,7 @@ async def _until_released(deps: WorkerDeps) -> None:
     await asyncio.wait_for(settled(), timeout=10)
 
 
-def test_an_upload_is_stored_under_its_digest_and_suffix_and_reported_present(
+def test_an_upload_is_stored_under_its_digest_and_suffix(
     tmp_path: Path,
 ) -> None:
     deps = _pool_deps(tmp_path)
@@ -110,10 +103,10 @@ def test_an_upload_is_stored_under_its_digest_and_suffix_and_reported_present(
 
     async def go() -> None:
         async with _serving_pool(deps) as client:
-            assert not await _present(client, ref)
+            assert ref not in deps.input_pool.held
             response = await _put_input(client, ref, content)
             assert response.status_code == 204
-            assert await _present(client, ref)
+            assert ref in deps.input_pool.held
 
     run(go())
 
@@ -253,13 +246,13 @@ def test_a_reader_never_sees_an_input_before_its_digest_matched(tmp_path: Path) 
 
     async def body() -> AsyncIterator[bytes]:
         yield content[:20]
-        seen_mid_stream.append((pool.contains(ref), (pool.root / ref.file_name).exists()))
+        seen_mid_stream.append((ref in pool.held, (pool.root / ref.file_name).exists()))
         yield content[20:]
 
     run(pool.store(ref, body()))
 
     assert seen_mid_stream == [(False, False)]
-    assert pool.contains(ref)
+    assert ref in pool.held
     assert (pool.root / ref.file_name).read_bytes() == content
 
 
@@ -290,7 +283,7 @@ def test_an_upload_that_needs_room_evicts_the_least_recently_used_input(tmp_path
 
     run(go())
 
-    assert [pool.contains(input_ref(c)) for c in (oldest, used, newest)] == [True, False, True]
+    assert [input_ref(c) in pool.held for c in (oldest, used, newest)] == [True, False, True]
     assert pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (oldest, newest))
 
 
@@ -313,7 +306,7 @@ def test_uploading_an_input_the_pool_holds_again_verifies_the_body_and_evicts_no
     run(go())
 
     assert pulled == [held]
-    assert [pool.contains(input_ref(c)) for c in (held, other)] == [True, True]
+    assert [input_ref(c) in pool.held for c in (held, other)] == [True, True]
     assert pool_files(pool) == sorted(f"{input_ref(c).sha256}.wav" for c in (held, other))
 
 
@@ -331,85 +324,7 @@ def test_uploading_an_input_the_pool_holds_again_makes_it_the_most_recently_used
 
     run(go())
 
-    assert [pool.contains(input_ref(c)) for c in (held, other, newest)] == [True, False, True]
-
-
-class _PresenceWatchedStore(OrderedDict[InputRef, int]):
-    """The pool's held inputs, asking the pool whether a held input is present after each step."""
-
-    def __init__(self, pool_of: Callable[[], InputPool], watched: InputRef) -> None:
-        super().__init__()
-        self._pool_of = pool_of
-        self._watched = watched
-        self.misses = 0
-
-    def _watch(self, step: str) -> Callable[..., Any]:
-        unwatched = getattr(super(), step)
-
-        def watched_step(*arguments: Any) -> Any:
-            was_held = self._watched in self
-            result = unwatched(*arguments)
-            if was_held and not self._pool_of().contains(self._watched):
-                self.misses += 1
-            return result
-
-        return watched_step
-
-    def __setitem__(self, key: InputRef, value: int) -> None:
-        self._watch("__setitem__")(key, value)
-
-    def pop(self, key: InputRef, *default: int) -> int:
-        return self._watch("pop")(key, *default)
-
-    def move_to_end(self, key: InputRef, last: bool = True) -> None:
-        self._watch("move_to_end")(key, last)
-
-
-def _watched_pool(tmp_path: Path, ref: InputRef) -> tuple[InputPool, _PresenceWatchedStore]:
-    holder: list[InputPool] = []
-    watched = _PresenceWatchedStore(lambda: holder[0], ref)
-    pool = InputPool(tmp_path / "pool", _INPUT_BOUND, 100, watched)
-    holder.append(pool)
-    return pool, watched
-
-
-def test_a_presence_check_never_misses_an_input_between_the_steps_that_refresh_its_recency(
-    tmp_path: Path,
-) -> None:
-    held = _body_of(b"a")
-    ref = input_ref(held)
-    pool, watched = _watched_pool(tmp_path, ref)
-    run(pool.store(ref, _chunks([held])))
-
-    pool.unpin(pool.admit({InputRole.SOURCE: ref}, AceStepConfig("", "")))
-    run(pool.store(ref, _chunks([held])))
-
-    assert watched.misses == 0
-
-
-def test_a_presence_check_never_misses_an_input_between_the_steps_of_overlapping_uploads(
-    tmp_path: Path,
-) -> None:
-    held = _body_of(b"a")
-    ref = input_ref(held)
-    pool, watched = _watched_pool(tmp_path, ref)
-    first_may_finish = asyncio.Event()
-
-    async def paused_body() -> AsyncIterator[bytes]:
-        yield held[:20]
-        await first_may_finish.wait()
-        yield held[20:]
-
-    async def overlapping_uploads() -> None:
-        first = asyncio.create_task(pool.store(ref, paused_body()))
-        await asyncio.sleep(0)
-        await pool.store(ref, _chunks([held]))
-        first_may_finish.set()
-        await first
-
-    run(overlapping_uploads())
-
-    assert watched.misses == 0
+    assert [input_ref(c) in pool.held for c in (held, other, newest)] == [True, False, True]
 
 
 def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_the_pool(
@@ -432,7 +347,7 @@ def test_an_input_a_task_releases_while_its_digest_is_uploaded_again_stays_in_th
 
     run(go())
 
-    assert pool.contains(ref)
+    assert ref in pool.held
     assert pool_files(pool) == [ref.file_name]
 
 
@@ -522,7 +437,7 @@ def test_an_input_two_tasks_name_is_deleted_only_when_the_last_one_ends(tmp_path
     first = pool.admit({InputRole.SOURCE: ref}, config)
     second = pool.admit({InputRole.SOURCE: ref}, config)
     pool.release(first)
-    kept_while_named = pool.contains(ref)
+    kept_while_named = ref in pool.held
     pool.release(second)
 
     assert kept_while_named
@@ -580,7 +495,7 @@ def test_a_refused_generation_keeps_its_input_for_the_retry_but_stops_naming_it(
         async with _serving_pool(deps) as client:
             await _put_input(client, ref, named)
             refused = await _submit_generation(client, {InputRole.SOURCE: ref})
-            assert await _present(client, ref)
+            assert ref in deps.input_pool.held
             assert (await _put_input(client, input_ref(filler), filler)).status_code == 204
             return refused
 
@@ -602,7 +517,7 @@ def test_an_input_that_cannot_be_removed_is_logged_and_does_not_stop_the_release
     with caplog.at_level(logging.ERROR):
         pool.release(admitted)
 
-    assert not pool.contains(ref)
+    assert ref not in pool.held
     records = [record for record in caplog.records if record.name == task_inputs.log.name]
     assert logging.ERROR in [record.levelno for record in records]
     assert [record.input_sha256 for record in records] == [ref.sha256]

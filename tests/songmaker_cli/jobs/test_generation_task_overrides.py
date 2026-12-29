@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
-from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.models import AceStepConfig, InputRole
 from songmaker_cli.api_models import CoverTaskParams, RepaintTaskParams
 from songmaker_cli.generate import DecodedAudio
 from songmaker_cli.generation_params import stored_config_options
@@ -17,6 +18,7 @@ from songmaker_cli.jobs.generation import (
     apply_cover_overrides,
     apply_repaint_overrides,
 )
+from songmaker_cli.jobs.generation_inputs import GenerationInputs
 
 pytestmark = pytest.mark.integration
 
@@ -70,8 +72,8 @@ def test_repaint_range_is_a_fraction_of_the_source_take(tmp_path: Path, make_wav
     assert result.ace_config.repainting_end == pytest.approx(160.0)
     assert result.ace_config.task_type == "repaint"
     assert result.ace_config.thinking is True
-    assert result.ace_config.src_audio_path.startswith(str(tmp_path / ".tmp"))
-    assert Path(result.ace_config.src_audio_path).exists()
+    assert result.ace_config.src_audio_path == ""
+    assert result.inputs.sent == {InputRole.SOURCE: "src.wav"}
     assert result.src_generation_id == "g0"
 
 
@@ -161,11 +163,7 @@ def test_the_repaint_splice_source_is_the_source_takes_raw_wav_when_it_has_one(
         _override_context(tmp_path), _repaint_params(src_wav, 0.3, 0.8),
     )
 
-    if has_raw_wav:
-        assert result.raw_src_audio.startswith(str(tmp_path / ".tmp"))
-        assert Path(result.raw_src_audio).read_bytes() == b"unmastered take"
-    else:
-        assert result.raw_src_audio is None
+    assert result.inputs.splice_source == ("src.raw.wav" if has_raw_wav else "src.wav")
 
 
 _SPLICE_RATE = 1000
@@ -186,8 +184,11 @@ def _spliced_samples(seeded_db, tmp_path: Path, make_wav_bytes, repaint_mode: st
     worker_audio.write_bytes(b"RIFF")
     config = AceStepConfig(
         prompt="test", lyrics="la la", audio_duration=0, task_type="repaint",
-        src_audio_path=str(source), repainting_start=0.3, repainting_end=0.7,
-        repaint_mode=repaint_mode,
+        repainting_start=0.3, repainting_end=0.7, repaint_mode=repaint_mode,
+    )
+    ctx = replace(
+        _override_context(tmp_path, config),
+        inputs=GenerationInputs(splice_source=source.name),
     )
     repainted = np.full(_SPLICE_RATE, _REPAINTED_LEVEL)
     written: list[np.ndarray] = []
@@ -213,7 +214,7 @@ def _spliced_samples(seeded_db, tmp_path: Path, make_wav_bytes, repaint_mode: st
         post_process_generation(
             worker_audio_path=str(worker_audio), worker_seed=1, worker_cot_caption="",
             worker_cot_lyrics="", worker_delivered_batch_size=None,
-            ctx=_override_context(tmp_path, config), generation_id="g1",
+            ctx=ctx, generation_id="g1",
             db_factory=seeded_db, job_id="j1",
         )
     return written[0]
@@ -264,4 +265,4 @@ def test_cover_does_not_convert_fractions(tmp_path: Path) -> None:
     result = apply_cover_overrides(ctx, params)
     assert result.ace_config.audio_cover_strength == 0.7
     assert result.ace_config.task_type == "cover"
-    assert result.ace_config.src_audio_path.startswith(str(tmp_path / ".tmp"))
+    assert result.inputs.sent == {InputRole.SOURCE: "src.wav"}

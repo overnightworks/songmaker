@@ -103,19 +103,21 @@ def resolve_linked_reference_audio(
     audio_dir: Path,
     user_id: str,
     reference_recording_id: str | None,
-) -> str:
-    """The absolute file behind a version's link, or "" for none.
+) -> str | None:
+    """The stored path of the file behind a version's link, or none without a link.
 
-    The job user's own row is required: a missing or foreign row is rejected.
+    The job user's own row is required: a missing or foreign row is rejected, and so is a
+    path that leads to no file of theirs.
     """
     if reference_recording_id is None:
-        return ""
+        return None
     with factory() as session:
         recording = get_owned_reference_recording(session, user_id, reference_recording_id)
         if recording is None:
             raise ReferenceAudioRejected(REFERENCE_AUDIO_NOT_OWNED_DETAIL)
         storage_path = recording.storage_path
-    return str(resolve_owned_reference_audio(audio_dir, user_id, storage_path))
+    resolve_owned_reference_audio(audio_dir, user_id, storage_path)
+    return storage_path
 
 
 REFERENCE_AUDIO_QUOTA_DETAIL: Final = "Reference audio storage limit reached."

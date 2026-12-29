@@ -9,7 +9,7 @@ import tempfile
 from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
@@ -25,6 +25,7 @@ from support.fake_training_worker import (
 from support.wrapper_deps import settled_fake_redis
 
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.wrapper import create_app
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
@@ -75,6 +76,110 @@ class WorkerScenario:
     submit_answers: tuple[WorkerAnswer, ...] = ()
     stream_answers: tuple[WorkerAnswer, ...] = ()
     model_loader: Callable[[str], Awaitable[LoadedModel]] | None = None
+
+
+_PATH_STEPS = {
+    ("POST", "/load_model"): "load",
+    ("POST", "/generate"): "submit",
+    ("POST", "/tasks/train_lora"): "submit",
+}
+
+Answer = Callable[[ASGIApp, Scope, Receive, Send], Awaitable[None]]
+
+
+def _step_of(method: str, path: str) -> str | None:
+    if path.startswith("/inputs/"):
+        return "upload"
+    if path.endswith("/result"):
+        return "fetch" if method == "GET" else "release"
+    return _PATH_STEPS.get((method, path))
+
+
+class WatchedWorker:
+    """The real worker application, noting each step of a job before it arrives there.
+
+    ``answers`` replaces the worker's answer to one step.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.steps: list[str] = []
+        self.uploaded: list[bytes] = []
+        self.answers: dict[str, Answer] = {}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        step = _step_of(scope.get("method", ""), scope.get("path", ""))
+        if step is None:
+            await self.app(scope, receive, send)
+            return
+        self.steps.append(step)
+        if step == "upload":
+            receive = self._noting_the_body(receive)
+        answer = self.answers.get(step)
+        if answer is None:
+            await self.app(scope, receive, send)
+        else:
+            await answer(self.app, scope, receive, send)
+
+    def _noting_the_body(self, receive: Receive) -> Receive:
+        position = len(self.uploaded)
+        self.uploaded.append(b"")
+
+        async def noting():
+            received = await receive()
+            self.uploaded[position] += received.get("body", b"")
+            return received
+
+        return noting
+
+
+def answering_first(before: Callable[[], Awaitable[None]], *, times: int = 1) -> Answer:
+    """Do ``before``, the first ``times`` times, then answer as the worker does."""
+    done = []
+
+    async def answer(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+        if len(done) < times:
+            done.append(True)
+            await before()
+        await app(scope, receive, send)
+
+    return answer
+
+
+def losing_inputs(pool: InputPool, *, times: int) -> Answer:
+    """Forget every input the pool holds before answering, the first ``times`` times."""
+
+    async def forget() -> None:
+        pool.held.clear()
+
+    return answering_first(forget, times=times)
+
+
+def replying(response: Response, *, times: int | None = None) -> Answer:
+    """Answer ``response`` instead of the worker, the first ``times`` times or always."""
+    replied = []
+
+    async def answer(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+        if times is None or len(replied) < times:
+            replied.append(True)
+            await response(scope, receive, send)
+        else:
+            await app(scope, receive, send)
+
+    return answer
+
+
+@dataclass
+class HeldRequest:
+    """A request the worker does not answer until the test lets go of it."""
+
+    reached: asyncio.Event = field(default_factory=asyncio.Event)
+    released: asyncio.Event = field(default_factory=asyncio.Event)
+
+    async def __call__(self, app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+        self.reached.set()
+        await self.released.wait()
+        await app(scope, receive, send)
 
 
 class BorrowedWorkerTransport(httpx.AsyncBaseTransport):
