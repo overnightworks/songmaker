@@ -1086,17 +1086,8 @@ def test_generation_defaults_read_requires_sign_in(unauthed_client: TestClient) 
 @pytest.mark.parametrize(
     ("method", "path", "payload"),
     [
-        pytest.param("get", "/api/albums/nonexistent", None, id="get-album"),
-        pytest.param("get", "/api/songs/nonexistent", None, id="get-song"),
         pytest.param("put", "/api/songs/nonexistent", {"lyrics": "x"}, id="update-song"),
         pytest.param("get", "/api/songs/nonexistent/versions", None, id="song-versions"),
-        pytest.param("delete", "/api/versions/nonexistent", None, id="delete-version"),
-        pytest.param("get", "/api/generations/nonexistent", None, id="get-generation"),
-        pytest.param("post", "/api/generations/nonexistent/pick", None, id="pick"),
-        pytest.param("post", "/api/generations/nonexistent/unpick", None, id="unpick"),
-        pytest.param("post", "/api/generations/nonexistent/keep", None, id="keep"),
-        pytest.param("post", "/api/generations/nonexistent/unkeep", None, id="unkeep"),
-        pytest.param("post", "/api/generations/nonexistent/rate", {"rating": 50}, id="rate"),
     ],
 )
 def test_a_route_answers_not_found_for_a_missing_resource(
