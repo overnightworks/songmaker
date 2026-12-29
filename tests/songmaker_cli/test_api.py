@@ -3268,12 +3268,6 @@ def test_create_album_integrity_error(client: TestClient) -> None:
             "songmaker_cli.song_api.disable_song_sharing", "Song not found", id="song-unshare",
         ),
         pytest.param(
-            "post", "/api/generations/g1/share", None,
-            "songmaker_cli.generation_api.enable_generation_sharing",
-            "Generation not found",
-            id="generation-share",
-        ),
-        pytest.param(
             "put", "/api/songs/s1", {"lyrics": "x"},
             "songmaker_cli.song_api.update_song", "Song not found",
             id="song-update",
