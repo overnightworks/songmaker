@@ -34,6 +34,7 @@ from support.lora_training_world import (
 from support.reference_rows import a_reference
 from support.worker_http_peer import (
     GenerationWorkerPeer,
+    HeldRequest,
     WatchedWorker,
     answering_first,
     losing_inputs,
@@ -520,24 +521,40 @@ def test_a_reload_between_two_submits_still_runs_a_take_whose_reference_was_lost
     asyncio.run(proof())
 
 
-def test_an_upload_that_trickles_past_its_total_limit_is_unavailable_and_never_submitted(
-    studio,
+@dataclass
+class _Trickled(HeldRequest):
+    """A request the worker takes piece by piece until the test lets go of it."""
+
+    async def __call__(self, app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
+        async def slowly():
+            if not self.released.is_set():
+                await asyncio.sleep(0.05)
+            return await receive()
+
+        await app(scope, slowly, send)
+
+
+@pytest.mark.parametrize(
+    ("options", "held_up"),
+    [
+        pytest.param(
+            DispatchOptions(input_upload_total_seconds=0.5), _Trickled,
+            id="trickles-past-the-total-limit",
+        ),
+        pytest.param(
+            DispatchOptions(generate_submit_timeout_seconds=0.5), HeldRequest,
+            id="silent-past-the-stall-limit",
+        ),
+    ],
+)
+def test_an_upload_past_a_time_limit_is_unavailable_and_never_submitted(
+    studio, options: DispatchOptions, held_up: type[HeldRequest],
 ) -> None:
     async def proof() -> None:
         async with studio() as opened:
             # Large enough that loopback's buffers cannot take it off music's hands.
             (opened.audio_dir / _REFERENCE).write_bytes(bytes(16 * 1024 * 1024))
-            ended = asyncio.Event()
-
-            async def trickle(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-                async def slowly():
-                    if not ended.is_set():
-                        await asyncio.sleep(0.05)
-                    return await receive()
-
-                await app(scope, slowly, send)
-
-            opened.worker.answers["upload"] = trickle
+            upload = opened.worker.answers["upload"] = held_up()
 
             with pytest.raises(WorkerGenerationUnavailable):
                 await dispatch_generation_on_worker(
@@ -548,9 +565,9 @@ def test_an_upload_that_trickles_past_its_total_limit_is_unavailable_and_never_s
                         open=partial((opened.audio_dir / _REFERENCE).open, "rb"),
                         suffix=InputSuffix.WAV,
                     )},
-                    options=DispatchOptions(input_upload_total_seconds=0.5),
+                    options=options,
                 )
-            ended.set()
+            upload.released.set()
 
             assert opened.worker.steps == ["load", "upload"]
 
