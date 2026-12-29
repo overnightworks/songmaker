@@ -1,8 +1,0 @@
-claim_id = "4ae27f2942b3428c8ca69863b3e572e9"
-agent = "Claude f30c7e91-9d80-4d46-a1de-fddad952c337"
-role = "builder"
-base = "b1ff56260c6f020e29630f38a439ca218efa325b"
-branch = "claude/issue-4016-job-tests-share-one-runner"
-scope = ["quality/baseline.toml", "tests/songmaker_cli/jobs/test_lora_training.py", "tests/songmaker_cli/test_jobs.py", "tests/support/generation_job_world.py"]
-opened_commit = "0c71aff5040361ff3451ee5bddce06a92715f62f"
-whole_reason = "One move: the shared runner and the two test files that take it."
