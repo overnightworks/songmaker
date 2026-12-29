@@ -218,11 +218,6 @@ RATE_LIMIT_WINDOW_SECONDS: Final = 3600
 PRESET_GLOBAL_DEFAULTS_NAME = "__global_defaults__"
 VALID_BUILTIN_CONFIGS: Final[frozenset[str]] = frozenset({"sft", "turbo"})
 
-# Shared tmp dir for repaint/cover source audio — must be on the audio
-# volume so the acestep-worker container can read what the music-worker
-# wrote (each container has its own /tmp).
-WORKER_SHARED_TMP_DIRNAME = ".tmp"
-
 # Scoring subprocess. Each scorer runs under its own budget; text_accuracy
 # gets a larger one because a cold Whisper model load counts against it.
 # The pipeline watchdog must outlive the slowest single scorer plus the

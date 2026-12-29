@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 from numpy.typing import NDArray
@@ -86,9 +87,9 @@ def write_output(
         raise GenerationError(str(exc)) from exc
 
 
-def read_source_wav(path: str) -> DecodedAudio:
+def read_source_wav(wav: BinaryIO) -> DecodedAudio:
     try:
-        left, right, sample_rate = read_wav_bytes(Path(path).read_bytes())
+        left, right, sample_rate = read_wav_bytes(wav.read())
     except AudioDecodeError as exc:
         raise GenerationError(f"Repaint source WAV could not be decoded: {exc}") from exc
     return DecodedAudio(
@@ -97,9 +98,9 @@ def read_source_wav(path: str) -> DecodedAudio:
 
 
 def splice_repaint_raw(
-    repainted: DecodedAudio, ace_config: AceStepConfig, src_path: str,
+    repainted: DecodedAudio, ace_config: AceStepConfig, source_wav: BinaryIO,
 ) -> DecodedAudio:
-    source = read_source_wav(src_path)
+    source = read_source_wav(source_wav)
     sr = repainted.sample_rate
 
     start = int(ace_config.repainting_start * sr)

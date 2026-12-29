@@ -24,6 +24,18 @@ class InputSuffix(StrEnum):
 AUDIO_SUFFIXES: Final = frozenset(InputSuffix) - {InputSuffix.SAFETENSORS}
 
 
+class InputRole(StrEnum):
+    """The config field of a generation that an uploaded input fills."""
+
+    SOURCE = "source"
+    REFERENCE = "reference"
+    ADAPTER = "adapter"
+
+
+# A worker keeps these beyond the task that names them: an adapter serves many generations.
+CACHED_INPUT_ROLES: Final = frozenset({InputRole.ADAPTER})
+
+
 class InputRef(BaseModel):
     """A worker input named by its content's digest and its suffix."""
 
@@ -57,7 +69,7 @@ class TrainingSample(BaseModel):
 class AbsentInputs(BaseModel):
     """What a 424 says in its `detail`: the named inputs the worker does not hold."""
 
-    absent: list[InputRef]
+    absent: list[InputRef] = Field(min_length=1)
 
 
 @dataclass(frozen=True)

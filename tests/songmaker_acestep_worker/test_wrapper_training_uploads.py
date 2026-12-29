@@ -195,7 +195,7 @@ def test_a_refused_training_keeps_its_samples_for_the_retry_and_deletes_them_whe
             refused = await worker.train(
                 "not-a-hold", dataset_dir=None, output_dir=None, samples=[_sample(b"clip one")],
             )
-            kept = worker.deps.input_pool.contains(ref)
+            kept = ref in worker.deps.input_pool.held
             retried = await _train_with_samples(worker, _sample(b"clip one"))
             await _run_to_the_end(worker, retried)
             pool = worker.deps.input_pool
