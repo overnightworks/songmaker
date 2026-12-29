@@ -1,5 +1,5 @@
 claim_id = "08ebba1db629444686ae1abf44bb588b"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+agent = "Claude f30c7e91-9d80-4d46-a1de-fddad952c337"
 role = "builder"
 base = "f84647f2d5e8925be9524cc15f6b22763fa3ad11"
 branch = "claude/issue-4008-one-test-stack-script"
