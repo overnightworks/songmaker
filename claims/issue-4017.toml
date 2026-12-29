@@ -1,5 +1,5 @@
 claim_id = "d7336f8b871d4641a0b3dd03319037c0"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+agent = "Claude f30c7e91-9d80-4d46-a1de-fddad952c337"
 role = "builder"
 base = "b1ff56260c6f020e29630f38a439ca218efa325b"
 branch = "claude/issue-4017-readiness-check-stays-cheap"
