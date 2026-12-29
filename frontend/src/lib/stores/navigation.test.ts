@@ -2159,7 +2159,7 @@ describe('full Now Playing owns one history entry', () => {
 			await open();
 			const below = historyEntry().index;
 
-			openNowPlaying('take');
+			openNowPlaying();
 			await pressBack();
 
 			await vi.waitFor(() => expect(get(nowPlayingOpen)).toBe(false));
@@ -2173,7 +2173,7 @@ describe('full Now Playing owns one history entry', () => {
 		async ({ open, library }) => {
 			await open();
 			const page = standingHistoryEntry();
-			openNowPlaying('take');
+			openNowPlaying();
 			await expectStandingLayer('now-playing');
 
 			closeNowPlaying();
@@ -2188,7 +2188,7 @@ describe('full Now Playing owns one history entry', () => {
 		await selectSong('s1');
 		loadSongData(song({ ...navigableSongDefaults(), slug: 's1' }));
 		setDraftLyrics('unsaved edit');
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 
 		await pressBack();
@@ -2226,7 +2226,7 @@ describe('full Now Playing owns one history entry', () => {
 	])('steps off the Now Playing entry it reaches by $way', async ({ reach }) => {
 		await openPlaylist('p1');
 		const page = standingHistoryEntry();
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 
 		await reach();
@@ -2243,7 +2243,7 @@ describe('full Now Playing owns one history entry', () => {
 	it('a reload on a sheet entry over Now Playing steps off both entries onto the playlist', async () => {
 		await openPlaylist('p1');
 		const page = standingHistoryEntry();
-		openNowPlaying('take');
+		openNowPlaying();
 		const sheet = historyLayerState('a-sheet', false);
 		const leaveSheetOwner = sheet.subscribe(() => undefined);
 		sheet.set(true);
@@ -2269,7 +2269,7 @@ describe('full Now Playing owns one history entry', () => {
 		await openPlaylist('p1');
 		const page = standingHistoryEntry();
 		const playlistPath = location.pathname;
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 
 		await reloadBeforeNavigationStarts();
@@ -2286,7 +2286,7 @@ describe('full Now Playing owns one history entry', () => {
 		await openAlbum('a1');
 		await selectSong('s1');
 		const below = historyEntry().index;
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 		await pressBack();
 		await vi.waitFor(() => expect(get(nowPlayingOpen)).toBe(false));
@@ -2307,7 +2307,7 @@ describe('full Now Playing owns one history entry', () => {
 	it('opens the playing song from Now Playing straight on top of its origin', async () => {
 		await openPlaylist('p1');
 		const below = historyEntry().index;
-		openNowPlaying('take');
+		openNowPlaying();
 
 		closeNowPlaying();
 		await revealPlayingSong(song({ ...navigableSongDefaults(), slug: 's1' }), 'g1');
@@ -2330,7 +2330,7 @@ describe('full Now Playing owns one history entry', () => {
 		await openPlaylist('p1');
 		const before = { length: historyLength(), index: historyEntry().index };
 
-		openNowPlaying('queue');
+		openNowPlaying();
 		closeNowPlaying();
 
 		expect({ length: historyLength(), index: historyEntry().index }).toEqual(before);
@@ -2340,7 +2340,7 @@ describe('full Now Playing owns one history entry', () => {
 		{
 			way: 'expanded from the docked panel',
 			open: () => {
-				openNowPlaying('queue');
+				openNowPlaying();
 				expandNowPlaying();
 			}
 		},
@@ -2348,7 +2348,7 @@ describe('full Now Playing owns one history entry', () => {
 			way: 'opened straight onto the remembered full surface',
 			open: () => {
 				setDesktopNowPlayingSurface('full');
-				openNowPlaying('queue');
+				openNowPlaying();
 			}
 		}
 	])(
@@ -2382,7 +2382,7 @@ describe('full Now Playing owns one history entry', () => {
 		await openPlaylist('p1');
 		const below = historyEntry().index;
 		const page = standingHistoryEntry();
-		openNowPlaying('queue');
+		openNowPlaying();
 		expandNowPlaying();
 		await expectStandingLayer('now-playing');
 
@@ -2403,7 +2403,7 @@ describe('full Now Playing owns one history entry', () => {
 		await openAlbum('a1');
 		await openPlaylist('p1');
 		const below = historyEntry().index;
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 		await pressBack();
 		await vi.waitFor(() => expect(get(nowPlayingOpen)).toBe(false));
@@ -2417,7 +2417,7 @@ describe('full Now Playing owns one history entry', () => {
 	it('a docked panel the window narrows into the full surface writes no history', async () => {
 		nowPlayingDockable.set(true);
 		await openPlaylist('p1');
-		openNowPlaying('queue');
+		openNowPlaying();
 		const before = { length: historyLength(), index: historyEntry().index };
 
 		nowPlayingDockable.set(false);
@@ -2430,7 +2430,7 @@ describe('full Now Playing owns one history entry', () => {
 	it('keeps its entry when the window grows room for the docked panel, and Back then docks it', async () => {
 		await openPlaylist('p1');
 		const page = standingHistoryEntry();
-		openNowPlaying('queue');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 		const opened = { length: historyLength(), entry: standingHistoryEntry() };
 
@@ -2511,7 +2511,7 @@ describe('a menu kept in historyLayerState owns one history entry while open', (
 		{ kind: 'a dialog', layer: confirmDialog },
 		{
 			kind: 'full Now Playing',
-			layer: () => ({ open: () => openNowPlaying('take'), isOpen: () => get(nowPlayingOpen) })
+			layer: () => ({ open: () => openNowPlaying(), isOpen: () => get(nowPlayingOpen) })
 		}
 	];
 
@@ -2536,7 +2536,7 @@ describe('a menu kept in historyLayerState owns one history entry while open', (
 		});
 
 		it('closes a menu over full Now Playing and leaves Now Playing open', async () => {
-			openNowPlaying('take');
+			openNowPlaying();
 			const menu = ownedMenu();
 			menu.set(true);
 			await expectStandingLayer('a-menu');
@@ -2677,7 +2677,7 @@ describe('a menu kept in historyLayerState owns one history entry while open', (
 
 	it('Back over a sheet in Now Playing closes only the sheet; the next Back closes Now Playing', async () => {
 		const below = historyEntry().index;
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 		const sheet = ownedMenu('a-sheet');
 		sheet.set(true);
@@ -2694,7 +2694,7 @@ describe('a menu kept in historyLayerState owns one history entry while open', (
 
 	it('a sheet in Now Playing closed and opened again in quick succession keeps both entries for Back', async () => {
 		const below = historyEntry().index;
-		openNowPlaying('take');
+		openNowPlaying();
 		await expectStandingLayer('now-playing');
 		const sheet = ownedMenu('a-sheet');
 		sheet.set(true);
@@ -2717,7 +2717,7 @@ describe('a menu kept in historyLayerState owns one history entry while open', (
 	it('closing Now Playing under an open sheet closes the sheet and leaves both entries', async () => {
 		const below = historyEntry().index;
 		const page = standingHistoryEntry();
-		openNowPlaying('take');
+		openNowPlaying();
 		const sheet = ownedMenu('a-sheet');
 		sheet.set(true);
 		await expectStandingLayer('a-sheet');

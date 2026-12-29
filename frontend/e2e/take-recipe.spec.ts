@@ -220,11 +220,6 @@ test(
 	{ tag: ONLY_IN_SHELL.mobile },
 	async ({ page }) => {
 		const surface = await openNowPlaying(page, 'mobile');
-		// A queue of one take opens the This take sheet over the title row.
-		const queueSheetBackdrop = page.locator('.bottom-sheet-backdrop');
-		await expect(queueSheetBackdrop).toBeVisible();
-		await queueSheetBackdrop.click();
-
 		await chooseRecipe(page, surface);
 
 		const sheet = surface.getByRole('dialog', { name: words['takeMenu.recipe'] });
@@ -247,3 +242,66 @@ test(
 		await expect(menuTriggerIn(surface)).toBeFocused();
 	}
 );
+
+/**
+ * Turns the wheel over the column that holds `end` until all of it is on
+ * screen. A wheel moves only what a person can scroll, never a clipped box.
+ */
+async function expectWheelReaches(page: Page, end: Locator, delta = 400): Promise<void> {
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error('Expected a viewport');
+	const { x, width } = await boxOf(end);
+	await page.mouse.move(x + width / 2, viewport.height - 100);
+	await expect
+		.poll(async () => {
+			await page.mouse.wheel(0, delta);
+			const box = await boxOf(end);
+			return box.y >= 0 && box.y + box.height <= viewport.height;
+		})
+		.toBe(true);
+}
+
+for (const width of [1440, 1280]) {
+	test(
+		`a ${width}x600 window reaches the end of the open Recipe card, the Queue and the judging card`,
+		{ tag: ONLY_IN_SHELL.desktop },
+		async ({ page }) => {
+			// Each seeded song is a command in the web container.
+			test.slow();
+			// Enough songs that the Queue is taller than the window.
+			await Promise.all(
+				Array.from({ length: 11 }, (_, index) =>
+					seedTakeStripSong(albumId, `${songTitle} ${index + 2}`, 1)
+				)
+			);
+			await page.setViewportSize({ width, height: 600 });
+			await page.goto(`/album/${albumId}`);
+			await playOpenAlbum(page);
+			// The seeded takes last seconds: paused, the take with the recipe stays the one playing.
+			await page
+				.getByRole('contentinfo')
+				.getByRole('button', { name: words['transport.pause'], exact: true })
+				.click();
+			await openNowPlayingFromBar(page, 'desktop', songTitle);
+			const surface = page.locator('.now-playing');
+			await surface.getByRole('button', { name: words['nowPlaying.expand'], exact: true }).click();
+			await surface.getByRole('button', { name: words['takeRecipe.allSettings'] }).click();
+
+			const recipe = card(surface);
+			await expectWheelReaches(page, recipe);
+			await recipe.evaluate((el) => (el.scrollTop = el.scrollHeight));
+			await expect(recipe.getByRole('link', { name: referenceName })).toBeInViewport();
+			const queue = surface.getByRole('region', { name: words['nowPlaying.queueTab'] });
+			await expectWheelReaches(page, queue.getByRole('listitem').last());
+			await expectWheelReaches(
+				page,
+				surface.getByRole('region', { name: words['nowPlayingJudging.label'], exact: true })
+			);
+			// Scrolled back up, the column gives up nothing above its first line.
+			const cover = surface.locator('.cover-art');
+			await expectWheelReaches(page, cover, -400);
+			const { width: coverWidth, height: coverHeight } = await boxOf(cover);
+			expect(coverHeight).toBeCloseTo(coverWidth, 0);
+		}
+	);
+}

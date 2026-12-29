@@ -55,15 +55,12 @@
 		ended = false,
 		unplayableNotice = null,
 		upNextTitle = null,
-		rightPanelLabel,
-		sheetLabel = pageText('nowPlaying.rightPanel'),
-		rightPanelOpenOnMount = false,
 		lyricsEmptyLabel = pageText('nowPlaying.noLyrics'),
 		// The fully-resolved take's cues/transcript; `info`'s generation can still
 		// be a thin library-pool stub. Null means no cues yet: static lyrics.
 		lyricsCues = null,
 		whisperText = null,
-		rightPanel,
+		queue,
 		judging,
 		scores,
 		subtitle,
@@ -112,20 +109,14 @@
 		ended?: boolean;
 		// Why there is nothing to play; Play is dimmed and this line says so.
 		unplayableNotice?: string | null;
-		// The phone's right-panel trigger: what plays next; read only where a rightPanel is given.
+		// The phone's Queue row: what plays next; read only where a queue is given.
 		upNextTitle?: string | null;
-		rightPanelLabel?: string;
-		// The mobile sheet's accessible name. Independent of rightPanelLabel
-		// (the visible trigger button text, which can change with tab state)
-		// so the dialog's aria-label stays a stable description.
-		sheetLabel?: string;
-		rightPanelOpenOnMount?: boolean;
 		lyricsEmptyLabel?: string;
 		lyricsCues?: WhisperCue[] | null;
 		whisperText?: string | null;
-		// The queue or take panel; a single shared song has none, so it shows
-		// neither the column nor the phone's sheet trigger.
-		rightPanel?: Snippet;
+		// A share page has no queue, so it shows neither the column nor the
+		// phone's Queue row.
+		queue?: Snippet;
 		judging?: Snippet;
 		// The take's scores, its subtitle line and its one menu, which stands in the title row.
 		scores?: Snippet;
@@ -142,12 +133,11 @@
 	const isPage = $derived(surface === 'page');
 	const isLayer = $derived(surface === 'full');
 	// One sheet at a time, so the focus trap always knows which one is open.
-	const openSheet = historyLayerState<'panel' | 'recipe' | null>('now-playing-sheet', null);
+	const openSheet = historyLayerState<'queue' | 'recipe' | null>('now-playing-sheet', null);
 	const unfoldsRecipe = $derived(surface === 'full' && !stacked);
 	let recipeUnfolded = $state(false);
 
 	let root: HTMLDivElement | undefined = $state();
-	let mobilePanelSeeded = false;
 	let sheetElement: HTMLDivElement | undefined = $state();
 
 	const albumLine = $derived(
@@ -170,17 +160,7 @@
 	$effect(() => {
 		return subscribeCompactLayout((value) => {
 			stacked = value;
-			if (!value) {
-				openSheet.update((sheet) => (sheet === 'panel' ? null : sheet));
-				return;
-			}
-			// The requested panel (rightPanelOpenOnMount) seeds the sheet once per
-			// mount; later stacked/unstacked toggles (resize, pointer-type change)
-			// must not reopen it.
-			if (!mobilePanelSeeded) {
-				mobilePanelSeeded = true;
-				if (rightPanelOpenOnMount) $openSheet = 'panel';
-			}
+			if (!value) openSheet.update((sheet) => (sheet === 'queue' ? null : sheet));
 		}, NOW_PLAYING_STACKED_MEDIA);
 	});
 
@@ -462,21 +442,21 @@
 						{/if}
 					</section>
 
-					{#if rightPanel}
-						<section class="np-right-col">
-							{@render rightPanel()}
+					{#if queue}
+						<section class="np-queue-col">
+							{@render queue()}
 						</section>
 					{/if}
 				</div>
 			{/if}
 
-			{#if rightPanel && stacked}
+			{#if queue && stacked}
 				<button
 					type="button"
 					class="mobile-panel-trigger"
-					onclick={() => ($openSheet = 'panel')}
+					onclick={() => ($openSheet = 'queue')}
 					aria-haspopup="dialog"
-					aria-expanded={$openSheet === 'panel'}
+					aria-expanded={$openSheet === 'queue'}
 				>
 					{#if upNextTitle}
 						<span class="trigger-up-next">
@@ -484,7 +464,7 @@
 						</span>
 					{/if}
 					<span class="trigger-label">
-						{rightPanelLabel}
+						{pageText('nowPlaying.queueTab')}
 						<Icon name="chevron-up" size={14} />
 					</span>
 				</button>
@@ -493,14 +473,14 @@
 	{/key}
 
 	<!-- Outside the key above: a sheet stays open, and keeps the focus, while the playing take changes. -->
-	{#if $openSheet === 'panel' && rightPanel && stacked}
+	{#if $openSheet === 'queue' && queue && stacked}
 		<BottomSheet
-			label={sheetLabel}
-			closeLabel={pageText('nowPlaying.closeSheet', { sheet: sheetLabel })}
+			label={pageText('nowPlaying.queueTab')}
+			closeLabel={pageText('nowPlaying.closeSheet', { sheet: pageText('nowPlaying.queueTab') })}
 			onclose={() => ($openSheet = null)}
 			bind:element={sheetElement}
 		>
-			{@render rightPanel()}
+			{@render queue()}
 		</BottomSheet>
 	{:else if $openSheet === 'recipe' && recipe}
 		<BottomSheet
@@ -742,7 +722,7 @@
 		line-height: 1;
 	}
 	.np-lyrics-col,
-	.np-right-col {
+	.np-queue-col {
 		display: flex;
 		flex-direction: column;
 		gap: 0.8rem;
@@ -750,8 +730,22 @@
 		min-height: 0;
 		justify-content: center;
 	}
-	.np-right-col {
+	.np-queue-col {
 		overflow-y: auto;
+	}
+	/* The full surface's one row is the height of the window: a column taller
+	   than it scrolls by itself, and centring never hides its top. */
+	.now-playing:not(.docked, .page) .np-body {
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.now-playing:not(.docked, .page) .np-body > section {
+		min-height: 0;
+		overflow-y: auto;
+		justify-content: safe center;
+	}
+	/* The take column scrolls rather than squeezing its cover out of square. */
+	.now-playing:not(.docked, .page) .np-cover-col > :global(*) {
+		flex-shrink: 0;
 	}
 	/* The unfolded card scrolls inside itself; the words give up the height. */
 	.np-recipe {
@@ -800,21 +794,29 @@
 	.now-playing.docked .np-header {
 		padding: 0.9rem 1rem 0;
 	}
-	/* Rows: cover column, words, scores, tabs, tab panel. The words and the panel share
+	/* Rows: cover column, words, scores, Queue. The words and the Queue share
 	   the free space down to their min-height; only then does the body scroll. */
 	.now-playing.docked .np-body {
 		grid-template-columns: 1fr;
-		grid-template-rows: auto 1fr auto auto 1fr;
+		grid-template-rows: auto 1fr auto 1fr;
 		gap: 0.8rem;
 		padding: 0.9rem 1rem;
 		overflow-y: auto;
 	}
-	.now-playing.docked .np-lyrics-col,
-	.now-playing.docked .np-right-col {
+	.now-playing.docked .np-lyrics-col {
 		grid-row: span 2;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: subgrid;
+	}
+	/* Not a scroll box of its own here: its row takes the floor of the Queue
+	   inside it. */
+	.now-playing.docked .np-queue-col {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: subgrid;
+		min-height: auto;
+		overflow: visible;
 	}
 	.now-playing.docked .np-cover-col {
 		--cover-width: 100%;
@@ -832,7 +834,7 @@
 		grid-template-columns: 1fr;
 		overflow-y: auto;
 	}
-	/* The take sheet's backdrop dims the surface, yet the header's × stays above it: a tap
+	/* A sheet's backdrop dims the surface, yet the header's × stays above it: a tap
 	   meant for it must not only close the sheet. */
 	.now-playing.stacked .np-header {
 		position: relative;

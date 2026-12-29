@@ -12,12 +12,7 @@ import {
 } from '#lib/stores/connectivity.ts';
 import { openCollection, setOpenCollection } from '#lib/stores/collection.ts';
 import { librarySurface, resetLibraryContextForTests } from '#lib/stores/libraryContext.ts';
-import {
-	closeNowPlaying,
-	nowPlayingOpen,
-	nowPlayingPanel,
-	selectedSongId
-} from '#lib/stores/player.ts';
+import { closeNowPlaying, nowPlayingOpen, selectedSongId } from '#lib/stores/player.ts';
 import { queueContext } from '#lib/stores/queue.ts';
 import { discardDraft, loadSongData, setDraftLyrics } from '#lib/stores/editor.ts';
 import { pendingDirtyNavigation } from '#lib/stores/navigation.ts';
@@ -435,7 +430,6 @@ describe('RailPlaylistsGroup', () => {
 		await tick();
 
 		expect(get(nowPlayingOpen)).toBe(true);
-		expect(get(nowPlayingPanel)).toBe('take');
 		const ctx = get(queueContext);
 		if (ctx.type !== 'playlist') throw new Error('expected a playlist queue');
 		expect(ctx.entries[ctx.index]?.id).toBe('pe2');

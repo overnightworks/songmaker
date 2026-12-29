@@ -23,6 +23,7 @@ from support.wrapper_deps import (
     INTERNAL_TOKEN_HEADER,
     RefusingRedis,
     acestep_lease,
+    failed_heartbeat_parts,
     gpu_hold_generation,
     make_deps,
     reserved_gpu_hold,
@@ -1541,19 +1542,28 @@ def test_lifespan_serves_the_lapses_of_the_acestep_family(
     run(go())
 
 
+class _FaultingLapseClaimRedis(RefusingRedis):
+    """A settled worker's Redis whose client faults, with no Redis error, on a claim of lapses."""
+
+    async def evalsha(self, sha: str, numkeys: int, *keys_and_args: object):
+        lapses = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY)
+        if keys_and_args[:numkeys] == (lapses.due, lapses.claimed, lapses.claim):
+            raise RuntimeError("the client failed on the lapse queue")
+        return await super().evalsha(sha, numkeys, *keys_and_args)
+
+
 def test_lifespan_logs_the_end_of_lapse_serving_and_goes_on_and_shuts_down(
     tmp_path: Path, caplog: pytest.LogCaptureFixture,
 ) -> None:
     from songmaker_acestep_worker.wrapper import lifespan
 
-    deps, redis = make_deps(tmp_path)
-    due = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY).due
+    redis = _FaultingLapseClaimRedis()
+    deps, _ = make_deps(tmp_path, redis=redis)
 
     async def serving_ended() -> bool:
         return any(record.message == "lapse_serving.failed" for record in caplog.records)
 
     async def go() -> int:
-        await redis.zadd(due, {b"\xff": 0})
         async with lifespan(create_app(deps)):
             await deps.cache.load("sft")
             await _until(serving_ended)
@@ -1562,6 +1572,7 @@ def test_lifespan_logs_the_end_of_lapse_serving_and_goes_on_and_shuts_down(
 
     assert run(go()) == 0
     assert not deps.cache.snapshot().loaded
+    assert failed_heartbeat_parts(caplog.records) == []
 
 
 @pytest.mark.parametrize("refusing", [False, True], ids=["clean", "redis-refusing"])

@@ -44,7 +44,7 @@ interface ScoreMetric {
 }
 
 // The one table both take surfaces read: the row's score pill takes the first
-// metric a take carries and the This-take panel lists every one of them, each
+// metric a take carries and NowPlayingScores lists every one of them, each
 // surface naming it under its own catalog key. Ordered by how much it tells
 // the listener — their own verdict first, then the automatic scores. BPM is
 // not here: it names the tempo that was detected, not how good the take is,
@@ -66,7 +66,7 @@ function wholeNumber(value: number): string {
 	return new Intl.NumberFormat(pageLanguage(), { maximumFractionDigits: 0 }).format(value);
 }
 
-// The panel shows each score beside its own label, so it can keep the scorer's
+// Now Playing's Scores show each score beside its own label, so it can keep the scorer's
 // own scale. The pill shows a single unlabelled number in a take row, where an
 // 8.15 out of 10 next to an 87 out of 100 reads as the worse take — so there
 // every metric is put on the same 0-100 scale, rounded to a whole number.

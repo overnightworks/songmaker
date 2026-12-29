@@ -34,7 +34,7 @@ const firstTake = words['takeRow.takeLabel']({ number: '1' });
 import { takeVersion, type TakeVersion } from '../src/lib/constants/now-playing';
 import type { GenerationItem, SongItem, VersionItem } from '../src/lib/api/types';
 import { sameOriginHeaders, nameStartingWith, shellOf, workspace } from './helpers';
-import { leaveNowPlayingForSong, openThisTakeFromBar } from './play-album';
+import { leaveNowPlayingForSong, openNowPlayingFromBar } from './play-album';
 import {
 	completeGenerationJobWithoutEvent,
 	readSeededLibrary,
@@ -662,13 +662,13 @@ test.describe('the versions of a song', () => {
 		await takeGroup(page, song.v1, 1)
 			.getByRole('button', { name: nameStartingWith(firstTake) })
 			.click();
-		await openThisTakeFromBar(page, shellOf(testInfo), song.title);
-		await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeVisible();
+		await openNowPlayingFromBar(page, shellOf(testInfo), song.title);
+		await expect(page.locator('.now-playing')).toBeVisible();
 		await expect(pauseOfThePlayingTake(page)).toBeVisible();
 
 		await leaveNowPlayingForSong(page);
 
-		await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeHidden();
+		await expect(page.locator('.now-playing')).toHaveCount(0);
 		await expect(lyricsField(page)).toHaveValue(FIRST_VERSION_LYRICS);
 		await expect(versionChip(page)).toHaveText(versionDraftName(2));
 		await expect(workspace(page).getByText(loadedFromHint(1))).toBeVisible();
@@ -685,20 +685,14 @@ test.describe('the versions of a song', () => {
 		await takeGroup(page, song.v1, 1)
 			.getByRole('button', { name: nameStartingWith(firstTake) })
 			.click();
-		await openThisTakeFromBar(page, shellOf(testInfo), song.title);
-		await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeVisible();
+		await openNowPlayingFromBar(page, shellOf(testInfo), song.title);
+		await expect(page.locator('.now-playing')).toBeVisible();
 		await expect(pauseOfThePlayingTake(page)).toBeVisible();
 
-		// Back closes one layer at a time: the phone's This take sheet, which
-		// covers the transport, and its Now Playing first, then the song, back
-		// to the album it came from.
+		// Back closes one layer at a time: the phone's Now Playing, which covers
+		// the transport, first, then the song, back to the album it came from.
 		const mobile = shellOf(testInfo) === 'mobile';
 		const phoneTakeSeconds = mobile ? await recordedSecondsOf(page, song.songId, 1) : null;
-		if (mobile) {
-			await page.goBack();
-			await expect(page.getByRole('dialog', { name: words['nowPlaying.rightPanel'] })).toBeHidden();
-			await expect(page.getByRole('dialog', { name: song.title })).toBeVisible();
-		}
 		const heldAt = await holdThePlayingTakeAt(page, HELD_TAKE_SECONDS);
 		expect(heldAt).toBeCloseTo(HELD_TAKE_SECONDS, 1);
 		if (mobile) {
@@ -711,8 +705,7 @@ test.describe('the versions of a song', () => {
 		).toBeVisible();
 		await expect.poll(() => shownTakePosition(page, phoneTakeSeconds)).toBeCloseTo(heldAt, 1);
 		const shownAt = await shownTakePosition(page, phoneTakeSeconds);
-		if (mobile) await openThisTakeFromBar(page, 'mobile', song.title);
-		else await page.getByRole('tab', { name: words['nowPlaying.takeTab'] }).click();
+		if (mobile) await openNowPlayingFromBar(page, 'mobile', song.title);
 
 		await leaveNowPlayingForSong(page);
 
@@ -859,12 +852,12 @@ test.describe('the versions of a song', () => {
 		await expect(imported.getByRole('button', { name: /Open v/ })).toHaveCount(0);
 
 		await imported.getByRole('button', { name: nameStartingWith(firstTake) }).click();
-		await openThisTakeFromBar(page, shellOf(testInfo), title);
-		await expect(page.getByRole('tab', { name: words['nowPlaying.takeTab'] })).toBeVisible();
+		await openNowPlayingFromBar(page, shellOf(testInfo), title);
+		await expect(page.locator('.now-playing')).toBeVisible();
 		await expect(page.getByText(words['nowPlaying.importedNoLyrics'])).toBeVisible();
-		await expect(
-			page.getByRole('heading', { name: words['nowPlayingTake.importedHeading'], exact: true })
-		).toBeVisible();
+		await expect(page.locator('.now-playing .cover-meta')).toContainText(
+			words['nowPlaying.takeUnversioned']({ take: '1' })
+		);
 		await expect(page.getByRole('button', { name: /^Open v/ })).toHaveCount(0);
 	});
 });
