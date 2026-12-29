@@ -1,16 +1,21 @@
-"""The workers' readiness file and lease families, and the readers of their rosters."""
+"""The workers' readiness record and lease families, and the readers of their rosters."""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+import itertools
+from collections.abc import Callable, Iterator
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from logline.testing import configured
-from tandem import StoreError
+from support.readiness_probe import run_probe
+from support.redis_proxy import redis_proxy
+from tandem import LeaseState, Liveness, StoreError
 
+from songmaker_cli.job_timing import OWNER_LEASE_TTL_SECONDS
 from songmaker_cli.job_types import WorkerLivenessSignal
 from songmaker_cli.music_worker import MusicWorker
 from songmaker_cli.redis_client import create_async_redis
@@ -18,12 +23,16 @@ from songmaker_cli.scoring_worker import ScoringWorker
 from songmaker_cli.settings import Settings
 from songmaker_cli.worker_liveness import (
     WORKER_KINDS,
+    keep_readiness_recorded,
     kind_has_a_live_holder,
     owner_leases,
-    pid_one_start_ticks,
     read_kind_roster,
-    worker_is_ready,
+    record_readiness,
     worker_kind_leases,
+)
+from songmaker_cli.worker_readiness_file import (
+    pid_one_start_ticks,
+    readiness_file_says_ready,
     write_readiness_file,
 )
 
@@ -33,6 +42,8 @@ pytestmark = pytest.mark.integration
 OWNER_ID = "owner-of-this-start"
 THIS_START_TICKS = "4242"
 EARLIER_START_TICKS = "4141"
+READ_AT = 1000.0
+LATER = 2000.0
 Observation = tuple[bool, set[str]]
 """Whether the worker reads ready, and who holds a lease of its kind."""
 
@@ -62,60 +73,159 @@ def test_pid_one_has_start_ticks_on_this_machine() -> None:
     assert pid_one_start_ticks().isdigit()
 
 
-def test_the_readiness_file_names_the_owner_and_the_start_ticks(readiness_file: Path) -> None:
-    write_readiness_file(readiness_file, OWNER_ID, THIS_START_TICKS)
-
-    assert readiness_file.read_text().split() == [OWNER_ID, THIS_START_TICKS]
-
-
 def test_a_second_write_replaces_the_first_and_leaves_nothing_beside_it(
     readiness_file: Path,
 ) -> None:
-    write_readiness_file(readiness_file, "earlier-owner", EARLIER_START_TICKS)
-    write_readiness_file(readiness_file, OWNER_ID, THIS_START_TICKS)
+    write_readiness_file(readiness_file, EARLIER_START_TICKS, READ_AT)
+    write_readiness_file(readiness_file, THIS_START_TICKS, LATER)
 
-    assert readiness_file.read_text().split() == [OWNER_ID, THIS_START_TICKS]
+    assert readiness_file_says_ready(readiness_file, THIS_START_TICKS, READ_AT)
     assert list(readiness_file.parent.iterdir()) == [readiness_file]
 
 
-@pytest.mark.parametrize(
-    ("ticks_in_file", "lease_is_live", "ready"),
-    [
-        (EARLIER_START_TICKS, True, False),
-        (THIS_START_TICKS, True, True),
-        (THIS_START_TICKS, False, False),
-    ],
-    ids=["other ticks, live lease", "equal ticks, live lease", "equal ticks, no lease"],
-)
-def test_a_worker_is_ready_only_with_this_starts_ticks_and_a_live_owner_lease(
-    redis_url: str, readiness_file: Path, ticks_in_file: str, lease_is_live: bool, ready: bool,
-) -> None:
-    write_readiness_file(readiness_file, OWNER_ID, ticks_in_file)
-
-    async def read_readiness() -> bool:
-        redis = create_async_redis(redis_url)
-        try:
-            leases = owner_leases(redis)
-            if lease_is_live:
-                await leases.renew(OWNER_ID)
-            return await worker_is_ready(leases, readiness_file, THIS_START_TICKS)
-        finally:
-            await redis.aclose()
-
-    assert asyncio.run(read_readiness()) is ready
+def _deadline(readiness_file: Path) -> float:
+    return float(readiness_file.read_text().split()[1])
 
 
-def test_a_worker_without_a_readiness_file_is_not_ready(
+def _at(instant: float) -> Callable[[], float]:
+    return lambda: instant
+
+
+def test_a_live_lease_is_recorded_until_no_later_than_it_expires(
     redis_url: str, readiness_file: Path,
 ) -> None:
-    async def read_readiness() -> bool:
-        redis = create_async_redis(redis_url)
-        try:
-            return await worker_is_ready(owner_leases(redis), readiness_file, THIS_START_TICKS)
-        finally:
-            await redis.aclose()
+    async def record() -> None:
+        async with create_async_redis(redis_url) as redis:
+            leases = owner_leases(redis)
+            await leases.renew(OWNER_ID)
+            await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(READ_AT))
 
-    assert asyncio.run(read_readiness()) is False
+    asyncio.run(record())
+
+    assert READ_AT < _deadline(readiness_file) <= READ_AT + OWNER_LEASE_TTL_SECONDS
+    assert readiness_file_says_ready(readiness_file, pid_one_start_ticks(), READ_AT)
+
+
+def test_the_time_a_slow_read_takes_does_not_lengthen_the_record(readiness_file: Path) -> None:
+    now = [READ_AT]
+    remaining = timedelta(seconds=OWNER_LEASE_TTL_SECONDS)
+
+    async def answer_slowly(holders: set[str]) -> dict[str, LeaseState]:
+        now[0] = LATER
+        return {OWNER_ID: LeaseState(Liveness.ALIVE, "generation", remaining)}
+
+    leases = MagicMock(state=answer_slowly)
+
+    asyncio.run(record_readiness(leases, OWNER_ID, readiness_file, clock=lambda: now[0]))
+
+    assert _deadline(readiness_file) == READ_AT + remaining.total_seconds()
+
+
+def test_a_lost_lease_is_neither_recorded_nor_extended(
+    redis_url: str, readiness_file: Path,
+) -> None:
+    write_readiness_file(readiness_file, pid_one_start_ticks(), READ_AT)
+
+    async def record() -> Liveness:
+        async with create_async_redis(redis_url) as redis:
+            leases = owner_leases(redis)
+            await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(LATER))
+            return (await leases.state({OWNER_ID}))[OWNER_ID].liveness
+
+    liveness = asyncio.run(record())
+
+    assert _deadline(readiness_file) == READ_AT
+    assert liveness is not Liveness.ALIVE
+
+
+def test_a_lost_redis_leaves_the_deadline_where_it_was(
+    redis_url: str, readiness_file: Path,
+) -> None:
+    async def record_before_and_after_the_cut() -> tuple[float, float]:
+        with redis_proxy(redis_url) as proxy:
+            async with create_async_redis(proxy.url) as redis:
+                leases = owner_leases(redis)
+                await leases.renew(OWNER_ID)
+                await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(READ_AT))
+                before = _deadline(readiness_file)
+                proxy.cut()
+                await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(LATER))
+                return before, _deadline(readiness_file)
+
+    before, after = asyncio.run(record_before_and_after_the_cut())
+
+    assert after == before
+
+
+def test_the_record_is_renewed_while_the_loop_runs_and_removed_when_it_is_left(
+    redis_url: str, readiness_file: Path,
+) -> None:
+    async def watch_two_records() -> tuple[float, float]:
+        third_read_began = asyncio.Event()
+        reads = itertools.count(1)
+
+        def clock() -> float:
+            read = next(reads)
+            if read == 3:
+                third_read_began.set()
+            return read * READ_AT
+
+        async with create_async_redis(redis_url) as redis:
+            leases = owner_leases(redis)
+            await leases.renew(OWNER_ID)
+            async with keep_readiness_recorded(
+                leases, OWNER_ID, readiness_file, every=timedelta(0), clock=clock,
+            ):
+                first = _deadline(readiness_file)
+                async with asyncio.timeout(30):
+                    await third_read_began.wait()
+                return first, _deadline(readiness_file)
+
+    first, later = asyncio.run(watch_two_records())
+
+    assert later > first
+    assert not readiness_file.exists()
+
+
+def test_a_hung_event_loop_lets_the_record_expire(redis_url: str, readiness_file: Path) -> None:
+    redis = create_async_redis(redis_url)
+    leases = owner_leases(redis)
+    recorder = keep_readiness_recorded(
+        leases, OWNER_ID, readiness_file, every=timedelta(0), clock=_at(READ_AT),
+    )
+    with asyncio.Runner() as runner:
+        runner.run(leases.renew(OWNER_ID))
+        runner.run(recorder.__aenter__())
+        recorded = readiness_file.read_text()
+        deadline = _deadline(readiness_file)
+
+        ready_before = readiness_file_says_ready(
+            readiness_file, pid_one_start_ticks(), deadline - 0.001,
+        )
+        ready_after = readiness_file_says_ready(readiness_file, pid_one_start_ticks(), deadline)
+        unmoved = readiness_file.read_text() == recorded
+
+        runner.run(recorder.__aexit__(None, None, None))
+        runner.run(redis.aclose())
+
+    assert (ready_before, ready_after, unmoved) == (True, False, True)
+    assert deadline <= READ_AT + OWNER_LEASE_TTL_SECONDS
+
+
+def test_a_record_that_cannot_be_written_ends_neither_the_block_nor_its_exit(
+    redis_url: str, tmp_path: Path,
+) -> None:
+    unwritable = tmp_path / "readiness"
+    unwritable.mkdir()
+
+    async def run_the_block() -> str:
+        async with create_async_redis(redis_url) as redis:
+            leases = owner_leases(redis)
+            await leases.renew(OWNER_ID)
+            async with keep_readiness_recorded(leases, OWNER_ID, unwritable):
+                return "served"
+
+    assert asyncio.run(run_the_block()) == "served"
 
 
 @pytest.mark.parametrize(
@@ -143,9 +253,7 @@ def test_a_running_worker_is_ready_and_listed_and_is_neither_after_its_shutdown(
         reader = create_async_redis(redis_url)
 
         async def observation() -> Observation:
-            ready = await worker_is_ready(
-                owner_leases(reader), readiness_file, pid_one_start_ticks(),
-            )
+            ready = run_probe(readiness_file).returncode == 0
             roster = await worker_kind_leases(reader, kind).live()
             return ready, set(roster.holders)
 
@@ -161,6 +269,7 @@ def test_a_running_worker_is_ready_and_listed_and_is_neither_after_its_shutdown(
 
     assert running == (True, {worker.owner_id})
     assert ended == (False, set())
+    assert not readiness_file.exists()
 
 
 @pytest.fixture(params=WORKER_KINDS, ids=lambda kind: kind.value)

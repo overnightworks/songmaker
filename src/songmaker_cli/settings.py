@@ -204,8 +204,8 @@ class RealmSettings(BaseSettings):
 class RedisConnectionSettings(BaseSettings):
     """The settings every Redis connection needs.
 
-    Processes that must not require the app's other settings or secrets (the
-    worker healthcheck) read them through this type; ``REDIS_URL`` has no
+    Processes that must not require the app's other settings or secrets read
+    them through this type; ``REDIS_URL`` has no
     default. It names the user, and the secret file ``redis_password`` holds that
     user's password; without one the client sends none.
     """

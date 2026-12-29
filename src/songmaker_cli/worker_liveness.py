@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -30,14 +30,12 @@ from songmaker_cli.job_timing import (
 )
 from songmaker_cli.job_types import JobType, WorkerLivenessSignal
 from songmaker_cli.timestamps import aware_timestamp, utcnow
+from songmaker_cli.worker_readiness_file import pid_one_start_ticks, write_readiness_file
 
 log = logging.getLogger(__name__)
 
 PROCESS_STARTED_AT = utcnow()
 OWNER_LEASE_FAMILY = "owner"
-PID_ONE_STAT_FILE = Path("/proc/1/stat")
-_START_TICKS_FIELD = 22
-_FIELDS_BEFORE_COMMAND_END = 2
 
 
 class WorkerLiveness(StrEnum):
@@ -211,52 +209,80 @@ async def _treat_a_new_generation_as_a_start(
             log.exception("owner_job_reconcile.failed", extra={"owner_id": owner_id})
 
 
-def pid_one_start_ticks(stat_file: Path = PID_ONE_STAT_FILE) -> str:
-    """When PID 1 started, in clock ticks after the machine booted: field 22 of its stat file.
+async def record_readiness(
+    leases: Leases,
+    owner_id: str,
+    readiness_file: Path,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Record the worker ready for as long as the lease of ``owner_id`` has left, if it lives.
 
-    A container that restarts gets a new PID 1, so the value names one start of the container.
-    The command name (field 2) may hold spaces and parentheses; the fields after it follow its
-    last closing parenthesis.
+    The clock is read before the lease, so the record never outlasts it. A read that fails or
+    finds no live lease writes nothing, and the last record expires. Nothing is raised: the
+    probe shows a record that stops moving, and the worker keeps serving.
     """
-    after_command = stat_file.read_text().rpartition(")")[2].split()
-    return after_command[_START_TICKS_FIELD - _FIELDS_BEFORE_COMMAND_END - 1]
+    try:
+        read_at = clock()
+        state = (await leases.state({owner_id}))[owner_id]
+        if state.liveness is Liveness.ALIVE and state.remaining is not None:
+            write_readiness_file(
+                readiness_file,
+                pid_one_start_ticks(),
+                read_at + state.remaining.total_seconds(),
+            )
+    except StoreError:
+        pass  # tandem logs the outage
+    except Exception:
+        log.exception("worker_readiness_record.failed", extra={"owner_id": owner_id})
+
+
+@asynccontextmanager
+async def keep_readiness_recorded(
+    leases: Leases,
+    owner_id: str,
+    readiness_file: Path,
+    *,
+    every: timedelta = timedelta(seconds=OWNER_LEASE_REFRESH_SECONDS),
+    clock: Callable[[], float] = time.monotonic,
+) -> AsyncIterator[None]:
+    """Record the worker's readiness at once and every ``every`` for the block, then remove it.
+
+    It runs on the caller's event loop, as the lease's renewal does, so a loop that stops
+    running lets the record expire.
+    """
+
+    async def record() -> None:
+        await record_readiness(leases, owner_id, readiness_file, clock=clock)
+
+    async def record_again_and_again() -> None:
+        while True:
+            await asyncio.sleep(every.total_seconds())
+            await record()
+
+    await record()
+    recording = asyncio.create_task(record_again_and_again())
+    try:
+        yield
+    finally:
+        recording.cancel()
+        await asyncio.gather(recording, return_exceptions=True)
+        try:
+            readiness_file.unlink(missing_ok=True)
+        except OSError:
+            log.exception("worker_readiness_record.not_removed", extra={"owner_id": owner_id})
 
 
 class WorkerReadinessSettings(BaseSettings):
-    """Where a worker writes its readiness file and its probe reads it.
+    """Where a worker writes its readiness record.
 
-    The probe reads the path through this type so it needs none of the app's other settings;
-    ``WORKER_READINESS_FILE`` has no default.
+    ``WORKER_READINESS_FILE`` has no default. The probe reads the same variable without this
+    type, which would load the settings library.
     """
 
     model_config = SettingsConfigDict(extra="ignore", case_sensitive=False)
 
     worker_readiness_file: Path
-
-
-def write_readiness_file(readiness_file: Path, owner_id: str, start_ticks: str) -> None:
-    """Record this start's owner id and PID 1's start ticks in one atomic write."""
-    pending = readiness_file.with_name(f"{readiness_file.name}.{os.getpid()}.pending")
-    pending.write_text(f"{owner_id} {start_ticks}")
-    os.replace(pending, readiness_file)
-
-
-async def worker_is_ready(
-    leases: Leases, readiness_file: Path, start_ticks: str,
-) -> bool:
-    """Whether this container start's worker holds a live owner lease.
-
-    The file names the owner id and the PID 1 start ticks of the start that wrote it. After a
-    container restart, its lease may still live for its lifetime, so a file written by an
-    earlier start, which carries other ticks, is not ready.
-    """
-    try:
-        owner_id, written_ticks = readiness_file.read_text().split()
-    except (OSError, ValueError):
-        return False
-    if written_ticks != start_ticks:
-        return False
-    return (await leases.state({owner_id}))[owner_id].liveness is Liveness.ALIVE
 
 
 def _record_alive(redis: Any, key: str, now: datetime) -> None:

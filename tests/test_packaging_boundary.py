@@ -404,12 +404,36 @@ def test_health_api_models_import_without_server_runtime() -> None:
 
 
 def test_redis_client_imports_without_the_http_layer() -> None:
-    """The workers and the worker health probe import it within the probe's timeout."""
+    """The workers import it, and they serve no HTTP."""
     _assert_import_loads_none_of(
         "songmaker_cli.redis_client",
         frozenset({"songmaker_cli.api_helpers"}),
         timeout=60,
     )
+
+
+def test_the_readiness_probe_runs_without_the_apps_libraries(tmp_path: Path) -> None:
+    """A probe has a few seconds on a loaded machine; these imports alone can take them."""
+    forbidden = {"redis", "pydantic", "tandem", "fastapi", "songmaker_cli.settings"}
+    result = subprocess.run(
+        [
+            sys.executable, "-c",
+            "import runpy, sys\n"
+            "try:\n"
+            "    runpy.run_path(sys.argv[1], run_name='__main__')\n"
+            "except SystemExit:\n"
+            "    pass\n"
+            f"assert not {forbidden!r} & sys.modules.keys()",
+            str(REPOSITORY_ROOT / "scripts" / "worker_readiness.py"),
+        ],
+        env={**os.environ, "WORKER_READINESS_FILE": str(tmp_path / "readiness")},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize(

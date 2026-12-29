@@ -1,7 +1,7 @@
 """Shared infrastructure for the workers.
 
 Provides the WorkerBase class subclassed by MusicWorker and ScoringWorker.
-Owns DB engine lifecycle, the worker's owner lease and readiness file, orphan-file audit and
+Owns DB engine lifecycle, the worker's owner lease and readiness record, orphan-file audit and
 ``run``, the process's whole life from the stop-signal handlers to the end of the lease.
 A web process fails the jobs of a worker whose lease is gone; no worker fails another's jobs.
 """
@@ -49,10 +49,9 @@ from songmaker_cli.words import Message, message
 from songmaker_cli.worker_liveness import (
     JobOwner,
     keep_owner_lease,
+    keep_readiness_recorded,
     owner_leases,
-    pid_one_start_ticks,
     worker_kind_leases,
-    write_readiness_file,
 )
 
 log = logging.getLogger(__name__)
@@ -349,11 +348,10 @@ class WorkerBase:
             await self.stop()
 
     async def start(self) -> None:
-        """Say which start this worker is, open the database, then say this process lives."""
+        """Open the database, then say this process lives."""
         configure(self.service_name)
 
         log.info("worker.started", extra={"worker_name": self.worker_name()})
-        write_readiness_file(self._readiness_file, self.owner_id, pid_one_start_ticks())
         # Opening the database may wait for it to start, in a thread so that a stop signal
         # reaches the loop; the lease says "alive" only after.
         await asyncio.to_thread(self.get_db_factory)
@@ -375,9 +373,10 @@ class WorkerBase:
         )
         self.wake_channel = app_wake_channel(self._owner_redis)
         self._lease_stack = AsyncExitStack()
+        leases = owner_leases(self._owner_redis)
         try:
             self.owner = await self._lease_stack.enter_async_context(
-                keep_owner_lease(owner_leases(self._owner_redis), self.owner_id),
+                keep_owner_lease(leases, self.owner_id),
             )
             if self.lease_kind is not None:
                 await self._lease_stack.enter_async_context(
@@ -385,6 +384,9 @@ class WorkerBase:
                         self.owner_id, every=timedelta(seconds=OWNER_LEASE_REFRESH_SECONDS),
                     ),
                 )
+            await self._lease_stack.enter_async_context(
+                keep_readiness_recorded(leases, self.owner_id, self._readiness_file),
+            )
         except BaseException:
             await self._owner_redis.aclose()
             await self._lease_stack.aclose()
