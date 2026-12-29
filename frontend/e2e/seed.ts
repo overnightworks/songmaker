@@ -17,9 +17,11 @@ const execFileAsync = promisify(execFile);
 
 const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ARTIFACT_DIR = path.join(E2E_DIR, '.artifacts');
+// A 3 s 440 Hz tone, mono, that Chromium plays. Made with:
+// ffmpeg -y -f lavfi -i "sine=frequency=440:sample_rate=22050:duration=3" -ac 1 -c:a libmp3lame -b:a 32k e2e/fixtures/take.mp3
 export const TAKE_FIXTURE = path.join(E2E_DIR, 'fixtures', 'take.mp3');
 const SEEDED_LIBRARY_FILE = path.join(ARTIFACT_DIR, 'seeded-library.json');
-// The compose recipe this suite always runs under (README, e2e.yml), run from
+// The Compose file of the stack this suite runs against (scripts/e2e_stack.sh), run from
 // the repo root so a caller's own COMPOSE_PROJECT_NAME (or its default, the
 // cwd's name) resolves to the same running stack.
 const REPO_ROOT = path.join(E2E_DIR, '..', '..');
@@ -69,7 +71,7 @@ const NON_ADMIN_ROLE: AccountRole = 'user';
 export type AccountRole = 'admin' | 'user';
 
 // The compose defaults for the throwaway CI database (`docker/docker-compose.test.yml`),
-// which neither the workflow nor the README's local recipe overrides.
+// which scripts/e2e_stack.sh does not override.
 function postgresUser(): string {
 	return process.env.POSTGRES_USER ?? 'songmaker';
 }
@@ -265,8 +267,8 @@ async function runSql(statement: string, variables: Record<string, string>): Pro
  * `RAIL_FILLER_ALBUM_COUNT` individual `POST /api/albums` calls. Those never
  * exercised API semantics of their own (see `scripts/seed_e2e_filler_albums.py`
  * for the full reasoning, issue #344) and their only cost to the server's IP
- * rate limiter was existing. Uses the same `docker compose` recipe the CI
- * workflow and this suite's own README already run under.
+ * rate limiter was existing. Runs under the same `docker compose` project the
+ * suite's stack was started in.
  */
 async function seedFillerAlbums(titlePrefix: string): Promise<void> {
 	try {

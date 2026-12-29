@@ -8,13 +8,7 @@ SvelteKit frontend + FastAPI backend + PostgreSQL + Redis + job workers + GPU AC
 
 The platform serves Songmaker: it runs the web app, both job workers, the ACE-Step GPU worker, PostgreSQL, Redis and the S3 object store (the web's bucket, `SONGMAKER_S3_BUCKET`, is read for a take's audio and covers before the audio volume) from the images the Release workflow pushes. This repository ships no deploy file.
 
-[`docker/docker-compose.test.yml`](docker/docker-compose.test.yml) is the test stack: CI's e2e boot, the GPU and Voices probes and local e2e runs boot it with throwaway secrets. Run every Compose call from the repository root, so the project name, the root `.env` and the relative paths keep resolving there:
-
-```bash
-docker compose --project-directory . -f docker/docker-compose.test.yml up -d --build --wait postgres redis
-```
-
-[frontend/e2e/README.md](frontend/e2e/README.md#running-it-locally) lists the secrets and the boot steps of a local run; the ACE-Step worker runs only in the `gpu` profile.
+[`docker/docker-compose.test.yml`](docker/docker-compose.test.yml) is the test stack: CI's e2e boot, the GPU and Voices probes and local e2e runs boot it with throwaway secrets. CI's e2e job and a local browser run boot and remove it with `scripts/e2e_stack.sh`; [docs/runbooks/e2e-local.md](docs/runbooks/e2e-local.md) runs the browser tests against it. The ACE-Step worker runs only in the `gpu` profile.
 
 ## Operations
 

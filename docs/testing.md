@@ -280,8 +280,7 @@ request budget per shell.
   is a throwaway file (`KEYCLOAK_CLIENT_SECRET_FILE`), as is the gateway key
   (`GATEWAY_KEY_FILE`); web boots without reaching the issuer. The stack's Redis
   refuses anonymous clients, with a throwaway users file and passwords for `app`
-  and `gpu-worker`; the live Redis is open. The spec's numbers live in
-  `frontend/e2e/README.md`.
+  and `gpu-worker`; the live Redis is open.
 - **Sign-in routes run against webauth's fake issuer.** `tests/songmaker_cli/test_auth_api_sign_in.py`
   drives `/auth/start`, `/auth/callback` and `/logout` (webauth's routes) through the real
   relying party; only the token request and the key set come from `webauth.testing.FakeIssuer`,
@@ -296,12 +295,8 @@ request budget per shell.
   No `data-testid`. A row that cannot be found by its accessible name is an
   accessibility defect, not a selector problem.
 - **Locally, never point them at port 8080** — that is the operator's stack.
-  Boot the CI stack on its own project and a free loopback port
-  (`scripts/free_loopback_port.sh`), run `probe-run pnpm test:e2e` against it, then
-  `down -v --remove-orphans --rmi local`; the recipe is in `frontend/e2e/README.md`.
-- Re-running against a warm stack trips the app's IP rate limit (120 requests
-  per window) and the flow reports 429s. That is the guard working, not
-  flakiness — reset the stack or wait out the window.
+  `scripts/e2e_stack.sh run` boots a stack of its own for one command and removes
+  it ([runbook](runbooks/e2e-local.md)).
 - The CI stack allows 200 resource-event stream opens per user. In the
   2026-09-05 CI run, 30 opens succeeded and the 31st returned 429.
 - **`setOffline` does not cut an open event stream.** Chromium's offline
@@ -321,9 +316,6 @@ request budget per shell.
   (`net::ERR_ABORTED` while the network is away); every other flow still fails
   on one.
 
-`frontend/e2e/README.md` has the exact commands, the audio fixture, and the
-budget rule.
-
 ### Voices E2E worker
 
 The Voices browser flow adds `docker/docker-compose.e2e-voices.yml` to the normal CI
@@ -332,15 +324,8 @@ stack. It starts the test-only worker at
 worker is the CI stack's, built from `docker/music-worker.Dockerfile`. The
 Library E2E continues to use only `docker/docker-compose.test.yml`.
 
-Run the script directly, not through `probe-run`. It builds the images, starts the
-isolated stack under its own Compose project name and on a free loopback port and
-waits until it is healthy; only the drive, `e2e/voices.spec.ts`, runs under
-`probe-run`, so a long build does not eat the drive's cap. Its trap tears the stack
-down on every exit:
-
-```bash
-scripts/voices_e2e_probe.sh
-```
+`scripts/e2e_stack.sh run --voices` boots this stack for one command and removes
+it ([runbook](runbooks/e2e-local.md#run)).
 
 The fake worker uses the same internal worker registration, Redis heartbeat,
 GPU-hold, task-SSE, and adapter-result contracts as the ACE-Step worker, and
