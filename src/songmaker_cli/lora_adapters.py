@@ -21,10 +21,12 @@ from pydantic import BaseModel, ValidationError
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_cli.audio_paths import (
+    NotADirectoryComponentError,
     create_file_without_links,
     lora_relative_root,
     lora_root,
     open_directory_without_links,
+    open_regular_file_without_links,
     stored_file_key,
 )
 from songmaker_cli.constants import MODEL_AVAILABLE_MODES, USER_LORA_TRAINING_TMP_DIRNAME
@@ -223,19 +225,25 @@ def read_completed_training_model_mode(
     user_id: str,
     lora_id: str,
 ) -> CompletedLoraTrainingModeRecord | None:
-    path = completed_training_mode_path(audio_dir, user_id, lora_id)
-    if not path.exists():
+    """The record of the adapter a job moves into the voice, or None where there is none.
+
+    A link or a named pipe in its place is refused, never followed or waited on. Below
+    anything but a real directory there is none: music writes no record there.
+    """
+    name = completed_training_mode_path(audio_dir, user_id, lora_id).name
+    relative_path = lora_relative_root(user_id, lora_id) / name
+    try:
+        with open_regular_file_without_links(audio_dir, relative_path.as_posix()) as source:
+            content = source.read()
+    except (FileNotFoundError, NotADirectoryComponentError):
         return None
     try:
-        record = CompletedLoraTrainingModeRecord.model_validate_json(
-            path.read_text(encoding="utf-8"),
-        )
-    except ValidationError as exc:
-        raise ValueError("Completed LoRA training mode record is invalid") from exc
+        record = CompletedLoraTrainingModeRecord.model_validate_json(content)
+    except ValidationError:
+        # The content stays out of the chain: it reaches the log with the traceback.
+        raise ValueError("Completed LoRA training mode record is invalid") from None
     if record.model_mode not in MODEL_AVAILABLE_MODES:
-        raise ValueError(
-            f"Completed LoRA training recorded invalid model mode: {record.model_mode!r}",
-        )
+        raise ValueError("Completed LoRA training recorded an unknown model mode")
     return record
 
 

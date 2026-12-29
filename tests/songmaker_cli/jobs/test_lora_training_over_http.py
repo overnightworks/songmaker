@@ -744,6 +744,52 @@ def test_nothing_is_sent_or_written_through_a_planted_name(
     asyncio.run(proof())
 
 
+def _the_record_is_a_link(record: Path, secret: Path) -> None:
+    record.symlink_to(secret)
+
+
+def _the_record_is_a_named_pipe(record: Path, _secret: Path) -> None:
+    os.mkfifo(record)
+
+
+@pytest.mark.parametrize(
+    "plant",
+    [_the_record_is_a_link, _the_record_is_a_named_pipe],
+    ids=lambda plant: plant.__name__.strip("_").replace("_", "-"),
+)
+def test_a_planted_record_is_refused_unread_until_it_is_gone(
+    on_a_worker, tmp_path, plant: Callable[[Path, Path], None],
+) -> None:
+    secret = tmp_path / "secret"
+    secret.write_bytes(_SECRET)
+
+    async def proof() -> None:
+        async with on_a_worker() as training:
+            record = lora_training.completed_training_mode_path(
+                training.seeded["audio_dir"], training.seeded["user_id"],
+                training.seeded["lora_id"],
+            )
+            plant(record, secret)
+            training.worker.answers["fetch"] = _first(
+                lambda: training.run.cancel_as_the_person(),
+            )
+
+            await training.train()
+
+            assert training.job_status() == JobStatus.CANCELLED
+            assert training.voice().status != LoraStatus.READY
+            assert _SECRET.decode() not in training.caplog.text
+
+            record.unlink()
+            await asyncio.to_thread(
+                reconcile_crashed_loras, training.db, training.seeded["audio_dir"],
+                an_object_store(),
+            )
+            training.assert_the_earlier_voice_is_kept()
+
+    asyncio.run(proof())
+
+
 def test_a_link_left_at_the_records_temporary_name_is_replaced_not_followed(
     on_a_worker, tmp_path,
 ) -> None:
