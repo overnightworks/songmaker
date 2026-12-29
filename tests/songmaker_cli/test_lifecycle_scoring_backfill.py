@@ -335,11 +335,18 @@ def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
 
 
 def _job_on_the_song(
-    factory, status: JobStatus, gen_id: str | None, job_type: JobType = JobType.SCORE,
+    factory,
+    status: JobStatus,
+    gen_id: str | None,
+    job_type: JobType = JobType.SCORE,
+    *,
+    user_id: str | None = None,
+    scorers: tuple[str, ...] | None = None,
 ) -> None:
     with factory() as session:
-        payload = None if gen_id is None else ScorePayload(gen_id=gen_id)
-        create_job(session, job_type, song_id="s1", payload=payload).status = status
+        payload = None if gen_id is None else ScorePayload(gen_id=gen_id, scorers=scorers)
+        job = create_job(session, job_type, user_id=user_id, song_id="s1", payload=payload)
+        job.status = status
         session.commit()
 
 
@@ -357,11 +364,23 @@ def _backfill_once(factory, redis: ScoringRedis) -> set[str]:
         return {job.payload.gen_id for job in queued}
 
 
-@pytest.mark.parametrize("status", sorted(JOB_ACTIVE_STATUSES))
+@pytest.mark.parametrize(
+    ("status", "user_id", "scorers"),
+    [
+        *(
+            pytest.param(status, None, None, id=f"{status}-automatic")
+            for status in sorted(JOB_ACTIVE_STATUSES)
+        ),
+        pytest.param(JobStatus.QUEUED, "u1", ("text_accuracy",), id="a-persons-rescore"),
+    ],
+)
 def test_backfill_spends_nothing_on_a_take_with_an_active_score_job(
-    seeded_generations, status: JobStatus,
+    seeded_generations,
+    status: JobStatus,
+    user_id: str | None,
+    scorers: tuple[str, ...] | None,
 ) -> None:
-    _job_on_the_song(seeded_generations, status, "g1")
+    _job_on_the_song(seeded_generations, status, "g1", user_id=user_id, scorers=scorers)
     redis = ScoringRedis()
     _run(redis.set(_attempt_key("g1"), "1"))
 
