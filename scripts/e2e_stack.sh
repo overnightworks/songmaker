@@ -158,13 +158,17 @@ case "$verb" in
         (($# == 1)) || usage
         print_environment "$1"
         ;;
-    stores | apps | down)
+    stores)
         (($# == 0)) || usage
-        case "$verb" in
-            stores) start_stores ;;
-            apps) start_apps ;;
-            down) remove_stack ;;
-        esac
+        start_stores
+        ;;
+    apps)
+        (($# == 0)) || usage
+        start_apps
+        ;;
+    down)
+        (($# == 0)) || usage
+        remove_stack
         ;;
     run) run "$@" ;;
     *) usage ;;
