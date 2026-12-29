@@ -24,6 +24,8 @@
 # the stack.
 
 set -euo pipefail
+# A failing command inside $(...) ends the run; bash drops errexit there otherwise.
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.."
