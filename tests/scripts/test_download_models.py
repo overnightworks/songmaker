@@ -1,6 +1,7 @@
 """The checkpoint restore script asks the stock Hub client for pinned repositories.
 
-A stub stands in for the client, so no test reaches the Hub.
+A stub stands in for the client, so no test reaches the Hub. Like the client, its download leaves
+the listing of the commit's files behind, unless that listing failed.
 """
 
 from __future__ import annotations
@@ -53,6 +54,10 @@ def restore(tmp_path: Path) -> Restore:
         "#!/bin/sh\n"
         'echo "$*" >> "$CALL_LOG"\n'
         'case "$*" in *"$FAILING"*) [ -z "$FAILING" ] || exit 1 ;; esac\n'
+        # download <repository> --revision <commit> --local-dir <directory> ...
+        'if [ "$1" = download ] && [ "$FAILING" != "tree listing" ]; then\n'
+        '    mkdir -p "$6/.cache/huggingface/trees" && : > "$6/.cache/huggingface/trees/$4.json"\n'
+        "fi\n"
     )
     client.chmod(0o755)
     return Restore(script, tmp_path / "calls", tmp_path / "checkpoints")
@@ -88,6 +93,7 @@ def test_all_six_repositories_are_fetched_at_a_pinned_commit(restore: Restore) -
     [
         pytest.param("models info", id="the hub does not answer for the commit"),
         pytest.param("download", id="a download fails"),
+        pytest.param("tree listing", id="a listing fails but the download succeeds"),
     ],
 )
 def test_a_failed_repository_ends_non_zero(restore: Restore, failing: str) -> None:

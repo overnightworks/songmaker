@@ -34,6 +34,13 @@ for checkpoint in "${checkpoints[@]}"; do
     # The worker writes a model's Python files from its image before every load.
     "$hf" download "$repository" --revision "$commit" --local-dir "$target/$directory" \
         --exclude '*.py'
+    # When listing the repository's files fails, the download alone succeeds too. The client
+    # writes the listing only after it got it.
+    listing="$target/$directory/.cache/huggingface/trees/$commit.json"
+    if [[ ! -f "$listing" ]]; then
+        echo "ERROR: the Hub did not list the files of $repository, so it may be incomplete" >&2
+        exit 1
+    fi
 done
 
 echo "All checkpoints are in $target"
