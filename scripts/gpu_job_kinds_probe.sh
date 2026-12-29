@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Proves on the real GPU that all five job kinds still work: generation,
-# reference, repaint, cover and LoRA training. It starts its own compose
-# project (one acestep worker on the GPU, the web process, the music worker,
-# Postgres and Redis), drives each kind through the API as a throwaway admin,
-# and judges each by its outcome: a completed job, a take row whose mp3 and
-# wav are served with its raw.wav beside them, a LoRA adapter fetched from the
-# worker and released there, as the worker's log says, and adopted (status
-# ready, its storage path holding the adapter's files), and nothing left in the
-# worker's local output root. Before it tears the stack down it saves the GPU
-# worker's log in a new temporary directory and prints where.
+# reference, repaint, cover and LoRA training, and then a generation with the
+# voice just trained. It starts its own compose project (one acestep worker on
+# the GPU, the web process, the music worker, Postgres and Redis), drives each
+# kind through the API as a throwaway admin, and judges each by its outcome: a
+# completed job, a take row whose mp3 and wav are served with its raw.wav beside
+# them, a LoRA adapter fetched from the worker and released there, as the
+# worker's log says, and adopted (status ready, its storage path holding the
+# adapter's files), and nothing left in the worker's local output root. A take
+# that reads a file (a reference, a repaint, a cover, the voice's adapter) also
+# needs an input upload in the worker's log between its submit and its end, and
+# the audio volume keeps no scratch directory for them. Before it tears the
+# stack down it saves the GPU worker's log in a new temporary directory and
+# prints where.
 #
 # Usage, run directly, not through probe-run:
 #   scripts/gpu_job_kinds_probe.sh <deploy checkout>/vendor/acestep/checkpoints
@@ -31,8 +35,8 @@
 # `.env`: every compose call reads an empty environment file instead of the
 # checkout's `.env`, and every secret below is a throwaway.
 #
-# The exit code is the proof's: 0 only when all five kinds held and the
-# teardown left nothing behind.
+# The exit code is the proof's: 0 only when all five kinds and the voice held and
+# the teardown left nothing behind.
 
 set -euo pipefail
 
@@ -205,6 +209,27 @@ generate_kind() { # generate_kind LABEL PATH JSON SONG_ID
     prove_take "$label" "$(newest_take "$song")"
 }
 
+now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
+
+# The worker's request lines carry the route's template and no task id or digest.
+worker_requests() { # worker_requests SINCE ROUTE -> "METHOD STATUS" of each request to ROUTE since SINCE
+    local since="$1" route="$2"
+    compose logs --no-log-prefix --since "$since" "$WORKER_SERVICE" |
+        jq -Rr --arg route "$route" 'fromjson? | objects
+            | select(.event == "request.ended" and .route == $route)
+            | "\(.method) \(.status)"'
+}
+
+generate_from_inputs() { # generate_from_inputs LABEL PATH JSON SONG_ID: a take that reads a file
+    local label="$1" since requests
+    since="$(now)"
+    generate_kind "$@"
+    requests="$(worker_requests "$since" '/inputs/{sha256}')"
+    grep -qxF "PUT 204" <<<"$requests" \
+        || fail "$label: the worker's log shows no input upload"
+    echo "PROOF $label: its input was uploaded to the worker"
+}
+
 # The migrate service runs before the apps, as in e2e.yml: the stores first, then the apps.
 compose --profile gpu up -d --wait postgres redis
 compose --profile gpu up -d --build --wait \
@@ -243,7 +268,7 @@ drive() {
     api GET "/audio/$(jq -r .wav_path <<<"$source_take")" -o "$WORK_DIR/reference.wav"
     reference="$(api POST /api/references -F "file=@$WORK_DIR/reference.wav;filename=reference.wav" | jq -r .id)"
     api_json PUT "/api/songs/$song" "$(jq -nc --arg id "$reference" '{reference_recording_id: $id}')" > /dev/null
-    generate_kind reference "/api/songs/$song/generate" "$generate_body" "$song"
+    generate_from_inputs reference "/api/songs/$song/generate" "$generate_body" "$song"
     [[ "$(newest_take "$song" | jq -r '.reference.id // empty')" == "$reference" ]] \
         || fail "reference: the new take does not link the uploaded reference"
     echo "PROOF reference: the new take links reference $reference"
@@ -251,12 +276,12 @@ drive() {
     # 3. Repaint the middle of the first take
     repaint_body="$(jq -nc --arg src "$source_id" --arg model "$model" '{
         src_generation_id: $src, repainting_start: 0.3, repainting_end: 0.6, count: 1, model: $model}')"
-    generate_kind repaint "/api/generations/$source_id/repaint" "$repaint_body" "$song"
+    generate_from_inputs repaint "/api/generations/$source_id/repaint" "$repaint_body" "$song"
 
     # 4. Cover of the first take
     cover_body="$(jq -nc --arg src "$source_id" --arg model "$model" '{
         src_generation_id: $src, count: 1, model: $model}')"
-    generate_kind cover "/api/generations/$source_id/cover" "$cover_body" "$song"
+    generate_from_inputs cover "/api/generations/$source_id/cover" "$cover_body" "$song"
 
     # 5. LoRA training on three of the takes, then the adopted adapter
     voice="$(api_json POST /api/loras '{"name":"gpu-probe voice"}' | jq -r .id)"
@@ -265,7 +290,7 @@ drive() {
             "$(jq -nc --arg id "$take_id" '{generation_id: $id}')" > /dev/null
     done
     # Every take is done: from here the worker answers for the training alone.
-    submitted_after="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
+    submitted_after="$(now)"
     api_json POST "/api/loras/$voice/train" "$(jq -nc --arg model "$model" '{model: $model}')" > /dev/null
     lora_deadline=$((SECONDS + LORA_TIMEOUT_SECONDS))
     while ((SECONDS < lora_deadline)); do
@@ -282,16 +307,24 @@ drive() {
     compose exec -T songmaker-web sh -c 'test -n "$(ls -A "$1")"' _ "/app/data/audio/$storage" \
         || fail "lora: no adapter files under $storage"
     echo "PROOF lora: voice $voice ready with its adapter adopted ($storage)"
-    # The worker's request lines carry the route's template and no task id.
-    result_requests="$(compose logs --no-log-prefix --since "$submitted_after" "$WORKER_SERVICE" |
-        jq -Rr 'fromjson? | objects
-            | select(.event == "request.ended" and .route == "/tasks/{task_id}/result")
-            | "\(.method) \(.status)"')"
+    result_requests="$(worker_requests "$submitted_after" '/tasks/{task_id}/result')"
     for request in "GET 200" "DELETE 204"; do
         grep -qxF "$request" <<<"$result_requests" \
             || fail "lora: the worker's log shows no $request of the training's result"
     done
     echo "PROOF lora: the adapter was fetched from the worker and released there"
+
+    # 6. A take with the voice just trained, on a song without a reference: the adapter
+    # is the only file it reads, so an upload here is the adapter's.
+    voiced_song="$(api_json POST /api/songs "$(jq -c --arg voice "$voice" \
+        '.title = "gpu-probe voiced song" | .generation_params = {user_lora_id: $voice}' \
+        <<<"$song_body")" | jq -r .id)"
+    generate_from_inputs voice "/api/songs/$voiced_song/generate" "$generate_body" "$voiced_song"
+
+    echo "--- no input scratch on the shared volume ---"
+    compose exec -T songmaker-web sh -c 'test -d /app/data/audio && ! test -e /app/data/audio/.tmp' \
+        || fail "inputs: the shared audio volume holds .tmp or cannot be read"
+    echo "PROOF inputs: no .tmp under the shared audio volume"
 
     echo "--- nothing on the shared volume from the worker ---"
     # A missing audio volume or a failed listing fails here instead of reading as no take.
@@ -305,11 +338,12 @@ drive() {
         'set -eu; test -d "$AUDIO_OUTPUT_DIR"; listing=$(ls -A "$AUDIO_OUTPUT_DIR"); test -z "$listing"' \
         || fail "generation: the worker's local output root is not readable as empty"
     echo "PROOF output: the worker's local output root is empty"
-    echo "PROOF all five job kinds held"
+    echo "PROOF all five job kinds and the trained voice held"
 }
 
 export API_BASE WORK_DIR PROJECT WORKER_SERVICE TAKE_SECONDS JOB_TIMEOUT_SECONDS LORA_TIMEOUT_SECONDS
-export -f compose api api_json fail wait_for_job newest_take audio_file_exists prove_take generate_kind drive
+export -f compose api api_json fail wait_for_job newest_take audio_file_exists prove_take generate_kind \
+    now worker_requests generate_from_inputs drive
 probe-run -k 30 1700 bash -c 'set -euo pipefail; drive' &
 drive_pid=$!
 wait "$drive_pid"
