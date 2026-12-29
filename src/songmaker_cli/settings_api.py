@@ -84,8 +84,9 @@ _GET_GENERATION_BUILTINS_DESCRIPTION = (
 )
 
 
-# A bare mode-keyed map, not a response model: a model sends every unset knob as
-# null, and the page spreads saved defaults over the builtins.
+# The generation settings routes answer bare mode-keyed maps, not response models:
+# a model sends every unset knob as null, and the page spreads saved defaults over
+# the builtins.
 @router.get(
     "/settings/generation-builtins",
     description=_GET_GENERATION_BUILTINS_DESCRIPTION,
