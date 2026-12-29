@@ -43,7 +43,11 @@ describe('buildTakeRecipe', () => {
 						{ id: 'guidance_scale', label: words['paramField.guidanceScale'], value: '7.5' },
 						{ id: 'infer_method', label: words['paramField.inferMethod'], value: 'sde' },
 						{ id: 'sampler_mode', label: words['paramField.sampler'], value: 'heun' },
-						{ id: 'use_adg', label: words['paramField.adaptiveDualGuidance'], value: words['takeRecipe.on'] },
+						{
+							id: 'use_adg',
+							label: words['paramField.adaptiveDualGuidance'],
+							value: words['takeRecipe.on']
+						},
 						{ id: 'lm_temperature', label: words['paramField.temperature'], value: '0.85' },
 						{ id: 'thinking', label: words['paramField.thinking'], value: words['takeRecipe.on'] },
 						{ id: 'lm_negative_prompt', label: words['paramField.negativePrompt'], value: 'noise' }
@@ -64,7 +68,9 @@ describe('buildTakeRecipe', () => {
 				},
 				{
 					label: words['takeRecipe.groupOther'],
-					entries: [{ id: 'other.cover_noise_strength', label: 'Cover Noise Strength', value: '0.4' }]
+					entries: [
+						{ id: 'other.cover_noise_strength', label: 'Cover Noise Strength', value: '0.4' }
+					]
 				}
 			]
 		},
@@ -131,7 +137,9 @@ describe('buildTakeRecipe reading the shared param registry', () => {
 		expect(groups).toEqual([
 			{
 				label: words['takeRecipe.groupModel'],
-				entries: [{ id: 'chroma_alignment', label: words['paramField.latentRescale'], value: '4.2' }]
+				entries: [
+					{ id: 'chroma_alignment', label: words['paramField.latentRescale'], value: '4.2' }
+				]
 			}
 		]);
 
@@ -152,7 +160,13 @@ describe('buildTakeRecipe reading the shared param registry', () => {
 		expect(groups).toEqual([
 			{
 				label: words['takeRecipe.groupOther'],
-				entries: [{ id: 'other.repaint_wav_crossfade_sec', label: 'Repaint Wav Crossfade Sec', value: '0.25' }]
+				entries: [
+					{
+						id: 'other.repaint_wav_crossfade_sec',
+						label: 'Repaint Wav Crossfade Sec',
+						value: '0.25'
+					}
+				]
 			}
 		]);
 	});

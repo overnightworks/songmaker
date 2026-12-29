@@ -97,6 +97,12 @@
 		border-radius: var(--card-radius);
 		background: var(--surface);
 	}
+	/* The sheet is the card's frame there. */
+	:global(.bottom-sheet) .recipe-card {
+		padding: 0;
+		border: none;
+		background: none;
+	}
 	.card-header {
 		display: flex;
 		align-items: center;

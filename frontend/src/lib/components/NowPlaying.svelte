@@ -58,8 +58,10 @@
 	import NowPlayingFrame from './NowPlayingFrame.svelte';
 	import NowPlayingJudging from './NowPlayingJudging.svelte';
 	import NowPlayingQueue from './NowPlayingQueue.svelte';
+	import NowPlayingRecipeStrip from './NowPlayingRecipeStrip.svelte';
 	import NowPlayingScores from './NowPlayingScores.svelte';
 	import NowPlayingTake from './NowPlayingTake.svelte';
+	import TakeRecipeCard from './TakeRecipeCard.svelte';
 	import TakeMenu from './editor/TakeMenu.svelte';
 
 	// The app's Now Playing surface owns its own transport and navigation
@@ -300,12 +302,13 @@
 	</div>
 {/snippet}
 
-{#snippet takeMenu()}
+{#snippet takeMenu(onrecipe: () => void)}
 	{#if playingGeneration && song}
 		{@const take = playingGeneration}
 		{@const owner = song}
 		<TakeMenu
 			gen={take}
+			{onrecipe}
 			onopenversion={(versionId) => openVersion(take, owner, versionId)}
 			ongotosong={goToSong}
 			onrepaint={() => useOnSong(take, owner, 'repaint')}
@@ -354,6 +357,23 @@
 	{/if}
 {/snippet}
 
+{#snippet recipeCard(onclose: () => void)}
+	{#if playingGeneration && song}
+		<TakeRecipeCard generation={playingGeneration} {song} {onclose} />
+	{/if}
+{/snippet}
+
+{#snippet recipeStrip(unfolded: boolean, onallsettings: () => void)}
+	{#if playingGeneration && song}
+		<NowPlayingRecipeStrip
+			generation={playingGeneration}
+			{song}
+			expanded={unfolded}
+			{onallsettings}
+		/>
+	{/if}
+{/snippet}
+
 {#snippet judging()}
 	{#if playingGeneration && song}
 		<NowPlayingJudging generation={playingGeneration} {song} />
@@ -396,6 +416,8 @@
 	{scores}
 	{subtitle}
 	{takeMenu}
+	recipe={playingGeneration && song ? recipeCard : undefined}
+	{recipeStrip}
 />
 
 <style>

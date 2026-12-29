@@ -66,6 +66,11 @@
 	let popover: MenuPopover | undefined = $state();
 	let adding = $state(false);
 
+	// For a caller that closes what a row of this menu opened.
+	export function focusTrigger(): void {
+		popover?.focusTrigger();
+	}
+
 	function addToAndClose(playlistId: string): void {
 		popover?.close();
 		onaddto(playlistId);

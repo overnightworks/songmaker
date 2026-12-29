@@ -46,6 +46,12 @@
 
 	// Part of the page, not a layer: each row keeps its own recipe open.
 	let recipeOpen = $state(false);
+	let menu: TakeMenu | undefined = $state();
+
+	function closeRecipe(): void {
+		recipeOpen = false;
+		menu?.focusTrigger();
+	}
 
 	const buffering = $derived(
 		audioPlayer.status === 'loading' || audioPlayer.status === 'buffering'
@@ -357,6 +363,7 @@
 		{/if}
 		{#if !$selectionMode}
 			<TakeMenu
+				bind:this={menu}
 				{gen}
 				onrecipe={() => (recipeOpen = !recipeOpen)}
 				onopenversion={(versionId) => void actions.clickVersion(versionId)}
@@ -376,7 +383,7 @@
 </div>
 
 {#if recipeOpen}
-	<TakeRecipeCard generation={gen} {song} onclose={() => (recipeOpen = false)} />
+	<TakeRecipeCard generation={gen} {song} onclose={closeRecipe} />
 {/if}
 
 <style>
