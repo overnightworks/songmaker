@@ -734,6 +734,7 @@ def test_nothing_is_sent_or_written_through_a_planted_name(
             assert _everything_below(outside) == {"secret": _SECRET}
             said = message_text(SOURCE_LANGUAGE, training.voice().error_message)
             assert str(tmp_path) not in said
+            assert str(tmp_path) not in training.caplog.text
             await training.assert_the_card_is_free()
 
             undo()
