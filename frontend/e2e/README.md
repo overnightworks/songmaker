@@ -83,7 +83,7 @@ compact shell differs:
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rail          | Desktop rail collapse persists; phone tabs replace the rail and ignore its collapse preference                                                                   |
 | Song editor   | Opens on **Edit**; the **Takes** tab lists every take with its own play control, a running generation's progress and a failed one's cause (`song-phone.spec.ts`) |
-| Now Playing   | Stacks, so the judging panel is a sheet — and Escape closes sheet, then overlay                                                                                  |
+| Now Playing   | Stacks, so the Queue is a sheet that only its row opens; with it shut, one Escape leaves Now Playing                                                             |
 | Transport     | One 64px row, with a play control at least the frequent-hitbox size                                                                                              |
 | Album header  | Still a readable title over its song count when the shell narrows to 320                                                                                         |
 

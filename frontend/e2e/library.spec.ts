@@ -121,7 +121,6 @@ function wallOrderChoice(surface: Locator, group: string) {
 			.getByRole('button', { name: words[LIBRARY_WALL_ORDER_KEYS[order]], exact: true });
 }
 
-/** Compact Now Playing stacks, so the judging panel arrives as its own sheet. */
 function playlistsHeading(page: Page, count: number): Locator {
 	return workspace(page).getByRole('heading', {
 		name: words['libraryWall.heading']({ page: words['places.playlists'], count }),

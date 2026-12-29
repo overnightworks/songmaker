@@ -44,7 +44,7 @@ interface ScoreMetric {
 }
 
 // The one table both take surfaces read: the row's score pill takes the first
-// metric a take carries and the This-take panel lists every one of them, each
+// metric a take carries and NowPlayingScores lists every one of them, each
 // surface naming it under its own catalog key. Ordered by how much it tells
 // the listener — their own verdict first, then the automatic scores. BPM is
 // not here: it names the tempo that was detected, not how good the take is,
