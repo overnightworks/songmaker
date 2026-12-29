@@ -23,6 +23,7 @@ from support.wrapper_deps import (
     INTERNAL_TOKEN_HEADER,
     RefusingRedis,
     acestep_lease,
+    failed_heartbeat_parts,
     gpu_hold_generation,
     make_deps,
     reserved_gpu_hold,
@@ -1545,8 +1546,8 @@ class _FaultingLapseClaimRedis(RefusingRedis):
     """A settled worker's Redis whose client faults, with no Redis error, on a claim of lapses."""
 
     async def evalsha(self, sha: str, numkeys: int, *keys_and_args: object):
-        claimed = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY).claimed
-        if claimed in keys_and_args[:numkeys]:
+        lapses = lapse_keys(GPU_HOLD_KEY_PREFIX, ACESTEP_LEASE_FAMILY)
+        if keys_and_args[:numkeys] == (lapses.due, lapses.claimed, lapses.claim):
             raise RuntimeError("the client failed on the lapse queue")
         return await super().evalsha(sha, numkeys, *keys_and_args)
 
@@ -1571,6 +1572,7 @@ def test_lifespan_logs_the_end_of_lapse_serving_and_goes_on_and_shuts_down(
 
     assert run(go()) == 0
     assert not deps.cache.snapshot().loaded
+    assert failed_heartbeat_parts(caplog.records) == []
 
 
 @pytest.mark.parametrize("refusing", [False, True], ids=["clean", "redis-refusing"])
