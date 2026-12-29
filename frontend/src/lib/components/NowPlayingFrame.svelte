@@ -20,9 +20,10 @@
 	import { formatTime } from '#lib/utils/format.ts';
 	import { pageText } from '#lib/utils/page-words.ts';
 	import { historyLayerState } from '#lib/stores/layers.ts';
-	import { focusFirstIn, handleFocusTrapKeydown } from '#lib/utils/focus-trap.ts';
+	import { handleFocusTrapKeydown } from '#lib/utils/focus-trap.ts';
 	import { subscribeCompactLayout } from '#lib/utils/compact-layout.ts';
 	import AiNotice from './AiNotice.svelte';
+	import BottomSheet from './BottomSheet.svelte';
 	import Icon from './Icon.svelte';
 	import TransportButtonIcon from './TransportButtonIcon.svelte';
 	import NowPlayingLyrics from './NowPlayingLyrics.svelte';
@@ -191,11 +192,6 @@
 		if (trap) handleFocusTrapKeydown(trap, event);
 	}
 
-	async function openMobilePanel(): Promise<void> {
-		$sheetOpen = true;
-		await tick();
-		if (mobileSheet) focusFirstIn(mobileSheet);
-	}
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -433,7 +429,7 @@
 				<button
 					type="button"
 					class="mobile-panel-trigger"
-					onclick={openMobilePanel}
+					onclick={() => ($sheetOpen = true)}
 					aria-haspopup="dialog"
 					aria-expanded={$sheetOpen}
 				>
@@ -448,23 +444,14 @@
 					</span>
 				</button>
 				{#if $sheetOpen}
-					<button
-						type="button"
-						class="mobile-sheet-backdrop"
-						tabindex="-1"
-						aria-label={pageText('nowPlaying.closeSheet', { sheet: sheetLabel })}
-						onclick={() => ($sheetOpen = false)}
-					></button>
-					<div
-						bind:this={mobileSheet}
-						class="mobile-sheet"
-						role="dialog"
-						aria-modal="true"
-						aria-label={sheetLabel}
-						tabindex="-1"
+					<BottomSheet
+						label={sheetLabel}
+						closeLabel={pageText('nowPlaying.closeSheet', { sheet: sheetLabel })}
+						onclose={() => ($sheetOpen = false)}
+						bind:element={mobileSheet}
 					>
 						{@render rightPanel()}
-					</div>
+					</BottomSheet>
 				{/if}
 			{/if}
 		{/if}
@@ -738,31 +725,6 @@
 		letter-spacing: 0.5px;
 		color: var(--text);
 	}
-	.mobile-sheet-backdrop {
-		position: fixed;
-		z-index: 1;
-		inset: 0 0 var(--player-height);
-		width: 100%;
-		border: 0;
-		background: color-mix(in srgb, #000 42%, transparent);
-		cursor: default;
-	}
-	.mobile-sheet {
-		position: fixed;
-		z-index: 3;
-		left: 0;
-		right: 0;
-		bottom: var(--player-height);
-		max-height: min(70vh, 32rem);
-		padding: 0.9rem 1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
-		background: var(--header-bg);
-		border-top: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		gap: 0.7rem;
-		min-height: 0;
-	}
-
 	.now-playing.docked {
 		position: relative;
 		inset: auto;

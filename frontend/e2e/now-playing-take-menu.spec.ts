@@ -57,7 +57,7 @@ async function openNowPlaying(
 	await page.goto(`/album/${albumId}`);
 	await playOpenAlbum(page);
 	await openNowPlayingFromBar(page, shell, songTitle);
-	const sheetBackdrop = page.locator('.mobile-sheet-backdrop');
+	const sheetBackdrop = page.locator('.bottom-sheet-backdrop');
 	// A song of several takes can open the phone's sheet over the title row.
 	if (await sheetBackdrop.isVisible()) await sheetBackdrop.click();
 	return page.locator('.now-playing');
