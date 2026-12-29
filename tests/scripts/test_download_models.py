@@ -24,7 +24,10 @@ MAIN_REPOSITORY = "ACE-Music/Ace-Step1.5"
 
 @dataclass(frozen=True)
 class Restore:
-    """A copy of the script in a tree of its own, whose Hub client only records its calls."""
+    """A copy of the script in a tree of its own, with a stand-in for the Hub client.
+
+    The stand-in records its calls and leaves on disk what the client would leave.
+    """
 
     script: Path
     call_log: Path
