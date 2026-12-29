@@ -21,6 +21,7 @@ import {
 	seedTakeStripSong
 } from './seed';
 import { words } from '../src/lib/words/en';
+import { NOW_PLAYING_STACKED_MAX_PX } from '../src/lib/constants/now-playing';
 
 const HEADING = words['takeRecipe.heading']({ version: '1', take: '1' });
 
@@ -104,8 +105,10 @@ async function expectHeaderStaysInView(recipe: Locator): Promise<void> {
 	await expect(recipe.getByRole('button', { name: words['takeRecipe.close'] })).toBeInViewport({
 		ratio: 1
 	});
-	// No row shows above the header.
-	expect((await boxOf(recipe.locator('header'))).y).toBeCloseTo((await boxOf(recipe)).y, 0);
+	// No row shows between the card's top border and the header.
+	const borderTop = await recipe.evaluate((el) => el.clientTop);
+	const headerTop = (await boxOf(recipe.locator('header'))).y;
+	expect(headerTop).toBeCloseTo((await boxOf(recipe)).y + borderTop, 0);
 }
 
 async function openNowPlaying(page: Page, shell: Shell): Promise<Locator> {
@@ -201,6 +204,9 @@ test(
 		const stripBox = await boxOf(strip);
 		expect((await boxOf(recipe)).y).toBeGreaterThanOrEqual(stripBox.y + stripBox.height);
 		await expect(recipe).toBeInViewport();
+		// Narrow and low enough that the card has to scroll below the strip.
+		await page.setViewportSize({ width: NOW_PLAYING_STACKED_MAX_PX + 1, height: 600 });
+		await expectHeaderStaysInView(recipe);
 
 		await recipe.getByRole('button', { name: words['takeRecipe.close'] }).click();
 		await expect(recipe).toHaveCount(0);
