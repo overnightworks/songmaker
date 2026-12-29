@@ -1,0 +1,106 @@
+"""The checkpoint restore script asks the stock Hub client for pinned repositories.
+
+A stub stands in for the client, so no test reaches the Hub.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from support.repository_root import REPOSITORY_ROOT
+
+SCRIPT = REPOSITORY_ROOT / "scripts" / "download_models.sh"
+MAIN_REPOSITORY = "ACE-Music/Ace-Step1.5"
+
+
+@dataclass(frozen=True)
+class Restore:
+    """A copy of the script in a tree of its own, whose Hub client only records its calls."""
+
+    script: Path
+    call_log: Path
+    target: Path
+
+    def run(self, *arguments: str, failing: str = "") -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(self.script), *arguments],
+            env={**os.environ, "CALL_LOG": str(self.call_log), "FAILING": failing},
+            capture_output=True,
+            text=True,
+        )
+
+    def calls(self, command: str) -> list[list[str]]:
+        if not self.call_log.exists():
+            return []
+        lines = self.call_log.read_text().splitlines()
+        return [line.split()[len(command.split()) :] for line in lines if line.startswith(command)]
+
+
+@pytest.fixture
+def restore(tmp_path: Path) -> Restore:
+    script = tmp_path / "scripts" / SCRIPT.name
+    script.parent.mkdir()
+    shutil.copy(SCRIPT, script)
+    client = tmp_path / ".venv" / "bin" / "hf"
+    client.parent.mkdir(parents=True)
+    client.write_text(
+        "#!/bin/sh\n"
+        'echo "$*" >> "$CALL_LOG"\n'
+        'case "$*" in *"$FAILING"*) [ -z "$FAILING" ] || exit 1 ;; esac\n'
+    )
+    client.chmod(0o755)
+    return Restore(script, tmp_path / "calls", tmp_path / "checkpoints")
+
+
+def _option(call: list[str], name: str) -> str:
+    return call[call.index(name) + 1]
+
+
+def test_without_a_directory_the_script_says_how_it_is_called(restore: Restore) -> None:
+    completed = restore.run()
+
+    assert completed.returncode != 0
+    assert "usage:" in completed.stderr
+    assert restore.calls("download") == []
+
+
+def test_all_six_repositories_are_fetched_at_a_pinned_commit(restore: Restore) -> None:
+    completed = restore.run(str(restore.target))
+
+    assert completed.returncode == 0, completed.stderr
+    downloads = restore.calls("download")
+    assert len({call[0] for call in downloads}) == len(downloads) == 6
+    for call in downloads:
+        assert re.fullmatch("[0-9a-f]{40}", _option(call, "--revision"))
+        directory = "" if call[0] == MAIN_REPOSITORY else call[0].split("/")[1]
+        assert Path(_option(call, "--local-dir")).resolve() == restore.target / directory
+        assert _option(call, "--exclude") == "*.py"
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [
+        pytest.param("models info", id="the hub does not answer for the commit"),
+        pytest.param("download", id="a download fails"),
+    ],
+)
+def test_a_failed_repository_ends_non_zero(restore: Restore, failing: str) -> None:
+    completed = restore.run(str(restore.target), failing=failing)
+
+    assert completed.returncode != 0
+
+
+def test_every_repository_is_looked_up_on_the_hub_at_the_commit_it_is_fetched_at(
+    restore: Restore,
+) -> None:
+    restore.run(str(restore.target))
+
+    looked_up = [(call[0], _option(call, "--revision")) for call in restore.calls("models info")]
+    fetched = [(call[0], _option(call, "--revision")) for call in restore.calls("download")]
+    assert looked_up == fetched

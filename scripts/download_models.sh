@@ -1,40 +1,39 @@
 #!/usr/bin/env bash
-# Downloads the model checkpoints ACE-Step needs into vendor/acestep/checkpoints.
+# Restores the ACE-Step checkpoints a worker reads into its checkpoint directory, each repository
+# at a pinned commit. The Hub client keeps a file whose record names that commit and fetches the
+# rest, so running it again completes an interrupted download.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-CHECKPOINTS_DIR="$PROJECT_ROOT/vendor/acestep/checkpoints"
-VENV_PYTHON="$PROJECT_ROOT/.venv/bin/python3"
-ENV_FILE="$PROJECT_ROOT/.env"
-
-if [[ -f "$ENV_FILE" ]]; then
-    HF_TOKEN=$(grep -E '^HF_TOKEN=' "$ENV_FILE" | cut -d= -f2-)
-    export HF_TOKEN
+if [[ $# -ne 1 || -z "$1" ]]; then
+    echo "usage: $0 <checkpoint directory>" >&2
+    exit 2
 fi
+target=$1
 
-if [[ ! -x "$VENV_PYTHON" ]]; then
-    echo "ERROR: Python venv not found at $VENV_PYTHON — run 'uv sync' first" >&2
+hf="$(cd "$(dirname "$0")/.." && pwd)/.venv/bin/hf"
+if [[ ! -x "$hf" ]]; then
+    echo "ERROR: $hf not found: run 'uv sync --frozen --inexact --extra acestep-worker' first" >&2
     exit 1
 fi
 
-MODELS=(
-    "ACE-Step/acestep-v15-sft"
-    "ACE-Step/acestep-v15-turbo"
-    "ACE-Step/acestep-v15-xl-sft"
-    "ACE-Step/acestep-v15-xl-turbo"
-    "ACE-Step/acestep-v15-xl-base"
+# repository, commit, directory below the target
+checkpoints=(
+    "ACE-Music/Ace-Step1.5         19671f406d603126926c1b7e2adc169acbcade22 ."
+    "ACE-Music/acestep-5Hz-lm-4B   0a3ec94b557aea7d508da38b31cfe7341f6ff737 acestep-5Hz-lm-4B"
+    "ACE-Music/acestep-v15-sft     c410d249e71ea9385a7b586865e65b1473e1098d acestep-v15-sft"
+    "ACE-Music/acestep-v15-xl-base 220c1166efbdd9583eafcb12eb160594bbfcb241 acestep-v15-xl-base"
+    "ACE-Music/acestep-v15-xl-sft  d06de46b4622f781cf07f4a013a67d591ca52819 acestep-v15-xl-sft"
+    "ACE-Music/acestep-v15-xl-turbo d4a0b288b83ebb7e25a8c0b32c573c22e134e8ee acestep-v15-xl-turbo"
 )
 
-for model in "${MODELS[@]}"; do
-    local_name="${model#ACE-Step/}"
-    dest="$CHECKPOINTS_DIR/$local_name"
-    if [[ -d "$dest" && -n "$(ls "$dest"/*.safetensors 2>/dev/null)" ]]; then
-        echo "SKIP $local_name (already downloaded)"
-        continue
-    fi
-    echo "Downloading $model -> $dest"
-    "$VENV_PYTHON" -c "from huggingface_hub import snapshot_download; snapshot_download('$model', local_dir='$dest')"
+for checkpoint in "${checkpoints[@]}"; do
+    read -r repository commit directory <<<"$checkpoint"
+    # Without an answer from the Hub, the download alone succeeds with whatever the directory
+    # already holds.
+    "$hf" models info "$repository" --revision "$commit" >/dev/null
+    # The worker writes a model's Python files from its image before every load.
+    "$hf" download "$repository" --revision "$commit" --local-dir "$target/$directory" \
+        --exclude '*.py'
 done
 
-echo "All models downloaded to $CHECKPOINTS_DIR"
+echo "All checkpoints are in $target"
