@@ -123,8 +123,10 @@ def test_read_source_wav_rejects_corrupt_file_naming_the_source(tmp_path: Path) 
     source_path = tmp_path / "source.wav"
     source_path.write_bytes(b"not a wav file at all, just garbage bytes")
 
+    source = BytesIO(source_path.read_bytes())
+
     with pytest.raises(GenerationError, match="source WAV"):
-        read_source_wav(BytesIO(source_path.read_bytes()))
+        read_source_wav(source)
 
 
 def test_splice_repaint_crossfades_each_channel(
