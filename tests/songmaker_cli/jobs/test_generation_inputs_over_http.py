@@ -8,10 +8,8 @@ copies.
 from __future__ import annotations
 
 import asyncio
-import io
 import os
 import struct
-import wave
 from collections import Counter
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
@@ -90,26 +88,20 @@ _REFUSALS = {
 }
 
 
-def _wav(level: int) -> bytes:
-    """One second of a constant signal."""
-    output = io.BytesIO()
-    with wave.open(output, "wb") as sink:
-        sink.setnchannels(1)
-        sink.setsampwidth(2)
-        sink.setframerate(_SAMPLE_RATE)
-        sink.writeframes(struct.pack(f"<{_SAMPLE_RATE}h", *[level] * _SAMPLE_RATE))
-    return output.getvalue()
+def _one_second_of(level: int) -> bytes:
+    """The samples of a constant signal."""
+    return struct.pack(f"<{_SAMPLE_RATE}h", *[level] * _SAMPLE_RATE)
 
 
 @pytest.fixture
-def library(pg_factory, tmp_path: Path) -> dict:
+def library(pg_factory, tmp_path: Path, make_wav_bytes) -> dict:
     """A person's song with a take, a reference and a voice, in music's own audio directory."""
     audio_dir = tmp_path / "music" / "audio"
     files = {
-        _SOURCE: _wav(_SOURCE_LEVEL),
-        _RAW: _wav(_RAW_LEVEL),
+        _SOURCE: make_wav_bytes(_one_second_of(_SOURCE_LEVEL), sample_rate=_SAMPLE_RATE),
+        _RAW: make_wav_bytes(_one_second_of(_RAW_LEVEL), sample_rate=_SAMPLE_RATE),
         "u1/takes/g0.mp3": b"mp3",
-        _REFERENCE: _wav(500),
+        _REFERENCE: make_wav_bytes(_one_second_of(500), sample_rate=_SAMPLE_RATE),
         _INPUT_FILES["adapter"]: b"the voice adapter",
     }
     for relative, content in files.items():
@@ -443,12 +435,14 @@ def test_an_input_that_is_no_plain_file_is_never_read_and_fails_the_job(
     ],
 )
 def test_an_input_that_turns_into_a_link_during_the_job_fails_its_take(
-    studio, tmp_path, replaced: str, at_step: str,
+    studio, tmp_path, make_wav_bytes, replaced: str, at_step: str,
 ) -> None:
     async def proof() -> None:
         async with studio() as opened:
             secret = tmp_path / "secret.wav"
-            secret.write_bytes(_wav(7_000))
+            secret.write_bytes(
+                make_wav_bytes(_one_second_of(7_000), sample_rate=_SAMPLE_RATE),
+            )
 
             async def replace_with_a_link() -> None:
                 path = opened.audio_dir / _INPUT_FILES[replaced]
@@ -584,10 +578,12 @@ def test_a_missing_input_fails_the_job_before_a_model_is_loaded(
     asyncio.run(proof())
 
 
-def test_a_source_outside_the_audio_root_fails_the_job(studio) -> None:
+def test_a_source_outside_the_audio_root_fails_the_job(studio, make_wav_bytes) -> None:
     async def proof() -> None:
         async with studio() as opened:
-            (opened.audio_dir.parent / "outside.wav").write_bytes(_wav(7_000))
+            (opened.audio_dir.parent / "outside.wav").write_bytes(
+                make_wav_bytes(_one_second_of(7_000), sample_rate=_SAMPLE_RATE),
+            )
             with opened.db() as session:
                 session.get(Generation, "g0").wav_path = "../outside.wav"
                 session.commit()
