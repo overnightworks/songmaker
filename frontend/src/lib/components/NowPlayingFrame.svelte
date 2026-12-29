@@ -733,6 +733,20 @@
 	.np-queue-col {
 		overflow-y: auto;
 	}
+	/* The full surface's one row is the height of the window: a column taller
+	   than it scrolls by itself, and centring never hides its top. */
+	.now-playing:not(.docked, .page) .np-body {
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.now-playing:not(.docked, .page) .np-body > section {
+		min-height: 0;
+		overflow-y: auto;
+		justify-content: safe center;
+	}
+	/* The take column scrolls rather than squeezing its cover out of square. */
+	.now-playing:not(.docked, .page) .np-cover-col > :global(*) {
+		flex-shrink: 0;
+	}
 	/* The unfolded card scrolls inside itself; the words give up the height. */
 	.np-recipe {
 		flex: 0 1 auto;
