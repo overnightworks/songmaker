@@ -203,6 +203,23 @@ describe('Now Playing take menu Recipe', () => {
 		expect(document.activeElement).toBe(beside);
 	});
 
+	it('wraps Tab from the last control of the docked sheet back to its first', async () => {
+		await renderNowPlayingRecipe({
+			takes: [{ ...stored, reference: { id: 'r1', filename: 'demo.wav' } }],
+			surface: 'docked'
+		});
+		await chooseRecipe();
+		const first = card()?.querySelector<HTMLElement>(
+			`button[aria-label="${words['takeRecipe.close']}"]`
+		);
+		const last = card()?.querySelector<HTMLElement>('a[href]');
+		last?.focus();
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+
+		expect(document.activeElement).toBe(first);
+	});
+
 	it('never lays the recipe over the queue sheet', async () => {
 		await renderNowPlayingRecipe({ stacked: true });
 		await click(target.querySelector('.mobile-panel-trigger'));
