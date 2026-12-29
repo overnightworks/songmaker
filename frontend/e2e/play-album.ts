@@ -58,7 +58,7 @@ export async function openThisTakeFromBar(
  * when it stands open over the title row, is closed first.
  */
 export async function leaveNowPlayingForSong(page: Page): Promise<void> {
-	const sheetBackdrop = page.locator('.mobile-sheet-backdrop');
+	const sheetBackdrop = page.locator('.bottom-sheet-backdrop');
 	if (await sheetBackdrop.isVisible()) await sheetBackdrop.click();
 	await page
 		.locator('.now-playing')

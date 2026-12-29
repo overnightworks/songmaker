@@ -7,9 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from songmaker_acestep_engine.models import AceStepConfig, InputRef, TrainingSample
+from songmaker_acestep_engine.models import AceStepConfig, InputRef, InputRole, TrainingSample
 from songmaker_acestep_engine.progress import AceStepPhase
-from songmaker_acestep_worker.task_inputs import InputRole
 
 TaskKind = Literal["generate", "download", "train_lora"]
 TaskState = Literal["pending", "running", "done", "error"]

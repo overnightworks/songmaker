@@ -14,7 +14,7 @@ import { pageText, type TextKey } from '#lib/utils/page-words.ts';
 // A read-only account of what a take actually carries — its model, the
 // generation_params ParamControls knows how to edit, and the version's own
 // bpm/duration/key. Grouped for a listener deciding "why does this take
-// sound like this", not for editing (NowPlayingTake, #212).
+// sound like this", not for editing (TakeRecipeCard).
 
 interface RecipeLink {
 	route: SettingsSectionRoute;
@@ -22,6 +22,8 @@ interface RecipeLink {
 }
 
 interface RecipeEntry {
+	// Stable across languages, so a surface that shows only some entries picks them by it.
+	id: string;
 	label: string;
 	value: string;
 	link?: RecipeLink;
@@ -118,11 +120,17 @@ export function buildTakeRecipe(generation: GenerationItem, song: SongItem): Rec
 function buildModelEntries(generation: GenerationItem, paramEntries: ParamEntries): RecipeEntry[] {
 	const modelEntries: RecipeEntry[] = [];
 	if (generation.model_mode) {
-		modelEntries.push({ label: pageText('takeRecipe.model'), value: generation.model_mode });
+		modelEntries.push({
+			id: 'model',
+			label: pageText('takeRecipe.model'),
+			value: generation.model_mode
+		});
 	}
 	for (const field of KNOWN_PARAM_FIELDS) {
 		const value = formatParamValue(field.key, paramEntries.get(field.key));
-		if (value !== null) modelEntries.push({ label: pageText(field.labelKey), value });
+		if (value !== null) {
+			modelEntries.push({ id: field.key, label: pageText(field.labelKey), value });
+		}
 	}
 	// Only present at all when it diverges from the requested Batch Size row
 	// above (the backend never persists a match) — a VRAM-guard reduction,
@@ -133,6 +141,7 @@ function buildModelEntries(generation: GenerationItem, paramEntries: ParamEntrie
 	);
 	if (deliveredBatchSize !== null) {
 		modelEntries.push({
+			id: 'delivered_batch_size',
 			label: pageText('takeRecipe.deliveredBatchSize'),
 			value: deliveredBatchSize
 		});
@@ -147,6 +156,7 @@ function buildReproducibilityEntries(
 	const reproducibilityEntries: RecipeEntry[] = [];
 	if (generation.seed != null) {
 		reproducibilityEntries.push({
+			id: 'seed',
 			label: pageText('takeRecipe.seed'),
 			value: String(generation.seed)
 		});
@@ -157,6 +167,7 @@ function buildReproducibilityEntries(
 	const requestedSeed = paramEntries.get('seed');
 	if (typeof requestedSeed === 'number' && requestedSeed !== generation.seed) {
 		reproducibilityEntries.push({
+			id: 'requested_seed',
 			label: pageText('takeRecipe.requestedSeed'),
 			value: String(requestedSeed)
 		});
@@ -172,13 +183,20 @@ function buildVersionEntries(
 	const versionEntries: RecipeEntry[] = [];
 	for (const field of VERSION_PARAM_FIELDS) {
 		const value = formatParamValue(field.key, paramEntries.get(field.key));
-		if (value !== null) versionEntries.push({ label: pageText(field.labelKey), value });
+		if (value !== null) {
+			versionEntries.push({ id: field.key, label: pageText(field.labelKey), value });
+		}
 	}
 	if (song.vocal_language) {
-		versionEntries.push({ label: pageText('takeRecipe.language'), value: song.vocal_language });
+		versionEntries.push({
+			id: 'language',
+			label: pageText('takeRecipe.language'),
+			value: song.vocal_language
+		});
 	}
 	if (generation.reference) {
 		versionEntries.push({
+			id: 'reference',
 			label: pageText('referencePicker.label'),
 			value: generation.reference.filename,
 			link: { route: '/settings/references', query: { reference: generation.reference.id } }
@@ -197,7 +215,9 @@ function buildOtherEntries(paramEntries: ParamEntries): RecipeEntry[] {
 	for (const [key, rawValue] of paramEntries) {
 		if (accountedForKeys.has(key)) continue;
 		const value = formatParamValue(key, rawValue);
-		if (value !== null) otherEntries.push({ label: prettifyParamKey(key), value });
+		if (value !== null) {
+			otherEntries.push({ id: `other.${key}`, label: prettifyParamKey(key), value });
+		}
 	}
 	return otherEntries;
 }

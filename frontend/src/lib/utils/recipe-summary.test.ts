@@ -38,33 +38,39 @@ describe('buildTakeRecipe', () => {
 				{
 					label: words['takeRecipe.groupModel'],
 					entries: [
-						{ label: words['takeRecipe.model'], value: 'xl-sft' },
-						{ label: words['paramField.inferenceSteps'], value: '50' },
-						{ label: words['paramField.guidanceScale'], value: '7.5' },
-						{ label: words['paramField.inferMethod'], value: 'sde' },
-						{ label: words['paramField.sampler'], value: 'heun' },
-						{ label: words['paramField.adaptiveDualGuidance'], value: words['takeRecipe.on'] },
-						{ label: words['paramField.temperature'], value: '0.85' },
-						{ label: words['paramField.thinking'], value: words['takeRecipe.on'] },
-						{ label: words['paramField.negativePrompt'], value: 'noise' }
+						{ id: 'model', label: words['takeRecipe.model'], value: 'xl-sft' },
+						{ id: 'inference_steps', label: words['paramField.inferenceSteps'], value: '50' },
+						{ id: 'guidance_scale', label: words['paramField.guidanceScale'], value: '7.5' },
+						{ id: 'infer_method', label: words['paramField.inferMethod'], value: 'sde' },
+						{ id: 'sampler_mode', label: words['paramField.sampler'], value: 'heun' },
+						{
+							id: 'use_adg',
+							label: words['paramField.adaptiveDualGuidance'],
+							value: words['takeRecipe.on']
+						},
+						{ id: 'lm_temperature', label: words['paramField.temperature'], value: '0.85' },
+						{ id: 'thinking', label: words['paramField.thinking'], value: words['takeRecipe.on'] },
+						{ id: 'lm_negative_prompt', label: words['paramField.negativePrompt'], value: 'noise' }
 					]
 				},
 				{
 					label: words['takeRecipe.groupReproducibility'],
-					entries: [{ label: words['takeRecipe.seed'], value: '48113' }]
+					entries: [{ id: 'seed', label: words['takeRecipe.seed'], value: '48113' }]
 				},
 				{
 					label: words['takeRecipe.groupVersion'],
 					entries: [
-						{ label: words['takeRecipe.bpm'], value: '128' },
-						{ label: words['takeRecipe.duration'], value: '3:15' },
-						{ label: words['takeRecipe.key'], value: 'Am' },
-						{ label: words['takeRecipe.language'], value: 'en' }
+						{ id: 'bpm', label: words['takeRecipe.bpm'], value: '128' },
+						{ id: 'audio_duration', label: words['takeRecipe.duration'], value: '3:15' },
+						{ id: 'key_scale', label: words['takeRecipe.key'], value: 'Am' },
+						{ id: 'language', label: words['takeRecipe.language'], value: 'en' }
 					]
 				},
 				{
 					label: words['takeRecipe.groupOther'],
-					entries: [{ label: 'Cover Noise Strength', value: '0.4' }]
+					entries: [
+						{ id: 'other.cover_noise_strength', label: 'Cover Noise Strength', value: '0.4' }
+					]
 				}
 			]
 		},
@@ -75,7 +81,7 @@ describe('buildTakeRecipe', () => {
 			groups: [
 				{
 					label: words['takeRecipe.groupModel'],
-					entries: [{ label: words['takeRecipe.model'], value: 'turbo' }]
+					entries: [{ id: 'model', label: words['takeRecipe.model'], value: 'turbo' }]
 				}
 			]
 		},
@@ -131,7 +137,9 @@ describe('buildTakeRecipe reading the shared param registry', () => {
 		expect(groups).toEqual([
 			{
 				label: words['takeRecipe.groupModel'],
-				entries: [{ label: words['paramField.latentRescale'], value: '4.2' }]
+				entries: [
+					{ id: 'chroma_alignment', label: words['paramField.latentRescale'], value: '4.2' }
+				]
 			}
 		]);
 
@@ -152,7 +160,13 @@ describe('buildTakeRecipe reading the shared param registry', () => {
 		expect(groups).toEqual([
 			{
 				label: words['takeRecipe.groupOther'],
-				entries: [{ label: 'Repaint Wav Crossfade Sec', value: '0.25' }]
+				entries: [
+					{
+						id: 'other.repaint_wav_crossfade_sec',
+						label: 'Repaint Wav Crossfade Sec',
+						value: '0.25'
+					}
+				]
 			}
 		]);
 	});
@@ -174,8 +188,8 @@ describe('buildTakeRecipe reading the shared param registry', () => {
 			{
 				label: words['takeRecipe.groupOther'],
 				entries: [
-					{ label: 'Timesteps', value: '1000,500,0' },
-					{ label: 'Task Type', value: 'repaint' }
+					{ id: 'other.timesteps', label: 'Timesteps', value: '1000,500,0' },
+					{ id: 'other.task_type', label: 'Task Type', value: 'repaint' }
 				]
 			}
 		]);
@@ -196,7 +210,7 @@ describe('buildTakeRecipe deduplicating what the take already shows', () => {
 		expect(groups).toEqual([
 			{
 				label: words['takeRecipe.groupModel'],
-				entries: [{ label: words['takeRecipe.model'], value: 'xl-sft' }]
+				entries: [{ id: 'model', label: words['takeRecipe.model'], value: 'xl-sft' }]
 			}
 		]);
 	});
@@ -206,15 +220,15 @@ describe('buildTakeRecipe deduplicating what the take already shows', () => {
 			name: 'matches the stored seed_value',
 			seed: 48113,
 			requestedSeed: 48113,
-			reproducibilityEntries: [{ label: words['takeRecipe.seed'], value: '48113' }]
+			reproducibilityEntries: [{ id: 'seed', label: words['takeRecipe.seed'], value: '48113' }]
 		},
 		{
 			name: 'diverges from the stored seed_value',
 			seed: 48113,
 			requestedSeed: -1,
 			reproducibilityEntries: [
-				{ label: words['takeRecipe.seed'], value: '48113' },
-				{ label: words['takeRecipe.requestedSeed'], value: '-1' }
+				{ id: 'seed', label: words['takeRecipe.seed'], value: '48113' },
+				{ id: 'requested_seed', label: words['takeRecipe.requestedSeed'], value: '-1' }
 			]
 		}
 	])(
@@ -245,8 +259,8 @@ describe('buildTakeRecipe deduplicating what the take already shows', () => {
 			{
 				label: words['takeRecipe.groupModel'],
 				entries: [
-					{ label: words['paramField.batchSize'], value: '2' },
-					{ label: words['takeRecipe.deliveredBatchSize'], value: '1' }
+					{ id: 'batch_size', label: words['paramField.batchSize'], value: '2' },
+					{ id: 'delivered_batch_size', label: words['takeRecipe.deliveredBatchSize'], value: '1' }
 				]
 			}
 		]);
@@ -261,9 +275,34 @@ describe('buildTakeRecipe deduplicating what the take already shows', () => {
 		expect(groups).toEqual([
 			{
 				label: words['takeRecipe.groupModel'],
-				entries: [{ label: words['paramField.batchSize'], value: '2' }]
+				entries: [{ id: 'batch_size', label: words['paramField.batchSize'], value: '2' }]
 			}
 		]);
+	});
+});
+
+describe('buildTakeRecipe entry ids', () => {
+	it.each([
+		{ id: 'model', value: 'turbo' },
+		{ id: 'inference_steps', value: '8' },
+		{ id: 'seed', value: '4821' },
+		{ id: 'bpm', value: '92' },
+		{ id: 'key_scale', value: 'A minor' },
+		{ id: 'reference', value: 'demo.wav' }
+	])('finds the $id value by its id', async ({ id, value }) => {
+		const buildTakeRecipe = await importBuildTakeRecipe();
+		const groups = buildTakeRecipe(
+			generation({
+				seed: 4821,
+				model_mode: 'turbo',
+				generation_params: { inference_steps: 8, bpm: 92, key_scale: 'A minor' },
+				reference: { id: 'r1', filename: 'demo.wav' }
+			}),
+			song({ vocal_language: '' })
+		);
+		expect(groups.flatMap((group) => group.entries).find((entry) => entry.id === id)?.value).toBe(
+			value
+		);
 	});
 });
 
@@ -283,6 +322,7 @@ describe('buildTakeRecipe reference', () => {
 				label: words['takeRecipe.groupVersion'],
 				entries: [
 					{
+						id: 'reference',
 						label: words['referencePicker.label'],
 						value: 'demo take.wav',
 						link: { route: '/settings/references', query: { reference: 'r1' } }

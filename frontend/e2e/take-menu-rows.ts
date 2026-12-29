@@ -6,6 +6,7 @@ import { words } from '../src/lib/words/en';
  */
 export function takeMenuRows(opensVersion: boolean): string[] {
 	return [
+		words['takeMenu.recipe'],
 		opensVersion ? words['takeMenu.openVersion'] : words['takeMenu.goToSong'],
 		words['takeMenu.repaint'],
 		words['takeMenu.cover'],

@@ -69,7 +69,7 @@ sequenceDiagram
     R-)MW: wake
     MW->>P: claim the next due queued row
     MW->>R: admit one online worker
-    MW->>A: load the model, generate
+    MW->>A: load, upload inputs, generate
     A-->>MW: progress until done
     MW->>A: fetch the take
     MW->>MW: splice for a repaint, master, encode MP3
