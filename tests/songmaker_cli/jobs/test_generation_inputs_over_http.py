@@ -40,15 +40,21 @@ from support.worker_http_peer import (
 )
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME, MODE_NOT_LOADED_DETAIL
+from songmaker_acestep_engine.models import AceStepConfig, InputRole, InputSuffix
 from songmaker_acestep_engine.worker_redis import read_queue_depth
 from songmaker_audio_engine import read_wav_bytes
-from songmaker_cli import jobs
 from songmaker_cli.constants import GENERATION_UNAVAILABLE_ERROR_TYPE, LoraStatus
 from songmaker_cli.db.models import Generation, User, UserLora, Version
 from songmaker_cli.db.queries.jobs import JOB_ERROR_TOOK_TOO_LONG, get_job
 from songmaker_cli.job_types import JobStatus
-from songmaker_cli.scheduler import DispatchOptions, dispatch_generation_on_worker
+from songmaker_cli.scheduler import (
+    DispatchOptions,
+    PickedWorker,
+    WorkerGenerationUnavailable,
+    dispatch_generation_on_worker,
+)
 from songmaker_cli.words import message
+from songmaker_cli.worker_transfer import InputFile
 
 pytestmark = pytest.mark.integration
 
@@ -149,6 +155,16 @@ class _Studio:
     @property
     def audio_dir(self) -> Path:
         return self.library["audio_dir"]
+
+    def picked_worker(self) -> PickedWorker:
+        """The GPU worker as the scheduler sees it, for a dispatch without a job."""
+        return PickedWorker(
+            id=self.peer.settings.worker_id,
+            host="127.0.0.1",
+            port=self.peer.http_server.socket.getsockname()[1],
+            loaded_modes=[],
+            queue_depth=0,
+        )
 
     def music_bytes(self, role: str) -> bytes:
         return (self.audio_dir / _INPUT_FILES[role]).read_bytes()
@@ -492,19 +508,11 @@ def test_a_reload_between_two_submits_still_runs_a_take_whose_reference_was_lost
     asyncio.run(proof())
 
 
-def test_an_upload_that_trickles_past_its_total_limit_fails_the_take_as_unavailable(
-    studio, monkeypatch: pytest.MonkeyPatch,
+def test_an_upload_that_trickles_past_its_total_limit_is_unavailable_and_never_submitted(
+    studio,
 ) -> None:
-    monkeypatch.setattr(
-        jobs, "dispatch_generation_on_worker",
-        partial(
-            dispatch_generation_on_worker,
-            options=DispatchOptions(input_upload_total_seconds=0.5),
-        ),
-    )
-
     async def proof() -> None:
-        async with studio(reference=True) as opened:
+        async with studio() as opened:
             # Large enough that loopback's buffers cannot take it off music's hands.
             (opened.audio_dir / _REFERENCE).write_bytes(bytes(16 * 1024 * 1024))
             ended = asyncio.Event()
@@ -518,13 +526,21 @@ def test_an_upload_that_trickles_past_its_total_limit_fails_the_take_as_unavaila
                 await app(scope, slowly, send)
 
             opened.worker.answers["upload"] = trickle
-            await opened.queue("generate")
 
-            await opened.run()
+            with pytest.raises(WorkerGenerationUnavailable):
+                await dispatch_generation_on_worker(
+                    worker=opened.picked_worker(),
+                    ace_config=AceStepConfig(prompt="x", lyrics="la la", audio_duration=60),
+                    target_mode="sft",
+                    inputs={InputRole.REFERENCE: InputFile(
+                        open=partial((opened.audio_dir / _REFERENCE).open, "rb"),
+                        suffix=InputSuffix.WAV,
+                    )},
+                    options=DispatchOptions(input_upload_total_seconds=0.5),
+                )
             ended.set()
 
-            assert opened.outcome() == _UNAVAILABLE
-            assert "submit" not in opened.worker.steps
+            assert opened.worker.steps == ["load", "upload"]
 
     asyncio.run(proof())
 
