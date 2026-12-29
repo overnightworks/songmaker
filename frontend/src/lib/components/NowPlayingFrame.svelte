@@ -814,6 +814,7 @@
 	.now-playing.docked .np-queue-col {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: subgrid;
 		min-height: auto;
 		overflow: visible;
 	}

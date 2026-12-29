@@ -231,7 +231,7 @@ test(
 );
 
 test(
-	'a judged take with long words keeps the Scores, both tabs and the first Queue row in the dock at 1440x900',
+	'with long words and a long queue the dock keeps the Scores and the first Queue row at 1440x900, and only the words and the Queue scroll',
 	{ tag: ONLY_IN_SHELL.desktop },
 	async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
@@ -242,22 +242,30 @@ test(
 		const judgedTitle = `Docked judged song whose title runs onto a second line ${Date.now()}`;
 		const lyrics = Array.from({ length: 70 }, (_, index) => `Line ${index + 1} of the words`);
 		const judgedSongId = await seedTakeStripSong(albumId, judgedTitle, 1, lyrics.join('\n'));
-		// A second song fills the Queue beyond the playing one.
-		await seedSongPhoneSong(albumId, `Take menu queued song ${Date.now()}`, 1, 1);
 		const headers = await sameOriginHeaders(page);
-		const song = await page.request.get(`/api/songs/${judgedSongId}`);
-		const [take] = ((await song.json()) as { generations: { id: string }[] }).generations;
-		for (const [path, data] of [
+		const judge = async (of: string, judgements: readonly (readonly [string, object])[]) => {
+			const song = await page.request.get(`/api/songs/${of}`);
+			const [take] = ((await song.json()) as { generations: { id: string }[] }).generations;
+			for (const [path, data] of judgements) {
+				const judged = await page.request.post(`/api/generations/${take.id}/${path}`, {
+					headers,
+					data
+				});
+				expect(judged.ok(), path).toBe(true);
+			}
+		};
+		// More picked songs than the dock has room for, so the Queue must scroll.
+		await Promise.all(
+			Array.from({ length: 8 }, async (_, queued) => {
+				const queuedTitle = `Take menu queued song ${queued + 1} ${Date.now()}`;
+				await judge(await seedSongPhoneSong(albumId, queuedTitle, 1, 1), [['pick', {}]]);
+			})
+		);
+		await judge(judgedSongId, [
 			['pick', {}],
 			['keep', {}],
 			['rate', { rating: 72, notes: 'Chorus lands late, the bridge is the keeper' }]
-		] as const) {
-			const judged = await page.request.post(`/api/generations/${take.id}/${path}`, {
-				headers,
-				data
-			});
-			expect(judged.ok(), path).toBe(true);
-		}
+		]);
 		await scoreTheTakes(page, judgedSongId);
 		guard = new FlowGuard(page);
 		await page.goto(`/album/${albumId}`);
@@ -270,12 +278,14 @@ test(
 		const docked = page.getByRole('complementary');
 		await expect(docked).toContainText(lyrics[lyrics.length - 1]);
 
+		const queued = docked
+			.getByRole('region', { name: words['nowPlaying.queueTab'] })
+			.getByRole('listitem');
+		// The Queue fills after the surface opens: measure it only when it is full.
+		await expect(queued).toHaveCount(9);
 		const parts = [
 			docked.getByRole('region', { name: words['nowPlayingScores.heading'] }),
-			docked
-				.getByRole('region', { name: words['nowPlaying.queueTab'] })
-				.getByRole('listitem')
-				.first()
+			queued.first()
 		];
 		const dock = await docked.evaluate((own) => own.getBoundingClientRect().toJSON() as DOMRect);
 		for (const part of parts) {
@@ -285,6 +295,10 @@ test(
 			expect(box.bottom, String(part)).toBeLessThanOrEqual(dock.bottom);
 			expect(await isOnTop(part), String(part)).toBe(true);
 		}
+		const hiddenHeight = (scrollBox: string) =>
+			docked.locator(scrollBox).evaluate((box) => box.scrollHeight - box.clientHeight);
+		expect(await hiddenHeight('.queue-scroll')).toBeGreaterThan(0);
+		expect(await hiddenHeight('.np-body')).toBeLessThanOrEqual(0);
 	}
 );
 
