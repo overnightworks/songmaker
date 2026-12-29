@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from io import BufferedReader
 from pathlib import Path, PurePosixPath
@@ -128,7 +128,7 @@ def with_repaint_source(
         _open_once(audio_dir, raw_wav)
     except FileNotFoundError:
         raw_wav = source
-    return replace(inputs, splice_source=raw_wav)
+    return copy.replace(inputs, splice_source=raw_wav)
 
 
 def _name_below(audio_dir: Path, path: str) -> str:
