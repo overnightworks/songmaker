@@ -1,6 +1,6 @@
-// Pure adapters from the four `/shared/*` payload shapes to one collection
-// model the share surface renders. No stores, no fetch — see
-// docs/architecture.md's share section for the surface this feeds.
+// Pure adapters from the four `/shared/*` payload shapes to the one collection
+// model the share surface renders. No stores and no fetch: a share page runs
+// logged out.
 //
 // The payload shapes themselves are generated from the Pydantic share models
 // (scripts/generate_types.py), so a new field on a share response reaches the

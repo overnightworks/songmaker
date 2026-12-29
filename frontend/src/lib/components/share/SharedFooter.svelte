@@ -14,6 +14,7 @@
 			marked={{ home }}
 		/>
 	</p>
+	<!-- A new tab, so a playing share keeps playing. -->
 	<LegalLinks links={legalLinks()} words={kitWords()} newTab />
 </footer>
 
