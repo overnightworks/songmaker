@@ -97,8 +97,8 @@ import { shuffled } from '#lib/utils/shuffle.ts';
 import { readStorage, writeStorage } from '#lib/utils/storage.ts';
 
 // --- Browsing state ---
-// The open song's album, which the editor and queueing work from. It is not the
-// collection the listener has open (stores/collection.ts), so `openCollection`
+// The album of the last song opened (only `enterAlbumOfSong` writes it). It is not
+// the collection the listener has open (stores/collection.ts), so `openCollection`
 // never writes it.
 export const selectedAlbumId = writable<string | null>(null);
 export const selectedSongId = writable<string | null>(null);
