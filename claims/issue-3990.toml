@@ -1,7 +1,0 @@
-claim_id = "d90d265d65c54aec83937379ff86310e"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "30469806e6b7b2dc09841d30be46c224f725a0ef"
-branch = "claude/issue-3990-lines-and-branches-have-their-own-floor"
-scope = [".github/workflows/ci.yml", ".github/workflows/coveragerc-ci.ini", "docs/testing.md"]
-opened_commit = "c81ff368819afdf8644d98ac128f8b2d1b57c102"
