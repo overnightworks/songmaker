@@ -393,7 +393,7 @@ def test_an_upload_that_fails_ends_the_take_before_it_is_submitted(
     asyncio.run(proof())
 
 
-def _link(path: Path, outside: Path) -> None:
+def _moved_behind_a_link(path: Path, outside: Path) -> None:
     path.rename(outside / path.name)
     path.symlink_to(outside / path.name)
 
@@ -411,7 +411,7 @@ def _named_pipe(path: Path, outside: Path) -> None:
 @pytest.mark.parametrize(
     "plant",
     [
-        pytest.param(_link, id="link"),
+        pytest.param(_moved_behind_a_link, id="link"),
         pytest.param(_below_a_linked_directory, id="below-a-linked-directory"),
         pytest.param(_named_pipe, id="named-pipe"),
     ],
