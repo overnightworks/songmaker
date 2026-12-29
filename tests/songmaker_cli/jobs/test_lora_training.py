@@ -2,13 +2,15 @@
 
 The worker HTTP bridge is mocked: we stub ``pick_worker`` and
 ``iterate_task_events`` so the unit test exercises the songmaker-side
-orchestration (dataset materialization, DB state transitions, cleanup,
+orchestration (uploads and the fetch, DB state transitions, cleanup,
 audit) without a real ACE-Step subprocess.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import os
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -34,6 +36,7 @@ from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import LoopbackServer
 from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
+from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_engine.worker_redis import GpuHoldCause
 from songmaker_acestep_worker.settings import WorkerSettings
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
@@ -188,20 +191,8 @@ def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
 
 
 def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplog) -> None:
-    output_dir = (
-        seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
-        / "training_tmp"
-    )
-
-    def _create_adapter_dir() -> str:
-        output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / "adapter_config.json").write_text("{}")
-        return str(output_dir)
-
-    adapter_src = _create_adapter_dir()
-
     submitted_requests: list[tuple[str, dict]] = []
-    with patch_worker_calls(adapter_src, submitted_requests=submitted_requests):
+    with patch_worker_calls(submitted_requests=submitted_requests):
         _run(
             run_lora_training_job(
                 "job-1", seeded["lora_id"], seeded["user_id"],
@@ -254,6 +245,7 @@ def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplo
     assert not any(
         "Failed to remove tmp training dir" in record.message for record in caplog.records
     )
+    recording = hashlib.sha256(b"RIFF0000WAVEfmt ").hexdigest()
     assert submitted_requests == [
         ("http://fake/gpu_hold/reserve", None),
         ("http://fake/load_model", {"mode": "sft"}),
@@ -261,8 +253,14 @@ def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplo
             "http://fake/tasks/train_lora",
             {
                 "mode": "sft",
-                "dataset_dir": str(dataset_path),
-                "output_dir": str(output_dir),
+                "samples": [
+                    {
+                        "audio": {"sha256": recording, "suffix": ".wav"},
+                        "caption": f"caption {index}",
+                        "lyrics": f"lyrics {index}",
+                    }
+                    for index in range(len(seeded["sample_ids"]))
+                ],
                 "hold_token": "hold-token", "task_id": "job-1",
                 **TEST_LORA_TRAINING_CONFIG.payload(),
             },
@@ -273,18 +271,14 @@ def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplo
 def test_matching_worker_mode_is_recorded_when_training_completes(
     seeded, db_factory,
 ) -> None:
-    output_dir = (
-        seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"]
-        / seeded["lora_id"] / "training_tmp"
-    )
 
     async def turbo_training_events(*_args, **_kwargs):
         yield (
             "done",
-            {"result": {"mode": "turbo", "adapter_dir": "", "num_samples": 3}},
+            {"result": {"mode": "turbo", "num_samples": 3}},
         )
 
-    with patch_worker_calls(str(output_dir), events=turbo_training_events):
+    with patch_worker_calls(events=turbo_training_events):
         _run(
             run_lora_training_job(
                 "job-1",
@@ -329,18 +323,14 @@ def test_invalid_worker_completion_mode_fails_without_readying_the_voice(
     expected_error: str,
     expected_error_type: str,
 ) -> None:
-    output_dir = (
-        seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"]
-        / seeded["lora_id"] / "training_tmp"
-    )
 
     async def invalid_mode_events(*_args, **_kwargs):
         yield (
             "done",
-            {"result": {"mode": worker_mode, "adapter_dir": "", "num_samples": 3}},
+            {"result": {"mode": worker_mode, "num_samples": 3}},
         )
 
-    with patch_worker_calls(str(output_dir), events=invalid_mode_events):
+    with patch_worker_calls(events=invalid_mode_events):
         _run(
             run_lora_training_job(
                 "job-1",
@@ -431,12 +421,8 @@ def test_a_model_load_of_several_minutes_does_not_get_the_training_reaped(
             worker_liveness={JobType.LORA_TRAINING: WorkerLiveness.ALIVE},
         ))
 
-    output_dir = (
-        seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"]
-        / seeded["lora_id"] / "training_tmp"
-    )
     with (
-        patch_worker_calls(str(output_dir), while_loading=load_the_model),
+        patch_worker_calls(while_loading=load_the_model),
         _heartbeats_on(fake_clock),
         patch("songmaker_cli.jobs.lora_training.asyncio.sleep", pass_time),
     ):
@@ -458,10 +444,6 @@ def test_training_progress_keeps_a_long_running_lora_alive(
     assert TEST_LORA_TRAINING_CONFIG.train_epochs == 500
     assert TEST_SETTINGS.lora_training_job_timeout > generation_timeout_seconds
 
-    output_dir = (
-        seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"]
-        / seeded["lora_id"] / "training_tmp"
-    )
 
     async def progress_for_long_training(*_args, **_kwargs):
         yield ("progress", {"progress": 0.20, "current_epoch": 0, "train_epochs": 500})
@@ -474,11 +456,11 @@ def test_training_progress_keeps_a_long_running_lora_alive(
         ) == 0
         yield (
             "done",
-            {"result": {"mode": "sft", "adapter_dir": "", "num_samples": 3}},
+            {"result": {"mode": "sft", "num_samples": 3}},
         )
 
     with (
-        patch_worker_calls(str(output_dir), events=progress_for_long_training),
+        patch_worker_calls(events=progress_for_long_training),
         _heartbeats_on(fake_clock),
     ):
         _run(run_lora_training_job(
@@ -492,27 +474,6 @@ def test_training_progress_keeps_a_long_running_lora_alive(
     with db_factory() as session:
         assert get_user_lora(session, seeded["lora_id"]).status == LoraStatus.READY
         assert get_job(session, "job-1").status == JobStatus.COMPLETED
-
-
-def test_dataset_materialization_writes_files(seeded, db_factory, tmp_path) -> None:
-    from songmaker_cli.jobs.lora_training import materialize_dataset
-
-    with db_factory() as session:
-        lora = get_user_lora(session, seeded["lora_id"])
-        samples = list(lora.samples)
-
-    dataset_dir = materialize_dataset(
-        audio_dir=seeded["audio_dir"],
-        user_id=seeded["user_id"],
-        lora_id=seeded["lora_id"],
-        samples=samples,
-    )
-    for sid in seeded["sample_ids"]:
-        assert (dataset_dir / f"{sid}.wav").exists()
-        caption = (dataset_dir / f"{sid}.caption.txt").read_text()
-        lyrics = (dataset_dir / f"{sid}.lyrics.txt").read_text()
-        assert "caption" in caption
-        assert "lyrics" in lyrics
 
 
 def test_missing_sample_audio_raises_and_marks_failed(
@@ -546,7 +507,7 @@ def test_worker_training_failure_keeps_a_training_specific_reason(
     async def failed_training_events(*args, **kwargs):
         yield ("error", {"error": "fake worker training failure"})
 
-    with patch_worker_calls(str(tmp_path / "adapter"), events=failed_training_events):
+    with patch_worker_calls(events=failed_training_events):
         _run(
             run_lora_training_job(
                 "job-1",
@@ -612,7 +573,7 @@ def test_a_training_failure_songmaker_can_name_is_said_on_the_voice_and_the_job(
 ) -> None:
     key, gaps, error_type = named
 
-    with patch_worker_calls(str(tmp_path / "adapter"), **worker):
+    with patch_worker_calls(**worker):
         _run(
             run_lora_training_job(
                 "job-1", seeded["lora_id"], seeded["user_id"],
@@ -629,10 +590,6 @@ def test_a_training_failure_songmaker_can_name_is_said_on_the_voice_and_the_job(
         assert job.error_type == error_type
         for said in (lora.error_message, job.error_message):
             assert said == {"key": key, "values": gaps}
-
-
-async def _events_without_weights(*_args, **_kwargs):
-    yield ("done", {"result": {"mode": "sft", "adapter_dir": "", "num_samples": 3}})
 
 
 @pytest.mark.parametrize(
@@ -661,7 +618,7 @@ def test_a_failed_retraining_leaves_the_voice_ready_with_its_old_model_and_says_
     if breaks_the_swap:
         fail_the_adapter_move_into_place(monkeypatch)
 
-    with patch_worker_calls(str(temporary_dir), **worker):
+    with patch_worker_calls(**worker):
         _run(
             run_lora_training_job(
                 "job-1", seeded["lora_id"], seeded["user_id"],
@@ -684,34 +641,6 @@ def test_a_failed_retraining_leaves_the_voice_ready_with_its_old_model_and_says_
         assert job.error_message == lora.error_message
 
 
-def test_a_retraining_that_hands_over_no_weights_keeps_the_old_adapter(
-    seeded, db_factory
-) -> None:
-    final_dir = give_the_voice_an_adapter(db_factory, seeded)
-    temporary_dir = final_dir.with_name("training_tmp")
-
-    async def events(*_args, **_kwargs):
-        temporary_dir.mkdir()
-        async for event in _events_without_weights():
-            yield event
-
-    with patch_worker_calls(str(temporary_dir), events=events):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
-
-    assert (final_dir / "adapter.txt").read_text() == "old"
-    with db_factory() as session:
-        lora = get_user_lora(session, seeded["lora_id"])
-        assert lora.status == LoraStatus.READY
-        assert lora.error_message is not None
-        assert get_job(session, "job-1").status == JobStatus.FAILED
-
-
 @pytest.mark.parametrize(
     "stays_away", [False, True], ids=["back-for-the-failure", "away-until-reconciled"],
 )
@@ -722,7 +651,7 @@ def test_a_retrained_voice_whose_last_database_write_fails_names_its_new_adapter
     refused = {JobStatus.COMPLETED, JobStatus.FAILED} if stays_away else {JobStatus.COMPLETED}
 
     with (
-        patch_worker_calls(str(final_dir.with_name("training_tmp"))),
+        patch_worker_calls(),
         session_commit_failure(
             db_factory, when=lambda session: get_job(session, "job-1").status in refused,
         ),
@@ -741,7 +670,7 @@ def test_a_retrained_voice_whose_last_database_write_fails_names_its_new_adapter
             session.commit()
     reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
 
-    assert (final_dir / "adapter_config.json").exists()
+    assert (final_dir / LOKR_WEIGHTS_FILENAME).exists()
     assert not (final_dir / "adapter.txt").exists()
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -772,25 +701,6 @@ def test_reconciliation_keeps_a_voice_that_sang_before_ready_and_says_the_retrai
         assert lora.status == LoraStatus.READY
         assert lora.model_mode == "turbo"
         assert lora.error_message == message["voiceFailure.crashed"]()
-
-
-def test_path_traversal_in_adapter_dir_rejected(seeded, db_factory) -> None:
-    malicious = "/etc/passwd"
-    with patch_worker_calls(malicious):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
-    with db_factory() as session:
-        lora = get_user_lora(session, seeded["lora_id"])
-        assert lora.error_message == message["jobFailure.internal"]()
-        assert lora.status == LoraStatus.FAILED
 
 
 def test_cleanup_failed_lora_removes_dirs(seeded, db_factory) -> None:
@@ -840,7 +750,6 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
     previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
     final_dir.mkdir(parents=True)
     (final_dir / "adapter.txt").write_text("old")
-    temporary_dir = lora_root / "training_tmp"
 
     def crash_after_call(owner, name: str, nth_call: int, path: Path | None = None) -> None:
         original = getattr(owner, name)
@@ -849,7 +758,8 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
         def crashing(*args, **kwargs) -> None:
             nonlocal calls
             original(*args, **kwargs)
-            if path is None or Path(args[0]) == path:
+            # The fetched part is named below a descriptor: the swap's renames are by path.
+            if "src_dir_fd" not in kwargs and (path is None or Path(args[0]) == path):
                 calls += 1
                 if calls == nth_call:
                     raise SystemExit("simulated process crash")
@@ -857,17 +767,17 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
         monkeypatch.setattr(owner, name, crashing)
 
     crash_targets = {
-        "after_first_rename": (lora_training.os, "rename", 1),
-        "after_second_rename": (lora_training.os, "rename", 2),
+        "after_first_rename": (os, "rename", 1),
+        "after_second_rename": (os, "rename", 2),
         "after_previous_cleanup": (lora_training.shutil, "rmtree", 1, previous_dir),
         "after_record_clear": (lora_training, "clear_completed_training_model_mode", 1),
     }
     crash_after_call(*crash_targets[crash_point])
 
     async def turbo_training_events(*_args, **_kwargs):
-        yield ("done", {"result": {"mode": "turbo", "adapter_dir": "", "num_samples": 3}})
+        yield ("done", {"result": {"mode": "turbo", "num_samples": 3}})
 
-    with patch_worker_calls(str(temporary_dir), events=turbo_training_events):
+    with patch_worker_calls(events=turbo_training_events):
         training = run_lora_training_job(
             "job-1",
             seeded["lora_id"],
@@ -886,7 +796,7 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
 
     reconciled = reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
     assert reconciled == reconciled_count
-    assert (final_dir / "adapter_config.json").exists()
+    assert (final_dir / LOKR_WEIGHTS_FILENAME).exists()
     assert not previous_dir.exists()
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -902,7 +812,7 @@ def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
     final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
     final_dir.mkdir(parents=True)
-    (final_dir / "adapter_config.json").write_text("{}")
+    (final_dir / LOKR_WEIGHTS_FILENAME).write_text("new")
     lora_training.record_completed_training_model_mode(
         seeded["audio_dir"],
         seeded["user_id"],
@@ -936,7 +846,7 @@ def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
 
     assert reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store()) == 1
 
-    assert (final_dir / "adapter_config.json").exists()
+    assert (final_dir / LOKR_WEIGHTS_FILENAME).exists()
     assert not (final_dir / "partial-adapter").exists()
     assert not temporary_dir.exists()
     assert not lora_training.completed_training_mode_path(
@@ -962,7 +872,6 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
     previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
     final_dir.mkdir(parents=True)
     (final_dir / "adapter.txt").write_text("old")
-    temporary_dir = lora_root / "training_tmp"
     original_rmtree = lora_training.shutil.rmtree
 
     def fail_to_remove_previous(path, *args, **kwargs) -> None:
@@ -972,7 +881,7 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
 
     monkeypatch.setattr(lora_training.shutil, "rmtree", fail_to_remove_previous)
 
-    with patch_worker_calls(str(temporary_dir)):
+    with patch_worker_calls():
         _run(
             run_lora_training_job(
                 "job-1",
@@ -984,7 +893,7 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
             )
         )
 
-    assert (final_dir / "adapter_config.json").exists()
+    assert (final_dir / LOKR_WEIGHTS_FILENAME).exists()
     assert previous_dir.exists()
     assert "lora_adapter.remove_failed" in caplog.text
     with db_factory() as session:
@@ -1207,13 +1116,13 @@ def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
         session.commit()
 
     redis = MagicMock()
-    materialize = MagicMock()
+    upload = AsyncMock()
     with (
         patch(
             "songmaker_cli.jobs.lora_training.pick_worker",
             AsyncMock(return_value=FakeWorker()),
         ),
-        patch("songmaker_cli.jobs.lora_training.materialize_dataset", materialize),
+        patch("songmaker_cli.jobs.lora_training.upload_samples", upload),
     ):
         _run(
             run_lora_training_job(
@@ -1223,7 +1132,7 @@ def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
             )
         )
 
-    materialize.assert_not_called()
+    upload.assert_not_awaited()
     with db_factory() as session:
         job = get_job(session, "job-1")
         assert job.status == JobStatus.QUEUED
@@ -1234,13 +1143,13 @@ def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
 def test_lora_defer_passes_do_not_sleep_in_their_place(seeded, db_factory) -> None:
     async def exercise() -> None:
         redis = MagicMock()
-        materialize = MagicMock()
+        upload = AsyncMock()
         with (
             patch(
                 "songmaker_cli.jobs.lora_training.reserve_lora_worker",
                 AsyncMock(side_effect=AllWorkersHeld("held")),
             ),
-            patch("songmaker_cli.jobs.lora_training.materialize_dataset", materialize),
+            patch("songmaker_cli.jobs.lora_training.upload_samples", upload),
             patch(
                 "songmaker_cli.jobs.lora_training.asyncio.sleep",
                 AsyncMock(side_effect=AssertionError("defer must not sleep in its place")),
@@ -1253,7 +1162,7 @@ def test_lora_defer_passes_do_not_sleep_in_their_place(seeded, db_factory) -> No
                     owner=an_owner("o1"),
                 )
 
-        materialize.assert_not_called()
+        upload.assert_not_awaited()
         with db_factory() as session:
             assert get_job(session, "job-1").status == JobStatus.QUEUED
 
@@ -1334,7 +1243,7 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
         client.post = AsyncMock(side_effect=post)
 
         async def events(*args, **kwargs):
-            yield ("done", {"result": {"mode": "sft", "adapter_dir": str(tmp_path / "adapter")}})
+            yield ("done", {"result": {"mode": "sft"}})
 
         async def immediate_sleep(*args, **kwargs) -> None:
             await real_sleep(0)
@@ -1349,6 +1258,7 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
             await pick_and_call_worker(
                 target_mode="sft",
                 request_payload={},
+                send_absent_samples=AsyncMock(),
                 worker=worker,
                 hold_token="hold-token",
                 renew_task=renew_task,
@@ -1385,6 +1295,7 @@ def test_lora_worker_progress_requires_training_epochs() -> None:
                 await pick_and_call_worker(
                     target_mode="sft",
                     request_payload={},
+                    send_absent_samples=AsyncMock(),
                     worker=worker,
                     hold_token="hold-token",
                     renew_task=renew_task,
@@ -1421,8 +1332,8 @@ def test_lora_starts_hold_renewal_before_marking_the_job_running(seeded, db_fact
         patch("songmaker_cli.jobs.lora_training.renew_lora_hold", renewal),
         patch("songmaker_cli.jobs.lora_training.update_job", checked_update_job),
         patch(
-            "songmaker_cli.jobs.lora_training.materialize_dataset",
-            side_effect=RuntimeError("dataset setup failed"),
+            "songmaker_cli.jobs.lora_training.upload_samples",
+            AsyncMock(side_effect=RuntimeError("upload failed")),
         ),
         patch("songmaker_cli.jobs.lora_training.release_lora_hold", AsyncMock()),
     ):
@@ -1511,10 +1422,7 @@ def test_post_materialization_failure_releases_the_hold_and_stops_renewal(
                 AsyncMock(return_value=(FakeWorker(), hold_token)),
             ),
             patch("songmaker_cli.jobs.lora_training.start_lora_hold_renewal", start_renewal),
-            patch(
-                "songmaker_cli.jobs.lora_training.materialize_dataset",
-                return_value=seeded["audio_dir"],
-            ),
+            patch("songmaker_cli.jobs.lora_training.upload_samples", AsyncMock()),
             patch(
                 "songmaker_cli.jobs.lora_training.update_user_lora",
                 fail_preprocessing,
@@ -1536,7 +1444,7 @@ def test_post_materialization_failure_releases_the_hold_and_stops_renewal(
     _run(exercise())
 
 
-def test_post_materialization_cancellation_releases_the_hold_and_stops_renewal(
+def test_post_upload_cancellation_releases_the_hold_and_stops_renewal(
     seeded, db_factory
 ) -> None:
     from songmaker_acestep_worker.heartbeat import release_gpu_hold, reserve_gpu_hold
@@ -1565,10 +1473,7 @@ def test_post_materialization_cancellation_releases_the_hold_and_stops_renewal(
                 AsyncMock(return_value=(FakeWorker(), hold_token)),
             ),
             patch("songmaker_cli.jobs.lora_training.start_lora_hold_renewal", start_renewal),
-            patch(
-                "songmaker_cli.jobs.lora_training.materialize_dataset",
-                return_value=seeded["audio_dir"],
-            ),
+            patch("songmaker_cli.jobs.lora_training.upload_samples", AsyncMock()),
             patch("songmaker_cli.jobs.lora_training.update_user_lora", cancel_preprocessing),
             patch("songmaker_cli.jobs.lora_training.release_lora_hold", release_hold),
         ):
@@ -1608,7 +1513,7 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
         return update_job(*args, **kwargs)
 
     release = AsyncMock()
-    materialize = MagicMock()
+    upload = AsyncMock()
     with (
         patch(
             "songmaker_cli.jobs.lora_training.reserve_lora_worker",
@@ -1617,7 +1522,7 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
         patch("songmaker_cli.jobs.lora_training.start_lora_hold_renewal", start_renewal),
         patch("songmaker_cli.jobs.lora_training.update_job", refuse_running),
         patch("songmaker_cli.jobs.lora_training.release_lora_hold", release),
-        patch("songmaker_cli.jobs.lora_training.materialize_dataset", materialize),
+        patch("songmaker_cli.jobs.lora_training.upload_samples", upload),
     ):
         _run(
             run_lora_training_job(
@@ -1628,7 +1533,7 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
         )
 
     release.assert_awaited_once()
-    materialize.assert_not_called()
+    upload.assert_not_awaited()
     assert renew_task is not None
     assert renew_task.cancelled()
 
@@ -1655,6 +1560,7 @@ def test_cancel_before_handover_releases_the_job_hold() -> None:
                 await pick_and_call_worker(
                     target_mode="sft",
                     request_payload={},
+                    send_absent_samples=AsyncMock(),
                     worker=worker,
                     hold_token="hold-token",
                     renew_task=renew_task,
@@ -1698,6 +1604,7 @@ def test_cancel_after_worker_handover_propagates_to_the_lora_job() -> None:
                 await pick_and_call_worker(
                     target_mode="sft",
                     request_payload={},
+                    send_absent_samples=AsyncMock(),
                     worker=worker,
                     hold_token="hold-token",
                     renew_task=renew_task,
@@ -1746,23 +1653,24 @@ def test_lost_train_response_keeps_the_hold_for_the_worker(seeded, db_factory, t
 
         release = AsyncMock(side_effect=release_hold)
         async def events(*_args, **_kwargs):
-            yield ("done", {"result": {"mode": "sft", "adapter_dir": str(tmp_path / "adapter")}})
+            yield ("done", {"result": {"mode": "sft"}})
 
         with (
             patch("httpx.AsyncClient", return_value=client),
             patch("songmaker_cli.jobs.lora_training.release_lora_hold", release),
             patch("songmaker_cli.jobs.lora_training.iterate_task_events", events),
         ):
-            result = await pick_and_call_worker(
+            trained = await pick_and_call_worker(
                 target_mode="sft",
                 request_payload={},
+                send_absent_samples=AsyncMock(),
                 worker=WorkerHandle(base_url="http://fake", id="w0"),
                 hold_token=hold_token,
                 renew_task=renew_task,
                 on_progress=lambda _fraction, _current_epoch, _train_epochs, _started_at: None,
                 on_heartbeat=lambda: None,
             )
-        assert result.adapter_dir == str(tmp_path / "adapter")
+        assert trained.result.mode == "sft"
         assert await admit_generation(redis, "w0", "job-1") is not None
         return release
 
@@ -1791,7 +1699,6 @@ def test_unknown_handover_probe_does_not_release_a_worker_owned_hold() -> None:
         await worker_renewed.wait()
         job_renew_task = asyncio.create_task(asyncio.Event().wait())
         response = MagicMock()
-        response.raise_for_status = MagicMock()
         client = MagicMock()
         client.__aenter__ = AsyncMock(return_value=client)
         client.__aexit__ = AsyncMock(return_value=None)
@@ -1817,6 +1724,7 @@ def test_unknown_handover_probe_does_not_release_a_worker_owned_hold() -> None:
                 await pick_and_call_worker(
                     target_mode="sft",
                     request_payload={},
+                    send_absent_samples=AsyncMock(),
                     worker=worker,
                     hold_token=hold_token,
                     renew_task=job_renew_task,
@@ -1882,6 +1790,7 @@ def test_handover_probe_failures_do_not_release_the_hold(probe_outcome: str) -> 
                 await pick_and_call_worker(
                     target_mode="sft",
                     request_payload={},
+                    send_absent_samples=AsyncMock(),
                     worker=worker,
                     hold_token=hold_token,
                     renew_task=renew_task,

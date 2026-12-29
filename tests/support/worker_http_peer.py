@@ -34,6 +34,11 @@ PEER_DEADLINE_SECONDS = 15
 PEER_CLEANUP_DEADLINE_SECONDS = 3
 
 
+async def streamed(body: bytes) -> AsyncIterator[bytes]:
+    """A body as a real worker sends it: a stream, not content the client already holds."""
+    yield body
+
+
 @dataclass(frozen=True)
 class WorkerReply:
     status: int

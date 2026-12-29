@@ -4,9 +4,11 @@
 # project (one acestep worker on the GPU, the web process, the music worker,
 # Postgres and Redis), drives each kind through the API as a throwaway admin,
 # and judges each by its outcome: a completed job, a take row whose mp3 and
-# wav are served with its raw.wav beside them, a LoRA adapter adopted (status
+# wav are served with its raw.wav beside them, a LoRA adapter fetched from the
+# worker and released there, as the worker's log says, and adopted (status
 # ready, its storage path holding the adapter's files), and nothing left in the
-# worker's local output root.
+# worker's local output root. Before it tears the stack down it saves the GPU
+# worker's log in a new temporary directory and prints where.
 #
 # Usage, run directly, not through probe-run:
 #   scripts/gpu_job_kinds_probe.sh <deploy checkout>/vendor/acestep/checkpoints
@@ -111,6 +113,10 @@ cookie=""
 teardown() {
     local status=$?
     trap - EXIT TERM
+    local log_dir
+    log_dir="$(mktemp -d)" &&
+        compose --profile gpu logs --no-color "$WORKER_SERVICE" >"$log_dir/$WORKER_SERVICE.log" 2>&1 &&
+        echo "the GPU worker's log: $log_dir/$WORKER_SERVICE.log" || status=1
     # The CI override puts the GPU and music services in the gpu profile; without
     # the profile, down leaves them running. The images it built go too: the
     # worker's alone is about 9 GB.
@@ -258,6 +264,8 @@ drive() {
         api_json POST "/api/loras/$voice/samples/from-generation" \
             "$(jq -nc --arg id "$take_id" '{generation_id: $id}')" > /dev/null
     done
+    # Every take is done: from here the worker answers for the training alone.
+    submitted_after="$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)"
     api_json POST "/api/loras/$voice/train" "$(jq -nc --arg model "$model" '{model: $model}')" > /dev/null
     lora_deadline=$((SECONDS + LORA_TIMEOUT_SECONDS))
     while ((SECONDS < lora_deadline)); do
@@ -268,12 +276,22 @@ drive() {
         sleep 10
     done
     [[ "$(jq -r .status <<<"$lora")" == ready ]] || fail "lora: still $status after ${LORA_TIMEOUT_SECONDS}s"
-    # A trained adapter is adopted as its storage path (jobs/lora_training.py, _mark_lora_training_complete).
+    # A trained adapter is adopted as its storage path (jobs/lora_training.py, _mark_lora_ready).
     storage="$(jq -r '.storage_path // empty' <<<"$lora")"
     [[ -n "$storage" ]] || fail "lora: ready without a storage path"
     compose exec -T songmaker-web sh -c 'test -n "$(ls -A "$1")"' _ "/app/data/audio/$storage" \
         || fail "lora: no adapter files under $storage"
     echo "PROOF lora: voice $voice ready with its adapter adopted ($storage)"
+    # The worker's request lines carry the route's template and no task id.
+    result_requests="$(compose logs --no-log-prefix --since "$submitted_after" "$WORKER_SERVICE" |
+        jq -Rr 'fromjson? | objects
+            | select(.event == "request.ended" and .route == "/tasks/{task_id}/result")
+            | "\(.method) \(.status)"')"
+    for request in "GET 200" "DELETE 204"; do
+        grep -qxF "$request" <<<"$result_requests" \
+            || fail "lora: the worker's log shows no $request of the training's result"
+    done
+    echo "PROOF lora: the adapter was fetched from the worker and released there"
 
     echo "--- nothing on the shared volume from the worker ---"
     # A missing audio volume or a failed listing fails here instead of reading as no take.
