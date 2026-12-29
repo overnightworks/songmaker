@@ -47,7 +47,7 @@ flowchart LR
 - **Scoring is separate work.** The scoring worker claims `score` jobs and scores a take.
 - **The co-writer runs inside the web container.** Its turn calls the agent gateway.
 
-`.importlinter` holds the code's structure: the engine packages never import `songmaker_cli`, `db` sits below `api_models`, routes never import each other, and the pure core reaches no adapter.
+`.importlinter` holds the Python structure; `frontend/eslint.config.js` and `share-import-boundary.test.ts` hold the frontend's: API calls go through `lib/api`, only `historyController.ts` writes history, share pages import no signed-in state.
 
 ## The generate flow
 
