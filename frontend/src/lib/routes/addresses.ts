@@ -8,6 +8,8 @@ const SHARE_PAGE_PREFIX: Readonly<Record<ShareKind, string>> = {
 	playlist: '/share/playlist/',
 	gen: '/share/gen/'
 };
+// `static/manifest.webmanifest` repeats this path as its `start_url`: JSON can
+// neither import it nor say so, so both change together.
 export const HOME_ROUTE_PATH = '/';
 export const LIBRARY_ROUTE_PATH = '/library';
 export const PLAYLISTS_ROUTE_PATH = '/playlists';
