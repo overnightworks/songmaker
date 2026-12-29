@@ -689,6 +689,14 @@ def _everything_below(directory: Path) -> dict[str, bytes]:
     return {path.name: path.read_bytes() for path in directory.iterdir() if path.is_file()}
 
 
+# Music meets these names only after it submitted; every other one costs no card time.
+_MET_AFTER_THE_SUBMIT = (
+    _a_link_appears_at_the_parts_name,
+    _a_link_takes_the_parts_place_while_the_release_is_answered,
+    _a_link_appears_at_the_records_temporary_name,
+)
+
+
 @pytest.mark.parametrize(
     "plant",
     [
@@ -720,6 +728,7 @@ def test_nothing_is_sent_or_written_through_a_planted_name(
                 await training.train()
 
             assert training.job_status() == JobStatus.FAILED
+            assert ("submit" in training.worker.steps) is (plant in _MET_AFTER_THE_SUBMIT)
             assert all(_SECRET not in body for body in training.worker.uploaded)
             assert _everything_below(outside) == {"secret": _SECRET}
             said = message_text(SOURCE_LANGUAGE, training.voice().error_message)

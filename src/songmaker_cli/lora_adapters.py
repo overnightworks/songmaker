@@ -126,7 +126,7 @@ def _require_lora_adapter_directory(path: Path, description: str) -> None:
 
 def remove_left_training_output(tmp_output: Path) -> None:
     """Remove the training output an earlier run left; a link in its place is refused."""
-    if tmp_output.exists():
+    if tmp_output.exists() or tmp_output.is_symlink():
         shutil.rmtree(tmp_output)
 
 
