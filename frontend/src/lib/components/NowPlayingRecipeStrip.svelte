@@ -84,7 +84,7 @@
 		background: none;
 		padding: 0;
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: var(--label-font-size);
 		color: var(--accent);
 		cursor: pointer;
 	}

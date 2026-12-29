@@ -71,6 +71,7 @@ function menuOf(page: Page): Locator {
 async function rowWords(menu: Locator): Promise<string[]> {
 	const rows = await menu.getByRole('button').allTextContents();
 	const known = [
+		words['takeMenu.recipe'],
 		words['takeMenu.openVersion'],
 		words['takeMenu.goToSong'],
 		words['takeMenu.repaint'],

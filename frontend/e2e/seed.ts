@@ -245,6 +245,29 @@ function execWithStdin(
  * rate limiter was existing. Uses the same `docker compose` recipe the CI
  * workflow and this suite's own README already run under.
  */
+/** Runs one statement in the stack's database; `:'name'` takes the variable of that name. */
+async function runSql(statement: string, variables: Record<string, string>): Promise<void> {
+	await execWithStdin(
+		'docker',
+		[
+			...COMPOSE_ARGS,
+			'exec',
+			'-T',
+			'postgres',
+			'psql',
+			'-U',
+			postgresUser(),
+			'-d',
+			postgresDatabase(),
+			'-v',
+			'ON_ERROR_STOP=1',
+			...Object.entries(variables).flatMap(([name, value]) => ['-v', `${name}=${value}`])
+		],
+		{ cwd: REPO_ROOT },
+		Buffer.from(statement)
+	);
+}
+
 async function seedFillerAlbums(titlePrefix: string): Promise<void> {
 	try {
 		await execFileAsync(
@@ -312,6 +335,13 @@ export class SeedApi {
 		return this.send<T>(url, { data });
 	}
 
+	async upload<T>(
+		url: string,
+		file: { name: string; mimeType: string; buffer: Buffer }
+	): Promise<T> {
+		return this.send<T>(url, { multipart: { file } });
+	}
+
 	async getJson<T>(url: string): Promise<T> {
 		const response = await this.api.get(url);
 		if (!response.ok()) {
@@ -329,7 +359,7 @@ export class SeedApi {
 		}
 	}
 
-	private async send<T>(url: string, body: { data?: unknown }): Promise<T> {
+	private async send<T>(url: string, body: Parameters<APIRequestContext['post']>[1]): Promise<T> {
 		const response = await this.api.post(url, {
 			// Playwright's request context sends no fetch metadata, so the origin
 			// header is what the origin check reads; without it a write gets 403.
@@ -690,6 +720,47 @@ export async function seedJobState(verb: string, args: string[], audio?: Buffer)
 export function requiredSeedId(id: string): string {
 	if (!id) throw new Error('seed_e2e_job_states.py printed no id on stdout');
 	return id;
+}
+
+/** The settings `seedTakeRecipe` stores on a take, for a spec to read them back off a surface. */
+export const RECIPE_TAKE = {
+	model: 'turbo',
+	seed: 4821,
+	params: {
+		inference_steps: 8,
+		bpm: 92,
+		key_scale: 'A minor',
+		audio_duration: 210,
+		guidance_scale: 7.5,
+		lm_negative_prompt:
+			'muddy_low_end_and_harsh_sibilance_with_an_unbroken_run_of_words_that_must_wrap'
+	}
+} as const;
+
+/** Gives the song's take stored settings and a linked reference uploaded by `api`'s account. */
+export async function seedTakeRecipe(
+	api: APIRequestContext,
+	songId: string,
+	referenceName: string
+): Promise<void> {
+	const seed = SeedApi.fromSession(api);
+	const reference = await seed.upload<CreatedResource>('/api/references', {
+		name: referenceName,
+		mimeType: 'audio/mpeg',
+		buffer: readFileSync(TAKE_FIXTURE)
+	});
+	const song = await seed.getJson<{ generations: CreatedResource[] }>(`/api/songs/${songId}`);
+	await runSql(
+		`UPDATE generations SET model_mode = :'model', seed = :'seed', generation_params = :'params',
+		reference_recording_id = :'reference_id' WHERE id = :'take_id';`,
+		{
+			model: RECIPE_TAKE.model,
+			seed: String(RECIPE_TAKE.seed),
+			params: JSON.stringify(RECIPE_TAKE.params),
+			reference_id: reference.id,
+			take_id: song.generations[0].id
+		}
+	);
 }
 
 /**
@@ -1079,27 +1150,9 @@ export async function seedPhoneLibrary(api: APIRequestContext): Promise<PhoneLib
 			const take = await seedTake(api, song.id, audio);
 			tracks[album.id].push({ title: songTitle, audioPath: AUDIO_PATH_PREFIX + take.mp3_path });
 			if (index === 1) {
-				await execWithStdin(
-					'docker',
-					[
-						...COMPOSE_ARGS,
-						'exec',
-						'-T',
-						'postgres',
-						'psql',
-						'-U',
-						postgresUser(),
-						'-d',
-						postgresDatabase(),
-						'-v',
-						'ON_ERROR_STOP=1',
-						'-v',
-						`take_id=${take.id}`
-					],
-					{ cwd: REPO_ROOT },
-					Buffer.from(
-						"UPDATE generations SET is_archived = true, archived_at = now() WHERE id = :'take_id';"
-					)
+				await runSql(
+					"UPDATE generations SET is_archived = true, archived_at = now() WHERE id = :'take_id';",
+					{ take_id: take.id }
 				);
 			}
 		}

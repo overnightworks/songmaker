@@ -114,7 +114,7 @@
 		min-width: 0;
 		overflow-wrap: anywhere;
 		font-family: var(--font-display);
-		font-size: 0.72rem;
+		font-size: var(--label-font-size);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--text-muted);
@@ -134,7 +134,7 @@
 	}
 	.recipe-empty {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--label-font-size);
 		color: var(--text-subtle);
 	}
 	.recipe-groups {
@@ -148,7 +148,7 @@
 	}
 	.recipe-group-label {
 		margin: 0 0 0.3rem;
-		font-size: 0.64rem;
+		font-size: var(--label-font-size);
 		text-transform: uppercase;
 		letter-spacing: 0.4px;
 		font-family: var(--font-display);
@@ -164,7 +164,7 @@
 		display: flex;
 		justify-content: space-between;
 		gap: 0.6rem;
-		font-size: 0.78rem;
+		font-size: var(--label-font-size);
 		padding: 0.15rem 0;
 		border-bottom: 1px solid var(--border);
 	}
