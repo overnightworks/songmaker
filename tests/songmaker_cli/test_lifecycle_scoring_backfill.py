@@ -207,7 +207,7 @@ def test_backfill_respects_the_named_batch_size(tmp_path: Path, pg_factory) -> N
     assert result.first_error is None
 
 
-def test_backfill_neither_counts_nor_wakes_for_a_take_deleted_before_its_job_is_created(
+def test_backfill_neither_dispatches_nor_wakes_for_a_take_deleted_before_its_job_is_created(
     seeded_generations,
 ) -> None:
     redis = ScoringRedis()
