@@ -1,0 +1,8 @@
+claim_id = "d7336f8b871d4641a0b3dd03319037c0"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+role = "builder"
+base = "b1ff56260c6f020e29630f38a439ca218efa325b"
+branch = "claude/issue-4017-readiness-check-stays-cheap"
+scope = ["docs/ARCHITECTURE.md", "docs/security.md", "scripts/dead-symbols.allow", "scripts/worker_readiness.py", "src/songmaker_cli/settings.py", "src/songmaker_cli/worker_base.py", "src/songmaker_cli/worker_liveness.py", "src/songmaker_cli/worker_readiness_file.py", "tests/scripts/test_worker_readiness.py", "tests/songmaker_cli/test_worker_base.py", "tests/songmaker_cli/test_worker_liveness_readiness.py", "tests/test_packaging_boundary.py"]
+opened_commit = "8283ed0f6e410631c8619212eeede49cd1e709ec"
+whole_reason = "The worker's record and the probe that reads it ship in one image and change together; either alone leaves every worker not ready."
