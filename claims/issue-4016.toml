@@ -1,5 +1,5 @@
 claim_id = "4ae27f2942b3428c8ca69863b3e572e9"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+agent = "Claude f30c7e91-9d80-4d46-a1de-fddad952c337"
 role = "builder"
 base = "b1ff56260c6f020e29630f38a439ca218efa325b"
 branch = "claude/issue-4016-job-tests-share-one-runner"
