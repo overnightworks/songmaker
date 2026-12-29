@@ -1,8 +1,0 @@
-claim_id = "f257e1dccfab45b9a94742f350960f30"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "0224b469f7139d3c4bd3fdc7edd84380559324b2"
-branch = "claude/issue-3993-an-outage-uses-up-no-scoring-attempt"
-scope = ["docs/acestep.md", "src/songmaker_cli/jobs/generation.py", "src/songmaker_cli/lifecycle.py", "tests/songmaker_cli/test_lifecycle_background_loop_health.py", "tests/songmaker_cli/test_lifecycle_scoring_backfill.py"]
-opened_commit = "8c2c9ca0f526a0dfdb11ff2ad8ac524d4a023e5c"
-whole_reason = "One answer of one function, its reader, the paragraph that describes it and their tests."
