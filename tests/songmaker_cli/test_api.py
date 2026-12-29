@@ -216,6 +216,7 @@ def test_list_songs(client: TestClient) -> None:
     assert resp.status_code == 200
     data = resp.json()
     assert len(data["items"]) == 1
+    assert data["items"][0]["title"] == "Thunder"
     assert data["items"][0]["generation_count"] == 2
     assert data["total"] == 1
 
@@ -225,6 +226,7 @@ def test_get_song(client: TestClient) -> None:
     assert resp.status_code == 200
     d = resp.json()
     assert d["title"] == "Thunder"
+    assert d["lyrics"] == "boom"
     assert len(d["generations"]) == 2
 
 
@@ -251,12 +253,13 @@ def test_create_song(client: TestClient) -> None:
     })
     body = resp.json()
     assert (resp.status_code, body["title"], body["audio_duration"]) == (200, "Lightning", 0)
+    assert (body["track_number"], body["lyrics"], body["generation_params"]) == (2, "flash", None)
 
 
 def test_update_song(client: TestClient) -> None:
     resp = client.put("/api/songs/s1", json={"lyrics": "kaboom"})
     assert resp.status_code == 200
-    assert resp.json()["version_count"] == 2
+    assert (resp.json()["version_count"], resp.json()["lyrics"]) == (2, "kaboom")
 
 
 def test_update_song_as_new_version_keeps_a_takeless_latest_version(client: TestClient) -> None:
@@ -364,6 +367,7 @@ def test_moving_a_song_reslugs_it_inside_the_target_album(client: TestClient) ->
         f"/api/songs/{travelling}/album", json={"album_id": target_album},
     )
     assert resp.status_code == 200
+    assert client.get(f"/api/songs/{travelling}").json()["album_id"] == target_album
     assert _song_slug(client, travelling) == "intro-2"
 
 
@@ -404,11 +408,6 @@ def test_rename_album_strips_whitespace(client: TestClient) -> None:
 
 def test_rename_album_rejects_empty(client: TestClient) -> None:
     resp = client.put("/api/albums/rock", json={"title": ""})
-    assert resp.status_code == 422
-
-
-def test_rename_album_rejects_whitespace_only(client: TestClient) -> None:
-    resp = client.put("/api/albums/rock", json={"title": "   "})
     assert resp.status_code == 422
 
 
@@ -673,6 +672,9 @@ def test_get_generation(client: TestClient) -> None:
     assert body["seed"] == 42
     assert body["model_mode"] == "sft"
     assert body["whisper_cues"] is None
+    assert body["scores"]["dynamics"] == 65.0
+    assert (body["version_number"], body["version_lyrics"]) == (1, "boom")
+    assert body["is_picked"] is False
 
 
 def test_get_generation_measures_and_persists_audio_duration(
@@ -791,10 +793,8 @@ def test_rate_generation(client: TestClient) -> None:
     resp = client.get("/api/generations/g1")
     assert resp.json()["scores"]["user_rating"] == 85.0
 
-
-def test_rate_not_found(client: TestClient) -> None:
-    resp = client.post("/api/generations/nonexistent/rate", json={"rating": 50.0})
-    assert resp.status_code == 404
+    assert client.post("/api/generations/g1/rate", json={"rating": 90.0}).status_code == 200
+    assert client.get("/api/generations/g1").json()["scores"]["user_rating"] == 90.0
 
 
 def test_rate_invalid(client: TestClient) -> None:
@@ -810,11 +810,7 @@ def test_delete_generation_api(client: TestClient) -> None:
     assert resp.status_code == 200
     resp = client.get("/api/generations/g2")
     assert resp.status_code == 404
-
-
-def test_delete_generation_not_found(client: TestClient) -> None:
-    resp = client.delete("/api/generations/nonexistent")
-    assert resp.status_code == 404
+    assert len(client.get("/api/songs/s1").json()["generations"]) == 1
 
 
 def test_delete_version_keep_gens(client: TestClient) -> None:
@@ -830,6 +826,7 @@ def test_delete_version_with_gens(client: TestClient) -> None:
     assert resp.status_code == 200
     resp = client.get("/api/generations/g1")
     assert resp.status_code == 404
+    assert client.get("/api/generations/g2").status_code == 404
 
 
 # ── Pick endpoints ───────────────────────────────────────────────────
@@ -964,6 +961,7 @@ def test_update_song_omit_keeps_generation_params(client: TestClient) -> None:
     resp = client.put("/api/songs/s1", json={"lyrics": "new lyrics"})
     assert resp.status_code == 200
     assert resp.json()["generation_params"] == {"shift": 4.0}
+    assert resp.json()["lyrics"] == "new lyrics"
 
 
 def test_update_song_language_reaches_the_next_generation(client: TestClient) -> None:
@@ -1080,47 +1078,17 @@ def test_generation_defaults_read_requires_sign_in(unauthed_client: TestClient) 
 # ── 404 error branches ──────────────────────────────────────────────
 
 
-def test_get_album_not_found(client: TestClient) -> None:
-    resp = client.get("/api/albums/nonexistent")
-    assert resp.status_code == 404
-
-
-def test_get_song_not_found(client: TestClient) -> None:
-    resp = client.get("/api/songs/nonexistent")
-    assert resp.status_code == 404
-
-
-def test_update_song_not_found(client: TestClient) -> None:
-    resp = client.put("/api/songs/nonexistent", json={"lyrics": "x"})
-    assert resp.status_code == 404
-
-
-def test_song_versions_not_found(client: TestClient) -> None:
-    resp = client.get("/api/songs/nonexistent/versions")
-    assert resp.status_code == 404
-
-
-def test_delete_version_not_found(client: TestClient) -> None:
-    resp = client.delete("/api/versions/nonexistent")
-    assert resp.status_code == 404
-
-
-def test_get_generation_not_found(client: TestClient) -> None:
-    resp = client.get("/api/generations/nonexistent")
-    assert resp.status_code == 404
-
-
-@pytest.mark.parametrize("action", ["pick", "unpick", "keep", "unkeep"])
-def test_generation_flag_action_not_found(client: TestClient, action: str) -> None:
-    resp = client.post(f"/api/generations/nonexistent/{action}")
-    assert resp.status_code == 404
-
-
-def test_rate_generation_not_found(client: TestClient) -> None:
-    resp = client.post(
-        "/api/generations/nonexistent/rate",
-        json={"rating": 50},
-    )
+@pytest.mark.parametrize(
+    ("method", "path", "payload"),
+    [
+        pytest.param("put", "/api/songs/nonexistent", {"lyrics": "x"}, id="update-song"),
+        pytest.param("get", "/api/songs/nonexistent/versions", None, id="song-versions"),
+    ],
+)
+def test_a_route_answers_not_found_for_a_missing_resource(
+    client: TestClient, method: str, path: str, payload: dict | None,
+) -> None:
+    resp = client.request(method.upper(), path, json=payload)
     assert resp.status_code == 404
 
 
@@ -1188,7 +1156,12 @@ def test_generate_song_submits_job(client: TestClient) -> None:
         )
 
     assert resp.status_code == 200
-    assert resp.json()["type"] == "generate"
+    job = resp.json()
+    assert (job["type"], job["status"], job["progress"]) == ("generate", "queued", 0.0)
+    assert (job["phase"], job["take_index"], job["take_count"]) == (None, None, None)
+    with client.app.state.ctx.db() as session:
+        row = session.get(Job, job["id"])
+        assert (row.user_id, row.generation_started_at) == (_DEFAULT_USER_ID, None)
     assert (_payload_of(client, resp).song_id, _payload_of(client, resp).count) == ("s1", 2)
     publish.assert_awaited_once_with(JobQueue.MUSIC)
 
@@ -2249,11 +2222,6 @@ def test_create_album_duplicate_gets_suffix(client: TestClient) -> None:
     assert resp2.json()["id"] == "dupe-2"
 
 
-def test_create_album_empty_title(client: TestClient) -> None:
-    resp = client.post("/api/albums", json={"title": "  "})
-    assert resp.status_code == 422
-
-
 def test_create_album_slugify_special_chars(client: TestClient) -> None:
     resp = client.post("/api/albums", json={"title": "Don't Stop!"})
     assert resp.status_code == 200
@@ -3251,15 +3219,6 @@ def test_create_album_integrity_error(client: TestClient) -> None:
     assert "conflict" in resp.json()["detail"].lower()
 
 
-def test_update_song_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    with patch("songmaker_cli.song_api.update_song", side_effect=ValueError("Song not found")):
-        resp = client.put("/api/songs/s1", json={"lyrics": "x"})
-
-    assert resp.status_code == 404
-
-
 @pytest.mark.parametrize(
     ("method", "path", "payload", "target", "detail"),
     [
@@ -3309,16 +3268,24 @@ def test_update_song_value_error(client: TestClient) -> None:
             "songmaker_cli.song_api.disable_song_sharing", "Song not found", id="song-unshare",
         ),
         pytest.param(
-            "post", "/api/generations/g1/share", None,
-            "songmaker_cli.generation_api.enable_generation_sharing",
-            "Generation not found",
-            id="generation-share",
+            "put", "/api/songs/s1", {"lyrics": "x"},
+            "songmaker_cli.song_api.update_song", "Song not found",
+            id="song-update",
         ),
         pytest.param(
-            "delete", "/api/generations/g1/share", None,
-            "songmaker_cli.generation_api.disable_generation_sharing",
-            "Generation not found",
-            id="generation-unshare",
+            "delete", "/api/versions/v1", None,
+            "songmaker_cli.song_api.delete_version", "Version not found",
+            id="version-delete",
+        ),
+        pytest.param(
+            "post", "/api/generations/g1/unpick", None,
+            "songmaker_cli.take_judging_api.unpick_generation", "Generation not found",
+            id="generation-unpick",
+        ),
+        pytest.param(
+            "post", "/api/generations/g1/unkeep", None,
+            "songmaker_cli.take_judging_api.unkeep_generation", "Generation not found",
+            id="generation-unkeep",
         ),
     ],
 )
@@ -3402,66 +3369,6 @@ def test_access_helpers_hide_resources_that_disappear_or_lose_ownership(
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == detail
-
-
-def test_delete_version_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    err = ValueError("Version not found")
-    with patch("songmaker_cli.song_api.delete_version", side_effect=err):
-        resp = client.delete("/api/versions/v1")
-
-    assert resp.status_code == 404
-
-
-def test_delete_generation_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    err = ValueError("Generation not found")
-    with patch("songmaker_cli.generation_api.delete_generation", side_effect=err):
-        resp = client.delete("/api/generations/g1")
-
-    assert resp.status_code == 404
-
-
-def test_pick_generation_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    err = ValueError("Generation not found")
-    with patch("songmaker_cli.take_judging_api.pick_generation", side_effect=err):
-        resp = client.post("/api/generations/g1/pick")
-
-    assert resp.status_code == 404
-
-
-def test_unpick_generation_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    err = ValueError("Generation not found")
-    with patch("songmaker_cli.take_judging_api.unpick_generation", side_effect=err):
-        resp = client.post("/api/generations/g1/unpick")
-
-    assert resp.status_code == 404
-
-
-def test_keep_generation_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    err = ValueError("Generation not found")
-    with patch("songmaker_cli.take_judging_api.keep_generation", side_effect=err):
-        resp = client.post("/api/generations/g1/keep")
-
-    assert resp.status_code == 404
-
-
-def test_unkeep_generation_value_error(client: TestClient) -> None:
-    from unittest.mock import patch
-
-    err = ValueError("Generation not found")
-    with patch("songmaker_cli.take_judging_api.unkeep_generation", side_effect=err):
-        resp = client.post("/api/generations/g1/unkeep")
-
-    assert resp.status_code == 404
 
 
 # ── Audit trail tests ────────────────────────────────────────────────

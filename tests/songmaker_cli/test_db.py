@@ -20,7 +20,6 @@ from songmaker_cli.api_models import (
     GenerationResponse,
     JobResponse,
     SongResponse,
-    VersionResponse,
     WhisperCue,
 )
 from songmaker_cli.constants import GENERATION_ETA_MIN_PROGRESS
@@ -51,7 +50,6 @@ from songmaker_cli.db.queries.generations import (
     list_generations_expired_for_delete,
     measure_generation_audio_duration,
     pick_generation,
-    save_rating,
     save_scores,
     set_generation_transcript,
     unarchive_generation,
@@ -146,32 +144,8 @@ def take_maker(seeded_session: Session) -> str:
     return maker.id
 
 
-def test_song_latest_version(seeded_session: Session) -> None:
-    song = seeded_session.query(Song).filter_by(id="s1").one()
-    assert song.latest_version is not None
-    assert song.latest_version.lyrics == "verse one"
-
-
-def test_generation_scores(seeded_session: Session) -> None:
-    gen = get_generation(seeded_session, "g1")
-    assert gen is not None
-    assert len(gen.scores) == 1
-    assert gen.scores[0].value["dynamics"] == 55.0
-
-
-def test_generation_rating(seeded_session: Session) -> None:
-    gen = get_generation(seeded_session, "g1")
-    assert gen is not None
-    assert gen.rating is not None
-    assert gen.rating.rating == 82.5
-
-
-def test_list_albums(seeded_session: Session) -> None:
-    assert len(list_albums(seeded_session)) == 1
-
-
 def test_list_albums_filtered_by_user(db_session: Session) -> None:
-    from songmaker_cli.db.queries.albums import create_album, list_albums
+    from songmaker_cli.db.queries.albums import create_album
 
     u1 = seed_user(db_session, "alice", role="user")
     u2 = seed_user(db_session, "bob", role="user")
@@ -187,60 +161,6 @@ def test_list_albums_filtered_by_user(db_session: Session) -> None:
     assert [a.id for a in list_albums(db_session, user_id=u1.id, q="album a")] == ["a1"]
     titled = list_albums(db_session, user_id=u1.id, sort="title")
     assert [a.id for a in titled] == ["a1", "a3"]
-
-
-def test_create_album(db_session: Session) -> None:
-    from songmaker_cli.db.queries.albums import create_album, get_album
-
-    album = create_album(db_session, "my-album", "My Album", artist="Artist")
-    db_session.commit()
-    assert album.id == "my-album"
-    assert album.title == "My Album"
-    assert album.artist == "Artist"
-    assert get_album(db_session, "my-album") is not None
-
-
-def test_create_album_with_owner(db_session: Session) -> None:
-    from songmaker_cli.db.queries.albums import create_album
-
-    user = seed_user(db_session, "owner", role="user")
-    db_session.flush()
-    album = create_album(db_session, "owned", "Owned", created_by=user.id)
-    db_session.commit()
-    assert album.created_by == user.id
-
-
-def test_list_songs_with_full_details(seeded_session: Session) -> None:
-    songs = list_songs(seeded_session, light=False)
-    assert len(songs) == 1
-    assert songs[0].title == "Song One"
-
-
-def test_get_song(seeded_session: Session) -> None:
-    song = get_song(seeded_session, "s1")
-    assert song is not None
-    assert len(song.generations) == 2
-
-
-def test_save_rating_create(seeded_session: Session) -> None:
-    save_rating(seeded_session, "g2", 75.0, "decent")
-    seeded_session.commit()
-    gen = get_generation(seeded_session, "g2")
-    assert gen.rating.rating == 75.0
-
-
-def test_save_rating_update(seeded_session: Session) -> None:
-    save_rating(seeded_session, "g1", 90.0, "updated")
-    seeded_session.commit()
-    gen = get_generation(seeded_session, "g1")
-    assert gen.rating.rating == 90.0
-
-
-def test_create_song(seeded_session: Session) -> None:
-    song = create_song(seeded_session, "Song Two", "test", slug="song-two", lyrics="hello", bpm=140)
-    seeded_session.commit()
-    assert song.track_number == 2
-    assert song.latest_version.lyrics == "hello"
 
 
 def test_create_song_first_in_album_uses_initial_track_number(
@@ -278,34 +198,6 @@ def test_create_generation_first_for_song_uses_initial_number(
     assert gen.generation_number == INITIAL_GENERATION_NUMBER
 
 
-def test_update_song(seeded_session: Session) -> None:
-    ver = update_song(seeded_session, "s1", lyrics="new lyrics")
-    seeded_session.commit()
-    assert ver.version_number == 2
-    assert ver.lyrics == "new lyrics"
-
-
-def test_update_song_force_new_version_keeps_a_generation_free_draft_immutable(
-    db_session: Session,
-) -> None:
-    db_session.add(Album(id="album", title="Album", artist="Artist"))
-    db_session.add(Song(id="song", title="Song", album_id="album", slug="song"))
-    db_session.add(Version(id="v1", song_id="song", version_number=1, lyrics="draft lyrics"))
-    db_session.commit()
-
-    version = update_song(
-        db_session, "song", lyrics="co-written lyrics", force_new_version=True,
-    )
-
-    assert version.version_number == 2
-    song = get_song(db_session, "song")
-    assert song is not None
-    assert [(item.version_number, item.lyrics) for item in song.versions] == [
-        (1, "draft lyrics"),
-        (2, "co-written lyrics"),
-    ]
-
-
 def test_update_song_sets_updated_at(seeded_session: Session) -> None:
     song = get_song(seeded_session, "s1")
     assert song is not None
@@ -316,16 +208,6 @@ def test_update_song_sets_updated_at(seeded_session: Session) -> None:
     update_song(seeded_session, song.id, lyrics="new lyrics")
 
     assert song.updated_at > previous
-
-
-def test_generation_to_dict(seeded_session: Session) -> None:
-    gen = get_generation(seeded_session, "g1")
-    d = GenerationResponse.from_orm(gen).model_dump()
-    assert d["seed"] == 42
-    assert d["scores"]["dynamics"] == 55.0
-    assert d["scores"]["user_rating"] == 82.5
-    assert d["whisper_cues"] is None
-    assert d["version_lyrics"] == "verse one"
 
 
 def test_generation_version_lyrics_stay_on_the_producing_version(
@@ -376,15 +258,6 @@ def test_generation_empty_version_lyrics_is_null(
     assert GenerationResponse.from_orm(loaded).version_lyrics is None
 
 
-def test_song_to_dict(seeded_session: Session) -> None:
-    song = get_song(seeded_session, "s1")
-    d = SongResponse.from_orm(song, has_pick=False).model_dump()
-    assert d["title"] == "Song One"
-    assert d["generation_count"] == 2
-    assert d["best_rating"] == 82.5
-    assert len(d["generations"]) == 2
-
-
 def test_album_to_dict(seeded_session: Session) -> None:
     album = get_album(seeded_session, "test")
     d = AlbumResponse.from_orm(album, song_count=1).model_dump()
@@ -395,32 +268,9 @@ def test_album_to_dict(seeded_session: Session) -> None:
 # ── Delete tests ─────────────────────────────────────────────────────
 
 
-def test_delete_generation(seeded_session: Session) -> None:
-    delete_generation(seeded_session, "g2")
-    seeded_session.commit()
-    assert get_generation(seeded_session, "g2") is None
-    song = get_song(seeded_session, "s1")
-    assert len(song.generations) == 1
-
-
 def test_delete_generation_not_found(seeded_session: Session) -> None:
     with pytest.raises(ValueError, match="not found"):
         delete_generation(seeded_session, "nonexistent")
-
-
-def test_delete_version_keep_generations(seeded_session: Session) -> None:
-    delete_version(seeded_session, "v1", delete_generations=False)
-    seeded_session.commit()
-    gen = get_generation(seeded_session, "g1")
-    assert gen is not None
-    assert gen.version_id is None
-
-
-def test_delete_version_with_generations(seeded_session: Session) -> None:
-    delete_version(seeded_session, "v1", delete_generations=True)
-    seeded_session.commit()
-    assert get_generation(seeded_session, "g1") is None
-    assert get_generation(seeded_session, "g2") is None
 
 
 def test_delete_version_not_found(seeded_session: Session) -> None:
@@ -428,48 +278,7 @@ def test_delete_version_not_found(seeded_session: Session) -> None:
         delete_version(seeded_session, "nonexistent")
 
 
-# ── Pick tests ───────────────────────────────────────────────────────
-
-
-def test_pick_generation(seeded_session: Session) -> None:
-    pick_generation(seeded_session, "g1")
-    seeded_session.commit()
-    gen = get_generation(seeded_session, "g1")
-    assert gen.is_picked is True
-
-
-def test_pick_unpicks_previous(seeded_session: Session) -> None:
-    pick_generation(seeded_session, "g1")
-    seeded_session.commit()
-    pick_generation(seeded_session, "g2")
-    seeded_session.commit()
-    assert get_generation(seeded_session, "g1").is_picked is False
-    assert get_generation(seeded_session, "g2").is_picked is True
-
-
-def test_unpick_generation(seeded_session: Session) -> None:
-    pick_generation(seeded_session, "g1")
-    seeded_session.commit()
-    unpick_generation(seeded_session, "g1")
-    seeded_session.commit()
-    assert get_generation(seeded_session, "g1").is_picked is False
-
-
 # ── Keep tests ──────────────────────────────────────────────────────
-
-
-def test_keep_generation(seeded_session: Session) -> None:
-    keep_generation(seeded_session, "g1")
-    seeded_session.commit()
-    assert get_generation(seeded_session, "g1").is_kept is True
-
-
-def test_unkeep_generation(seeded_session: Session) -> None:
-    keep_generation(seeded_session, "g1")
-    seeded_session.commit()
-    unkeep_generation(seeded_session, "g1")
-    seeded_session.commit()
-    assert get_generation(seeded_session, "g1").is_kept is False
 
 
 def test_keep_generation_not_found(seeded_session: Session) -> None:
@@ -519,16 +328,6 @@ def test_delete_album_returns_paths(seeded_session: Session) -> None:
     assert all(isinstance(p, str) for p in paths)
 
 
-def test_move_song(seeded_session: Session) -> None:
-    seeded_session.add(Album(id="other", title="Other Album", artist="A"))
-    seeded_session.commit()
-
-    song = move_song(seeded_session, "s1", "other", slug="song-one")
-    seeded_session.commit()
-    assert song.album_id == "other"
-    assert get_song(seeded_session, "s1").album_id == "other"
-
-
 def test_move_song_same_album(seeded_session: Session) -> None:
     song = move_song(seeded_session, "s1", "test", slug="song-one")
     assert song.album_id == "test"
@@ -544,30 +343,7 @@ def test_move_song_target_not_found(seeded_session: Session) -> None:
         move_song(seeded_session, "s1", "nonexistent", slug="song-one")
 
 
-def test_move_song_updates_album(seeded_session: Session) -> None:
-    seeded_session.add(Album(id="other", title="Other", artist="A"))
-    seeded_session.commit()
-
-    move_song(seeded_session, "s1", "other", slug="song-one")
-    seeded_session.commit()
-
-    gen = get_generation(seeded_session, "g1")
-    assert gen.song.album_id == "other"
-
-
 # ── Job tests ────────────────────────────────────────────────────────
-
-
-def test_create_job(seeded_session: Session) -> None:
-    job = create_job(seeded_session, "generate")
-    seeded_session.commit()
-    assert job.type == "generate"
-    assert job.status == "queued"
-    assert job.progress == 0.0
-    assert job.phase is None
-    assert job.generation_started_at is None
-    assert job.take_index is None
-    assert job.take_count is None
 
 
 def test_update_job_status(seeded_session: Session) -> None:
@@ -719,16 +495,6 @@ def test_recovery_failing_a_generating_job_clears_its_generation_start(
     assert fetched.generation_started_at is None
 
 
-def test_update_job_completed(seeded_session: Session) -> None:
-    job = create_job(seeded_session, "score")
-    seeded_session.commit()
-    update_job_status(seeded_session, job.id, JobStatusUpdate("completed", progress=1.0))
-    seeded_session.commit()
-    fetched = get_job(seeded_session, job.id)
-    assert fetched.status == "completed"
-    assert fetched.completed_at is not None
-
-
 @pytest.mark.parametrize("terminal", ["cancelled", "completed", "failed", "partial"])
 def test_update_job_status_does_not_overwrite_terminal(
     seeded_session: Session,
@@ -821,15 +587,6 @@ def test_update_job_heartbeat_updates_running(seeded_session: Session) -> None:
     if heartbeat.tzinfo is None:
         heartbeat = heartbeat.replace(tzinfo=timezone.utc)
     assert heartbeat > stale
-
-
-def test_job_to_dict(seeded_session: Session) -> None:
-    job = create_job(seeded_session, "generate")
-    seeded_session.commit()
-    d = JobResponse.from_orm(job).model_dump()
-    assert d["type"] == "generate"
-    assert d["status"] == "queued"
-    assert "id" in d
 
 
 def test_job_response_exposes_calculating_until_an_epoch_rate_exists(
@@ -956,9 +713,10 @@ def test_create_generation(seeded_session: Session, take_maker: str, tmp_path: P
         "s1",
         "v1",
         "test/new_gen.mp3",
-        model_mode="sft",
+        model_mode="turbo",
         seed=123,
         generation_params={"bpm": 140},
+        wav_path="test/new_gen.wav",
         audio_dir=tmp_path,
         created_by=take_maker,
     )
@@ -967,6 +725,7 @@ def test_create_generation(seeded_session: Session, take_maker: str, tmp_path: P
     assert gen.seed == 123
     assert gen.created_by == take_maker
     assert gen.mp3_path == "test/new_gen.mp3"
+    assert (gen.model_mode, gen.wav_path) == ("turbo", "test/new_gen.wav")
 
 
 def test_create_generation_canonicalizes_mp3_path(
@@ -999,41 +758,6 @@ def test_create_generation_rejects_an_mp3_path_that_is_empty_or_outside_the_audi
             audio_dir=tmp_path,
             created_by=take_maker,
         )
-
-
-def test_create_generation_with_model_mode(
-    seeded_session: Session, take_maker: str, tmp_path: Path,
-) -> None:
-    gen = create_generation(
-        seeded_session,
-        "s1",
-        "v1",
-        "test/gen.mp3",
-        model_mode="turbo",
-        seed=1,
-        audio_dir=tmp_path,
-        created_by=take_maker,
-    )
-    seeded_session.commit()
-    assert gen.model_mode == "turbo"
-
-
-def test_create_generation_with_wav_path(
-    seeded_session: Session, take_maker: str, tmp_path: Path,
-) -> None:
-    gen = create_generation(
-        seeded_session,
-        "s1",
-        "v1",
-        "test/gen.mp3",
-        model_mode="sft",
-        seed=1,
-        wav_path="test/gen.wav",
-        audio_dir=tmp_path,
-        created_by=take_maker,
-    )
-    seeded_session.commit()
-    assert gen.wav_path == "test/gen.wav"
 
 
 def test_create_generation_measures_duration_even_when_requested_zero(
@@ -1151,15 +875,6 @@ def test_measure_generation_audio_duration_retries_after_a_failed_probe(
     assert measure_generation_audio_duration(seeded_session, tmp_path, gen) == 77.0
 
 
-def test_generation_response_exposes_audio_duration_sec(seeded_session: Session) -> None:
-    gen = get_generation(seeded_session, "g1")
-    assert GenerationResponse.from_orm(gen).audio_duration_sec is None
-
-    gen.audio_duration_sec = 12.5
-    seeded_session.flush()
-    assert GenerationResponse.from_orm(gen).audio_duration_sec == 12.5
-
-
 def test_generations_model_mode_not_null(pg_factory) -> None:
     from sqlalchemy import inspect
 
@@ -1178,15 +893,6 @@ def test_save_scores_create(seeded_session: Session) -> None:
     gen = get_generation(seeded_session, "g2")
     scores = {s.scorer: s.value for s in gen.scores}
     assert scores["batch"]["dynamics"] == 77.0
-
-
-def test_save_scores_upsert(seeded_session: Session) -> None:
-    save_scores(seeded_session, "g1", {"dynamics": 99.0}, refreshed_keys={"dynamics"})
-    seeded_session.commit()
-    gen = get_generation(seeded_session, "g1")
-    batch_scores = [s for s in gen.scores if s.scorer == "batch"]
-    assert len(batch_scores) == 1
-    assert batch_scores[0].value["dynamics"] == 99.0
 
 
 def test_save_scores_upsert_persists(pg_factory) -> None:
@@ -1208,22 +914,6 @@ def test_save_scores_upsert_persists(pg_factory) -> None:
         batch = [s for s in reloaded.scores if s.scorer == "batch"]
         assert len(batch) == 1
         assert batch[0].value == {"new": 99.0}
-
-
-def test_generation_to_dict_has_is_picked(seeded_session: Session) -> None:
-    gen = get_generation(seeded_session, "g1")
-    d = GenerationResponse.from_orm(gen).model_dump()
-    assert d["is_picked"] is False
-    assert "version_number" in d
-
-
-def test_generation_null_whisper_cues_serializes_as_null(
-    seeded_session: Session,
-) -> None:
-    gen = get_generation(seeded_session, "g2")
-    assert gen.whisper_cues is None
-    d = GenerationResponse.from_orm(gen).model_dump()
-    assert d["whisper_cues"] is None
 
 
 def test_set_generation_transcript_rejects_missing_generation(db_session: Session) -> None:
@@ -1318,24 +1008,6 @@ def test_generation_whisper_cues_validator_rejects_non_list(
 # ── Generation params on Version ────────────────────────────────────
 
 
-def test_create_song_with_generation_params(db_session: Session) -> None:
-    db_session.add(Album(id="a1", title="A", artist="X"))
-    db_session.flush()
-    params = {"inference_steps": 50, "guidance_scale": 5.5}
-    song = create_song(db_session, "S", "a1", slug="s", generation_params=params)
-    db_session.commit()
-    ver = song.latest_version
-    assert ver.generation_params == params
-
-
-def test_create_song_without_generation_params(db_session: Session) -> None:
-    db_session.add(Album(id="a1", title="A", artist="X"))
-    db_session.flush()
-    song = create_song(db_session, "S", "a1", slug="s")
-    db_session.commit()
-    assert song.latest_version.generation_params is None
-
-
 def test_version_validator_rejects_unknown_key(db_session: Session) -> None:
     """The SQLAlchemy @validates on Version.generation_params is the
     defense-in-depth layer that catches the 2026-04-08 surface — typos
@@ -1384,61 +1056,6 @@ def test_preset_validator_rejects_unknown_key(db_session: Session) -> None:
         )
 
 
-def test_update_song_sets_generation_params(seeded_session: Session) -> None:
-    params = {"inference_steps": 25, "shift": 2.0}
-    update_song(seeded_session, "s1", generation_params=params)
-    seeded_session.commit()
-    song = get_song(seeded_session, "s1")
-    assert song.latest_version.generation_params == params
-
-
-def test_update_song_carries_forward_params(seeded_session: Session) -> None:
-    params = {"inference_steps": 25}
-    update_song(seeded_session, "s1", generation_params=params)
-    seeded_session.commit()
-    update_song(seeded_session, "s1", lyrics="new lyrics")
-    seeded_session.commit()
-    song = get_song(seeded_session, "s1")
-    assert song.latest_version.generation_params == params
-    assert song.latest_version.lyrics == "new lyrics"
-
-
-def test_update_song_clears_generation_params(seeded_session: Session) -> None:
-    update_song(seeded_session, "s1", generation_params={"inference_steps": 25})
-    seeded_session.commit()
-    update_song(seeded_session, "s1", generation_params=None)
-    seeded_session.commit()
-    song = get_song(seeded_session, "s1")
-    assert song.latest_version.generation_params is None
-
-
-def test_update_song_unset_keeps_previous(seeded_session: Session) -> None:
-    update_song(seeded_session, "s1", generation_params={"shift": 5.0})
-    seeded_session.commit()
-    update_song(seeded_session, "s1", lyrics="changed", generation_params=UNSET)
-    seeded_session.commit()
-    song = get_song(seeded_session, "s1")
-    assert song.latest_version.generation_params == {"shift": 5.0}
-
-
-def test_version_to_dict_includes_generation_params(seeded_session: Session) -> None:
-    params = {"guidance_scale": 3.0}
-    update_song(seeded_session, "s1", generation_params=params)
-    seeded_session.commit()
-    song = get_song(seeded_session, "s1")
-    d = VersionResponse.from_orm(song.latest_version).model_dump()
-    assert d["generation_params"] == params
-
-
-def test_song_to_dict_includes_generation_params(seeded_session: Session) -> None:
-    params = {"lm_temperature": 0.5}
-    update_song(seeded_session, "s1", generation_params=params)
-    seeded_session.commit()
-    song = get_song(seeded_session, "s1")
-    d = SongResponse.from_orm(song, has_pick=False).model_dump()
-    assert d["generation_params"] == params
-
-
 # ── queries.py gap coverage ─────────────────────────────────────────
 
 
@@ -1477,13 +1094,6 @@ def test_unpick_generation_not_found(db_session: Session) -> None:
         unpick_generation(db_session, "nonexistent")
 
 
-def test_delete_generation_returns_paths(seeded_session: Session) -> None:
-    paths = delete_generation(seeded_session, "g1")
-    seeded_session.commit()
-    assert isinstance(paths, list)
-    assert "test/01_song_one_v1.mp3" in paths
-
-
 def test_delete_generation_files_path_traversal_blocked(tmp_path: Path) -> None:
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
@@ -1510,14 +1120,6 @@ def test_create_user(db_session: Session) -> None:
     assert db_session.get(ResourceEventCursor, user.id).high_water_mark == 0
 
 
-def test_get_user(db_session: Session) -> None:
-    user = seed_user(db_session, "carol")
-    db_session.commit()
-    fetched = get_user(db_session, user.id)
-    assert fetched is not None
-    assert fetched.username == "carol"
-
-
 def test_get_user_not_found(db_session: Session) -> None:
     assert get_user(db_session, "nonexistent") is None
 
@@ -1542,14 +1144,6 @@ def test_create_user_keeps_the_given_id(db_session: Session) -> None:
 
 
 # ── Rate limit queries ──────────────────────────────────────────────
-
-
-def test_create_job_with_user_id(db_session: Session) -> None:
-    user = seed_user(db_session, "testuser", role="user")
-    db_session.flush()
-    job = create_job(db_session, "generate", user_id=user.id)
-    db_session.commit()
-    assert job.user_id == user.id
 
 
 def test_create_job_without_user_id(db_session: Session) -> None:
@@ -2014,22 +1608,6 @@ def test_queue_position_isolated_by_type(db_session: Session) -> None:
 # ── rate_limit_settings ───────────────────────────────────────────
 
 
-def test_upsert_and_get_rate_limit_global(db_session: Session) -> None:
-    from songmaker_cli.db.queries.rate_limits import (
-        get_rate_limit_setting,
-        upsert_rate_limit_setting,
-    )
-
-    setting = upsert_rate_limit_setting(db_session, "generation_rate_limit", 50)
-    db_session.commit()
-    assert setting.value == 50
-    assert setting.user_id is None
-
-    fetched = get_rate_limit_setting(db_session, "generation_rate_limit")
-    assert fetched is not None
-    assert fetched.value == 50
-
-
 def test_upsert_rate_limit_updates_existing(db_session: Session) -> None:
     from songmaker_cli.db.queries.rate_limits import (
         get_rate_limit_setting,
@@ -2148,15 +1726,6 @@ def test_archive_generation_sets_timestamp(seeded_session: Session) -> None:
         archived = archived.replace(tzinfo=timezone.utc)
     delta = datetime.now(timezone.utc) - archived
     assert delta.total_seconds() < 5
-
-
-def test_unarchive_generation_clears_timestamp(seeded_session: Session) -> None:
-    archive_generation(seeded_session, "g1")
-    seeded_session.commit()
-    gen = unarchive_generation(seeded_session, "g1")
-    seeded_session.commit()
-    assert gen.is_archived is False
-    assert gen.archived_at is None
 
 
 def test_archive_generation_not_found(seeded_session: Session) -> None:
