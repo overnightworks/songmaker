@@ -75,16 +75,29 @@ def test_without_a_directory_the_script_says_how_it_is_called(restore: Restore) 
     assert restore.calls("download") == []
 
 
-def test_all_six_repositories_are_fetched_at_a_pinned_commit(restore: Restore) -> None:
+@pytest.fixture
+def downloads(restore: Restore) -> list[list[str]]:
     completed = restore.run(str(restore.target))
-
     assert completed.returncode == 0, completed.stderr
-    downloads = restore.calls("download")
+    return restore.calls("download")
+
+
+def test_all_six_repositories_are_fetched_at_a_pinned_commit(downloads: list[list[str]]) -> None:
     assert len({call[0] for call in downloads}) == len(downloads) == 6
     for call in downloads:
         assert re.fullmatch("[0-9a-f]{40}", _option(call, "--revision"))
+
+
+def test_the_main_repository_fills_the_directory_and_each_other_one_a_directory_of_its_name(
+    restore: Restore, downloads: list[list[str]]
+) -> None:
+    for call in downloads:
         directory = "" if call[0] == MAIN_REPOSITORY else call[0].split("/")[1]
         assert Path(_option(call, "--local-dir")).resolve() == restore.target / directory
+
+
+def test_the_python_files_the_worker_writes_are_not_fetched(downloads: list[list[str]]) -> None:
+    for call in downloads:
         assert _option(call, "--exclude") == "*.py"
 
 
