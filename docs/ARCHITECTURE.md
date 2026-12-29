@@ -47,6 +47,8 @@ flowchart LR
 - **Scoring is separate work.** The scoring worker claims `score` jobs and scores a take.
 - **The co-writer runs inside the web container.** Its turn calls the agent gateway.
 
+`.importlinter` holds the code's structure: the engine packages never import `songmaker_cli`, `db` sits below `api_models`, routes never import each other, and the pure core reaches no adapter.
+
 ## The generate flow
 
 From a person's request to a playable take.
@@ -91,24 +93,27 @@ The platform runs every block from the images the Release workflow pushes and ow
 
 ## Crosscutting concepts
 
+### Sign-in
+
+Sign-in, sessions and the request security layers are the `webauth` library's, with songmaker's layers in its two slots. Songmaker supplies its stores and request policies, and the library never reads songmaker's settings.
+
 ### Persistence and jobs
 
 The row is the queue entry. A job's arguments live in its `jobs.payload`, committed with the row. A worker claims the oldest due queued row with one conditional update, so a job reaches one worker. A wake only tells a worker to look now; a poll every five seconds finds a row whose wake was lost, and a flush of Redis or a web process that dies after its commit loses no job. Before it creates a generation's row, the web process reads whether a music worker and an ACE-Step worker are online; a generation nothing can run commits already failed, so no worker claims it before the refusal.
 
 Every process writes its owner id on the jobs it runs and holds a lease in Redis under it, renewed every five seconds and lasting fifteen. A web process fails the active jobs of an owner whose lease is gone with one restart verdict, so a crashed worker's jobs end within the lease span plus a tick, and a clean stop's within a tick. A lease it cannot read (an unreachable or freshly emptied Redis) is `unknown` and fails nothing. Queued rows stay for a replacement worker to claim.
 
-A claimed job that has to be cut ends through one owner, `WorkerBase`, which runs each job as a task of its own. At the job's time limit (the type's limit, once for each take of a generation or recording of a voice training) it first ends the row `failed` as too long (`timeout`) and then cancels the task, so the ended row refuses whatever the task still writes. A shutdown cancels a task still running after the drain and writes nothing: the row fails with the restart verdict once the worker's lease is gone. A score is the exception, since the cancel does not stop its thread, which may still write an end of its own.
+A claimed job cut at its time limit or by a shutdown ends through one owner, `WorkerBase`. At the limit it writes the verdict before it cancels the task, so the ended row refuses whatever the task still writes. A shutdown writes nothing and leaves the row to the lease; a score's thread survives the cancel and may still write its own end.
 
-Stale-job recovery is one rule in one policy table (`STALE_JOB_THRESHOLDS`, `job_timing.py`), run by the web process's lifecycle loop for every job type. The loop reads each type's worker signal (`alive`, `dead` or `unknown`) from Redis and hands it to the rule; the query layer never reads Redis.
+Stale-job recovery is one rule over one policy table (`STALE_JOB_THRESHOLDS`, `job_timing.py`), run by the web process's lifecycle loop: a queued job fails by its worker's signal and its age, a running job by its heartbeat. The loop reads the signals from Redis; the query layer never does. Each failure is conditional on what was read, so a heartbeat or completion that lands first wins.
 
-- A queued job whose worker is `dead` fails once the restart grace has passed.
-- A queued job whose signal is `unknown` fails once it has waited past the queued-age guard.
-- A queued job whose worker is `alive` ignores that guard and fails only after a full queue could have run.
-- A running job fails when its heartbeat stops for the type's threshold.
+A cancel may reach any web process. Only the job id travels on a wake: the process drawing the cover or running the turn reads the job from PostgreSQL and stops it. A committed cancel also refuses the turn's later tool edits and the cover's publication, so a lost wake lets neither land.
 
-Each failure is a conditional update on the status and heartbeat the loop read, so a heartbeat or a completion that lands first wins. A job type without a row in the table is a loop failure that `/health/details` shows, never a skipped type.
+A take commits its `generation.created` event under a per-user cursor in its own transaction. The event's song and take ids are not foreign keys, so history survives their deletion. A client that reconnects replays from its cursor or is told to resync; the database, not Redis, is the authority.
 
-The evidence anchor stamps one day at a time. For each past UTC day that has evidence records no earlier day holds, it submits their Merkle root to the OpenTimestamps calendars and accepts the day once at least two answer; a later run upgrades a day's proof when a calendar has a Bitcoin attestation. Every record is anchored exactly once. Songmaker never checks a Bitcoin block: `ots verify` does that outside.
+Row locks follow one order. A take's persist locks its job, then its reference recording, then its song. Admission locks the song; a save locks the reference it sets, then the song; a reference delete takes the reference alone. Purge runs serialize on their own lock, and a purge locks its songs before their takes. Several songs or takes are locked in id order (`lock_songs`, `lock_takes`), and every take deletion goes through `delete_takes`.
+
+A take's evidence record commits with the take; no record, anchor or proof is ever changed, and a record goes only with its take. The evidence anchor stamps one day at a time. For each past UTC day that has evidence records no earlier day holds, it submits their Merkle root to the OpenTimestamps calendars and accepts the day once at least two answer; a later run upgrades a day's proof when a calendar has a Bitcoin attestation. Every record is anchored exactly once. Songmaker never checks a Bitcoin block: `ots verify` does that outside.
 
 ### Observability
 
@@ -116,7 +121,7 @@ Every process, the evidence anchor included, writes only [logline](https://githu
 
 `/metrics` and `/health/details` sit behind the monitoring token. The platform's Prometheus scrapes `/metrics` and owns every alert rule; this repository ships none. `songmaker_last_job_failure_timestamp_seconds` skips a co-writer turn or cover suggestion that ended with a named agent problem: the person reads that reason on the surface, and the gateway's owner watches the gateway.
 
-`/health` is readiness and means this process can serve: it answers 503 exactly while PostgreSQL or Redis does not answer. A lease, a lock, a worker or an ACE-Step worker is contended across pods and never decides readiness, so a second pod turns Ready while the first holds them. A degraded status for such a cause stays a 200: a 503 would fail the web container's own healthcheck over another container's GPU and block a deploy for the length of the outage a fix is meant to end.
+`/health` is readiness: it answers 503 exactly while PostgreSQL or Redis does not answer. A lease, lock or worker is contended across pods and never decides it, so a second pod turns Ready beside the first. A status degraded by such a cause stays 200, because a 503 over another container's GPU would block the deploy that fixes it.
 
 ## Constraints and reasons
 
@@ -125,8 +130,8 @@ Every process, the evidence anchor included, writes only [logline](https://githu
 - **Audio carries the AI mark.** Generated audio and generated album covers carry the IPTC digital source type `trainedAlgorithmicMedia`, the machine-readable marking of Art. 50(2) of the AI Act; an uploaded cover is not AI-generated and does not.
 - **Redis is required, and nothing in it is the only copy.** The web process waits for Redis at start and does not serve without it, because sessions' signals, rate limits and leases need it. Each route's limiter fails closed or open by its own policy. Job rows, owner stamps and evidence stay in PostgreSQL, so losing Redis costs a poll's delay and one more run of the idempotent crons.
 - **Scoring is its own queue and process.** Its device and number of places scale apart from generation. Each scorer reports `ok`, `failed`, `timed_out` or `skipped`, and a run replaces only the stored values of the scorers that came back `ok`, so a failure keeps the value of an earlier run.
-- **The scorer child holds no credential and is killed on timeout.** It loads third-party model weights, so it is spawned with the secret environment scrubbed, and no scorer calls a provider. A scorer that blows its budget is abandoned but its thread still holds GPU memory; the run recycles the child, and the watchdog kills it, because only the end of the process frees that memory. The watchdog sits above the slowest scorer's budget so it never discards values a run produced, and the job bound sits above the watchdog.
-- **Generation's clocks are ordered.** ACE-Step's 600 s poll window is below the scheduler's 630 s stream read timeout, which is below the generate reaper threshold, which is below the worker's bound for one take; a generate job's bound is that once for each take it makes. Each failure is then caught by the nearest clock, the settings refuse to load in another order, and the job bound is the last resort: it ends the local job and does not cancel the ACE-Step task, which runs on.
+- **The scorer child holds no credential and is killed on timeout.** It loads third-party model weights, so its secret environment is scrubbed. A scorer over budget leaves a thread holding GPU memory that only the end of the process frees, so the run recycles the child. The watchdog sits above the slowest scorer's budget, so it never discards values a run produced, and the job bound sits above the watchdog.
+- **Generation's clocks are ordered.** ACE-Step's poll window, the stream read timeout, the generate reaper and the worker's bound per take rise in that order, so the nearest clock catches each failure; the settings refuse another order. The job bound is the last resort: it ends the local job, not the ACE-Step task.
 - **A deploy drains jobs.** A stopped music or scoring worker finishes its running job within `WORKER_DRAIN_TIMEOUT`; the platform's grace period must stay above it and the stop work, so a change moves both.
 - **Database and audio are backed up and restored together.** One without the other leaves rows with no file or files with no row; the platform owns the schedule and the runbook. Album covers sit at `covers/{album_id}/` and song covers at `song-covers/{song_id}/`, not under `covers/songs/`, because an album slug can be `songs`.
 - **A process holds at most pool size, overflow and one connection.** The one is headroom for the start-up engines that close before the pool opens. The ACE-Step worker opens no database. The platform sets the pool values and owns their sum against PostgreSQL's `max_connections`.

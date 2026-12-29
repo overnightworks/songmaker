@@ -554,7 +554,7 @@ Neither the API nor the DOM exposes a key value, raw
 provider body, command output, or a secret-derived value. The co-writer has no
 route to select: it runs through the gateway (see "Co-writer turn through the
 gateway"), and neither has the cover (see "Cover picture through the
-gateway"); [the Models page](architecture.md#the-models-page) shows both rows
+gateway"); Settings › Admin › Models shows both rows
 read-only.
 
 **#327 F5:** Settings reads and validation never start an agent CLI or catalog
