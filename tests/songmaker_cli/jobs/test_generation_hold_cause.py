@@ -5,8 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from support.generation_job_world import run_async, seed_healthy_worker
-from support.job_owner import an_owner
+from support.generation_job_world import run_async, seed_healthy_worker, seeded_generation_job
 from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import WorkerReply, WorkerScenario, load_peer_model
 from support.wrapper_deps import reserved_gpu_hold
@@ -15,7 +14,6 @@ from songmaker_acestep_engine.constants import GPU_HELD_DETAIL
 from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_locks
 from songmaker_acestep_worker.model_cache import LoadedModel
 from songmaker_cli.db.queries.jobs import get_job
-from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
@@ -37,14 +35,6 @@ async def put_the_hold_in(cause: GpuHoldCause, redis, db_factory) -> None:
         await reserved_gpu_hold(redis, "w1")
 
 
-def run_the_job(seeded_db, tmp_path: Path, redis):
-    return run_generation_job(
-        "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
-        audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-        target_model="sft", owner=an_owner("o1"),
-    )
-
-
 def assert_queued_for(seeded_db, cause: GpuHoldCause) -> None:
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -58,7 +48,7 @@ def test_a_generation_the_scheduler_cannot_admit_names_the_cause_of_its_wait(
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
         await put_the_hold_in(cause, redis, seeded_db)
-        await run_the_job(seeded_db, tmp_path, redis)
+        await seeded_generation_job(seeded_db, tmp_path, redis=redis)
 
     run_async(exercise())
 
@@ -87,7 +77,7 @@ def test_a_take_the_worker_refuses_as_held_names_the_cause_of_its_wait(
         )
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
             redis_of_peer.append(peer.redis)
-            await run_the_job(seeded_db, tmp_path, peer.redis)
+            await seeded_generation_job(seeded_db, tmp_path, redis=peer.redis)
 
     run_async(exercise())
 

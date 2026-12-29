@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -16,7 +17,9 @@ from support.generation_job_world import (
     patch_generation_dispatch,
     persist_via_post_process,
     run_async,
+    run_generation_with_doubles,
     seed_healthy_worker,
+    seeded_generation_job,
 )
 from support.job_owner import an_owner, given_owner_redis
 from support.log_fields import logged_field_values
@@ -25,10 +28,13 @@ from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import WorkerReply, WorkerScenario, WorkerStream
 from support.wrapper_deps import reserved_gpu_hold
 
+from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL, worker_state_key
 from songmaker_acestep_engine.models import TaskQueryEntry
 from songmaker_acestep_engine.progress import AceStepPhase, progress_from_result
 from songmaker_acestep_engine.worker_redis import read_queue_depth
+from songmaker_acestep_worker.heartbeat import release_gpu_hold, reserve_gpu_hold
 from songmaker_cli import audio_files
+from songmaker_cli.acestep_state import download_key, download_locks
 from songmaker_cli.api_models import CoverTaskParams, JobResponse, RepaintTaskParams
 from songmaker_cli.constants import INTERNAL_TOKEN_HEADER
 from songmaker_cli.db.models import (
@@ -44,19 +50,33 @@ from songmaker_cli.db.queries.jobs import (
     JobStatusUpdate,
     count_user_jobs_in_window,
     get_job,
+    job_counts_by_type_and_status,
+    job_duration_stats,
     update_job_status,
 )
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_payloads import GeneratePayload, ScorePayload
-from songmaker_cli.job_queue import JobQueue
+from songmaker_cli.job_queue import ClaimedJob, JobQueue
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType
-from songmaker_cli.jobs import run_generation_job, run_scoring_job, update_job
+from songmaker_cli.jobs import (
+    download_model_on_worker,
+    load_model_on_worker,
+    run_scoring_job,
+    update_job,
+)
 from songmaker_cli.jobs.generation import (
     GenerationProgressTracker,
     finalize_generation_job,
     make_generation_progress_callback,
 )
-from songmaker_cli.scheduler import WorkerTaskFailed
+from songmaker_cli.jobs.scoring import load_scoring_input
+from songmaker_cli.music_worker import MusicWorker
+from songmaker_cli.scheduler import (
+    AllWorkersHeld,
+    DownloadTaskResultDTO,
+    WorkerTaskFailed,
+    pick_worker,
+)
 from songmaker_cli.scoring.models import (
     EmotionalDynamicsScore,
     ScorerOutcome,
@@ -64,7 +84,10 @@ from songmaker_cli.scoring.models import (
     SongScores,
     TextAccuracyScore,
 )
+from songmaker_cli.scoring.pipeline import PipelineConfig
+from songmaker_cli.scoring.subprocess_runner import ScorerProcess
 from songmaker_cli.timestamps import utcnow
+from songmaker_cli.whisper_cues import WhisperCue
 from songmaker_cli.words import message
 
 pytestmark = pytest.mark.integration
@@ -124,21 +147,7 @@ def test_generation_job_happy_path(seeded_db, tmp_path: Path, count: int) -> Non
             generation_starts.append(job.generation_started_at)
         return make_generation_dto(seed=42)
 
-    dispatch, post_process, defaults = patch_generation_dispatch(generate_take)
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                count,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, generate_take, count=count)
 
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -168,8 +177,6 @@ def test_generation_hold_defers_before_building_temporary_context(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.scheduler import AllWorkersHeld
-
     redis = MagicMock()
     build_context = MagicMock()
     with (
@@ -179,21 +186,7 @@ def test_generation_hold_defers_before_building_temporary_context(
         ),
         patch("songmaker_cli.jobs.generation.build_generation_context", build_context),
     ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                2,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=redis,
-                target_model="sft",
-                seed=17, owner=an_owner("o1"),
-            )
-        )
+        run_async(seeded_generation_job(seeded_db, tmp_path, count=2, redis=redis, seed=17))
 
     build_context.assert_not_called()
     with seeded_db() as session:
@@ -241,10 +234,6 @@ def test_generation_hold_defers_before_building_temporary_context(
 def test_a_generation_the_hold_requeues_twice_keeps_the_arguments_of_its_row(
     seeded_db, tmp_path: Path, seed, repaint_params, cover_params, readiness_file: Path,
 ) -> None:
-    from songmaker_cli.job_queue import ClaimedJob
-    from songmaker_cli.music_worker import MusicWorker
-    from songmaker_cli.scheduler import AllWorkersHeld
-
     payload = GeneratePayload(
         song_id="s1", version_id="v1", count=2, user_id="u1", seed=seed,
         target_model="sft", task_params=repaint_params or cover_params,
@@ -277,8 +266,6 @@ def test_a_generation_the_hold_requeues_twice_keeps_the_arguments_of_its_row(
 
 
 def test_generation_runs_after_a_hold_release_reentry(seeded_db, tmp_path: Path) -> None:
-    from songmaker_cli.scheduler import AllWorkersHeld
-
     redis = ScoringRedis(worker_running=False)
     admitted = AsyncMock(side_effect=[AllWorkersHeld("held"), MagicMock(id="w1")])
     dispatch = AsyncMock(return_value=make_generation_dto())
@@ -289,22 +276,10 @@ def test_generation_runs_after_a_hold_release_reentry(seeded_db, tmp_path: Path)
         patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_via_post_process),
         patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
     ):
-        run_async(
-            run_generation_job(
-                "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
-                audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                target_model="sft", owner=an_owner("o1"),
-            )
-        )
+        run_async(seeded_generation_job(seeded_db, tmp_path, redis=redis))
         with seeded_db() as session:
             assert get_job(session, "j1").queue_reason_message == message["jobWait.voiceTraining"]()
-        run_async(
-            run_generation_job(
-                "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
-                audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                target_model="sft", owner=an_owner("o1"),
-            )
-        )
+        run_async(seeded_generation_job(seeded_db, tmp_path, redis=redis))
 
     dispatch.assert_awaited_once()
     with seeded_db() as session:
@@ -314,9 +289,6 @@ def test_generation_runs_after_a_hold_release_reentry(seeded_db, tmp_path: Path)
 
 
 def test_generation_reenters_after_an_actual_redis_hold_release(seeded_db, tmp_path: Path) -> None:
-    from songmaker_acestep_engine.worker_redis import read_queue_depth
-    from songmaker_acestep_worker.heartbeat import release_gpu_hold
-
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
         await seed_healthy_worker(redis, seeded_db)
@@ -331,22 +303,14 @@ def test_generation_reenters_after_an_actual_redis_hold_release(seeded_db, tmp_p
             ),
             patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
         ):
-            await run_generation_job(
-                "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
-                audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                target_model="sft", owner=an_owner("o1"),
-            )
+            await seeded_generation_job(seeded_db, tmp_path, redis=redis)
             with seeded_db() as session:
                 queued = get_job(session, "j1")
                 assert queued.status == "queued"
                 assert queued.queue_reason_message == message["jobWait.voiceTraining"]()
 
             assert await release_gpu_hold(redis, "w1", hold_token)
-            await run_generation_job(
-                "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
-                audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                target_model="sft", owner=an_owner("o1"),
-            )
+            await seeded_generation_job(seeded_db, tmp_path, redis=redis)
 
         dispatch.assert_awaited_once()
         assert await read_queue_depth(redis, "w1") == 0
@@ -358,9 +322,6 @@ def test_generation_defers_when_lua_admit_loses_a_hold_race_before_running(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_acestep_worker.heartbeat import reserve_gpu_hold
-    from songmaker_cli.scheduler import pick_worker
-
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
         await seed_healthy_worker(redis, seeded_db)
@@ -375,11 +336,7 @@ def test_generation_defers_when_lua_admit_loses_a_hold_race_before_running(
             patch("songmaker_cli.scheduler.pick_worker", pick_then_hold),
             patch("songmaker_cli.jobs.generation.build_generation_context", build_context),
         ):
-            await run_generation_job(
-                "j1", "s1", "v1", 1, "u1", db_factory=seeded_db,
-                audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                target_model="sft", owner=an_owner("o1"),
-            )
+            await seeded_generation_job(seeded_db, tmp_path, redis=redis)
 
         build_context.assert_not_called()
         with seeded_db() as session:
@@ -406,21 +363,7 @@ def test_generation_job_persists_the_takes_own_measured_duration(
 
     monkeypatch.setattr(audio_files, "read_audio_duration", _read)
 
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto(seed=42))
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, make_generation_dto(seed=42))
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").one()
@@ -437,21 +380,7 @@ def test_generation_job_persists_the_takes_own_measured_duration(
 
 def test_generation_job_multiple_count(seeded_db, tmp_path: Path) -> None:
     dtos = [make_generation_dto(seed=100 + i) for i in range(3)]
-    dispatch, post_process, defaults = patch_generation_dispatch(dtos)
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                3,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, dtos, count=3)
 
     with seeded_db() as session:
         gens = session.query(Generation).filter_by(song_id="s1").all()
@@ -482,19 +411,7 @@ def test_generation_series_keeps_its_admission_until_the_third_take(
         patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_via_post_process),
         patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
     ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                3,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+        run_async(seeded_generation_job(seeded_db, tmp_path, count=3))
 
     assert takes == 3
     released.assert_awaited_once()
@@ -504,9 +421,6 @@ def test_generation_count_series_blocks_hold_reservation_until_final_cleanup(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_acestep_engine.worker_redis import read_queue_depth
-    from songmaker_acestep_worker.heartbeat import release_gpu_hold, reserve_gpu_hold
-
     async def exercise() -> None:
         redis = SettledFakeAsyncRedis()
         await seed_healthy_worker(redis, seeded_db)
@@ -528,11 +442,7 @@ def test_generation_count_series_blocks_hold_reservation_until_final_cleanup(
             ),
             patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
         ):
-            await run_generation_job(
-                "j1", "s1", "v1", 3, "u1", db_factory=seeded_db,
-                audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                target_model="sft", owner=an_owner("o1"),
-            )
+            await seeded_generation_job(seeded_db, tmp_path, count=3, redis=redis)
 
         assert take_count == 3
         assert await read_queue_depth(redis, "w1") == 0
@@ -548,9 +458,6 @@ def test_generation_series_releases_redis_occupancy_after_every_terminal_outcome
     tmp_path: Path,
     outcome: str,
 ) -> None:
-    from songmaker_acestep_engine.worker_redis import read_queue_depth
-    from songmaker_acestep_worker.heartbeat import reserve_gpu_hold
-
     async def dispatch(**kwargs):
         if outcome == "cancel":
             _cancel_job(seeded_db, "j1")
@@ -568,17 +475,9 @@ def test_generation_series_releases_redis_occupancy_after_every_terminal_outcome
         ):
             if outcome == "timeout":
                 with pytest.raises(asyncio.CancelledError):
-                    await run_generation_job(
-                        "j1", "s1", "v1", 3, "u1", db_factory=seeded_db,
-                        audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                        target_model="sft", owner=an_owner("o1"),
-                    )
+                    await seeded_generation_job(seeded_db, tmp_path, count=3, redis=redis)
             else:
-                await run_generation_job(
-                    "j1", "s1", "v1", 3, "u1", db_factory=seeded_db,
-                    audio_dir=tmp_path / "audio", data_dir=tmp_path / "data", redis=redis,
-                    target_model="sft", owner=an_owner("o1"),
-                )
+                await seeded_generation_job(seeded_db, tmp_path, count=3, redis=redis)
         assert await read_queue_depth(redis, "w1") == 0
         assert await reserve_gpu_hold(redis, "w1")
 
@@ -587,21 +486,7 @@ def test_generation_series_releases_redis_occupancy_after_every_terminal_outcome
 
 def test_generation_job_partial_failure(seeded_db, tmp_path: Path) -> None:
     side_effects = [make_generation_dto(seed=100), RuntimeError("GPU OOM"), RuntimeError("GPU OOM")]
-    dispatch, post_process, defaults = patch_generation_dispatch(side_effects)
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                3,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, side_effects, count=3)
 
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -615,26 +500,7 @@ def test_generation_job_partial_failure(seeded_db, tmp_path: Path) -> None:
 
 
 def test_generation_job_song_not_found(seeded_db, tmp_path: Path) -> None:
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker",
-            AsyncMock(return_value=MagicMock(id="w1")),
-        ),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-    ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "nonexistent",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, song_id="nonexistent")
 
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -643,26 +509,7 @@ def test_generation_job_song_not_found(seeded_db, tmp_path: Path) -> None:
 
 
 def test_generation_job_version_not_found(seeded_db, tmp_path: Path) -> None:
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker",
-            AsyncMock(return_value=MagicMock(id="w1")),
-        ),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-    ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "nonexistent",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, version_id="nonexistent")
 
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -670,20 +517,12 @@ def test_generation_job_version_not_found(seeded_db, tmp_path: Path) -> None:
         assert job.error_message == message["jobFailure.versionNotFound"]()
 
 
-async def _run_peer_generation(factory, peer, count):
-    await run_generation_job(
-        "j1", "s1", "v1", count, "u1", db_factory=factory,
-        audio_dir=peer.audio_dir, data_dir=peer.data_dir, redis=peer.redis,
-        target_model="sft", owner=an_owner("o1"),
-    )
-
-
-def test_generation_job_no_capacity(seeded_db, generation_worker_peer) -> None:
+def test_generation_job_no_capacity(seeded_db, tmp_path, generation_worker_peer) -> None:
     """S5-B/D, L10: Real admission without a registered worker fails before any take."""
 
     async def exercise() -> None:
         async with generation_worker_peer() as peer:
-            await _run_peer_generation(seeded_db, peer, 1)
+            await seeded_generation_job(seeded_db, tmp_path, redis=peer.redis)
             assert peer.requests == []
 
     run_async(exercise())
@@ -739,7 +578,7 @@ def test_generation_job_selects_musician_line(
             stream_answers=(None,) * completed + (stream,),
         )
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
-            await _run_peer_generation(seeded_db, peer, completed + 1)
+            await seeded_generation_job(seeded_db, tmp_path, redis=peer.redis, count=completed + 1)
             assert await read_queue_depth(peer.redis, peer.settings.worker_id) == 0
 
     run_async(exercise())
@@ -776,7 +615,7 @@ def _worker_failure_response(status_code: int, response_format: str, cause: str)
 @pytest.mark.parametrize("response_format", ["text", "json", "empty", "whitespace"])
 def test_generation_job_sanitizes_auto_load_response(
     seeded_db,
-    generation_worker_peer,
+    generation_worker_peer, tmp_path,
     status_code: int,
     response_format: str,
     caplog,
@@ -793,7 +632,7 @@ def test_generation_job_sanitizes_auto_load_response(
     async def exercise() -> None:
         scenario = WorkerScenario(load_answers=(reply,))
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
-            await _run_peer_generation(seeded_db, peer, 1)
+            await seeded_generation_job(seeded_db, tmp_path, redis=peer.redis)
             assert await read_queue_depth(peer.redis, peer.settings.worker_id) == 0
             assert peer.requests == [("load", "sft")]
 
@@ -810,7 +649,7 @@ def test_generation_job_sanitizes_auto_load_response(
 @pytest.mark.parametrize("loaded", [False, True], ids=["before-load", "before-submit"])
 def test_s5_generation_job_worker_disappears_before_request(
     seeded_db,
-    generation_worker_peer,
+    generation_worker_peer, tmp_path,
     loaded,
     caplog,
 ):
@@ -820,7 +659,7 @@ def test_s5_generation_job_worker_disappears_before_request(
         scenario = WorkerScenario(loaded_modes=("sft",) if loaded else ())
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
             await peer.stop_server()
-            await _run_peer_generation(seeded_db, peer, 1)
+            await seeded_generation_job(seeded_db, tmp_path, redis=peer.redis)
             assert await read_queue_depth(peer.redis, peer.settings.worker_id) == 0
             assert peer.requests == []
 
@@ -850,7 +689,6 @@ def test_s5_generation_job_reload_unavailable(
     tmp_path, locked_ffmpeg
 ):
     """S5-A/B/D, L3/L6/L10: Reload failure preserves completed takes and frees occupancy."""
-    from songmaker_acestep_engine.constants import MODE_NOT_LOADED_DETAIL
 
     async def exercise():
         missing = WorkerReply(409, MODE_NOT_LOADED_DETAIL.format(mode="sft"))
@@ -860,7 +698,7 @@ def test_s5_generation_job_reload_unavailable(
             load_answers=(WorkerReply(503, "reload unavailable"),) if load_fails else (),
         )
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
-            await _run_peer_generation(seeded_db, peer, completed + 1)
+            await seeded_generation_job(seeded_db, tmp_path, redis=peer.redis, count=completed + 1)
             assert await read_queue_depth(peer.redis, peer.settings.worker_id) == 0
             assert [kind for kind, _ in peer.requests] == ["submit", "stream"] * completed + [
                 "submit",
@@ -916,7 +754,9 @@ def test_s8_take_outcomes(
             streams[index] = WorkerStream(streams[index].events, release=release, entered=entered)
         scenario = WorkerScenario(loaded_modes=("sft",), stream_answers=tuple(streams))
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
-            task = asyncio.create_task(_run_peer_generation(seeded_db, peer, len(outcomes)))
+            task = asyncio.create_task(seeded_generation_job(
+                seeded_db, tmp_path, redis=peer.redis, count=len(outcomes),
+            ))
             try:
                 if gated_take is not None:
                     await entered.wait()
@@ -949,23 +789,7 @@ def test_s8_take_outcomes(
 
 
 def test_generation_job_exception(seeded_db, tmp_path: Path) -> None:
-    dispatch, post_process, defaults = patch_generation_dispatch(
-        RuntimeError("GPU error"),
-    )
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                3,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, RuntimeError("GPU error"), count=3)
 
     with seeded_db() as session:
         job = get_job(session, "j1")
@@ -992,33 +816,11 @@ def test_generation_event_failure_rolls_back_generation(
             **kwargs,
         )
 
-    dispatch = AsyncMock(return_value=make_generation_dto())
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker", AsyncMock(return_value=MagicMock(id="w1"))
-        ),
-        patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_with_artifacts),
-        patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
-        patch(
-            "songmaker_cli.jobs.take_persistence.create_generation_created_event",
-            side_effect=RuntimeError("event write failed"),
-        ),
+    with patch(
+        "songmaker_cli.jobs.take_persistence.create_generation_created_event",
+        side_effect=RuntimeError("event write failed"),
     ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+        run_generation_with_doubles(seeded_db, tmp_path, post_process=persist_with_artifacts)
 
     with seeded_db() as session:
         assert get_job(session, "j1").status == "failed"
@@ -1031,22 +833,8 @@ def test_generation_event_failure_rolls_back_generation(
 
 
 def test_generation_job_auto_scores_the_new_generation(seeded_db, tmp_path: Path) -> None:
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto(seed=42))
     redis = ScoringRedis()
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=redis, target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, make_generation_dto(seed=42), redis=redis)
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").one()
@@ -1062,21 +850,7 @@ def test_generation_job_auto_score_is_not_counted_against_the_users_rate_limit(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, redis=ScoringRedis())
 
     with seeded_db() as session:
         assert session.query(Job).filter_by(type="score", song_id="s1").count() == 1
@@ -1096,25 +870,12 @@ def test_generation_job_auto_score_is_not_counted_against_the_users_rate_limit(
 def test_generation_job_succeeds_when_no_auto_score_can_be_queued(
     seeded_db, tmp_path: Path, worker_running: bool, creation_refused: bool,
 ) -> None:
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
     redis = ScoringRedis(worker_running=worker_running)
     refused_creation = (
         refused_score_job_inserts(seeded_db) if creation_refused else nullcontext()
     )
-    with dispatch, post_process, defaults, refused_creation:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=redis, target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    with refused_creation:
+        run_generation_with_doubles(seeded_db, tmp_path, redis=redis)
 
     assert redis.woken_queues() == []
     with seeded_db() as session:
@@ -1131,21 +892,7 @@ def test_generation_job_version_gen_params_merged(seeded_db, tmp_path: Path) -> 
         ver.generation_params = {"inference_steps": 50, "shift": 2.0}
         session.commit()
 
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path)
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").first()
@@ -1165,21 +912,7 @@ def test_generation_job_persists_requested_batch_size(seeded_db, tmp_path: Path)
         ver.generation_params = {"batch_size": 2}
         session.commit()
 
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path)
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").first()
@@ -1200,23 +933,7 @@ def test_generation_job_persists_vram_guard_batch_reduction(seeded_db, tmp_path:
         ver.generation_params = {"batch_size": 2}
         session.commit()
 
-    dispatch, post_process, defaults = patch_generation_dispatch(
-        make_generation_dto(delivered_batch_size=1),
-    )
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, make_generation_dto(delivered_batch_size=1))
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").first()
@@ -1240,23 +957,7 @@ def test_generation_job_omits_delivered_batch_size_when_it_matches_requested(
         ver.generation_params = {"batch_size": 2}
         session.commit()
 
-    dispatch, post_process, defaults = patch_generation_dispatch(
-        make_generation_dto(delivered_batch_size=2),
-    )
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, make_generation_dto(delivered_batch_size=2))
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").first()
@@ -1271,21 +972,7 @@ def test_generation_job_omits_default_batch_size(seeded_db, tmp_path: Path) -> N
     be noise — matches the other resolved-default fields on this row
     (e.g. `use_cot_caption`), which stay absent unless they diverge.
     """
-    dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path)
 
     with seeded_db() as session:
         gen = session.query(Generation).filter_by(song_id="s1").first()
@@ -1294,60 +981,23 @@ def test_generation_job_omits_default_batch_size(seeded_db, tmp_path: Path) -> N
 
 
 def test_generation_job_global_defaults_loaded(seeded_db, tmp_path: Path) -> None:
-    dispatch = AsyncMock(return_value=make_generation_dto())
+    dispatch, post_process, _ = patch_generation_dispatch(make_generation_dto())
     with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker", AsyncMock(return_value=MagicMock(id="w1"))
-        ),
-        patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_via_post_process),
+        dispatch,
+        post_process,
         patch(
             "songmaker_cli.jobs.load_generation_defaults",
             return_value={"sft": {"shift": 7.0}},
         ) as mock_load,
     ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+        run_async(seeded_generation_job(seeded_db, tmp_path))
 
     mock_load.assert_called_once()
 
 
 def test_generation_job_passes_target_model_to_dispatch(seeded_db, tmp_path: Path) -> None:
     dispatch = AsyncMock(return_value=make_generation_dto())
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker", AsyncMock(return_value=MagicMock(id="w1"))
-        ),
-        patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_via_post_process),
-        patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
-    ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data", redis=ScoringRedis(worker_running=False),
-                target_model="xl-sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, dispatch, target_model="xl-sft")
 
     dispatch.assert_awaited_once()
     kwargs = dispatch.await_args.kwargs
@@ -1367,19 +1017,7 @@ def test_generation_job_queued_cancel_prevents_execution(seeded_db, tmp_path: Pa
         patch("songmaker_cli.jobs.dispatch_generation_on_worker", new_callable=AsyncMock) as run,
         patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
     ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+        run_async(seeded_generation_job(seeded_db, tmp_path))
 
     admit.assert_not_awaited()
     run.assert_not_awaited()
@@ -1395,8 +1033,6 @@ def test_generation_job_cancelled_after_setup_does_not_dispatch_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs._runtime import update_job as update_job
-
     def mark_running_then_cancel(factory, job_id, status, **kwargs):
         updated = update_job(factory, job_id, status, **kwargs)
         if status == "running":
@@ -1404,29 +1040,8 @@ def test_generation_job_cancelled_after_setup_does_not_dispatch_or_persist(
         return updated
 
     dispatch = AsyncMock(return_value=make_generation_dto())
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker",
-            AsyncMock(return_value=MagicMock(id="w1")),
-        ),
-        patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch("songmaker_cli.jobs.generation.update_job", side_effect=mark_running_then_cancel),
-        patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
-    ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    with patch("songmaker_cli.jobs.generation.update_job", side_effect=mark_running_then_cancel):
+        run_generation_with_doubles(seeded_db, tmp_path, dispatch)
 
     dispatch.assert_not_awaited()
     with seeded_db() as session:
@@ -1457,28 +1072,9 @@ def test_generation_job_cancel_after_first_variant_keeps_the_saved_take_and_its_
         return result
 
     dispatch = AsyncMock(side_effect=[make_generation_dto(seed=100 + i) for i in range(3)])
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker", AsyncMock(return_value=MagicMock(id="w1"))
-        ),
-        patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch("songmaker_cli.jobs.post_process_generation", side_effect=persist_then_cancel),
-        patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
-    ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                3,
-                "admin",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(
+        seeded_db, tmp_path, dispatch, count=3, user_id="admin", post_process=persist_then_cancel,
+    )
 
     assert dispatch.await_count == 1
     with seeded_db() as session:
@@ -1500,32 +1096,10 @@ def test_generation_job_cancel_after_worker_skips_persist(
         _cancel_job(seeded_db, "j1")
         return make_generation_dto(seed=7)
 
-    dispatch = AsyncMock(side_effect=dispatch_then_cancel)
-    with (
-        patch(
-            "songmaker_cli.jobs.admit_generation_worker", AsyncMock(return_value=MagicMock(id="w1"))
-        ),
-        patch("songmaker_cli.jobs.dispatch_generation_on_worker", dispatch),
-        patch("songmaker_cli.jobs.generation.release_admission", AsyncMock()),
-        patch(
-            "songmaker_cli.jobs.post_process_generation",
-            side_effect=persist_via_post_process,
-        ) as post_process,
-        patch("songmaker_cli.jobs.load_generation_defaults", return_value={}),
-    ):
-        run_async(
-            run_generation_job(
-                "j1",
-                "s1",
-                "v1",
-                1,
-                "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    post_process = MagicMock(side_effect=persist_via_post_process)
+    run_generation_with_doubles(
+        seeded_db, tmp_path, dispatch_then_cancel, post_process=post_process,
+    )
 
     post_process.assert_not_called()
     with seeded_db() as session:
@@ -1583,24 +1157,10 @@ def test_generation_progress_never_falls_back_and_reaches_one_only_after_the_tak
         observed.append(job_progress())
         return persist_via_post_process(**kwargs)
 
-    dispatch, _, defaults = patch_generation_dispatch(generate_take)
-    with (
-        dispatch,
-        defaults,
-        patch(
-            "songmaker_cli.jobs.post_process_generation",
-            side_effect=post_process_observing_progress,
-        ),
-        patch("songmaker_cli.jobs.generation.PROGRESS_THROTTLE_SECONDS", 0.0),
-    ):
-        run_async(
-            run_generation_job(
-                "j1", "s1", "v1", count, "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
+    with patch("songmaker_cli.jobs.generation.PROGRESS_THROTTLE_SECONDS", 0.0):
+        run_generation_with_doubles(
+            seeded_db, tmp_path, generate_take, count=count,
+            post_process=post_process_observing_progress,
         )
 
     assert observed == sorted(observed)
@@ -1635,17 +1195,7 @@ def _observe_job_while_acestep_reports(
             observe()
         return make_generation_dto(seed=42)
 
-    dispatch, post_process, defaults = patch_generation_dispatch(generate_take)
-    with dispatch, post_process, defaults:
-        run_async(
-            run_generation_job(
-                "j1", "s1", "v1", 1, "u1",
-                db_factory=seeded_db,
-                audio_dir=tmp_path / "audio",
-                data_dir=tmp_path / "data",
-                redis=ScoringRedis(worker_running=False), target_model="sft", owner=an_owner("o1"),
-            )
-        )
+    run_generation_with_doubles(seeded_db, tmp_path, generate_take)
     return observed
 
 
@@ -1694,7 +1244,9 @@ def test_s8_cancel_after_oom(seeded_db, generation_worker_peer, tmp_path, locked
             ),
         )
         async with generation_worker_peer(scenario, db_factory=seeded_db) as peer:
-            task = asyncio.create_task(_run_peer_generation(seeded_db, peer, 4))
+            task = asyncio.create_task(seeded_generation_job(
+                seeded_db, tmp_path, redis=peer.redis, count=4,
+            ))
             try:
                 await entered.wait()
                 with seeded_db() as session:
@@ -1773,7 +1325,6 @@ def _scoring_result(
 ) -> SongScores:
     """A finished scoring run: emotional_dynamics always, text_accuracy on
     request, and optionally a scorer that blew its budget."""
-    from songmaker_cli.whisper_cues import WhisperCue
 
     runs = [ScorerRun(scorer="emotional_dynamics", outcome=ScorerOutcome.OK)]
     if timed_out:
@@ -1807,7 +1358,6 @@ def _scoring_result(
 def live_scorer_process():
     """A really spawned scorer child. Each test stubs the scoring call itself
     — the child's pid is the evidence here, not the scores."""
-    from songmaker_cli.scoring.subprocess_runner import ScorerProcess
 
     process = ScorerProcess()
     process._ensure_started()
@@ -1879,8 +1429,6 @@ def test_a_cancelled_job_still_keeps_its_tainted_child_out_of_the_next_request(
     """A job cancelled while scoring returns before it can recycle anything.
     The child it left a scorer running in must still not serve the next
     request — ScorerProcess refuses to hand it out."""
-    from songmaker_cli.scoring.pipeline import PipelineConfig
-    from songmaker_cli.scoring.subprocess_runner import ScorerProcess
 
     _seed_generation(seeded_db)
     audio_dir = _audio_dir_with_mp3(tmp_path)
@@ -2167,8 +1715,6 @@ def test_scoring_job_cancelled_after_start_does_not_score_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs._runtime import update_job as update_job
-
     _seed_generation(seeded_db)
     audio_dir = _audio_dir_with_mp3(tmp_path)
 
@@ -2196,8 +1742,6 @@ def test_scoring_job_cancelled_after_loading_input_does_not_score_or_persist(
     seeded_db,
     tmp_path: Path,
 ) -> None:
-    from songmaker_cli.jobs.scoring import load_scoring_input
-
     _seed_generation(seeded_db)
     audio_dir = _audio_dir_with_mp3(tmp_path)
 
@@ -2301,8 +1845,6 @@ def test_scoring_job_exception(seeded_db, tmp_path: Path) -> None:
 
 
 def test_job_counts_by_type_and_status(db_factory) -> None:
-    from songmaker_cli.db.queries.jobs import job_counts_by_type_and_status
-
     with db_factory() as session:
         session.add(Job(type="generate", status="completed"))
         session.add(Job(type="generate", status="completed"))
@@ -2318,18 +1860,12 @@ def test_job_counts_by_type_and_status(db_factory) -> None:
 
 
 def test_job_counts_empty_db(db_factory) -> None:
-    from songmaker_cli.db.queries.jobs import job_counts_by_type_and_status
-
     with db_factory() as session:
         counts = job_counts_by_type_and_status(session)
     assert counts == {}
 
 
 def test_job_duration_stats(db_factory) -> None:
-    from datetime import datetime, timedelta, timezone
-
-    from songmaker_cli.db.queries.jobs import job_duration_stats
-
     now = datetime.now(timezone.utc)
     with db_factory() as session:
         j1 = Job(type="generate", status="completed")
@@ -2352,9 +1888,6 @@ def test_job_duration_stats(db_factory) -> None:
 
 def test_job_duration_stats_no_completed(db_factory) -> None:
     """S9-F: Timestamped PARTIAL jobs do not enter completed duration statistics."""
-    from datetime import datetime, timezone
-
-    from songmaker_cli.db.queries.jobs import job_duration_stats
 
     with db_factory() as session:
         session.add(Job(type="generate", status="running"))
@@ -2376,7 +1909,6 @@ def test_job_duration_stats_no_completed(db_factory) -> None:
 
 
 def _seed_worker_row(factory, worker_id: str = "w1") -> None:
-
     with factory() as session:
         register_worker(
             session,
@@ -2392,9 +1924,6 @@ def _seed_worker_row(factory, worker_id: str = "w1") -> None:
 
 def test_load_model_on_worker_success(seeded_db, internal_token: str) -> None:
     """1301-F10-FIXTURE: forward the configured internal token."""
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import load_model_on_worker
 
     _seed_worker_row(seeded_db)
     fake_response = MagicMock(status_code=200, text="ok")
@@ -2422,8 +1951,6 @@ def test_load_model_on_worker_success(seeded_db, internal_token: str) -> None:
 
 
 def test_load_model_on_worker_unknown_worker(seeded_db) -> None:
-    from songmaker_cli.jobs import load_model_on_worker
-
     with seeded_db() as session:
         session.add(Job(id="job1", type="load_model_on_worker", status="queued"))
         session.commit()
@@ -2439,12 +1966,6 @@ def test_load_model_on_worker_unknown_worker(seeded_db) -> None:
 
 
 def test_load_model_on_worker_unreachable(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    import httpx
-
-    from songmaker_cli.jobs import load_model_on_worker
-
     _seed_worker_row(seeded_db)
     fake_client = AsyncMock()
     fake_client.post = AsyncMock(side_effect=httpx.ConnectError("refused"))
@@ -2466,9 +1987,6 @@ def test_load_model_on_worker_unreachable(seeded_db) -> None:
 @pytest.mark.parametrize("response_format", ["text", "json", "empty", "whitespace"])
 def test_load_model_on_worker_returns_5xx(seeded_db, response_format: str) -> None:
     """defect:#1569: Direct loads retain the cause across shared response formats."""
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import load_model_on_worker
 
     _seed_worker_row(seeded_db)
     worker_response = "load failed at /opt/acestep/models/sft"
@@ -2493,9 +2011,6 @@ def test_load_model_on_worker_returns_5xx(seeded_db, response_format: str) -> No
 
 def test_load_model_on_worker_5xx_logs_response_body_with_job_id(seeded_db, caplog) -> None:
     """defect:#1569: Direct admin load causes remain uncapped in storage and logs."""
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import load_model_on_worker
 
     _seed_worker_row(seeded_db)
     long_tail = "ACE-Step did not become healthy within 900s\n--- last log lines ---\n" + (
@@ -2531,10 +2046,6 @@ _FakeRedis = SettledFakeAsyncRedis
 
 
 def _seed_online_worker(factory, redis: _FakeRedis, worker_id: str = "w1") -> None:
-    import json
-
-    from songmaker_acestep_engine.constants import worker_state_key
-
     with factory() as session:
         register_worker(
             session,
@@ -2551,8 +2062,6 @@ def _seed_online_worker(factory, redis: _FakeRedis, worker_id: str = "w1") -> No
 
 
 def test_download_model_on_worker_unknown_mode(seeded_db) -> None:
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl1")
     redis = _FakeRedis()
     run_async(download_model_on_worker("dl1", "ghost",
@@ -2566,8 +2075,6 @@ def test_download_model_on_worker_unknown_mode(seeded_db) -> None:
 
 
 def test_download_model_on_worker_no_online_workers(seeded_db) -> None:
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl2")
     redis = _FakeRedis()
     run_async(download_model_on_worker(
@@ -2581,12 +2088,6 @@ def test_download_model_on_worker_no_online_workers(seeded_db) -> None:
 
 
 def test_download_model_on_worker_unreachable(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    import httpx
-
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl3")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2611,10 +2112,6 @@ def test_download_model_on_worker_unreachable(seeded_db) -> None:
 
 @pytest.mark.parametrize("response_format", ["text", "json", "empty", "whitespace"])
 def test_download_model_on_worker_returns_5xx(seeded_db, response_format: str) -> None:
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl4")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2639,10 +2136,6 @@ def test_download_model_on_worker_returns_5xx(seeded_db, response_format: str) -
 
 def test_download_model_on_worker_happy_path(seeded_db, internal_token: str) -> None:
     """1301-F10-FIXTURE: forward the configured internal token."""
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import download_model_on_worker
-    from songmaker_cli.scheduler import DownloadTaskResultDTO
 
     _seed_download_job(seeded_db, "dl5")
     redis = _FakeRedis()
@@ -2688,11 +2181,6 @@ async def _instant_sleep(_seconds: float) -> None:
 
 
 def test_download_model_on_worker_sse_error(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import download_model_on_worker
-    from songmaker_cli.scheduler import WorkerTaskFailed
-
     _seed_download_job(seeded_db, "dl6")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2731,12 +2219,6 @@ def test_download_model_on_worker_sse_error(seeded_db) -> None:
 
 
 def test_download_model_on_worker_sse_transport_error(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    import httpx
-
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl7")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2769,12 +2251,6 @@ def test_download_model_on_worker_sse_transport_error(seeded_db) -> None:
 
 
 def test_download_model_on_worker_clears_redis_flag_on_success(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.acestep_state import download_key
-    from songmaker_cli.jobs import download_model_on_worker
-    from songmaker_cli.scheduler import DownloadTaskResultDTO
-
     _seed_download_job(seeded_db, "dl8")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2801,9 +2277,6 @@ def test_download_model_on_worker_clears_redis_flag_on_success(seeded_db) -> Non
 
 
 def test_download_model_on_worker_clears_redis_flag_on_failure(seeded_db) -> None:
-    from songmaker_cli.acestep_state import download_key
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl9")
     redis = _FakeRedis()
 
@@ -2817,9 +2290,6 @@ def test_download_model_on_worker_clears_redis_flag_on_failure(seeded_db) -> Non
 
 
 def test_download_model_on_worker_aborts_when_another_job_holds_the_download(seeded_db) -> None:
-    from songmaker_cli.acestep_state import download_key, download_locks
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl10")
     redis = _FakeRedis()
     run_async(download_locks(redis.another_process()).acquire("sft"))
@@ -2843,11 +2313,6 @@ def test_download_model_on_worker_aborts_when_another_job_holds_the_download(see
 
 
 def test_download_retries_on_worker_task_failed_then_succeeds(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.jobs import download_model_on_worker
-    from songmaker_cli.scheduler import DownloadTaskResultDTO, WorkerTaskFailed
-
     _seed_download_job(seeded_db, "dl-retry-1")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2887,13 +2352,6 @@ def test_download_retries_on_worker_task_failed_then_succeeds(seeded_db) -> None
 
 
 def test_download_retries_on_sse_drop_then_succeeds(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    import httpx
-
-    from songmaker_cli.jobs import download_model_on_worker
-    from songmaker_cli.scheduler import DownloadTaskResultDTO
-
     _seed_download_job(seeded_db, "dl-retry-2")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2932,12 +2390,6 @@ def test_download_retries_on_sse_drop_then_succeeds(seeded_db) -> None:
 
 
 def test_download_does_not_retry_on_connect_error(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    import httpx
-
-    from songmaker_cli.jobs import download_model_on_worker
-
     _seed_download_job(seeded_db, "dl-noretry")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
@@ -2975,12 +2427,6 @@ def test_download_does_not_retry_on_connect_error(seeded_db) -> None:
 
 
 def test_download_redis_flag_held_across_retries(seeded_db) -> None:
-    from unittest.mock import AsyncMock
-
-    from songmaker_cli.acestep_state import download_key
-    from songmaker_cli.jobs import download_model_on_worker
-    from songmaker_cli.scheduler import WorkerTaskFailed
-
     _seed_download_job(seeded_db, "dl-flag")
     redis = _FakeRedis()
     _seed_online_worker(seeded_db, redis)
