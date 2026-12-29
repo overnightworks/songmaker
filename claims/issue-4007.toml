@@ -1,0 +1,8 @@
+claim_id = "b7f04a955f5f4c6398ca9f8e1250b35d"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+role = "builder"
+base = "f84647f2d5e8925be9524cc15f6b22763fa3ad11"
+branch = "claude/issue-4007-now-playing-without-tabs"
+scope = ["docs/architecture.md", "frontend/e2e", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/components/NowPlaying.svelte", "frontend/src/lib/components/NowPlaying.test.ts", "frontend/src/lib/components/NowPlayingFrame.svelte", "frontend/src/lib/components/NowPlayingQueuePanel.test.ts", "frontend/src/lib/components/NowPlayingRecipe.test.ts", "frontend/src/lib/components/NowPlayingTake.svelte", "frontend/src/lib/components/NowPlayingTake.test.ts", "frontend/src/lib/components/PlayerBar.svelte", "frontend/src/lib/components/shell/RailPlaylistsGroup.test.ts", "frontend/src/lib/stores/navigation.test.ts", "frontend/src/lib/stores/player.test.ts", "frontend/src/lib/stores/player.ts", "frontend/src/lib/utils/playable.test.ts", "frontend/src/lib/utils/playable.ts", "frontend/src/lib/utils/scores.ts", "frontend/src/lib/words", "frontend/src/routes/layout.test.ts", "scripts/style-literals.txt", "src/songmaker_cli/words.py"]
+opened_commit = "beaa13619c92b6de6ea4149df2db3a41f8d1776e"
+whole_reason = "Now Playing without tabs: the Queue alone in column, dock and phone sheet, with the tab request, its openers, the empty This-take panel and their tests gone."
