@@ -758,6 +758,15 @@ def test_lines_and_branches_are_each_judged_against_their_own_floor(
         assert f"{100 * measured / valid:.2f} %" in summary
 
 
+def test_the_floors_step_also_judges_a_report_coverage_xml_failed_on():
+    combine = backend_step("backend-coverage", COMBINE_STEP)["run"]
+    report = re.search(r"-o (\S+)", combine).group(1)
+    floors = backend_step("backend-coverage", FLOORS_STEP)
+    status, condition = expression(floors["if"]).split(" && ")
+    assert status in CONTINUES_AFTER_A_FAILED_STEP
+    assert condition == f"hashFiles('{report}') != ''"
+
+
 def setup_uv_steps():
     return [
         (job_id, step)
