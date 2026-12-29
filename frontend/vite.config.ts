@@ -2,6 +2,9 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { LOGOUT_ADDRESS, SIGN_IN_START_PATH } from './src/lib/constants/auth.ts';
+import { words as germanWords } from './src/lib/words/de.ts';
+import { words as englishWords } from './src/lib/words/en.ts';
+import type { Language } from './src/lib/words/index.ts';
 
 const API_TARGET = process.env.SONGMAKER_API_TARGET;
 const FONT_FILE_PATTERN = /\.woff2?$/;
@@ -24,7 +27,16 @@ function requireApiTargetForDevServer(): Plugin {
 	};
 }
 
-// Shared with vitest.config.ts so unit tests compile with the build's settings.
+// hooks.client.ts answers when a words chunk fails to load, so this one sentence per language sits
+// in the entry bundle instead of in a chunk.
+const routeErrorFailed: Record<Language, string> = {
+	en: englishWords['routeError.failed'],
+	de: germanWords['routeError.failed']
+};
+
+export const buildConstants = { __ROUTE_ERROR_FAILED__: JSON.stringify(routeErrorFailed) };
+
+// Both are shared with vitest.config.ts so unit tests compile with the build's settings.
 export const sveltekitOptions: Parameters<typeof sveltekit>[0] = {
 	adapter: adapter({
 		pages: 'build',
@@ -41,6 +53,7 @@ export const sveltekitOptions: Parameters<typeof sveltekit>[0] = {
 
 export default defineConfig({
 	plugins: [requireApiTargetForDevServer(), sveltekit(sveltekitOptions)],
+	define: buildConstants,
 	build: {
 		sourcemap: process.env.BUILD_SOURCE_MAPS === 'true',
 		assetsInlineLimit: keepFontsAsFiles
