@@ -109,11 +109,12 @@ def _test_stacks() -> dict[str, tuple[str, ...]]:
 
 
 TEST_STACKS = _test_stacks()
-# Stand-ins for the paths scripts/write_throwaway_secrets.sh prints in e2e.yml.
-E2E_WORKFLOW_SECRET_PATHS = {
+# Stand-ins for what scripts/e2e_stack.sh env puts into e2e.yml's environment.
+E2E_STACK_STAND_INS = {
     "SONGMAKER_SECRETS_DIR": "/scratch/songmaker-secrets",
     "KEYCLOAK_CLIENT_SECRET_FILE": "/scratch/keycloak-client-secret",
     "GATEWAY_KEY_FILE": "/scratch/gateway-key",
+    "OIDC_ISSUER": "https://issuer.invalid",
 }
 
 
@@ -149,7 +150,7 @@ def rendered_test_stack(
         env_file=Path(os.devnull),
         environment={
             **_e2e_workflow_environment(),
-            **E2E_WORKFLOW_SECRET_PATHS,
+            **E2E_STACK_STAND_INS,
             **dict(operator_environment),
         },
     )

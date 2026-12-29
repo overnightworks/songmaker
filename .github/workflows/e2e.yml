@@ -12,11 +12,6 @@ env:
   # one leg per shard, and the aggregator requires all of them.
   SHARD_TOTAL: 8
   WEB_PORT: 8080
-  # The admin account the seeding helper creates (frontend/e2e/support/seed_sessions.py).
-  E2E_ADMIN_USERNAME: e2e-ci-admin
-  # No identity provider runs in this stack: web boots without reaching the
-  # issuer, and the specs stub whatever leaves the app's origin.
-  OIDC_ISSUER: https://keycloak.invalid/realms/e2e
 
 jobs:
   # One leg is one shard of one project, on a runner and a stack of its own.
@@ -42,14 +37,11 @@ jobs:
       - name: Write the throwaway secret files
         run: |
           # Read into a variable first: a failing script must fail this step.
-          secrets_env="$(scripts/write_throwaway_secrets.sh "$RUNNER_TEMP/songmaker-secrets")"
-          echo "$secrets_env" >> "$GITHUB_ENV"
-
-      - name: Reset stack
-        run: docker compose $COMPOSE_FILES down -v
+          stack_env="$(scripts/e2e_stack.sh env "$RUNNER_TEMP/songmaker-secrets")"
+          echo "$stack_env" >> "$GITHUB_ENV"
 
       - name: Start the stores
-        run: docker compose $COMPOSE_FILES up -d --wait postgres redis
+        run: scripts/e2e_stack.sh stores
 
       - name: Build the web image
         env:
@@ -91,15 +83,8 @@ jobs:
       - name: Boot stack
         id: boot
         env:
-          # Share links (album/song/generation/playlist) need a configured
-          # public address (#339) — this stack has no proxy in front of it,
-          # so the address it's really reachable at is the same host:port
-          # the smoke test and Playwright drive it through below.
-          PUBLIC_BASE_URL: http://localhost:${{ env.WEB_PORT }}
           SONGMAKER_COMMIT: ${{ github.sha }}
-        # This stack has no restart policy, so the apps start only once the
-        # stores are healthy and migrated.
-        run: docker compose $COMPOSE_FILES up -d --build --wait songmaker-music-worker songmaker-web
+        run: scripts/e2e_stack.sh apps
 
       - name: Smoke test
         run: |
@@ -173,7 +158,6 @@ jobs:
       - name: Library flows (${{ matrix.project }}, shard ${{ matrix.shard }}/${{ env.SHARD_TOTAL }})
         working-directory: frontend
         env:
-          E2E_BASE_URL: http://localhost:${{ env.WEB_PORT }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/frontend/e2e/.artifacts/json-report/report.json
         run: pnpm test:e2e --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ env.SHARD_TOTAL }}
 
@@ -247,7 +231,7 @@ jobs:
 
       - name: Tear down stack
         if: always()
-        run: docker compose $COMPOSE_FILES --profile webkit down -v
+        run: scripts/e2e_stack.sh down
 
   # The browser suite's one job: it stays one name however the matrix above is cut.
   # It runs when a leg fails, is cancelled or is skipped, so it reports the legs'
