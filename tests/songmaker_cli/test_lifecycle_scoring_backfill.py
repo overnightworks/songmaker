@@ -17,7 +17,9 @@ from songmaker_cli.constants import (
     SCORE_BACKFILL_ATTEMPTS_KEY_PREFIX,
     SCORE_BACKFILL_BATCH_SIZE,
 )
-from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
+from songmaker_cli.db.models import Album, Generation, Job, Score, Song, User, Version
+from songmaker_cli.job_payloads import ScorePayload
+from songmaker_cli.job_types import JOB_ACTIVE_STATUSES, JobStatus, JobType
 from songmaker_cli.lifecycle import (
     backfill_unscored_generations,
     exhausted_backfill_ids,
@@ -324,3 +326,84 @@ def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
     assert tracked_after_first_attempt == 1
     assert tracked_after_scoring == 0
     second_tick.assert_not_awaited()
+
+
+# ── A take a score job already serves ──────────────────────────────
+
+
+def _add_job(factory, job_type: JobType, status: JobStatus, gen_id: str | None = None) -> None:
+    with factory() as session:
+        session.add(Job(
+            type=job_type, status=status, song_id="s1",
+            payload=None if gen_id is None else ScorePayload(gen_id=gen_id),
+        ))
+        session.commit()
+
+
+def _backfill_once(factory, redis: fakeredis.FakeAsyncRedis) -> set[str]:
+    auto_score = AsyncMock()
+    with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
+        _run(backfill_unscored_generations(_FakeContext(db=factory), redis))
+    return {call.args[2] for call in auto_score.await_args_list}
+
+
+@pytest.mark.parametrize("status", sorted(JOB_ACTIVE_STATUSES))
+def test_backfill_spends_nothing_on_a_take_with_an_active_score_job(
+    seeded_generations, status: JobStatus,
+) -> None:
+    _add_job(seeded_generations, JobType.SCORE, status, "g1")
+
+    async def _scenario() -> tuple[set[str], str | None]:
+        redis = _fake_redis()
+        await redis.set(_attempt_key("g1"), "1")
+        auto_score = AsyncMock()
+        with patch("songmaker_cli.jobs.generation.auto_score_generation", auto_score):
+            await backfill_unscored_generations(_FakeContext(db=seeded_generations), redis)
+        handed_out = {call.args[2] for call in auto_score.await_args_list}
+        return handed_out, await redis.get(_attempt_key("g1"))
+
+    handed_out, attempts = _run(_scenario())
+
+    assert handed_out == {"g2"}
+    assert attempts == "1"
+
+
+@pytest.mark.parametrize("status", [JobStatus.FAILED, JobStatus.CANCELLED])
+def test_backfill_takes_up_a_take_again_whose_score_job_ended_without_a_score(
+    seeded_generations, status: JobStatus,
+) -> None:
+    _add_job(seeded_generations, JobType.SCORE, status, "g1")
+
+    assert _backfill_once(seeded_generations, _fake_redis()) == {"g1", "g2"}
+
+
+@pytest.mark.parametrize(
+    ("job_type", "served_take", "expected"),
+    [
+        pytest.param(JobType.SCORE, "g2", {"g1"}, id="score-job-of-another-take"),
+        pytest.param(JobType.COVER, None, {"g1", "g2"}, id="job-of-another-type"),
+        pytest.param(JobType.SCORE, None, {"g1", "g2"}, id="score-job-without-payload"),
+    ],
+)
+def test_backfill_holds_back_only_the_take_an_active_score_job_names(
+    seeded_generations, job_type: JobType, served_take: str | None, expected: set[str],
+) -> None:
+    _add_job(seeded_generations, job_type, JobStatus.RUNNING, served_take)
+
+    assert _backfill_once(seeded_generations, _fake_redis()) == expected
+
+
+def test_backfill_served_takes_do_not_fill_the_candidate_pool(seeded_generations) -> None:
+    with seeded_generations() as session:
+        session.add(Generation(
+            id="g3", song_id="s1", version_id="v1", generation_number=4, mp3_path="g3.mp3",
+            created_at=datetime(2026, 1, 4, tzinfo=timezone.utc),
+        ))
+        session.commit()
+    _add_job(seeded_generations, JobType.SCORE, JobStatus.RUNNING, "g1")
+    _add_job(seeded_generations, JobType.SCORE, JobStatus.QUEUED, "g2")
+
+    with patch("songmaker_cli.constants.SCORE_BACKFILL_CANDIDATE_POOL_SIZE", 1):
+        handed_out = _backfill_once(seeded_generations, _fake_redis())
+
+    assert handed_out == {"g3"}
