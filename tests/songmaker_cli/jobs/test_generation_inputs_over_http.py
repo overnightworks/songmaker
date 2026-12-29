@@ -555,18 +555,19 @@ def test_an_upload_past_a_time_limit_is_unavailable_and_never_submitted(
             # Large enough that loopback's buffers cannot take it off music's hands.
             (opened.audio_dir / _REFERENCE).write_bytes(bytes(16 * 1024 * 1024))
             upload = opened.worker.answers["upload"] = held_up()
+            submit = dispatch_generation_on_worker(
+                worker=opened.picked_worker(),
+                ace_config=AceStepConfig(prompt="x", lyrics="la la", audio_duration=60),
+                target_mode="sft",
+                inputs={InputRole.REFERENCE: InputFile(
+                    open=partial((opened.audio_dir / _REFERENCE).open, "rb"),
+                    suffix=InputSuffix.WAV,
+                )},
+                options=options,
+            )
 
             with pytest.raises(WorkerGenerationUnavailable):
-                await dispatch_generation_on_worker(
-                    worker=opened.picked_worker(),
-                    ace_config=AceStepConfig(prompt="x", lyrics="la la", audio_duration=60),
-                    target_mode="sft",
-                    inputs={InputRole.REFERENCE: InputFile(
-                        open=partial((opened.audio_dir / _REFERENCE).open, "rb"),
-                        suffix=InputSuffix.WAV,
-                    )},
-                    options=options,
-                )
+                await submit
             upload.released.set()
 
             assert opened.worker.steps == ["load", "upload"]
