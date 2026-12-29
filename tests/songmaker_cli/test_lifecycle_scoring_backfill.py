@@ -10,14 +10,19 @@ from unittest.mock import AsyncMock, patch
 
 import fakeredis
 import pytest
+from sqlalchemy import select
 from support.log_fields import logged_field_values
+from support.score_jobs import ScoringRedis
 
 from songmaker_cli.constants import (
     SCORE_BACKFILL_ATTEMPT_TTL_SECONDS,
     SCORE_BACKFILL_ATTEMPTS_KEY_PREFIX,
     SCORE_BACKFILL_BATCH_SIZE,
 )
-from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
+from songmaker_cli.db.models import Album, Generation, Job, Score, Song, User, Version
+from songmaker_cli.db.queries.jobs import create_job
+from songmaker_cli.job_payloads import ScorePayload
+from songmaker_cli.job_types import JOB_ACTIVE_STATUSES, JobStatus, JobType
 from songmaker_cli.lifecycle import (
     backfill_unscored_generations,
     exhausted_backfill_ids,
@@ -324,3 +329,101 @@ def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
     assert tracked_after_first_attempt == 1
     assert tracked_after_scoring == 0
     second_tick.assert_not_awaited()
+
+
+# ── A take a score job already serves ──────────────────────────────
+
+
+def _job_on_the_song(
+    factory,
+    status: JobStatus,
+    gen_id: str | None,
+    job_type: JobType = JobType.SCORE,
+    *,
+    user_id: str | None = None,
+    scorers: tuple[str, ...] | None = None,
+) -> None:
+    with factory() as session:
+        payload = None if gen_id is None else ScorePayload(gen_id=gen_id, scorers=scorers)
+        job = create_job(session, job_type, user_id=user_id, song_id="s1", payload=payload)
+        job.status = status
+        session.commit()
+
+
+def _backfill_once(factory, redis: ScoringRedis) -> set[str]:
+    """Run one tick and return the takes its newly queued score jobs name."""
+    with factory() as session:
+        earlier = set(session.scalars(select(Job.id)))
+    _run(backfill_unscored_generations(_FakeContext(db=factory), redis))
+    with factory() as session:
+        queued = session.scalars(select(Job).where(
+            Job.id.not_in(earlier),
+            Job.type == JobType.SCORE,
+            Job.status == JobStatus.QUEUED,
+        ))
+        return {job.payload.gen_id for job in queued}
+
+
+@pytest.mark.parametrize(
+    ("status", "user_id", "scorers"),
+    [
+        *(
+            pytest.param(status, None, None, id=f"{status}-automatic")
+            for status in sorted(JOB_ACTIVE_STATUSES)
+        ),
+        pytest.param(JobStatus.QUEUED, "u1", ("text_accuracy",), id="a-persons-rescore"),
+    ],
+)
+def test_backfill_spends_nothing_on_a_take_with_an_active_score_job(
+    seeded_generations,
+    status: JobStatus,
+    user_id: str | None,
+    scorers: tuple[str, ...] | None,
+) -> None:
+    _job_on_the_song(seeded_generations, status, "g1", user_id=user_id, scorers=scorers)
+    redis = ScoringRedis()
+    _run(redis.set(_attempt_key("g1"), "1"))
+
+    assert _backfill_once(seeded_generations, redis) == {"g2"}
+    assert _run(redis.get(_attempt_key("g1"))) == b"1"
+
+
+@pytest.mark.parametrize("status", [JobStatus.FAILED, JobStatus.CANCELLED])
+def test_backfill_takes_up_a_take_again_whose_score_job_ended_without_a_score(
+    seeded_generations, status: JobStatus,
+) -> None:
+    _job_on_the_song(seeded_generations, status, "g1")
+
+    assert _backfill_once(seeded_generations, ScoringRedis()) == {"g1", "g2"}
+
+
+@pytest.mark.parametrize(
+    ("job_type", "served_take", "expected"),
+    [
+        pytest.param(JobType.SCORE, "g2", {"g1"}, id="score-job-of-another-take"),
+        pytest.param(JobType.COVER, None, {"g1", "g2"}, id="job-of-another-type"),
+        pytest.param(JobType.SCORE, None, {"g1", "g2"}, id="score-job-without-payload"),
+    ],
+)
+def test_backfill_holds_back_only_the_take_an_active_score_job_names(
+    seeded_generations, job_type: JobType, served_take: str | None, expected: set[str],
+) -> None:
+    _job_on_the_song(seeded_generations, JobStatus.RUNNING, served_take, job_type)
+
+    assert _backfill_once(seeded_generations, ScoringRedis()) == expected
+
+
+def test_backfill_served_takes_do_not_fill_the_candidate_pool(seeded_generations) -> None:
+    with seeded_generations() as session:
+        session.add(Generation(
+            id="g3", song_id="s1", version_id="v1", generation_number=4, mp3_path="g3.mp3",
+            created_at=datetime(2026, 1, 4, tzinfo=timezone.utc),
+        ))
+        session.commit()
+    _job_on_the_song(seeded_generations, JobStatus.RUNNING, "g1")
+    _job_on_the_song(seeded_generations, JobStatus.QUEUED, "g2")
+
+    with patch("songmaker_cli.constants.SCORE_BACKFILL_CANDIDATE_POOL_SIZE", 1):
+        handed_out = _backfill_once(seeded_generations, ScoringRedis())
+
+    assert handed_out == {"g3"}

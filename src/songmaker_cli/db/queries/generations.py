@@ -15,14 +15,14 @@ from sqlalchemy.orm.interfaces import ExecutableOption
 
 from songmaker_cli import audio_files
 from songmaker_cli.audio_paths import canonical_audio_filename, confined_under
-from songmaker_cli.db.models import Album, Generation, Rating, Score, Song
+from songmaker_cli.db.models import Album, Generation, Job, Rating, Score, Song
 from songmaker_cli.db.queries.sharing import (
     disable_sharing,
     enable_sharing,
     lock_and_reload,
     playable_take_filter,
 )
-from songmaker_cli.job_types import JobStatus
+from songmaker_cli.job_types import JOB_ACTIVE_STATUSES, JobStatus, JobType
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.whisper_cues import WhisperCue
 
@@ -109,11 +109,19 @@ _GENERATION_FILE_SUFFIXES: Final = (
 
 
 def list_unscored_generation_ids(session: Session, limit: int) -> list[tuple[str, str]]:
-    """Return (generation_id, song_id) for up to ``limit`` scoreless generations, oldest first."""
+    """Return (generation_id, song_id) for up to ``limit`` unserved takes, oldest first.
+
+    Such a take has no score and no queued or running score job that names it.
+    """
+    served = exists().where(
+        Job.type == JobType.SCORE,
+        Job.status.in_(JOB_ACTIVE_STATUSES),
+        Job.payload["gen_id"].astext == Generation.id,
+    )
     rows = (
         session.query(Generation.id, Generation.song_id)
         .outerjoin(Score, Score.generation_id == Generation.id)
-        .filter(Score.id.is_(None))
+        .filter(Score.id.is_(None), ~served)
         .order_by(Generation.created_at.asc())
         .limit(limit)
         .all()
