@@ -401,7 +401,7 @@ def test_backfill_served_takes_do_not_fill_the_candidate_pool(seeded_generations
 
 
 def test_backfill_spends_no_attempt_during_an_outage_and_queues_after_it(
-    seeded_generations,
+    seeded_generations, caplog,
 ) -> None:
     redis = ScoringRedis(worker_running=False)
 
@@ -409,6 +409,7 @@ def test_backfill_spends_no_attempt_during_an_outage_and_queues_after_it(
         result, queued = _tick(seeded_generations, redis)
         assert queued == set()
         assert result.first_error is None
+    assert logged_field_values(caplog, "generation_id") == ["g1"] * SCORE_BACKFILL_MAX_ATTEMPTS
     assert _run(redis.keys(f"{REDIS_KEY_PREFIX}:score_backfill:*")) == []
 
     redis.start_worker()
