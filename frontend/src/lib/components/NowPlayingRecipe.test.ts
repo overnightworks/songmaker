@@ -20,23 +20,12 @@ import {
 } from '#lib/stores/player.ts';
 import { menuRow } from '#lib/test-utils/collection-menu.ts';
 import { words } from '#lib/words/en.ts';
+import { recipeTake, takeWithoutSettings } from '#lib/test-utils/recipe-takes.ts';
 import NowPlaying from './NowPlaying.svelte';
 
 const stored = {
-	version_number: 3,
-	generation_number: 2,
-	mp3_path: 'a.mp3',
-	seed: 4821,
-	model_mode: 'turbo',
-	generation_params: { inference_steps: 8, key_scale: 'A minor' },
-	created_at: ''
-} satisfies Partial<GenerationItem>;
-
-const nothingStored = {
-	...stored,
-	seed: null,
-	model_mode: '',
-	generation_params: null
+	...recipeTake,
+	generation_params: { inference_steps: 8, key_scale: 'A minor' }
 } satisfies Partial<GenerationItem>;
 
 let mounted: ReturnType<typeof mount> | undefined;
@@ -60,7 +49,7 @@ afterEach(async () => {
 	vi.unstubAllGlobals();
 });
 
-async function render({
+async function renderNowPlayingRecipe({
 	takes = [stored],
 	surface = 'full',
 	stacked = false
@@ -102,7 +91,7 @@ async function chooseRecipe(): Promise<void> {
 
 const strip = () => target.querySelector('.recipe-strip');
 const card = () => target.querySelector('.recipe-card');
-const sheet = () => target.querySelectorAll('.bottom-sheet');
+const openSheets = () => target.querySelectorAll('.bottom-sheet');
 const stripCells = () =>
 	Array.from(strip()?.querySelectorAll('.cell') ?? []).map((cell) => [
 		cell.querySelector('dt')?.textContent,
@@ -112,7 +101,7 @@ const allSettings = () => strip()?.querySelector('.all-settings');
 
 describe('Now Playing recipe strip', () => {
 	it('shows the values the take carries and no cell for those it does not', async () => {
-		await render();
+		await renderNowPlayingRecipe();
 
 		expect(strip()?.querySelector('h4')?.textContent).toBe(words['takeRecipe.stripHeading']);
 		expect(stripCells()).toEqual([
@@ -124,20 +113,20 @@ describe('Now Playing recipe strip', () => {
 	});
 
 	it.each([
-		{ case: 'a take with no stored settings', takes: [nothingStored] },
+		{ case: 'a take with no stored settings', takes: [takeWithoutSettings] },
 		{ case: 'the docked panel', surface: 'docked' as const },
 		{ case: 'a stacked layout', stacked: true }
 	])('is absent for $case', async ({ case: _case, ...arrangement }) => {
-		await render(arrangement);
+		await renderNowPlayingRecipe(arrangement);
 		expect(strip()).toBeNull();
 	});
 
 	it('unfolds the card below itself from All settings, and folds it again', async () => {
-		await render();
+		await renderNowPlayingRecipe();
 
 		await click(allSettings());
 		expect(card()).not.toBeNull();
-		expect(sheet()).toHaveLength(0);
+		expect(openSheets()).toHaveLength(0);
 		expect(allSettings()?.getAttribute('aria-expanded')).toBe('true');
 
 		await click(allSettings());
@@ -147,11 +136,11 @@ describe('Now Playing recipe strip', () => {
 
 describe('Now Playing take menu Recipe', () => {
 	it('unfolds the card on the full surface, and its × folds it', async () => {
-		await render();
+		await renderNowPlayingRecipe();
 
 		await chooseRecipe();
 		expect(card()).not.toBeNull();
-		expect(sheet()).toHaveLength(0);
+		expect(openSheets()).toHaveLength(0);
 
 		await click(card()?.querySelector(`button[aria-label="${words['takeRecipe.close']}"]`));
 		expect(card()).toBeNull();
@@ -161,33 +150,33 @@ describe('Now Playing take menu Recipe', () => {
 		{ case: 'the docked panel', surface: 'docked' as const },
 		{ case: 'a stacked layout', stacked: true }
 	])('opens the card in a bottom sheet on $case', async ({ case: _case, ...arrangement }) => {
-		await render(arrangement);
+		await renderNowPlayingRecipe(arrangement);
 
 		await chooseRecipe();
 
-		expect(sheet()).toHaveLength(1);
-		expect(sheet()[0]?.querySelector('.recipe-card')).not.toBeNull();
+		expect(openSheets()).toHaveLength(1);
+		expect(openSheets()[0]?.querySelector('.recipe-card')).not.toBeNull();
 
 		await click(card()?.querySelector(`button[aria-label="${words['takeRecipe.close']}"]`));
-		expect(sheet()).toHaveLength(0);
+		expect(openSheets()).toHaveLength(0);
 	});
 
 	it('never lays the recipe over the queue sheet', async () => {
-		await render({ stacked: true });
+		await renderNowPlayingRecipe({ stacked: true });
 		await click(target.querySelector('.mobile-panel-trigger'));
-		expect(sheet()).toHaveLength(1);
+		expect(openSheets()).toHaveLength(1);
 
 		await chooseRecipe();
 
-		expect(sheet()).toHaveLength(1);
-		expect(sheet()[0]?.querySelector('.recipe-card')).not.toBeNull();
+		expect(openSheets()).toHaveLength(1);
+		expect(openSheets()[0]?.querySelector('.recipe-card')).not.toBeNull();
 	});
 
 	it.each([
 		{ case: 'unfolded', stacked: false },
 		{ case: 'in the sheet', stacked: true }
 	])('follows the playing take while $case', async ({ stacked: isStacked }) => {
-		const generations = await render({
+		const generations = await renderNowPlayingRecipe({
 			takes: [stored, { ...stored, id: 'gen-5', generation_number: 5 }],
 			stacked: isStacked
 		});
@@ -198,19 +187,19 @@ describe('Now Playing take menu Recipe', () => {
 		expect(card()?.querySelector('h3')?.textContent?.trim()).toBe(
 			words['takeRecipe.heading']({ version: '3', take: '5' })
 		);
-		expect(sheet()).toHaveLength(isStacked ? 1 : 0);
+		expect(openSheets()).toHaveLength(isStacked ? 1 : 0);
 	});
 
 	it.each([
 		{ case: 'unfolded', stacked: false },
 		{ case: 'in the sheet', stacked: true }
 	])('closes the card $case once no take is resolved', async ({ stacked: isStacked }) => {
-		await render({ stacked: isStacked });
+		await renderNowPlayingRecipe({ stacked: isStacked });
 		await chooseRecipe();
 
 		await play(makeInfo({ songId: 'not-loaded' }));
 
 		expect(card()).toBeNull();
-		expect(sheet()).toHaveLength(0);
+		expect(openSheets()).toHaveLength(0);
 	});
 });

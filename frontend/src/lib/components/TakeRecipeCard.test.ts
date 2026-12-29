@@ -11,19 +11,8 @@ vi.mock('#lib/stores/navigation.ts', async (importOriginal) => ({
 
 import { words } from '#lib/words/en.ts';
 import { followAppPageLink } from '#lib/stores/navigation.ts';
+import { recipeTake, takeWithoutSettings } from '#lib/test-utils/recipe-takes.ts';
 import TakeRecipeCard from './TakeRecipeCard.svelte';
-
-const generationDefaults = {
-	version_number: 3,
-	generation_number: 2,
-	mp3_path: 'a.mp3',
-	seed: 48113,
-	model_mode: 'sft',
-	version_lyrics: 'la la',
-	created_at: ''
-} satisfies Partial<GenerationItem>;
-
-const nothingStored = { ...generationDefaults, model_mode: '', seed: null };
 
 let mounted: ReturnType<typeof mount> | undefined;
 let target: HTMLDivElement;
@@ -35,7 +24,7 @@ afterEach(async () => {
 	vi.clearAllMocks();
 });
 
-async function render(
+async function renderRecipeCard(
 	overrides: Partial<{ generation: GenerationItem; song: SongItem; onclose: () => void }> = {}
 ) {
 	target = document.createElement('div');
@@ -43,7 +32,7 @@ async function render(
 	mounted = mount(TakeRecipeCard, {
 		target,
 		props: {
-			generation: overrides.generation ?? generation(generationDefaults),
+			generation: overrides.generation ?? generation(recipeTake),
 			song: overrides.song ?? song({ lyrics: 'la la', created_at: '' }),
 			onclose: overrides.onclose ?? vi.fn()
 		}
@@ -79,13 +68,13 @@ describe('TakeRecipeCard', () => {
 			heading: words['takeRecipe.importedHeading']({ take: '2' })
 		}
 	])('names the take by $case', async ({ version_id, heading: expected }) => {
-		await render({ generation: generation({ ...generationDefaults, version_id }) });
+		await renderRecipeCard({ generation: generation({ ...recipeTake, version_id }) });
 		expect(heading()).toBe(expected);
 	});
 
 	it('closes from its ×', async () => {
 		const onclose = vi.fn();
-		await render({ onclose });
+		await renderRecipeCard({ onclose });
 		target
 			.querySelector<HTMLButtonElement>(`button[aria-label="${words['takeRecipe.close']}"]`)
 			?.click();
@@ -93,9 +82,9 @@ describe('TakeRecipeCard', () => {
 	});
 
 	it('groups everything the take carries under its own labelled group', async () => {
-		await render({
+		await renderRecipeCard({
 			generation: generation({
-				...generationDefaults,
+				...recipeTake,
 				model_mode: 'xl-sft',
 				generation_params: {
 					inference_steps: 50,
@@ -116,7 +105,7 @@ describe('TakeRecipeCard', () => {
 			[words['takeRecipe.model'], 'xl-sft'],
 			[words['paramField.inferenceSteps'], '50'],
 			[words['paramField.guidanceScale'], '7.5'],
-			[words['takeRecipe.seed'], '48113'],
+			[words['takeRecipe.seed'], '4821'],
 			[words['takeRecipe.bpm'], '128'],
 			[words['takeRecipe.duration'], '3:15'],
 			[words['takeRecipe.key'], 'Am'],
@@ -125,9 +114,9 @@ describe('TakeRecipeCard', () => {
 	});
 
 	it('names a param the registry does not know under Other', async () => {
-		await render({
+		await renderRecipeCard({
 			generation: generation({
-				...nothingStored,
+				...takeWithoutSettings,
 				generation_params: { repaint_wav_crossfade_sec: 0.25 }
 			}),
 			song: song({ vocal_language: '' })
@@ -137,8 +126,8 @@ describe('TakeRecipeCard', () => {
 	});
 
 	it('says that no settings are stored for a take that carries nothing to show', async () => {
-		await render({
-			generation: generation(nothingStored),
+		await renderRecipeCard({
+			generation: generation(takeWithoutSettings),
 			song: song({ vocal_language: '' })
 		});
 		expect(target.querySelector('.recipe-empty')?.textContent).toBe(words['takeRecipe.empty']);
@@ -146,9 +135,9 @@ describe('TakeRecipeCard', () => {
 	});
 
 	it('shows the reference as a link to its row, and every other entry as text', async () => {
-		await render({
+		await renderRecipeCard({
 			generation: generation({
-				...generationDefaults,
+				...recipeTake,
 				model_mode: 'xl-sft',
 				reference: { id: 'r 1', filename: 'demo take.wav' }
 			})
