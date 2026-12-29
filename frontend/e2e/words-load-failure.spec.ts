@@ -5,6 +5,7 @@
 import { expect, test } from './coverage-test';
 
 import { words as germanWords } from '../src/lib/words/de';
+import { words as sourceWords } from '../src/lib/words/en';
 
 test.use({ locale: 'de' });
 
@@ -24,6 +25,6 @@ test('a German page whose words do not load says so in German', async ({ page })
 	await page.goto('/');
 
 	await expect(page.getByRole('heading', { name: germanWords['routeError.failed'] })).toBeVisible();
-	await expect(page.getByText('Internal Error')).toHaveCount(0);
+	await expect(page.getByText(sourceWords['routeError.failed'])).toHaveCount(0);
 	expect(abortedChunks).toBeGreaterThan(0);
 });
