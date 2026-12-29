@@ -12,6 +12,8 @@ WORKER_RESTART_GRACE_SECONDS: Final[int] = 300
 """Container restart, including the 30-second healthcheck start period, plus reserve."""
 GENERATE_LOAD_MODEL_TIMEOUT_SECONDS: Final[int] = 600
 GENERATE_SUBMIT_TIMEOUT_SECONDS: Final[int] = 30
+GENERATE_INPUT_UPLOAD_TOTAL_SECONDS: Final[int] = 60
+"""The longest the upload of one of a take's inputs may take as a whole."""
 GPU_HOLD_POLL_INTERVAL_SECONDS: Final[int] = 5
 ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS: Final[int] = 10
 ACESTEP_SSE_READ_TIMEOUT_MARGIN_SECONDS: Final[int] = 30

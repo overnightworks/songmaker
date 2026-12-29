@@ -20,6 +20,7 @@ from support.generation_job_world import (
 )
 from support.reference_rows import a_reference
 
+from songmaker_acestep_engine.models import InputRole
 from songmaker_cli.api_models import (
     CoverTaskParams,
     GenerationResponse,
@@ -50,7 +51,7 @@ REFERENCE_B = "u1/refs/bbbbbbbb-0000-0000-0000-000000000002.wav"
 def _write_reference(tmp_path: Path, relative: str) -> None:
     path = tmp_path / "audio" / relative
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"RIFF" + b"\x00" * 40)
+    path.write_bytes(b"RIFF" + relative.encode())
 
 
 def _run_job(
@@ -175,7 +176,7 @@ def test_repaint_and_cover_takes_link_the_reference(seeded_db, tmp_path: Path, t
         )
         session.commit()
     reference_id = _name_version_reference(seeded_db, REFERENCE_A)
-    source_wav = tmp_path / "source.wav"
+    source_wav = tmp_path / "audio" / "u1" / "source.wav"
     with wave.open(str(source_wav), "wb") as writer:
         writer.setnchannels(1)
         writer.setsampwidth(2)
@@ -208,12 +209,13 @@ def test_repaint_and_cover_takes_link_the_reference(seeded_db, tmp_path: Path, t
     assert _recorded_references(seeded_db) == [reference_id]
 
 
-def _run_recording_dispatch(seeded_db, tmp_path: Path) -> list[str]:
-    """Run the job and return the reference path of each config the worker was sent."""
-    received: list[str] = []
+def _run_recording_dispatch(seeded_db, tmp_path: Path) -> list[bytes]:
+    """Run the job and return the reference each take was handed over with."""
+    received: list[bytes] = []
 
     def dispatch(**kwargs):
-        received.append(kwargs["ace_config"].reference_audio_path)
+        with kwargs["inputs"][InputRole.REFERENCE].open() as reference:
+            received.append(reference.read())
         return make_generation_dto(seed=42)
 
     _run_job(seeded_db, tmp_path, on_dispatch=dispatch)
@@ -224,7 +226,9 @@ def test_the_worker_receives_the_file_of_the_linked_row(seeded_db, tmp_path: Pat
     _write_reference(tmp_path, REFERENCE_A)
     _name_version_reference(seeded_db, REFERENCE_A)
 
-    assert _run_recording_dispatch(seeded_db, tmp_path) == [str(tmp_path / "audio" / REFERENCE_A)]
+    assert _run_recording_dispatch(seeded_db, tmp_path) == [
+        (tmp_path / "audio" / REFERENCE_A).read_bytes(),
+    ]
 
 
 def test_a_job_whose_version_links_another_users_row_fails_before_dispatch(

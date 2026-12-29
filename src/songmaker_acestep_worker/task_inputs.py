@@ -13,21 +13,21 @@ import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Final
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi import Path as PathParameter
-from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
 from songmaker_acestep_engine.models import (
+    CACHED_INPUT_ROLES,
     SHA256_PATTERN,
     AbsentInputs,
     AceStepConfig,
     InputRef,
+    InputRole,
     InputSuffix,
 )
 from songmaker_acestep_worker.settings import (
@@ -46,12 +46,6 @@ INPUT_ABSENT_STATUS: Final = 424
 _TEMPORARY_SUFFIX: Final = ".part"
 
 
-class InputRole(StrEnum):
-    SOURCE = "source"
-    REFERENCE = "reference"
-    ADAPTER = "adapter"
-
-
 Sha256Path = Annotated[str, PathParameter(pattern=SHA256_PATTERN)]
 
 # The AceStepConfig field each role fills with the stored input's path.
@@ -60,12 +54,6 @@ _CONFIG_PATH_FIELDS: Final = {
     InputRole.REFERENCE: "reference_audio_path",
     InputRole.ADAPTER: "lora_path",
 }
-# An adapter is reused across generations, so it stays in the pool until it is evicted.
-_CACHED_ROLES: Final = frozenset({InputRole.ADAPTER})
-
-
-class InputPresence(BaseModel):
-    present: bool
 
 
 @dataclass(frozen=True)
@@ -88,20 +76,15 @@ class InputPool:
     """Inputs on the container's own disk, bounded in size each and in total.
 
     Pins and recency live in memory because the directory is emptied at start; the order of
-    `held` is the recency, oldest first. A presence check from a worker thread reads
-    `held` while the event loop reorders it, so a reorder is one `move_to_end` and a key is
-    never absent in between. `held` is a field so a test can watch it at that boundary.
+    `held` is the recency, oldest first.
     """
 
     root: Path = Path(DEFAULT_INPUT_POOL_DIR)
     max_input_bytes: int = DEFAULT_INPUT_MAX_BYTES
     max_pool_bytes: int = DEFAULT_INPUT_POOL_MAX_BYTES
-    held: OrderedDict[InputRef, int] = field(default_factory=OrderedDict)
+    held: OrderedDict[InputRef, int] = field(default_factory=OrderedDict, init=False)
     _pins: dict[InputRef, int] = field(default_factory=dict, init=False)
     _in_flight_bytes: int = field(default=0, init=False)
-
-    def contains(self, ref: InputRef) -> bool:
-        return ref in self.held
 
     async def store(self, ref: InputRef, body: AsyncIterator[bytes]) -> None:
         """Hash a body into a temporary file and rename it to `ref` only when the digest matches.
@@ -205,7 +188,9 @@ class InputPool:
     def release(self, admitted: AdmittedInputs) -> None:
         """Unpin a finished task's inputs; delete its source and reference no other task names."""
         self.unpin(admitted)
-        self._remove_unpinned(ref for role, ref in admitted.named if role not in _CACHED_ROLES)
+        self._remove_unpinned(
+            ref for role, ref in admitted.named if role not in CACHED_INPUT_ROLES
+        )
 
     def release_samples(self, admitted: AdmittedSamples) -> None:
         """Unpin a finished training's samples; delete those no other task names."""
@@ -263,7 +248,7 @@ class InputPool:
 
 
 def register_input_routes(router: APIRouter, pool: InputPool) -> None:
-    """Store an input by its digest and say whether one is present; the router checks the token."""
+    """Store an input by its digest; the router checks the token."""
 
     async def put_input(
         request: Request,
@@ -280,12 +265,6 @@ def register_input_routes(router: APIRouter, pool: InputPool) -> None:
             # only log an unhandled ASGI exception for every aborted upload.
             return
 
-    def get_input(
-        sha256: Sha256Path,
-        suffix: InputSuffix,
-    ) -> InputPresence:
-        return InputPresence(present=pool.contains(InputRef(sha256=sha256, suffix=suffix)))
-
     router.add_api_route(
         "/inputs/{sha256}",
         put_input,
@@ -297,4 +276,3 @@ def register_input_routes(router: APIRouter, pool: InputPool) -> None:
             507: {"description": "Pool is full of inputs that running tasks name"},
         },
     )
-    router.add_api_route("/inputs/{sha256}", get_input, methods=["GET"])

@@ -10,6 +10,9 @@ its complete take series and releases it during final cleanup.
 The scheduler does not commit DB or own any persistent state — it's a
 pure dispatch layer between ``run_generation_job`` and the worker pool.
 
+Before a take is submitted, the files it reads are uploaded to the worker and named by their
+content; what the worker says it lacks is sent again, once.
+
 If an SSE transport connection drops mid-generation, the scheduler reconnects
 to the same task_id (the worker's task store survives across reconnects) with
 exponential backoff up to ``MAX_SSE_RECONNECTS``. An SSE read timeout is not
@@ -26,9 +29,12 @@ import json
 import logging
 import os
 import tempfile
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, is_dataclass
+from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 from typing import BinaryIO, Final
 from urllib.parse import quote
 
@@ -39,7 +45,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from songmaker_acestep_engine.constants import GPU_HELD_DETAIL, MODE_NOT_LOADED_DETAIL
 from songmaker_acestep_engine.http_transport import plain_http_base_url
-from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.models import AceStepConfig, InputRole
 from songmaker_acestep_engine.progress import AceStepPhase
 from songmaker_acestep_engine.thread_handoff import acquire_in_thread
 from songmaker_acestep_engine.worker_redis import GpuHoldCause, gpu_hold_cause, read_queue_depth
@@ -50,11 +56,19 @@ from songmaker_cli.db.queries.workers import list_worker_identities
 from songmaker_cli.job_timing import (
     ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS,
     ACESTEP_SSE_READ_TIMEOUT_SECONDS,
+    GENERATE_INPUT_UPLOAD_TOTAL_SECONDS,
     GENERATE_LOAD_MODEL_TIMEOUT_SECONDS,
     GENERATE_SUBMIT_TIMEOUT_SECONDS,
 )
 from songmaker_cli.settings import get_settings
-from songmaker_cli.worker_transfer import WorkerTransferError, fetch_result, release_result
+from songmaker_cli.worker_transfer import (
+    InputFile,
+    UploadedTakeInputs,
+    WorkerTransferError,
+    fetch_result,
+    release_result,
+    upload_take_inputs,
+)
 
 log = logging.getLogger(__name__)
 
@@ -173,6 +187,7 @@ class DispatchOptions:
     max_sse_reconnects: int = 5
     load_model_timeout_seconds: float = GENERATE_LOAD_MODEL_TIMEOUT_SECONDS
     generate_submit_timeout_seconds: float = GENERATE_SUBMIT_TIMEOUT_SECONDS
+    input_upload_total_seconds: float = GENERATE_INPUT_UPLOAD_TOTAL_SECONDS
     sse_connect_timeout_seconds: float = ACESTEP_SSE_CONNECT_TIMEOUT_SECONDS
     sse_read_timeout_seconds: float = ACESTEP_SSE_READ_TIMEOUT_SECONDS
     result_fetch_timeout_seconds: float = GENERATE_SUBMIT_TIMEOUT_SECONDS
@@ -371,18 +386,29 @@ async def submit_generation(
     ace_config: AceStepConfig,
     target_mode: str,
     options: DispatchOptions,
+    uploaded: UploadedTakeInputs | None = None,
 ) -> str:
     config_payload = asdict(ace_config) if is_dataclass(ace_config) else dict(ace_config)
+    request: dict[str, object] = {"mode": target_mode, "config": config_payload}
+    if uploaded is not None and uploaded.refs:
+        request["inputs"] = {
+            role.value: ref.model_dump(mode="json") for role, ref in uploaded.refs.items()
+        }
     async with httpx.AsyncClient(
         timeout=options.generate_submit_timeout_seconds,
         transport=options.transport,
     ) as client:
+        post = partial(
+            client.post, f"{worker.base_url}/generate",
+            json=request, headers=worker_request_headers(),
+        )
         try:
-            resp = await client.post(
-                f"{worker.base_url}/generate",
-                json={"mode": target_mode, "config": config_payload},
-                headers=worker_request_headers(),
-            )
+            resp = await post()
+            # It ends: each answer must name an input that was not sent again before.
+            while uploaded is not None and resp.status_code == httpx.codes.FAILED_DEPENDENCY:
+                with _upload_failures():
+                    await uploaded.send_absent(resp)
+                resp = await post()
         except httpx.TransportError as exc:
             raise WorkerGenerationUnavailable(str(exc)) from exc
         if _answers_mode_not_loaded(resp, target_mode):
@@ -403,6 +429,33 @@ def _answers_gpu_held(response: httpx.Response) -> bool:
     if response.status_code != httpx.codes.CONFLICT:
         return False
     return worker_response_cause(response) == GPU_HELD_DETAIL
+
+
+@contextmanager
+def _upload_failures() -> Iterator[None]:
+    """A failed upload that may pass leaves generation unavailable; any other fails the take."""
+    try:
+        yield
+    except WorkerTransferError as exc:
+        failure = WorkerGenerationUnavailable if exc.retryable else WorkerTaskFailed
+        raise failure(str(exc)) from exc
+
+
+async def _upload_inputs(
+    worker: PickedWorker,
+    inputs: Mapping[InputRole, InputFile],
+    options: DispatchOptions,
+    on_heartbeat: HeartbeatCallback | None,
+) -> UploadedTakeInputs:
+    with _upload_failures():
+        return await upload_take_inputs(
+            worker.base_url, inputs,
+            headers=worker_request_headers(),
+            stall_timeout=httpx.Timeout(options.generate_submit_timeout_seconds),
+            total_seconds=options.input_upload_total_seconds,
+            transport=options.transport,
+            on_sent=partial(_maybe_invoke, on_heartbeat),
+        )
 
 
 async def iterate_task_events(
@@ -747,21 +800,27 @@ async def dispatch_generation_on_worker(
     worker: PickedWorker,
     ace_config: AceStepConfig,
     target_mode: str,
+    inputs: Mapping[InputRole, InputFile] = MappingProxyType({}),
     on_progress: GenerationProgressCallback | None = None,
     on_heartbeat: HeartbeatCallback | None = None,
     options: DispatchOptions = DispatchOptions(),
 ) -> FetchedGeneration:
     await ensure_loaded(worker, target_mode, options, on_progress)
+    # A load and each upload may be slow: the reaper's window starts again after each.
+    await _maybe_invoke(on_heartbeat)
+    uploaded = await _upload_inputs(worker, inputs, options, on_heartbeat)
+    submit = partial(submit_generation, worker, ace_config, target_mode, options, uploaded)
     try:
-        task_id = await submit_generation(worker, ace_config, target_mode, options)
+        task_id = await submit()
     except WorkerModeNotLoaded:
         log.info(
             "worker_model.reload_requested",
             extra={"worker_id": worker.id, "target_mode": target_mode},
         )
         await _load_model(worker, target_mode, options, on_progress)
+        await _maybe_invoke(on_heartbeat)
         try:
-            task_id = await submit_generation(worker, ace_config, target_mode, options)
+            task_id = await submit()
         except WorkerModeNotLoaded as exc:
             raise WorkerGenerationUnavailable(str(exc)) from exc
     result = await consume_task_stream(

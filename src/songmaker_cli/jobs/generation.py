@@ -5,20 +5,17 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-import os
-import shutil
-import tempfile
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Final, cast
+from typing import Any, Final
 
 from redis.asyncio import Redis
 from sqlalchemy.orm import Session, sessionmaker
 
-from songmaker_acestep_engine.models import AceStepConfig
+from songmaker_acestep_engine.models import AceStepConfig, InputRole
 from songmaker_acestep_engine.progress import NOT_STARTED, AceStepPhase
 from songmaker_audio_engine import write_stereo_wav
 from songmaker_cli import audio_files, jobs
@@ -29,9 +26,6 @@ from songmaker_cli.api_models import (
     RepaintTaskParams,
 )
 from songmaker_cli.config import build_ace_config, resolve_model_mode
-from songmaker_cli.constants import (
-    WORKER_SHARED_TMP_DIRNAME,
-)
 from songmaker_cli.db.queries.auth import get_user
 from songmaker_cli.db.queries.generations import get_generation
 from songmaker_cli.db.queries.jobs import create_job
@@ -51,7 +45,6 @@ from songmaker_cli.job_payloads import ScorePayload
 from songmaker_cli.job_queue import JobQueue, app_wake_channel, publish_queue_wake
 from songmaker_cli.job_types import GenerationPhase, JobStatus, JobType, WorkerLivenessSignal
 from songmaker_cli.parser import AlbumMeta, SongMeta
-from songmaker_cli.reference_audio import ReferenceAudioRejected, resolve_linked_reference_audio
 from songmaker_cli.scheduler import (
     AllWorkersHeld,
     GenerationProgressCallback,
@@ -63,9 +56,7 @@ from songmaker_cli.scheduler import (
 from songmaker_cli.worker_liveness import JobOwner, kind_has_a_live_holder, worker_kind_leases
 
 from ._runtime import (
-    REFERENCE_AUDIO_NOT_FOUND,
     SONG_NOT_FOUND,
-    USER_LORA_UNAVAILABLE,
     VERSION_NOT_FOUND,
     GenerationSetupError,
     ReferenceDeletedDuringTake,
@@ -80,6 +71,13 @@ from .generation_failure import (
     generation_failure,
     running_failure_pair,
     select_generation_failure,
+)
+from .generation_inputs import (
+    GenerationInputs,
+    linked_inputs,
+    open_for_take,
+    with_repaint_source,
+    with_source,
 )
 from .generation_request import GenerationJobRequest
 from .generation_wait import requeue_generation
@@ -215,7 +213,7 @@ class GenerationContext:
     reference_recording_id: str | None
     base_params: dict = field(default_factory=dict)
     src_generation_id: str | None = None
-    raw_src_audio: str | None = None
+    inputs: GenerationInputs = field(default_factory=GenerationInputs)
 
 
 def _with_generation_context_overrides[T: GenerationContext](
@@ -302,35 +300,6 @@ def load_preset_params(
         return BaseGenerationParams.model_validate(preset.params or {}) if preset else None
 
 
-def apply_user_lora_path(
-    ace_config: AceStepConfig,
-    base_params: BaseGenerationParams,
-    db_factory: sessionmaker[Session],
-    audio_dir: Path,
-    user_id: str,
-    target_model_mode: str,
-) -> AceStepConfig:
-    user_lora_id = base_params.user_lora_id
-    if not user_lora_id:
-        return ace_config
-    from songmaker_cli.constants import LoraStatus
-    from songmaker_cli.db.queries.loras import get_user_lora
-
-    with db_factory() as session:
-        lora = get_user_lora(session, user_lora_id, include_deleted_rows=True)
-        if (
-            lora is None
-            or lora.user_id != user_id
-            or lora.deleted_at is not None
-            or lora.status != LoraStatus.READY
-            or not lora.storage_path
-            or lora.model_mode != target_model_mode
-        ):
-            raise GenerationSetupError(USER_LORA_UNAVAILABLE)
-        lora_path = str((audio_dir / lora.storage_path).resolve())
-    return cast(AceStepConfig, replace(ace_config, lora_path=lora_path))
-
-
 def build_generation_context(
     song_id: str,
     version_id: str,
@@ -360,21 +329,9 @@ def build_generation_context(
     )
     ace_config = replace(ace_config, model=model_name)
 
-    try:
-        reference_audio_path = resolve_linked_reference_audio(
-            db_factory, audio_dir, user_id, reference_recording_id,
-        )
-    except ReferenceAudioRejected as exc:
-        raise GenerationSetupError(REFERENCE_AUDIO_NOT_FOUND) from exc
-    ace_config = replace(ace_config, reference_audio_path=reference_audio_path)
-
-    ace_config = apply_user_lora_path(
-        ace_config,
-        meta.generation_params,
-        db_factory,
-        audio_dir,
-        user_id,
-        model_name,
+    inputs = linked_inputs(
+        db_factory, audio_dir, user_id, reference_recording_id,
+        meta.generation_params, model_name,
     )
 
     return GenerationContext(
@@ -388,6 +345,7 @@ def build_generation_context(
         model_name=model_name,
         reference_recording_id=reference_recording_id,
         base_params=meta.generation_params,
+        inputs=inputs,
     )
 
 
@@ -395,9 +353,10 @@ def _with_repaint_source(decoded: DecodedAudio, ctx: GenerationContext) -> Decod
     """A repaint's source spliced back around the repainted window, unless the server did it."""
     config = ctx.ace_config
     server_handles_crossfade = bool(config.repaint_mode or config.repaint_wav_crossfade_sec > 0)
-    if config.task_type != "repaint" or not config.src_audio_path or server_handles_crossfade:
+    if ctx.inputs.splice_source is None or server_handles_crossfade:
         return decoded
-    return splice_repaint_raw(decoded, config, ctx.raw_src_audio or config.src_audio_path)
+    with open_for_take(ctx.audio_dir, ctx.inputs.splice_source) as source:
+        return splice_repaint_raw(decoded, config, source)
 
 
 def post_process_generation(
@@ -587,40 +546,17 @@ def make_heartbeat_callback(
     return _on_heartbeat
 
 
-def _shared_tmp_dir(audio_dir: Path) -> Path:
-    d = audio_dir / WORKER_SHARED_TMP_DIRNAME
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _copy_to_shared_tmp(src_path: str, audio_dir: Path) -> str:
-    suffix = Path(src_path).suffix
-    fd, tmp_path = tempfile.mkstemp(
-        suffix=suffix,
-        prefix="songmaker_src_",
-        dir=_shared_tmp_dir(audio_dir),
-    )
-    os.close(fd)
-    shutil.copy2(src_path, tmp_path)
-    return tmp_path
-
-
-def _resolve_raw_wav(mastered_wav_path: str) -> str | None:
-    raw_path = Path(mastered_wav_path).with_suffix(".raw.wav")
-    return str(raw_path) if raw_path.exists() else None
-
-
 def apply_repaint_overrides(
     ctx: GenerationContext,
     params: RepaintTaskParams,
 ) -> GenerationContext:
-    raw_wav = _resolve_raw_wav(params.src_wav_path)
-    source_duration = audio_files.read_audio_duration(Path(params.src_wav_path))
+    inputs = with_repaint_source(ctx.inputs, ctx.audio_dir, params.src_wav_path)
+    with open_for_take(ctx.audio_dir, inputs.sent[InputRole.SOURCE]) as source:
+        source_duration = audio_files.read_audio_duration(source)
     if source_duration is None:
-        raise ValueError(f"Cannot measure the repaint source take {params.src_wav_path}")
+        raise ValueError("Cannot measure the repaint source take")
     overrides: dict[str, Any] = {
         "task_type": "repaint",
-        "src_audio_path": _copy_to_shared_tmp(params.src_wav_path, ctx.audio_dir),
         "prompt": params.prompt or ctx.ace_config.prompt,
         "lyrics": params.lyrics or ctx.ace_config.lyrics,
         "repainting_start": params.repainting_start * source_duration,
@@ -634,17 +570,12 @@ def apply_repaint_overrides(
         overrides["repaint_latent_crossfade_frames"] = params.repaint_latent_crossfade_frames
     if params.repaint_wav_crossfade_sec is not None:
         overrides["repaint_wav_crossfade_sec"] = params.repaint_wav_crossfade_sec
-    new_ctx = _with_generation_context_overrides(
+    return _with_generation_context_overrides(
         ctx,
         ace_config=_with_ace_config_overrides(ctx.ace_config, **overrides),
         src_generation_id=params.src_generation_id,
+        inputs=inputs,
     )
-    if raw_wav:
-        new_ctx = _with_generation_context_overrides(
-            new_ctx,
-            raw_src_audio=_copy_to_shared_tmp(raw_wav, ctx.audio_dir),
-        )
-    return new_ctx
 
 
 def apply_cover_overrides(
@@ -653,7 +584,6 @@ def apply_cover_overrides(
 ) -> GenerationContext:
     overrides: dict[str, Any] = {
         "task_type": "cover",
-        "src_audio_path": _copy_to_shared_tmp(params.src_wav_path, ctx.audio_dir),
         "prompt": params.prompt or ctx.ace_config.prompt,
         "lyrics": params.lyrics or ctx.ace_config.lyrics,
         "audio_cover_strength": params.audio_cover_strength,
@@ -661,12 +591,12 @@ def apply_cover_overrides(
     if params.cover_noise_strength is not None:
         overrides["cover_noise_strength"] = params.cover_noise_strength
 
-    new_ctx = _with_generation_context_overrides(
+    return _with_generation_context_overrides(
         ctx,
         ace_config=_with_ace_config_overrides(ctx.ace_config, **overrides),
         src_generation_id=params.src_generation_id,
+        inputs=with_source(ctx.inputs, ctx.audio_dir, params.src_wav_path),
     )
-    return new_ctx
 
 
 async def run_generation_job(
@@ -720,11 +650,7 @@ async def run_generation_job(
             log_job_stopped_terminal(job_id)
             return
 
-        tmp_copies = _temporary_generation_audio_paths(ctx)
-        try:
-            await _generate_variants(admitted_worker, redis, db_factory, request, ctx, progress)
-        finally:
-            _remove_temporary_generation_audio(tmp_copies)
+        await _generate_variants(admitted_worker, redis, db_factory, request, ctx, progress)
 
     except Exception as exc:
         log.exception("generation_job.failed", extra={"job_id": job_id})
@@ -804,20 +730,6 @@ def _apply_generation_task_overrides(
     return ctx
 
 
-def _temporary_generation_audio_paths(ctx: GenerationContext) -> list[str]:
-    shared_tmp_dir = (ctx.audio_dir / WORKER_SHARED_TMP_DIRNAME).resolve()
-    candidates = [ctx.ace_config.src_audio_path, ctx.raw_src_audio]
-    return [p for p in candidates if p and Path(p).resolve().is_relative_to(shared_tmp_dir)]
-
-
-def _remove_temporary_generation_audio(paths: list[str]) -> None:
-    for path in paths:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
-
-
 async def _generate_variants(
     admitted_worker,
     redis: Redis,
@@ -869,6 +781,7 @@ async def _generate_variant(
         worker_result = await jobs.dispatch_generation_on_worker(
             worker=admitted_worker,
             ace_config=ctx.ace_config,
+            inputs=ctx.inputs.for_worker(ctx.audio_dir),
             target_mode=ctx.model_name,
             on_progress=make_generation_progress_callback(progress),
             on_heartbeat=make_heartbeat_callback(db_factory, job_id),

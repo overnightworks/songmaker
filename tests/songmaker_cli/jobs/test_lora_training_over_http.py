@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -28,7 +28,15 @@ from support.lora_training_world import (
     web_of_the_person,
 )
 from support.object_store import an_object_store
-from support.worker_http_peer import GenerationWorkerPeer
+from support.worker_http_peer import (
+    Answer,
+    GenerationWorkerPeer,
+    HeldRequest,
+    WatchedWorker,
+    answering_first,
+    losing_inputs,
+    replying,
+)
 from support.wrapper_deps import gpu_hold_generation
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
@@ -57,84 +65,6 @@ pytestmark = pytest.mark.integration
 _SECRET = b"SECRET-of-the-music-worker"
 # Two recordings are the same file, so the worker needs it once.
 _RECORDINGS = {"sample-a": b"RIFF-first", "sample-b": b"RIFF-first", "sample-c": b"RIFF-third"}
-_PATH_STEPS = {
-    ("POST", "/load_model"): "load",
-    ("POST", "/tasks/train_lora"): "submit",
-}
-
-Answer = Callable[[ASGIApp, Scope, Receive, Send], Awaitable[None]]
-
-
-def _step_of(method: str, path: str) -> str | None:
-    if path.startswith("/inputs/"):
-        return "upload"
-    if path.endswith("/result"):
-        return "fetch" if method == "GET" else "release"
-    return _PATH_STEPS.get((method, path))
-
-
-class _WatchedWorker:
-    """The real worker application, noting each step of a training before it arrives there."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-        self.steps: list[str] = []
-        self.uploaded: list[bytes] = []
-        self.answers: dict[str, Answer] = {}
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        step = _step_of(scope.get("method", ""), scope.get("path", ""))
-        if step is None:
-            await self.app(scope, receive, send)
-            return
-        self.steps.append(step)
-        if step == "upload":
-            receive = self._noting_the_body(receive)
-        answer = self.answers.get(step)
-        if answer is None:
-            await self.app(scope, receive, send)
-        else:
-            await answer(self.app, scope, receive, send)
-
-    def _noting_the_body(self, receive: Receive) -> Receive:
-        position = len(self.uploaded)
-        self.uploaded.append(b"")
-
-        async def noting():
-            received = await receive()
-            self.uploaded[position] += received.get("body", b"")
-            return received
-
-        return noting
-
-
-def _first(before: Callable[[], Awaitable[None]]) -> Answer:
-    """Do ``before``, once, then answer as the worker does."""
-    done = []
-
-    async def answer(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-        if not done:
-            done.append(True)
-            await before()
-        await app(scope, receive, send)
-
-    return answer
-
-
-def _replying(response: Response, *, times: int | None = None) -> Answer:
-    """Answer ``response`` instead of the worker, the first ``times`` times or always."""
-    replied = []
-
-    async def answer(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-        if times is None or len(replied) < times:
-            replied.append(True)
-            await response(scope, receive, send)
-        else:
-            await app(scope, receive, send)
-
-    return answer
-
-
 def _announcing(length: int, body: bytes, *, times: int | None = None) -> Answer:
     """Announce ``length`` bytes, send ``body`` and hang up: a cut result."""
     replied = []
@@ -152,19 +82,6 @@ def _announcing(length: int, body: bytes, *, times: int | None = None) -> Answer
         await send({"type": "http.response.body", "body": b""})
 
     return answer
-
-
-@dataclass
-class _Held:
-    """A request the worker does not answer until the test lets go of it."""
-
-    reached: asyncio.Event = field(default_factory=asyncio.Event)
-    released: asyncio.Event = field(default_factory=asyncio.Event)
-
-    async def __call__(self, app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-        self.reached.set()
-        await self.released.wait()
-        await app(scope, receive, send)
 
 
 async def _a_byte_now_and_then(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
@@ -199,7 +116,7 @@ class _Training:
     client: TestClient
     caplog: pytest.LogCaptureFixture
     peer: GenerationWorkerPeer
-    worker: _WatchedWorker
+    worker: WatchedWorker
     job_id: str
     run: HandedOverTraining | None = None
 
@@ -273,7 +190,7 @@ def on_a_worker(seeded, pg_factory, tmp_path, generation_worker_peer, caplog):
         job_id = queued_training_job(seeded, pg_factory)
         ctx, client = web_of_the_person(seeded, pg_factory, tmp_path)
         async with generation_worker_peer(db_factory=pg_factory) as peer:
-            watched = _WatchedWorker(peer.worker_app)
+            watched = WatchedWorker(peer.worker_app)
             peer.worker_app = watched
             yield _Training(
                 seeded, pg_factory, ctx, client, caplog, peer, watched, job_id,
@@ -310,15 +227,9 @@ def test_a_training_reaches_ready_with_the_workers_bytes(on_a_worker) -> None:
 def test_a_recording_the_worker_lost_is_sent_once_more(on_a_worker, lost_times: int) -> None:
     async def proof() -> None:
         async with on_a_worker() as training:
-            submits = []
-
-            async def lose(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-                submits.append(True)
-                if len(submits) <= lost_times:
-                    training.peer.deps.input_pool.held.clear()
-                await app(scope, receive, send)
-
-            training.worker.answers["submit"] = lose
+            training.worker.answers["submit"] = losing_inputs(
+                training.peer.deps.input_pool, times=lost_times,
+            )
 
             await training.train()
 
@@ -348,7 +259,7 @@ def test_an_answer_about_absent_recordings_that_music_cannot_follow_fails_the_tr
 ) -> None:
     async def proof() -> None:
         async with on_a_worker() as training:
-            training.worker.answers["submit"] = _replying(
+            training.worker.answers["submit"] = replying(
                 JSONResponse({"detail": detail}, status_code=424),
             )
 
@@ -367,7 +278,7 @@ def test_an_answer_about_absent_recordings_that_music_cannot_follow_fails_the_tr
     "cut",
     [
         pytest.param(_announcing(len(FAKE_ADAPTER_BYTES), b"voi", times=1), id="cut-body"),
-        pytest.param(_replying(Response(status_code=503), times=2), id="server-error-twice"),
+        pytest.param(replying(Response(status_code=503), times=2), id="server-error-twice"),
     ],
 )
 def test_a_fetch_that_fails_and_may_pass_is_repeated(
@@ -393,10 +304,10 @@ def test_a_fetch_that_fails_and_may_pass_is_repeated(
         pytest.param(
             _announcing(len(FAKE_ADAPTER_BYTES), b"voi"), 3, None, False, id="always-cut",
         ),
-        pytest.param(_replying(Response(status_code=404)), 1, None, False, id="gone"),
+        pytest.param(replying(Response(status_code=404)), 1, None, False, id="gone"),
         pytest.param(None, 1, len(FAKE_ADAPTER_BYTES) - 1, False, id="too-large"),
-        pytest.param(_replying(Response(b"")), 1, None, True, id="empty"),
-        pytest.param(_Held(), 3, None, False, id="silent"),
+        pytest.param(replying(Response(b"")), 1, None, True, id="empty"),
+        pytest.param(HeldRequest(), 3, None, False, id="silent"),
         pytest.param(_a_byte_now_and_then, 1, None, False, id="a-byte-now-and-then"),
     ],
 )
@@ -440,7 +351,7 @@ def test_a_training_folder_an_earlier_run_left_is_removed(on_a_worker, appears: 
                 if appears == "while-the-worker-trains":
                     leave()
 
-            training.worker.answers["submit"] = _first(at_the_submit)
+            training.worker.answers["submit"] = answering_first(at_the_submit)
             if appears == "before-the-training":
                 leave()
 
@@ -459,8 +370,8 @@ def test_music_gives_up_a_fetch_before_the_worker_drops_the_result() -> None:
 @pytest.mark.parametrize(
     "answer",
     [
-        pytest.param(_replying(Response(status_code=500)), id="refused"),
-        pytest.param(_Held(), id="never-answered"),
+        pytest.param(replying(Response(status_code=500)), id="refused"),
+        pytest.param(HeldRequest(), id="never-answered"),
     ],
 )
 def test_a_release_that_fails_does_not_fail_the_training(
@@ -485,7 +396,7 @@ def test_a_release_that_fails_does_not_fail_the_training(
 def test_a_cancel_during_the_upload_submits_nothing(on_a_worker) -> None:
     async def proof() -> None:
         async with on_a_worker() as training:
-            training.worker.answers["upload"] = _first(
+            training.worker.answers["upload"] = answering_first(
                 lambda: training.run.cancel_as_the_person(),
             )
 
@@ -502,7 +413,7 @@ def test_a_cancel_during_the_upload_submits_nothing(on_a_worker) -> None:
 def test_a_cancel_during_the_fetch_lands_nothing(on_a_worker) -> None:
     async def proof() -> None:
         async with on_a_worker() as training:
-            training.worker.answers["fetch"] = _first(
+            training.worker.answers["fetch"] = answering_first(
                 lambda: training.run.cancel_as_the_person(),
             )
 
@@ -521,7 +432,7 @@ def test_a_time_limit_or_a_shutdown_keeps_the_earlier_voice(
 ) -> None:
     async def proof() -> None:
         async with on_a_worker() as training:
-            held = _Held()
+            held = HeldRequest()
             training.worker.answers[step] = held
             run = training.start()
             await held.reached.wait()
@@ -670,7 +581,7 @@ def _a_link_takes_the_parts_place_while_the_release_is_answered(
         part.unlink()
         part.symlink_to(secret)
 
-    training.worker.answers["release"] = _first(swap)
+    training.worker.answers["release"] = answering_first(swap)
     return lambda: None
 
 
@@ -772,7 +683,7 @@ def test_a_planted_record_is_refused_unread_until_it_is_gone(
                 training.seeded["lora_id"],
             )
             plant(record, secret)
-            training.worker.answers["fetch"] = _first(
+            training.worker.answers["fetch"] = answering_first(
                 lambda: training.run.cancel_as_the_person(),
             )
 
