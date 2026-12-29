@@ -1,5 +1,5 @@
 claim_id = "9dab4b201ad64dd6b030e1fb2757b20e"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+agent = "Claude f30c7e91-9d80-4d46-a1de-fddad952c337"
 role = "builder"
 base = "abdbda79dc9fad29c0dd798ea1d94ad3d059dca7"
 branch = "claude/issue-3958-a-voice-s-sample-plays-on-the-voice-page"
