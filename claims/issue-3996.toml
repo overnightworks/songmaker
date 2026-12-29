@@ -1,8 +1,0 @@
-claim_id = "21534bd4c01d4e588bdca67ee2050ebf"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "1523ab99d95d085728bfcd40113164893d109c5b"
-branch = "claude/issue-3996-recipe-in-every-take-menu"
-scope = ["docs/architecture.md", "docs/mockups/now-playing-queue", "frontend/e2e", "frontend/src/lib/catalogs/de.po", "frontend/src/lib/catalogs/en.po", "frontend/src/lib/components/BottomSheet.svelte", "frontend/src/lib/components/Icon.svelte", "frontend/src/lib/components/NowPlaying.svelte", "frontend/src/lib/components/NowPlayingFrame.svelte", "frontend/src/lib/components/NowPlayingFrame.test.ts", "frontend/src/lib/components/NowPlayingRecipe.test.ts", "frontend/src/lib/components/NowPlayingRecipeStrip.svelte", "frontend/src/lib/components/NowPlayingTake.svelte", "frontend/src/lib/components/NowPlayingTake.test.ts", "frontend/src/lib/components/TakeRecipeCard.svelte", "frontend/src/lib/components/TakeRecipeCard.test.ts", "frontend/src/lib/components/editor/TakeMenu.svelte", "frontend/src/lib/components/editor/TakeMenu.test.ts", "frontend/src/lib/components/editor/TakeRow.svelte", "frontend/src/lib/utils/recipe-summary.test.ts", "frontend/src/lib/utils/recipe-summary.ts", "frontend/src/lib/words", "scripts/style-literals.txt", "src/songmaker_cli/words.py"]
-opened_commit = "0b5d22d08b179a05b31214f84afed1e0167ab044"
-whole_reason = "One recipe card and the places that open it: menu row, editor row, desktop strip and the shared bottom sheet, with the old readout gone."
