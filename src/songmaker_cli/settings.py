@@ -561,11 +561,8 @@ class Settings(RedisConnectionSettings):
     data_dir: str = "data"
 
     # ── Secrets read outside the app's own fields ──────────────────────
-    # postgres_password is joined to `database_url` by `db/database_url.py`;
-    # hf_token is declared so extra="forbid" accepts the HF_TOKEN that
-    # scripts/download_models.sh reads from the same .env.
+    # postgres_password is joined to `database_url` by `db/database_url.py`.
     postgres_password: Annotated[SecretStr, Field(min_length=1)] | None = None
-    hf_token: SecretStr | None = None
 
 
 @lru_cache
