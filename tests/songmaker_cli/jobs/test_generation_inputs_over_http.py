@@ -206,7 +206,8 @@ class _Studio:
         music = a_music_worker(self.library, self.db, self.peer.redis)
         music.data_dir = lambda: self.data_dir
         claimed = music.claim_next_job()
-        assert claimed is not None and claimed.job_id == self.job_id
+        assert claimed is not None
+        assert claimed.job_id == self.job_id
         with captured_time_limits() as self.time_limits:
             await music.run_claimed(claimed)
 
