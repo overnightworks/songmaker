@@ -48,7 +48,6 @@ class GenerationInputs:
         }
 
 
-
 def open_for_take(audio_dir: Path, name: str) -> BufferedReader:
     """A file the context opened before; one that cannot be opened now fails the take."""
     try:
