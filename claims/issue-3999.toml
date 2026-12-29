@@ -1,8 +1,0 @@
-claim_id = "5b08c2c7423742c08c19c0bb3186b96a"
-agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
-role = "builder"
-base = "a176085822f6f7785fca0a7b217aebea4ba32825"
-branch = "claude/issue-3999-generation-inputs-over-http"
-scope = ["docs/ARCHITECTURE.md", "docs/acestep.md", "docs/architecture.md", "docs/security.md", "quality/baseline.toml", "scripts/check_type_findings.txt", "scripts/gpu_job_kinds_probe.sh", "src/songmaker_acestep_engine/models.py", "src/songmaker_acestep_worker/models.py", "src/songmaker_acestep_worker/task_inputs.py", "src/songmaker_cli/audio_files.py", "src/songmaker_cli/constants.py", "src/songmaker_cli/generate.py", "src/songmaker_cli/job_timing.py", "src/songmaker_cli/jobs/generation.py", "src/songmaker_cli/jobs/generation_inputs.py", "src/songmaker_cli/reference_audio.py", "src/songmaker_cli/scheduler.py", "src/songmaker_cli/worker_transfer.py", "tests/songmaker_acestep_worker/test_task_inputs.py", "tests/songmaker_acestep_worker/test_wrapper_training_uploads.py", "tests/songmaker_cli/jobs", "tests/songmaker_cli/test_generate.py", "tests/songmaker_cli/test_generation_api_lora.py", "tests/songmaker_cli/test_jobs.py", "tests/support/generation_job_world.py", "tests/support/worker_http_peer.py"]
-opened_commit = "1cdf447bfe08baff75d65b72d4b789e17bdb9eea"
-whole_reason = "The names, the upload and the end of the copies are one handoff: half of it would send a worker a name for bytes nobody sent."
