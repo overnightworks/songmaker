@@ -255,7 +255,8 @@ class _Training:
         assert (voice.status, voice.model_mode) == (LoraStatus.READY, "turbo")
         assert self.adapter() == {"adapter.txt": b"old"}
         temporary = self.voice_dir / USER_LORA_TRAINING_TMP_DIRNAME
-        assert not temporary.exists() and not temporary.is_symlink()
+        assert not temporary.exists()
+        assert not temporary.is_symlink()
 
     async def assert_the_card_is_free(self) -> None:
         assert await gpu_hold_generation(self.peer.redis, self.peer.deps.worker_id) is None
