@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Coroutine, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -22,6 +23,7 @@ from songmaker_cli.db.models import AceStepWorker, Album, Generation, Job, Song,
 from songmaker_cli.db.queries.jobs import get_job
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
+from songmaker_cli.jobs import run_generation_job
 from songmaker_cli.jobs.take_persistence import persist_generation_row, stored_generation_params
 from songmaker_cli.scheduler import FetchedGeneration
 from songmaker_cli.words import Message
@@ -189,26 +191,43 @@ def patch_generation_dispatch(dto_or_side_effect, post_process=persist_via_post_
     )
 
 
-def run_generation_with_doubles(
-    seeded_db, tmp_path: Path, dispatch, *, count: int = 1, post_process=persist_via_post_process,
-    redis: ScoringRedis | None = None, **task,
-) -> None:
-    """Run the seeded generate job with the GPU dispatch and the post-processing doubled.
+def seeded_generation_job(
+    seeded_db,
+    tmp_path: Path,
+    *,
+    song_id: str = "s1",
+    version_id: str = "v1",
+    count: int = 1,
+    user_id: str = "u1",
+    redis=None,
+    target_model: str = "sft",
+    **task,
+) -> Coroutine[Any, Any, None]:
+    """The seeded generate job, to run or await, with no scoring worker up unless ``redis`` says so.
 
     ``task`` reaches the job as further keyword arguments.
     """
-    from songmaker_cli.jobs import run_generation_job
+    return run_generation_job(
+        "j1", song_id, version_id, count, user_id, db_factory=seeded_db,
+        audio_dir=tmp_path / "audio", data_dir=tmp_path / "data",
+        redis=ScoringRedis(worker_running=False) if redis is None else redis,
+        target_model=target_model, owner=an_owner("o1"), **task,
+    )
 
-    dispatch_patch, post_process_patch, defaults = patch_generation_dispatch(dispatch, post_process)
+
+def run_generation_with_doubles(
+    seeded_db, tmp_path: Path, dispatch=None, *, post_process=persist_via_post_process, **job,
+) -> None:
+    """Run the seeded generate job with the GPU dispatch and the post-processing doubled.
+
+    ``dispatch`` answers one take unless the test names its own. ``job`` is what differs from
+    ``seeded_generation_job``.
+    """
+    dispatch_patch, post_process_patch, defaults = patch_generation_dispatch(
+        make_generation_dto() if dispatch is None else dispatch, post_process,
+    )
     with dispatch_patch, post_process_patch, defaults:
-        run_async(run_generation_job(
-            "j1", "s1", "v1", count, "u1", db_factory=seeded_db, audio_dir=tmp_path / "audio",
-            data_dir=tmp_path / "data",
-            redis=ScoringRedis(worker_running=False) if redis is None else redis,
-            target_model="sft",
-            owner=an_owner("o1"),
-            **task,
-        ))
+        run_async(seeded_generation_job(seeded_db, tmp_path, **job))
 
 
 def saved_takes(factory: sessionmaker[Session]) -> list[Generation]:
