@@ -205,17 +205,17 @@ async def upload_input(
     try:
         size = os.fstat(source.fileno()).st_size
         # Only the status counts: the answer's body is never read, so its size cannot matter.
-        async with (
-            asyncio.timeout(total_seconds),
-            httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
-            client.stream(
-                "PUT", f"{base_url}/inputs/{ref.sha256}",
-                params={"suffix": ref.suffix.value},
-                headers={**headers, "Content-Length": str(size)},
-                content=_chunks(source),
-            ) as response,
-        ):
-            response.raise_for_status()
+        async with asyncio.timeout(total_seconds):
+            async with (
+                httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
+                client.stream(
+                    "PUT", f"{base_url}/inputs/{ref.sha256}",
+                    params={"suffix": ref.suffix.value},
+                    headers={**headers, "Content-Length": str(size)},
+                    content=_chunks(source),
+                ) as response,
+            ):
+                response.raise_for_status()
     except httpx.HTTPError as exc:
         raise _failed("input upload", exc) from exc
     except TimeoutError as exc:
