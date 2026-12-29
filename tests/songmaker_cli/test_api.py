@@ -1173,6 +1173,9 @@ def test_generate_song_submits_job(client: TestClient) -> None:
     job = resp.json()
     assert (job["type"], job["status"], job["progress"]) == ("generate", "queued", 0.0)
     assert (job["phase"], job["take_index"], job["take_count"]) == (None, None, None)
+    with client.app.state.ctx.db() as session:
+        row = session.get(Job, job["id"])
+        assert (row.user_id, row.generation_started_at) == (_DEFAULT_USER_ID, None)
     assert (_payload_of(client, resp).song_id, _payload_of(client, resp).count) == ("s1", 2)
     publish.assert_awaited_once_with(JobQueue.MUSIC)
 
