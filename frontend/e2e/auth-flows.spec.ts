@@ -26,6 +26,7 @@ import {
 import { kitWords, LOG_OUT_NAME } from './account-menu-words';
 import { BASE_URL, runMarker, seedAccount, signedInApi, type SeededAccount } from './seed';
 
+// Explicitly empty: `test.use` reads `undefined` as "not overridden" and keeps the signed-in admin.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const SESSION_PROBE_PATH = '/auth/session';

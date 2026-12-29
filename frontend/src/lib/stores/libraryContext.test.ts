@@ -646,7 +646,7 @@ describe('hydrateLibraryFromHistory', () => {
 	// status says whether the library actually loaded. Getting this wrong
 	// closed the live stream and showed "Library sync failed" on a real stack
 	// every time a cold take open's extra generations fetch let it lose this
-	// race -- see e2e/README.md's Guard rails section for the full story.
+	// race.
 	it('reports success even when its own browse restore loses the race to a newer one', async () => {
 		let resolveSuperseded: (() => void) | undefined;
 		fetchAlbums.mockImplementationOnce(

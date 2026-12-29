@@ -20,7 +20,7 @@ function requireApiTargetForDevServer(): Plugin {
 		configureServer() {
 			if (!API_TARGET) {
 				throw new Error(
-					'SONGMAKER_API_TARGET is not set: point it at a probe stack (frontend/e2e/README.md, "Running it locally"), never the live stack on 8080'
+					'SONGMAKER_API_TARGET is not set: point it at a probe stack (docs/runbooks/e2e-local.md), never the live stack on 8080'
 				);
 			}
 		}

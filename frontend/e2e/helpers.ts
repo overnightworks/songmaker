@@ -73,10 +73,10 @@ export const NARROW_VIEWPORT = { width: 320, height: 844 };
  * and reads every album again: one request per 50 albums. Locally both
  * projects share one IP rate-limit window; in CI each job has its own, so
  * a flow that suddenly needs more round trips is a regression — find the extra requests instead of raising this
- * number. Every other mention of this budget (the `e2e/README.md` table,
- * `docs/testing.md`) points back here rather than restating it, which is
- * exactly how those three numbers drifted apart before: a request added per page
- * load (`ensureAllAlbumsLoaded`, `ensurePlaylistsLoaded`) without this constant,
+ * number. Every other mention of this budget (`docs/testing.md`) points back
+ * here rather than restating it, which is exactly how those numbers drifted
+ * apart before: a request added per page load (`ensureAllAlbumsLoaded`,
+ * `ensurePlaylistsLoaded`) without this constant,
  * or its callers, ever being re-measured.
  */
 export const LIBRARY_FLOW_API_REQUEST_BUDGET: Record<Shell, number> = {
@@ -652,6 +652,8 @@ export function nextSignInStart(page: Page): Promise<SignInStart> {
 }
 
 export interface FlowGuardOptions {
+	// A driven refusal is reported twice, as the response and as Chromium's console error for the
+	// failed fetch, so a flow names the paths and statuses that are the sentence under proof.
 	refusalsExpectedOn?: readonly ExpectedRefusal[];
 	// A flow that calls `loseNetwork` drives that loss on purpose, so neither the failed request
 	// nor its console lines (Chromium's, the router's lost route stylesheet) fail it, and they do elsewhere.

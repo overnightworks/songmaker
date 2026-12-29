@@ -1,5 +1,5 @@
 export const PROBE_STACK_TARGET =
-	'a probe stack (frontend/e2e/README.md, "Running it locally"), never the live stack on 8080';
+	'a probe stack (docs/runbooks/e2e-local.md), never the live stack on 8080';
 
 export function requiredEnv(name: string, target: string): string {
 	const value = process.env[name];
