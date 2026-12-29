@@ -122,9 +122,28 @@ file's job:
   argument models is a multi-file rework, tracked as a follow-up (#332,
   finding F15), not something this checker fixes by itself.
 
+The same script holds three written rules of `AGENTS.md`:
+
+- **`commit-in-queries`**: no `.commit(` call under
+  `src/songmaker_cli/db/queries/`; the transaction owner commits.
+- **`share-field-write`**: `is_shared` and `share_slug` are written (assignment,
+  `setattr` with the literal name, `.values()` / `.update()` keyword or key)
+  only in `db/queries/sharing.py` and `db/migrations/`.
+- **`route-without-access-proof`**: a route decorator whose path has a
+  parameter names an access proof in its handler or in a module-level function
+  of the same module that the handler references, transitively. Proofs are any
+  `check_*access*` name, the names in the checker's `ACCESS_PROOF_NAMES`, and
+  `{slug}` in a `/shared/` path; no route or line has its own exception. It does
+  not prove that the proof is applied to the right id, with the right
+  `require_owner`, or before the effect, and it does not see ids in the body or
+  query of a route without a path parameter, routes registered without a
+  decorator, a path that is not a string literal, or a parameter that only a
+  router prefix carries. Those stay with the reviewer and the ownership audit.
+
 `tests/scripts/test_check_no_silent_fallbacks.py` runs the checker over the real
 `src/` tree, over a table of read and write statements that pins that
-boundary, and over seeded files at every path that used to be exempt.
+boundary, over seeded files at every path that used to be exempt, and over a
+planted breach and the permitted forms of each of the three rules.
 
 ### Type check ratchet
 

@@ -328,6 +328,183 @@ def test_optional_timestamp_caught(
     assert "optional-on-default-utcnow-column" in out
 
 
+def _route(body: str, path: str = "/songs/{song_id}/x", parameters: str = "song_id: str") -> str:
+    return f'@router.get("{path}")\ndef handler({parameters}):\n    {body}\n'
+
+
+@pytest.mark.parametrize(("rule", "rel_path", "source", "line"), [
+    pytest.param(
+        "commit-in-queries", "songmaker_cli/db/queries/songs.py",
+        "def save(session):\n    session.commit()\n", 2,
+        id="a-query-function-commits",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "def share(song):\n    song.is_shared = True\n", 2,
+        id="assignment",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "song.share_slug += 'x'\n", 1,
+        id="augmented-assignment",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "song.is_shared: bool = True\n", 1,
+        id="annotated-assignment",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "song.share_slug, other = slug, 1\n", 1,
+        id="unpacking-assignment",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/db/queries/songs.py",
+        "setattr(song, 'share_slug', slug)\n", 1,
+        id="setattr-by-name",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "statement = update(Song).values(\n    is_shared=False,\n)\n", 2,
+        id="values-keyword",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "query.update({Song.share_slug: None})\n", 1,
+        id="update-column-key",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "statement.values(**{'is_shared': True})\n", 1,
+        id="values-string-key",
+    ),
+    pytest.param(
+        "share-field-write", "songmaker_cli/song_api.py",
+        "statement.values([{'is_shared': True}])\n", 1,
+        id="values-row-list",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
+        _route("return get_song(session, song_id)"), 1,
+        id="query-by-id-without-a-proof",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
+        "def _load(song_id):\n    return check_song_access(song_id)\n"
+        + _route("return get_song(session, song_id)"), 3,
+        id="a-proof-in-a-function-the-handler-does-not-reference",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
+        "def delete_song(song_id):\n    return check_song_access(song_id)\n"
+        + _route("return store.delete_song(song_id)"), 3,
+        id="a-method-named-like-a-module-function-with-a-proof",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
+        _route("return slug", path="/songs/{slug}", parameters="slug: str"), 1,
+        id="a-slug-outside-shared",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
+        _route("return song_id", path="/shared/songs/{song_id}"), 1,
+        id="shared-without-a-slug",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
+        '@router.delete(path="/songs/{song_id}")\nasync def handler(song_id: str):\n'
+        "    return song_id\n", 1,
+        id="path-given-as-keyword",
+    ),
+])
+def test_a_planted_breach_is_reported_with_its_rule_and_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    rule: str, rel_path: str, source: str, line: int,
+) -> None:
+    _seed(tmp_path, {rel_path: source})
+    rc = _run(monkeypatch, tmp_path)
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert f"[{rule}]" in out
+    assert f"src/{rel_path}:{line}:" in out
+
+
+@pytest.mark.parametrize(("rel_path", "source"), [
+    pytest.param(
+        "songmaker_cli/api_helpers.py", "session.commit()\n",
+        id="commit-outside-the-query-layer",
+    ),
+    pytest.param(
+        "songmaker_cli/db/queries/songs.py", "session.flush()\n",
+        id="flush-in-a-query",
+    ),
+    pytest.param(
+        "songmaker_cli/db/queries/sharing.py",
+        "song.is_shared = True\nsong.share_slug = slug\n",
+        id="the-sharing-owner-writes",
+    ),
+    pytest.param(
+        "songmaker_cli/db/migrations/versions/a1.py",
+        "statement.values(is_shared=False)\n",
+        id="a-migration-writes",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        "response = SongResponse(is_shared=song.is_shared)\n"
+        "query.filter_by(share_slug=slug)\nif song.is_shared:\n    pass\n",
+        id="response-model-filter-and-read",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        "def _inner(song_id):\n    return check_song_access(song_id)\n"
+        "def _outer(song_id):\n    return _inner(song_id)\n"
+        + _route("return _outer(song_id)"),
+        id="proof-two-module-calls-deep",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        "def _load(song_id):\n    return keep_reference(song_id)\n"
+        + _route("return run_in_thread(_load, song_id)"),
+        id="helper-passed-as-an-argument",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        _route(
+            "return song_id",
+            parameters="song_id: str, user=Depends(require_admin)",
+        ),
+        id="require-admin-default",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        '@router.get("/songs/{song_id}", dependencies=[Depends(require_admin)])\n'
+        "def handler(song_id: str):\n    return song_id\n",
+        id="require-admin-on-the-decorator",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        _route("return queries.get_preset(session, song_id, user.id)"),
+        id="owner-keyed-query-as-attribute",
+    ),
+    pytest.param(
+        "songmaker_cli/sharing_api.py",
+        _route("return slug", path="/shared/songs/{slug}", parameters="slug: str"),
+        id="public-share-slug",
+    ),
+    pytest.param(
+        "songmaker_cli/song_api.py",
+        _route("return list_songs()", path="/songs", parameters=""),
+        id="route-without-a-path-parameter",
+    ),
+])
+def test_a_permitted_form_is_not_reported(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, rel_path: str, source: str,
+) -> None:
+    _seed(tmp_path, {rel_path: source})
+    assert _run(monkeypatch, tmp_path) == 0
+
+
 def test_real_codebase_passes(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
