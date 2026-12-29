@@ -109,7 +109,7 @@ class UploadedInputs:
         except ValidationError as error:
             raise WorkerTransferError("Worker did not name the absent inputs") from error
         absent = dict.fromkeys(named_absent)
-        if not absent.keys() <= self.files.keys():
+        if absent.keys() - self.files.keys():
             raise WorkerTransferError("Worker asked for an input music never named")
         if not self._sent_again.isdisjoint(absent):
             raise WorkerTransferError("Worker lost an input again")
