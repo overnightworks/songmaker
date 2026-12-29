@@ -11,13 +11,16 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+from collections.abc import Coroutine
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from support.fake_training_worker import (
     FakeTrainingWorkerSettings,
@@ -38,7 +41,9 @@ from support.wrapper_deps import reserved_gpu_hold, settled_fake_redis
 
 from songmaker_acestep_engine.constants import LOKR_WEIGHTS_FILENAME
 from songmaker_acestep_engine.worker_redis import GpuHoldCause
+from songmaker_acestep_worker.heartbeat import release_gpu_hold, renew_gpu_hold, reserve_gpu_hold
 from songmaker_acestep_worker.settings import WorkerSettings
+from songmaker_cli.acestep_state import admit_generation
 from songmaker_cli.audio_paths import USER_LORAS_DIRNAME
 from songmaker_cli.constants import (
     MODEL_AVAILABLE_MODES,
@@ -47,19 +52,27 @@ from songmaker_cli.constants import (
     LoraStatus,
 )
 from songmaker_cli.db.models import AuditLog, Job
-from songmaker_cli.db.queries.jobs import get_job
+from songmaker_cli.db.queries.jobs import count_generation_jobs_awaiting_the_gpu, get_job
 from songmaker_cli.db.queries.loras import get_user_lora, update_user_lora
 from songmaker_cli.job_timing import STALE_JOB_THRESHOLDS
-from songmaker_cli.job_types import JobStatus, JobType
+from songmaker_cli.job_types import JobFunction, JobStatus, JobType
+from songmaker_cli.jobs import lora_training
 from songmaker_cli.jobs.lora_training import (
+    GenerationsGoFirst,
     LoraProgressThrottle,
+    WorkerHandle,
     cleanup_failed_lora_with_factory,
+    pick_and_call_worker,
+    race_with_renewal,
     reconcile_crashed_loras,
+    renew_lora_hold,
+    reserve_lora_worker,
     run_lora_training_job,
     worker_training_started_at,
 )
 from songmaker_cli.lifecycle import reap_stale_jobs
-from songmaker_cli.scheduler import AllWorkersHeld, WorkerProtocolError
+from songmaker_cli.lora_adapters import restore_previous_lora_adapter
+from songmaker_cli.scheduler import AllWorkersHeld, NoCapacityError, WorkerProtocolError
 from songmaker_cli.settings import Settings
 from songmaker_cli.timestamps import utcnow
 from songmaker_cli.words import SOURCE_LANGUAGE, message, message_text
@@ -75,17 +88,6 @@ TEST_SETTINGS = Settings(
     songmaker_internal_token="internal-token",
 )
 TEST_LORA_TRAINING_CONFIG = TEST_SETTINGS.lora_training_config
-
-
-@pytest.fixture(autouse=True)
-def lora_training_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    job_runner = run_lora_training_job
-
-    async def run_with_test_training_config(*args, **kwargs) -> None:
-        kwargs.setdefault("training_config", TEST_LORA_TRAINING_CONFIG)
-        await job_runner(*args, **kwargs)
-
-    monkeypatch.setattr("test_lora_training.run_lora_training_job", run_with_test_training_config)
 
 
 def _run(coro):
@@ -138,6 +140,23 @@ def test_lora_progress_throttles_until_interval_or_epoch_or_start_changes(
             assert get_user_lora(session, seeded["lora_id"]).status == status
 
 
+def _seeded_training(
+    seeded, db_factory, *, job_id: str = "job-1", lora_id: str | None = None, redis=None, **task,
+) -> Coroutine[Any, Any, None]:
+    """The seeded training job, to run or await; ``task`` reaches the job as further keyword
+    arguments."""
+    task.setdefault("training_config", TEST_LORA_TRAINING_CONFIG)
+    return run_lora_training_job(
+        job_id, seeded["lora_id"] if lora_id is None else lora_id, seeded["user_id"],
+        db_factory=db_factory, audio_dir=seeded["audio_dir"],
+        redis=MagicMock() if redis is None else redis, owner=an_owner("o1"), **task,
+    )
+
+
+def _run_seeded_training(seeded, db_factory, **job) -> None:
+    _run(_seeded_training(seeded, db_factory, **job))
+
+
 async def _train_on_a_fake_worker(
     seeded, db_factory, tmp_path: Path, internal_token: str, *,
     card_held: bool = False, job_id: str = "job-1", **job_options,
@@ -160,11 +179,7 @@ async def _train_on_a_fake_worker(
         with patch(
             "songmaker_cli.jobs.lora_training.pick_worker", AsyncMock(return_value=worker),
         ):
-            await run_lora_training_job(
-                job_id, seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
-                owner=an_owner("o1"), **job_options,
-            )
+            await _seeded_training(seeded, db_factory, job_id=job_id, **job_options)
     finally:
         await server.stop()
 
@@ -193,13 +208,7 @@ def test_a_voice_of_every_model_is_stored_and_trained_against_the_fake_worker(
 def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplog) -> None:
     submitted_requests: list[tuple[str, dict]] = []
     with patch_worker_calls(submitted_requests=submitted_requests):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
-                training_config=TEST_LORA_TRAINING_CONFIG, owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -271,7 +280,6 @@ def test_happy_path_transitions_and_persists(seeded, db_factory, tmp_path, caplo
 def test_matching_worker_mode_is_recorded_when_training_completes(
     seeded, db_factory,
 ) -> None:
-
     async def turbo_training_events(*_args, **_kwargs):
         yield (
             "done",
@@ -279,18 +287,7 @@ def test_matching_worker_mode_is_recorded_when_training_completes(
         )
 
     with patch_worker_calls(events=turbo_training_events):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(),
-                target_mode="turbo",
-                training_config=TEST_LORA_TRAINING_CONFIG, owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory, target_mode="turbo")
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -323,7 +320,6 @@ def test_invalid_worker_completion_mode_fails_without_readying_the_voice(
     expected_error: str,
     expected_error_type: str,
 ) -> None:
-
     async def invalid_mode_events(*_args, **_kwargs):
         yield (
             "done",
@@ -331,17 +327,7 @@ def test_invalid_worker_completion_mode_fails_without_readying_the_voice(
         )
 
     with patch_worker_calls(events=invalid_mode_events):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(),
-                training_config=TEST_LORA_TRAINING_CONFIG, owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -426,11 +412,7 @@ def test_a_model_load_of_several_minutes_does_not_get_the_training_reaped(
         _heartbeats_on(fake_clock),
         patch("songmaker_cli.jobs.lora_training.asyncio.sleep", pass_time),
     ):
-        _run(run_lora_training_job(
-            "job-1", seeded["lora_id"], seeded["user_id"],
-            db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
-            owner=an_owner("o1"),
-        ))
+        _run_seeded_training(seeded, db_factory)
 
     assert reaped_during_the_load == [0]
     with db_factory() as session:
@@ -443,7 +425,6 @@ def test_training_progress_keeps_a_long_running_lora_alive(
     generation_timeout_seconds = TEST_SETTINGS.worker_job_timeout
     assert TEST_LORA_TRAINING_CONFIG.train_epochs == 500
     assert TEST_SETTINGS.lora_training_job_timeout > generation_timeout_seconds
-
 
     async def progress_for_long_training(*_args, **_kwargs):
         yield ("progress", {"progress": 0.20, "current_epoch": 0, "train_epochs": 500})
@@ -463,13 +444,7 @@ def test_training_progress_keeps_a_long_running_lora_alive(
         patch_worker_calls(events=progress_for_long_training),
         _heartbeats_on(fake_clock),
     ):
-        _run(run_lora_training_job(
-            "job-1", seeded["lora_id"], seeded["user_id"],
-            db_factory=db_factory,
-            audio_dir=seeded["audio_dir"],
-            redis=MagicMock(),
-            training_config=TEST_LORA_TRAINING_CONFIG, owner=an_owner("o1"),
-        ))
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         assert get_user_lora(session, seeded["lora_id"]).status == LoraStatus.READY
@@ -485,16 +460,7 @@ def test_missing_sample_audio_raises_and_marks_failed(
     )
     sample_path.unlink()
 
-    _run(
-        run_lora_training_job(
-            "job-1",
-            seeded["lora_id"],
-            seeded["user_id"],
-            db_factory=db_factory,
-            audio_dir=seeded["audio_dir"],
-            redis=MagicMock(), owner=an_owner("o1"),
-        )
-    )
+    _run_seeded_training(seeded, db_factory)
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.FAILED
@@ -508,16 +474,7 @@ def test_worker_training_failure_keeps_a_training_specific_reason(
         yield ("error", {"error": "fake worker training failure"})
 
     with patch_worker_calls(events=failed_training_events):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -574,13 +531,7 @@ def test_a_training_failure_songmaker_can_name_is_said_on_the_voice_and_the_job(
     key, gaps, error_type = named
 
     with patch_worker_calls(**worker):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
@@ -619,13 +570,7 @@ def test_a_failed_retraining_leaves_the_voice_ready_with_its_old_model_and_says_
         fail_the_adapter_move_into_place(monkeypatch)
 
     with patch_worker_calls(**worker):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
     reconcile_crashed_loras(db_factory, seeded["audio_dir"], an_object_store())
 
     assert (final_dir / "adapter.txt").read_text() == "old"
@@ -657,13 +602,7 @@ def test_a_retrained_voice_whose_last_database_write_fails_names_its_new_adapter
         ),
         suppress(RuntimeError),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
     if stays_away:
         with db_factory() as session:
             get_job(session, "job-1").status = JobStatus.FAILED
@@ -744,7 +683,6 @@ def test_cleanup_failed_lora_removes_dirs(seeded, db_factory) -> None:
 def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
     seeded, db_factory, monkeypatch, crash_point: str, reconciled_count: int
 ) -> None:
-    from songmaker_cli.jobs import lora_training
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
     final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
     previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
@@ -778,15 +716,7 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
         yield ("done", {"result": {"mode": "turbo", "num_samples": 3}})
 
     with patch_worker_calls(events=turbo_training_events):
-        training = run_lora_training_job(
-            "job-1",
-            seeded["lora_id"],
-            seeded["user_id"],
-            db_factory=db_factory,
-            audio_dir=seeded["audio_dir"],
-            redis=MagicMock(),
-            target_mode="turbo", owner=an_owner("o1"),
-        )
+        training = _seeded_training(seeded, db_factory, target_mode="turbo")
         with pytest.raises(SystemExit, match="simulated process crash"):
             _run(training)
 
@@ -807,8 +737,6 @@ def test_reconcile_crashed_lora_preserves_an_adapter_after_adoption_crash(
 def test_reconcile_ignores_a_stale_completion_mode_during_a_retrain_crash(
     seeded, db_factory, monkeypatch, caplog,
 ) -> None:
-    from songmaker_cli.jobs import lora_training
-
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
     final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
     final_dir.mkdir(parents=True)
@@ -865,8 +793,6 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
     monkeypatch,
     caplog,
 ) -> None:
-    from songmaker_cli.jobs import lora_training
-
     lora_root = seeded["audio_dir"] / USER_LORAS_DIRNAME / seeded["user_id"] / seeded["lora_id"]
     final_dir = lora_root / USER_LORA_OUTPUT_DIRNAME
     previous_dir = final_dir.with_name(f"{final_dir.name}.previous")
@@ -882,16 +808,7 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
     monkeypatch.setattr(lora_training.shutil, "rmtree", fail_to_remove_previous)
 
     with patch_worker_calls():
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     assert (final_dir / LOKR_WEIGHTS_FILENAME).exists()
     assert previous_dir.exists()
@@ -902,23 +819,12 @@ def test_adoption_stays_ready_when_previous_cleanup_fails(
 
 
 def test_deleted_lora_rejected(seeded, db_factory) -> None:
-    from datetime import datetime, timezone
-
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"], include_deleted_rows=True)
         lora.deleted_at = datetime.now(timezone.utc)
         session.commit()
 
-    _run(
-        run_lora_training_job(
-            "job-1",
-            seeded["lora_id"],
-            seeded["user_id"],
-            db_factory=db_factory,
-            audio_dir=seeded["audio_dir"],
-            redis=MagicMock(), owner=an_owner("o1"),
-        )
-    )
+    _run_seeded_training(seeded, db_factory)
     with db_factory() as session:
         job = get_job(session, "job-1")
         assert job.status == JobStatus.FAILED
@@ -926,38 +832,18 @@ def test_deleted_lora_rejected(seeded, db_factory) -> None:
 
 
 def test_missing_lora_fails_job(seeded, db_factory) -> None:
-    _run(
-        run_lora_training_job(
-            "job-1",
-            "does-not-exist",
-            seeded["user_id"],
-            db_factory=db_factory,
-            audio_dir=seeded["audio_dir"],
-            redis=MagicMock(), owner=an_owner("o1"),
-        )
-    )
+    _run_seeded_training(seeded, db_factory, lora_id="does-not-exist")
     with db_factory() as session:
         job = get_job(session, "job-1")
         assert job.status == JobStatus.FAILED
 
 
 def test_no_capacity_marks_failed(seeded, db_factory) -> None:
-    from songmaker_cli.scheduler import NoCapacityError
-
     with patch(
         "songmaker_cli.jobs.lora_training.pick_worker",
         AsyncMock(side_effect=NoCapacityError("no workers")),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
     with db_factory() as session:
         lora = get_user_lora(session, seeded["lora_id"])
         assert lora.status == LoraStatus.FAILED
@@ -969,14 +855,6 @@ def _queued_since(db_factory, seconds_ago: float) -> None:
     with db_factory() as session:
         get_job(session, "job-1").started_at = utcnow() - timedelta(seconds=seconds_ago)
         session.commit()
-
-
-def _run_seeded_training(seeded, db_factory) -> None:
-    _run(run_lora_training_job(
-        "job-1", seeded["lora_id"], seeded["user_id"],
-        db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
-        owner=an_owner("o1"),
-    ))
 
 
 _DRAIN_SECONDS = STALE_JOB_THRESHOLDS[JobType.LORA_TRAINING].queued_seconds
@@ -1107,8 +985,6 @@ def test_a_training_waits_behind_a_running_one_however_long_it_takes(
 def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
     seeded, db_factory, generation_status,
 ) -> None:
-    from songmaker_cli.job_types import JobFunction
-
     with db_factory() as session:
         session.add(
             Job(id="generation-waiting", type=JobFunction.GENERATE, status=generation_status)
@@ -1124,13 +1000,7 @@ def test_a_generation_that_has_not_started_a_take_defers_lora_before_running(
         ),
         patch("songmaker_cli.jobs.lora_training.upload_samples", upload),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=redis,
-                owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory, redis=redis)
 
     upload.assert_not_awaited()
     with db_factory() as session:
@@ -1156,11 +1026,7 @@ def test_lora_defer_passes_do_not_sleep_in_their_place(seeded, db_factory) -> No
             ),
         ):
             for _ in range(1100):
-                await run_lora_training_job(
-                    "job-1", seeded["lora_id"], seeded["user_id"],
-                    db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=redis,
-                    owner=an_owner("o1"),
-                )
+                await _seeded_training(seeded, db_factory, redis=redis)
 
         upload.assert_not_awaited()
         with db_factory() as session:
@@ -1194,16 +1060,7 @@ def test_renewal_failure_cancels_materialization_and_releases_the_hold(seeded, d
         patch("songmaker_cli.jobs.lora_training.asyncio.to_thread", slow_materialization),
         patch("songmaker_cli.jobs.lora_training.release_lora_hold", release),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     assert materialization_cancelled.is_set()
     release.assert_awaited_once()
@@ -1212,12 +1069,6 @@ def test_renewal_failure_cancels_materialization_and_releases_the_hold(seeded, d
 
 
 def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path: Path) -> None:
-    from songmaker_cli.jobs.lora_training import (
-        WorkerHandle,
-        pick_and_call_worker,
-        renew_lora_hold,
-    )
-
     async def exercise() -> int:
         real_sleep = asyncio.sleep
         renewals = 0
@@ -1271,8 +1122,6 @@ def test_lora_renews_repeatedly_while_model_load_outlasts_the_hold_ttl(tmp_path:
 
 
 def test_lora_worker_progress_requires_training_epochs() -> None:
-    from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-
     async def exercise() -> None:
         renew_task = asyncio.create_task(asyncio.Event().wait())
         response = MagicMock()
@@ -1315,8 +1164,6 @@ def test_lora_starts_hold_renewal_before_marking_the_job_running(seeded, db_fact
         renewal_started.set()
         await asyncio.Event().wait()
 
-    from songmaker_cli.jobs import lora_training
-
     update_job = lora_training.update_job
 
     def checked_update_job(*args, **kwargs) -> None:
@@ -1337,16 +1184,7 @@ def test_lora_starts_hold_renewal_before_marking_the_job_running(seeded, db_fact
         ),
         patch("songmaker_cli.jobs.lora_training.release_lora_hold", AsyncMock()),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
 
 def test_running_update_failure_releases_the_new_lora_hold(seeded, db_factory) -> None:
@@ -1357,8 +1195,6 @@ def test_running_update_failure_releases_the_new_lora_hold(seeded, db_factory) -
 
         renew_task = asyncio.create_task(asyncio.Event().wait())
         return renew_task
-
-    from songmaker_cli.jobs import lora_training
 
     update_job = lora_training.update_job
 
@@ -1377,16 +1213,7 @@ def test_running_update_failure_releases_the_new_lora_hold(seeded, db_factory) -
         patch("songmaker_cli.jobs.lora_training.update_job", fail_first_running_update),
         patch("songmaker_cli.jobs.lora_training.release_lora_hold", release),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=MagicMock(), owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     release.assert_awaited_once()
     assert renew_task is not None
@@ -1396,11 +1223,7 @@ def test_running_update_failure_releases_the_new_lora_hold(seeded, db_factory) -
 def test_post_materialization_failure_releases_the_hold_and_stops_renewal(
     seeded, db_factory
 ) -> None:
-    from songmaker_acestep_worker.heartbeat import release_gpu_hold, reserve_gpu_hold
-
     async def exercise() -> None:
-        from songmaker_cli.jobs.lora_training import update_user_lora
-
         redis = SettledFakeAsyncRedis()
         hold_token = await reserved_gpu_hold(redis, "w0")
         renew_task = asyncio.create_task(asyncio.Event().wait())
@@ -1429,14 +1252,7 @@ def test_post_materialization_failure_releases_the_hold_and_stops_renewal(
             ),
             patch("songmaker_cli.jobs.lora_training.release_lora_hold", release_hold),
         ):
-            await run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=redis, owner=an_owner("o1"),
-            )
+            await _seeded_training(seeded, db_factory, redis=redis)
 
         assert renew_task.cancelled()
         assert await reserve_gpu_hold(redis, "w0")
@@ -1447,11 +1263,7 @@ def test_post_materialization_failure_releases_the_hold_and_stops_renewal(
 def test_post_upload_cancellation_releases_the_hold_and_stops_renewal(
     seeded, db_factory
 ) -> None:
-    from songmaker_acestep_worker.heartbeat import release_gpu_hold, reserve_gpu_hold
-
     async def exercise() -> None:
-        from songmaker_cli.jobs.lora_training import update_user_lora
-
         redis = SettledFakeAsyncRedis()
         hold_token = await reserved_gpu_hold(redis, "w0")
         renew_task = asyncio.create_task(asyncio.Event().wait())
@@ -1477,14 +1289,7 @@ def test_post_upload_cancellation_releases_the_hold_and_stops_renewal(
             patch("songmaker_cli.jobs.lora_training.update_user_lora", cancel_preprocessing),
             patch("songmaker_cli.jobs.lora_training.release_lora_hold", release_hold),
         ):
-            training = run_lora_training_job(
-                "job-1",
-                seeded["lora_id"],
-                seeded["user_id"],
-                db_factory=db_factory,
-                audio_dir=seeded["audio_dir"],
-                redis=redis, owner=an_owner("o1"),
-            )
+            training = _seeded_training(seeded, db_factory, redis=redis)
             with pytest.raises(asyncio.CancelledError):
                 await training
 
@@ -1502,8 +1307,6 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
 
         renew_task = asyncio.create_task(asyncio.Event().wait())
         return renew_task
-
-    from songmaker_cli.jobs import lora_training
 
     update_job = lora_training.update_job
 
@@ -1524,13 +1327,7 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
         patch("songmaker_cli.jobs.lora_training.release_lora_hold", release),
         patch("songmaker_cli.jobs.lora_training.upload_samples", upload),
     ):
-        _run(
-            run_lora_training_job(
-                "job-1", seeded["lora_id"], seeded["user_id"],
-                db_factory=db_factory, audio_dir=seeded["audio_dir"], redis=MagicMock(),
-                owner=an_owner("o1"),
-            )
-        )
+        _run_seeded_training(seeded, db_factory)
 
     release.assert_awaited_once()
     upload.assert_not_awaited()
@@ -1539,8 +1336,6 @@ def test_lora_releases_its_hold_when_running_cannot_be_applied(seeded, db_factor
 
 
 def test_cancel_before_handover_releases_the_job_hold() -> None:
-    from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-
     async def exercise() -> AsyncMock:
         renew_task = asyncio.create_task(asyncio.Event().wait())
         release = AsyncMock()
@@ -1575,8 +1370,6 @@ def test_cancel_before_handover_releases_the_job_hold() -> None:
 
 
 def test_cancel_after_worker_handover_propagates_to_the_lora_job() -> None:
-    from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-
     async def exercise() -> AsyncMock:
         renew_task = asyncio.create_task(asyncio.Event().wait())
         response = MagicMock()
@@ -1619,11 +1412,6 @@ def test_cancel_after_worker_handover_propagates_to_the_lora_job() -> None:
 
 
 def test_lost_train_response_keeps_the_hold_for_the_worker(seeded, db_factory, tmp_path) -> None:
-    import httpx
-
-    from songmaker_cli.acestep_state import admit_generation
-    from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-
     async def exercise() -> AsyncMock:
         redis = SettledFakeAsyncRedis()
         hold_token = await reserved_gpu_hold(redis, "w0")
@@ -1647,8 +1435,6 @@ def test_lost_train_response_keeps_the_hold_for_the_worker(seeded, db_factory, t
         client.post = AsyncMock(side_effect=post)
 
         async def release_hold(*args, **kwargs) -> None:
-            from songmaker_acestep_worker.heartbeat import release_gpu_hold
-
             await release_gpu_hold(redis, "w0", hold_token)
 
         release = AsyncMock(side_effect=release_hold)
@@ -1679,12 +1465,6 @@ def test_lost_train_response_keeps_the_hold_for_the_worker(seeded, db_factory, t
 
 
 def test_unknown_handover_probe_does_not_release_a_worker_owned_hold() -> None:
-    import httpx
-
-    from songmaker_acestep_worker.heartbeat import release_gpu_hold, renew_gpu_hold
-    from songmaker_cli.acestep_state import admit_generation
-    from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-
     async def exercise() -> AsyncMock:
         redis = SettledFakeAsyncRedis()
         hold_token = await reserved_gpu_hold(redis, "w0")
@@ -1746,12 +1526,6 @@ def test_unknown_handover_probe_does_not_release_a_worker_owned_hold() -> None:
 
 @pytest.mark.parametrize("probe_outcome", ["invalid-json", "cancelled"])
 def test_handover_probe_failures_do_not_release_the_hold(probe_outcome: str) -> None:
-    import httpx
-
-    from songmaker_acestep_worker.heartbeat import release_gpu_hold
-    from songmaker_cli.acestep_state import admit_generation
-    from songmaker_cli.jobs.lora_training import WorkerHandle, pick_and_call_worker
-
     async def exercise() -> AsyncMock:
         redis = SettledFakeAsyncRedis()
         hold_token = await reserved_gpu_hold(redis, "w0")
@@ -1806,8 +1580,6 @@ def test_handover_probe_failures_do_not_release_the_hold(probe_outcome: str) -> 
 
 
 def test_successful_train_submit_wins_a_simultaneous_job_renewal_failure() -> None:
-    from songmaker_cli.jobs.lora_training import race_with_renewal
-
     async def successful_submit() -> str:
         return "task-1"
 
@@ -1823,7 +1595,6 @@ def test_successful_train_submit_wins_a_simultaneous_job_renewal_failure() -> No
 
 def test_race_owner_cancelled_while_awaiting_its_cancelled_operation_ends_cancelled() -> None:
     """defect:#1509 -- cancelling the race owner while it awaited the operation was swallowed."""
-    from songmaker_cli.jobs.lora_training import race_with_renewal
 
     async def exercise() -> None:
         operation_started = asyncio.Event()
@@ -1861,8 +1632,6 @@ def test_race_owner_cancelled_while_the_operation_is_pending_ends_it_first_and_e
     failure_while_cancelled: Exception | None,
     no_task_left_pending: None,
 ) -> None:
-    from songmaker_cli.jobs.lora_training import race_with_renewal
-
     async def exercise() -> None:
         operation_started = asyncio.Event()
         operation_ended = asyncio.Event()
@@ -1894,11 +1663,6 @@ def test_lora_reserve_checks_waiting_generations_after_selecting_the_worker(
     seeded,
     db_factory,
 ) -> None:
-    from songmaker_cli.db.models import Job
-    from songmaker_cli.db.queries.jobs import count_generation_jobs_awaiting_the_gpu
-    from songmaker_cli.job_types import JobFunction
-    from songmaker_cli.jobs.lora_training import GenerationsGoFirst, reserve_lora_worker
-
     with db_factory() as session:
         session.add(
             Job(
@@ -1936,8 +1700,6 @@ def test_lora_reserve_checks_waiting_generations_after_selecting_the_worker(
 
 
 def test_restoring_a_previous_adapter_rejects_a_file_at_the_final_path(tmp_path: Path) -> None:
-    from songmaker_cli.lora_adapters import restore_previous_lora_adapter
-
     final_dir = tmp_path / "adapter"
     previous_dir = tmp_path / "adapter.previous"
     final_dir.write_text("not an adapter directory")
