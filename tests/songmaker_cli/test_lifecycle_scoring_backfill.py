@@ -102,6 +102,20 @@ def _make_uncountable(redis: ScoringRedis, gen_ids: set[str]) -> None:
     redis.incr = _incr
 
 
+def _delete_once_counted(redis: ScoringRedis, factory, gen_id: str) -> None:
+    """The take is deleted while the backfill writes its attempt counter."""
+    incr = redis.incr
+
+    async def _incr(key: str, amount: int = 1) -> int:
+        if key == _attempt_key(gen_id):
+            with factory() as session:
+                session.delete(session.get(Generation, gen_id))
+                session.commit()
+        return await incr(key, amount)
+
+    redis.incr = _incr
+
+
 @pytest.fixture
 def seeded_generations(tmp_path: Path, pg_factory):
     """Three generations on one song, oldest first: g0 already scored, g1 and g2 are not."""
@@ -191,6 +205,19 @@ def test_backfill_respects_the_named_batch_size(tmp_path: Path, pg_factory) -> N
 
     assert len(queued) == SCORE_BACKFILL_BATCH_SIZE
     assert result.first_error is None
+
+
+def test_backfill_neither_counts_nor_wakes_for_a_take_deleted_before_its_job_is_created(
+    seeded_generations,
+) -> None:
+    redis = ScoringRedis()
+    _delete_once_counted(redis, seeded_generations, "g1")
+
+    result, queued = _tick(seeded_generations, redis)
+
+    assert queued == {"g2"}
+    assert result.first_error is None
+    assert redis.woken_queues() == [JobQueue.SCORE]
 
 
 # ── Starvation guard (issue #222 review) ───────────────────────────
