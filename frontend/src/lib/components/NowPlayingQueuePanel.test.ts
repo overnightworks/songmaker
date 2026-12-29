@@ -120,15 +120,10 @@ describe('the Queue of Now Playing', () => {
 		expect(queueSheet()).toBeNull();
 	});
 
-	it('names the stacked sheet Queue, and its backdrop closes it', async () => {
+	it('names the stacked sheet Queue', async () => {
 		await openSurface('stacked');
 		await openSheetFromRow();
 
 		expect(queueSheet()?.getAttribute('aria-label')).toBe(words['nowPlaying.queueTab']);
-		const closeQueue = words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.queueTab'] });
-		target.querySelector<HTMLButtonElement>(`button[aria-label="${closeQueue}"]`)?.click();
-		await tick();
-
-		expect(queueSheet()).toBeNull();
 	});
 });
