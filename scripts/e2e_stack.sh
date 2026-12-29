@@ -55,13 +55,14 @@ await() {
 }
 
 stop() {
+    local exit_status="$1"
     # PIPE too: bash reports the killed child on stderr, which may be a closed pipe.
     trap '' INT TERM HUP PIPE
     if [[ -n $child ]]; then
         kill -TERM "$child" 2>/dev/null || true
         wait "$child" || true
     fi
-    exit "$1"
+    exit "$exit_status"
 }
 trap 'stop 129' HUP
 trap 'stop 130' INT
