@@ -1,0 +1,8 @@
+claim_id = "08ebba1db629444686ae1abf44bb588b"
+agent = "Claude 0f54e102-74e5-4ee2-9c3d-d806dc4c13fa"
+role = "builder"
+base = "f84647f2d5e8925be9524cc15f6b22763fa3ad11"
+branch = "claude/issue-4008-one-test-stack-script"
+scope = [".github/workflows/e2e.yml", "README.md", "docs/runbooks/e2e-local.md", "docs/testing.md", "frontend/e2e/README.md", "frontend/e2e/auth-flows.spec.ts", "frontend/e2e/helpers.ts", "frontend/e2e/required-env.ts", "frontend/e2e/seed.ts", "frontend/src/lib/stores/libraryContext.test.ts", "frontend/vite.config.ts", "quality/baseline.toml", "scripts/e2e_stack.sh", "scripts/voices_e2e_probe.sh", "tests/support/compose_config.py"]
+opened_commit = "977aefad725ab8bf7c4dfcb9f6a340fbe7a5e7e2"
+whole_reason = "One move: the runbook names the script, the script replaces the recipe the old README holds and the voices copy, and CI calls it; split, a pointer would name removed text or two owners of the boot would stand."
