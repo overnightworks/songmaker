@@ -634,7 +634,7 @@ cron removes the claim file only.
 
 A training exchanges no file with its GPU worker on the shared volume. The music worker uploads the
 voice's recordings into the worker's pool of inputs and names them in the submit, sending once more
-what a restarted worker no longer holds. After `done` it fetches the adapter, outside the job's row
+what the pool no longer holds. After `done` it fetches the adapter, outside the job's row
 lock, into a `training_tmp` it makes new, and adopts it under that lock. `worker_transfer.py` owns
 these transfers and a take's fetch; [acestep.md](acestep.md) has the worker's side.
 

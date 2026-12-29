@@ -454,7 +454,7 @@ async def _submit_lora_training(
         )
         submission.transmission_started = True
         response = await race_with_renewal(post(), renew_task)
-        # A worker that restarted since the upload holds no recordings: one more time.
+        # The pool no longer holds a recording: one more time.
         if response.status_code == HTTPStatus.FAILED_DEPENDENCY:
             await race_with_renewal(send_absent_samples(response), renew_task)
             response = await race_with_renewal(post(), renew_task)
