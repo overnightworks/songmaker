@@ -87,7 +87,7 @@ def _deadline(readiness_file: Path) -> float:
     return float(readiness_file.read_text().split()[1])
 
 
-def _at(instant: float) -> Callable[[], float]:
+def _stopped_at(instant: float) -> Callable[[], float]:
     return lambda: instant
 
 
@@ -98,7 +98,7 @@ def test_a_live_lease_is_recorded_until_no_later_than_it_expires(
         async with create_async_redis(redis_url) as redis:
             leases = owner_leases(redis)
             await leases.renew(OWNER_ID)
-            await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(READ_AT))
+            await record_readiness(leases, OWNER_ID, readiness_file, clock=_stopped_at(READ_AT))
 
     asyncio.run(record())
 
@@ -129,7 +129,7 @@ def test_a_lost_lease_is_neither_recorded_nor_extended(
     async def record() -> Liveness:
         async with create_async_redis(redis_url) as redis:
             leases = owner_leases(redis)
-            await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(LATER))
+            await record_readiness(leases, OWNER_ID, readiness_file, clock=_stopped_at(LATER))
             return (await leases.state({OWNER_ID}))[OWNER_ID].liveness
 
     liveness = asyncio.run(record())
@@ -146,10 +146,10 @@ def test_a_lost_redis_leaves_the_deadline_where_it_was(
             async with create_async_redis(proxy.url) as redis:
                 leases = owner_leases(redis)
                 await leases.renew(OWNER_ID)
-                await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(READ_AT))
+                await record_readiness(leases, OWNER_ID, readiness_file, clock=_stopped_at(READ_AT))
                 before = _deadline(readiness_file)
                 proxy.cut()
-                await record_readiness(leases, OWNER_ID, readiness_file, clock=_at(LATER))
+                await record_readiness(leases, OWNER_ID, readiness_file, clock=_stopped_at(LATER))
                 return before, _deadline(readiness_file)
 
     before, after = asyncio.run(record_before_and_after_the_cut())
@@ -191,7 +191,7 @@ def test_a_hung_event_loop_lets_the_record_expire(redis_url: str, readiness_file
     redis = create_async_redis(redis_url)
     leases = owner_leases(redis)
     recorder = keep_readiness_recorded(
-        leases, OWNER_ID, readiness_file, every=timedelta(0), clock=_at(READ_AT),
+        leases, OWNER_ID, readiness_file, every=timedelta(0), clock=_stopped_at(READ_AT),
     )
     with asyncio.Runner() as runner:
         runner.run(leases.renew(OWNER_ID))

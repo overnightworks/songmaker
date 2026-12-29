@@ -14,6 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Final, NamedTuple
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from redis import Redis
 from redis.exceptions import RedisError
@@ -30,7 +31,11 @@ from songmaker_cli.job_timing import (
 )
 from songmaker_cli.job_types import JobType, WorkerLivenessSignal
 from songmaker_cli.timestamps import aware_timestamp, utcnow
-from songmaker_cli.worker_readiness_file import pid_one_start_ticks, write_readiness_file
+from songmaker_cli.worker_readiness_file import (
+    READINESS_FILE_VARIABLE,
+    pid_one_start_ticks,
+    write_readiness_file,
+)
 
 log = logging.getLogger(__name__)
 
@@ -282,7 +287,7 @@ class WorkerReadinessSettings(BaseSettings):
 
     model_config = SettingsConfigDict(extra="ignore", case_sensitive=False)
 
-    worker_readiness_file: Path
+    worker_readiness_file: Path = Field(alias=READINESS_FILE_VARIABLE)
 
 
 def _record_alive(redis: Any, key: str, now: datetime) -> None:

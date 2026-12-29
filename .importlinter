@@ -124,7 +124,7 @@ layers =
     (job_queue)
     constants
     (job_payloads)
-    (acestep_capabilities) | (audio_files) | (audio_paths) | (env_override) | (errors) | (generation_params) | (invariants) | (job_types) | (theme_types) | (timestamp_proofs) | (timestamps) | (whisper_cues) | (words)
+    (acestep_capabilities) | (audio_files) | (audio_paths) | (env_override) | (errors) | (generation_params) | (invariants) | (job_types) | (theme_types) | (timestamp_proofs) | (timestamps) | (whisper_cues) | (words) | (worker_readiness_file)
 ignore_imports =
     songmaker_cli.settings -> songmaker_cli.agent.settings
 
@@ -195,6 +195,7 @@ source_modules =
     songmaker_cli.timestamps
     songmaker_cli.whisper_cues
     songmaker_cli.words
+    songmaker_cli.worker_readiness_file
 forbidden_modules =
     webauth
     agents
@@ -270,6 +271,7 @@ source_modules =
     songmaker_cli.timestamps
     songmaker_cli.whisper_cues
     songmaker_cli.words
+    songmaker_cli.worker_readiness_file
 forbidden_modules =
     songmaker_acestep_engine.http_transport
     songmaker_acestep_engine.processes
