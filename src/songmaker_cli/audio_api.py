@@ -6,10 +6,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
-from webauth.admission import AppRole
 from webauth.ports import AuthenticatedUser
 
 from songmaker_cli.agent.mcp import Exclusion, exclude_route
+from songmaker_cli.api_helpers import check_audio_access
 from songmaker_cli.app_context import AppContext, get_app_context
 from songmaker_cli.audio_paths import is_plain_path_component
 from songmaker_cli.auth_dependencies import get_current_user
@@ -31,8 +31,7 @@ def get_audio(
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     ctx: Annotated[AppContext, Depends(get_app_context)],
 ) -> Response:
-    if user.role != AppRole.ADMIN and owner_id != user.id:
-        raise HTTPException(404, AUDIO_FILE_NOT_FOUND)  # unread: media
+    check_audio_access(owner_id, user)
     if not is_plain_path_component(filename):
         raise HTTPException(404, AUDIO_FILE_NOT_FOUND)  # unread: media
 

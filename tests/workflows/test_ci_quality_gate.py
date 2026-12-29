@@ -502,6 +502,7 @@ IDENTITY_STEP = "Compare the shards with the collected tests"
 PROOF_STEP = "Require every database proof to execute"
 SUMMARY_STEP = "Backend test summary"
 COMBINE_STEP = "Combine backend coverage"
+FLOORS_STEP = "Coverage summary and floors"
 BACKEND_SHARD_TOTAL = BACKEND.total_variable()
 QUOTA_MODULE = "tests.songmaker_cli.test_reference_audio_quota"
 COVERAGE_CONFIG = ".github/workflows/coveragerc-ci.ini"
@@ -727,6 +728,43 @@ def test_the_combine_requires_the_data_of_every_shard(tmp_path, spoil, passes):
     prepare_combine(tmp_path, spoil=spoil)
     result = run_backend_step(backend_step("backend-coverage", COMBINE_STEP), tmp_path)
     assert (result.returncode == 0) == passes, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    ("line_offset", "branch_offset", "passes"),
+    [
+        pytest.param(1, 1, True, id="both-above-their-floors"),
+        pytest.param(0, 0, True, id="both-exactly-on-their-floors"),
+        pytest.param(1, -1, False, id="branches-below-their-floor"),
+        pytest.param(-1, 1, False, id="lines-below-their-floor"),
+    ],
+)
+def test_lines_and_branches_are_each_judged_against_their_own_floor(
+    tmp_path, line_offset, branch_offset, passes
+):
+    step = backend_step("backend-coverage", FLOORS_STEP)
+    valid = 1000
+    lines = round(float(step["env"]["LINE_FLOOR"]) * 10) + line_offset
+    branches = round(float(step["env"]["BRANCH_FLOOR"]) * 10) + branch_offset
+    (tmp_path / "reports").mkdir()
+    (tmp_path / "reports" / "coverage.xml").write_text(
+        f'<coverage lines-covered="{lines}" lines-valid="{valid}" '
+        f'branches-covered="{branches}" branches-valid="{valid}"/>'
+    )
+    result = run_backend_step(step, tmp_path, environment=step["env"])
+    assert (result.returncode == 0) == passes, result.stdout + result.stderr
+    summary = (tmp_path / "summary.md").read_text()
+    for measured in (lines, branches):
+        assert f"{100 * measured / valid:.2f} %" in summary
+
+
+def test_the_floors_step_also_judges_a_report_coverage_xml_failed_on():
+    combine = backend_step("backend-coverage", COMBINE_STEP)["run"]
+    report = re.search(r"-o (\S+)", combine).group(1)
+    floors = backend_step("backend-coverage", FLOORS_STEP)
+    status, condition = expression(floors["if"]).split(" && ")
+    assert status in CONTINUES_AFTER_A_FAILED_STEP
+    assert condition == f"hashFiles('{report}') != ''"
 
 
 def setup_uv_steps():

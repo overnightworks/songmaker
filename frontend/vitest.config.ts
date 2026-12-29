@@ -1,9 +1,10 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
-import { sveltekitOptions } from './vite.config';
+import { buildConstants, sveltekitOptions } from './vite.config';
 
 export default defineConfig({
 	plugins: [sveltekit(sveltekitOptions)],
+	define: buildConstants,
 	resolve: {
 		conditions: ['browser']
 	},

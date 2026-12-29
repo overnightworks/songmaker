@@ -123,11 +123,11 @@ async def resource_event_cleanup_loop(app: FastAPI) -> None:
 
 
 def pick_unscored_generations(session: Session, limit: int) -> list[tuple[str, str]]:
-    """Return (generation_id, song_id) for up to ``limit`` scoreless generations.
+    """Return (generation_id, song_id) for up to ``limit`` scoreless generations no job serves.
 
-    Oldest first, so a long-standing backlog (issue #222: generations that
-    predate auto-scoring) drains before generations an auto-score attempt
-    recently failed to reach.
+    A take with a queued or running score job is left out. Oldest first, so a
+    long-standing backlog of generations that predate auto-scoring drains before
+    generations an auto-score attempt recently failed to reach.
     """
     return list_unscored_generation_ids(session, limit)
 
@@ -208,15 +208,16 @@ async def backfill_unscored_generations(
     ctx: AppContext,
     redis: AsyncRedis,
 ) -> BackfillResult:
-    """Auto-score one throttled batch of generations that still have no score.
+    """Auto-score one throttled batch of unscored generations no score job serves.
 
     Covers both a generation that predates auto-scoring and one an earlier
     auto-score attempt could not reach (worker down, enqueue failure) — both
-    look identical here: no ``Score`` row yet. Each generation is handled
-    independently so one bad row cannot stop the rest of the batch, and a
-    generation that keeps failing to ever get a score row is skipped after
-    ``SCORE_BACKFILL_MAX_ATTEMPTS`` so it cannot starve the rest of the
-    backlog out of every batch.
+    look identical here: no ``Score`` row and no queued or running score job.
+    A take with such a job is not dispatched and spends no attempt. Each
+    generation is handled independently so one bad row cannot stop the rest of
+    the batch, and a generation that keeps failing to ever get a score row is
+    skipped after ``SCORE_BACKFILL_MAX_ATTEMPTS`` so it cannot starve the rest
+    of the backlog out of every batch.
     """
     from songmaker_cli.constants import (
         SCORE_BACKFILL_BATCH_SIZE,

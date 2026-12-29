@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, NoReturn, Protocol
 
-from fastapi import Depends, Query
+from fastapi import Depends, HTTPException, Query
 from slugify import slugify as _slugify
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ from webauth.ports import AuthenticatedUser
 from webauth.rate_limit import RedisRateLimitBackend
 
 from songmaker_cli.constants import (
+    AUDIO_FILE_NOT_FOUND,
     PAGE_DEFAULT_LIMIT,
     PAGE_MAX_LIMIT,
     RATE_LIMIT_WINDOW_SECONDS,
@@ -457,6 +458,12 @@ def voice_not_found() -> Refusal:
 
 def voice_sample_not_found() -> Refusal:
     return Refusal(404, "voiceRefusal.sampleNotFound")
+
+
+def check_audio_access(owner_id: str, user: AuthenticatedUser) -> None:
+    """Allow a person's audio files to that person and to administrators."""
+    if user.role != AppRole.ADMIN and owner_id != user.id:
+        raise HTTPException(404, AUDIO_FILE_NOT_FOUND)  # unread: media
 
 
 def check_album_access(
