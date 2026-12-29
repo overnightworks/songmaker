@@ -197,7 +197,10 @@
 		// surface is a layer: the docked panel and the page neither trap focus nor
 		// answer Escape — the page's own level-up owns that key.
 		const trap = $openSheet ? sheetElement : isLayer ? root : undefined;
-		if (trap) handleFocusTrapKeydown(trap, event);
+		// The workspace beside the docked panel stays usable, so Tab pressed
+		// there is not pulled into the panel's sheet.
+		const tabsBeside = isDocked && event.key === 'Tab' && !trap?.contains(document.activeElement);
+		if (trap && !tabsBeside) handleFocusTrapKeydown(trap, event);
 	}
 
 	function toggleRecipe(): void {

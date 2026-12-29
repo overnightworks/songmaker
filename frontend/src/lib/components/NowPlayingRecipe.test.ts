@@ -191,6 +191,18 @@ describe('Now Playing take menu Recipe', () => {
 		expect(openSheets()).toHaveLength(0);
 	});
 
+	it('leaves Tab pressed beside the docked panel where it is, with the sheet open', async () => {
+		await renderNowPlayingRecipe({ surface: 'docked' });
+		const beside = document.createElement('input');
+		document.body.append(beside);
+		await chooseRecipe();
+		beside.focus();
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+
+		expect(document.activeElement).toBe(beside);
+	});
+
 	it('never lays the recipe over the queue sheet', async () => {
 		await renderNowPlayingRecipe({ stacked: true });
 		await click(target.querySelector('.mobile-panel-trigger'));
