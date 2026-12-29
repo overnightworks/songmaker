@@ -13,7 +13,6 @@ import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Final
 from uuid import uuid4
@@ -24,10 +23,12 @@ from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
 from songmaker_acestep_engine.models import (
+    CACHED_INPUT_ROLES,
     SHA256_PATTERN,
     AbsentInputs,
     AceStepConfig,
     InputRef,
+    InputRole,
     InputSuffix,
 )
 from songmaker_acestep_worker.settings import (
@@ -46,12 +47,6 @@ INPUT_ABSENT_STATUS: Final = 424
 _TEMPORARY_SUFFIX: Final = ".part"
 
 
-class InputRole(StrEnum):
-    SOURCE = "source"
-    REFERENCE = "reference"
-    ADAPTER = "adapter"
-
-
 Sha256Path = Annotated[str, PathParameter(pattern=SHA256_PATTERN)]
 
 # The AceStepConfig field each role fills with the stored input's path.
@@ -60,8 +55,6 @@ _CONFIG_PATH_FIELDS: Final = {
     InputRole.REFERENCE: "reference_audio_path",
     InputRole.ADAPTER: "lora_path",
 }
-# An adapter is reused across generations, so it stays in the pool until it is evicted.
-_CACHED_ROLES: Final = frozenset({InputRole.ADAPTER})
 
 
 class InputPresence(BaseModel):
@@ -205,7 +198,9 @@ class InputPool:
     def release(self, admitted: AdmittedInputs) -> None:
         """Unpin a finished task's inputs; delete its source and reference no other task names."""
         self.unpin(admitted)
-        self._remove_unpinned(ref for role, ref in admitted.named if role not in _CACHED_ROLES)
+        self._remove_unpinned(
+            ref for role, ref in admitted.named if role not in CACHED_INPUT_ROLES
+        )
 
     def release_samples(self, admitted: AdmittedSamples) -> None:
         """Unpin a finished training's samples; delete those no other task names."""

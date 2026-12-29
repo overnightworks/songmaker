@@ -11,8 +11,8 @@ import asyncio
 import hashlib
 import logging
 import os
-from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from io import BufferedReader
 from typing import BinaryIO, Final
 
@@ -53,11 +53,21 @@ def _failed(transfer: str, error: httpx.HTTPError) -> WorkerTransferError:
 
 
 @dataclass(frozen=True)
-class TrainingRecording:
-    """One recording of a voice as music holds it."""
+class InputFile:
+    """One file that goes to the worker as an input."""
 
     open: OpenInput
     suffix: InputSuffix
+
+    async def ref(self) -> InputRef:
+        """The name the worker knows it by: its content's digest and its suffix."""
+        return InputRef(sha256=await _digest(self.open), suffix=self.suffix)
+
+
+@dataclass(frozen=True)
+class TrainingRecording(InputFile):
+    """One recording of a voice as music holds it."""
+
     caption: str
     lyrics: str
 
@@ -66,15 +76,26 @@ class _AbsentAnswer(BaseModel):
     detail: AbsentInputs
 
 
-@dataclass(frozen=True)
-class UploadedSamples:
-    """A training's recordings as inputs of one worker, named by their content."""
+async def _nothing() -> None:
+    return None
 
-    samples: list[TrainingSample]
+
+@dataclass(frozen=True, kw_only=True)
+class UploadedInputs:
+    """Files as inputs of one worker, named by their content.
+
+    A file the worker says it lacks is sent again at most once. ``total_seconds`` bounds the
+    upload of each file as a whole, and ``on_sent`` runs after each one.
+    """
+
     base_url: str
     headers: dict[str, str]
     stall_timeout: httpx.Timeout
-    recordings: Mapping[InputRef, OpenInput]
+    files: Mapping[InputRef, OpenInput]
+    total_seconds: float | None = None
+    transport: httpx.AsyncBaseTransport | None = None
+    on_sent: Callable[[], Awaitable[None]] = _nothing
+    _sent_again: set[InputRef] = field(default_factory=set, init=False)
 
     async def send_absent(self, answer: httpx.Response) -> None:
         """Send again what the worker's answer says it does not hold.
@@ -82,19 +103,32 @@ class UploadedSamples:
         The answer comes from the worker, so it only picks among what music named itself.
         """
         try:
-            absent = _AbsentAnswer.model_validate_json(answer.content).detail.absent
+            named_absent = _AbsentAnswer.model_validate_json(answer.content).detail.absent
         except ValidationError as error:
-            raise WorkerTransferError("Worker did not name the absent samples") from error
-        if not set(absent) <= self.recordings.keys():
-            raise WorkerTransferError("Worker asked for a sample music never named")
-        await self.send(dict.fromkeys(absent))
+            raise WorkerTransferError("Worker did not name the absent inputs") from error
+        absent = dict.fromkeys(named_absent)
+        if not absent.keys() <= self.files.keys():
+            raise WorkerTransferError("Worker asked for an input music never named")
+        if not self._sent_again.isdisjoint(absent):
+            raise WorkerTransferError("Worker lost an input again")
+        self._sent_again.update(absent)
+        await self.send(absent)
 
     async def send(self, refs: Iterable[InputRef]) -> None:
         for ref in refs:
             await upload_input(
-                self.base_url, ref, self.recordings[ref],
+                self.base_url, ref, self.files[ref],
                 headers=self.headers, stall_timeout=self.stall_timeout,
+                total_seconds=self.total_seconds, transport=self.transport,
             )
+            await self.on_sent()
+
+
+@dataclass(frozen=True, kw_only=True)
+class UploadedSamples(UploadedInputs):
+    """A training's recordings as inputs of one worker."""
+
+    samples: list[TrainingSample]
 
 
 async def upload_samples(
@@ -108,12 +142,15 @@ async def upload_samples(
     named: dict[InputRef, OpenInput] = {}
     samples = []
     for recording in recordings:
-        ref = InputRef(sha256=await _digest(recording.open), suffix=recording.suffix)
+        ref = await recording.ref()
         named[ref] = recording.open
         samples.append(
             TrainingSample(audio=ref, caption=recording.caption, lyrics=recording.lyrics),
         )
-    uploaded = UploadedSamples(samples, base_url, headers, stall_timeout, named)
+    uploaded = UploadedSamples(
+        samples=samples, base_url=base_url, headers=headers,
+        stall_timeout=stall_timeout, files=named,
+    )
     await uploaded.send(named)
     return uploaded
 
@@ -125,14 +162,17 @@ async def upload_input(
     *,
     headers: dict[str, str],
     stall_timeout: httpx.Timeout,
+    total_seconds: float | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
 ) -> None:
-    """Send one file into the worker's pool of inputs; one attempt."""
+    """Send one file into the worker's pool of inputs; one attempt of ``total_seconds`` at most."""
     source = await acquire_in_thread(open_input, _close)
     try:
         size = os.fstat(source.fileno()).st_size
         # Only the status counts: the answer's body is never read, so its size cannot matter.
         async with (
-            httpx.AsyncClient(timeout=stall_timeout) as client,
+            asyncio.timeout(total_seconds),
+            httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
             client.stream(
                 "PUT", f"{base_url}/inputs/{ref.sha256}",
                 params={"suffix": ref.suffix.value},
@@ -143,6 +183,10 @@ async def upload_input(
             response.raise_for_status()
     except httpx.HTTPError as exc:
         raise _failed("input upload", exc) from exc
+    except TimeoutError as exc:
+        raise WorkerTransferError(
+            f"Worker input upload took longer than {total_seconds} seconds", retryable=True,
+        ) from exc
     finally:
         source.close()
 
