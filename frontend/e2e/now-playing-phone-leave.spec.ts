@@ -12,8 +12,8 @@ import { readSeededLibrary, seedPlaylist } from './seed';
 import { openNowPlayingFromBar, queueRow, queueSheet } from './play-album';
 
 // Phone Back/× restores the origin without duplicate history. A reload or × also
-// leaves in one step from under the open Queue sheet, whose backdrop stops short
-// of the header's ×. Playlists play in place, so open through the mini-player.
+// leaves in one step from under the open Queue sheet; the header's × stays above
+// its backdrop. Playlists play in place, so open through the mini-player.
 const SEEDED_TAKE_NUMBER = 1;
 
 interface NowPlayingOrigin {
@@ -102,7 +102,7 @@ const NOW_PLAYING_LEAVES: {
 		// Now Playing, and the sheet over it, but not their history entries;
 		// once its library has loaded the app steps back off each of them onto
 		// an entry no layer marks, and Back is meant from then on.
-		name: 'a reload',
+		name: 'a reload under the open Queue sheet',
 		leave: async (page, opened) => {
 			await openQueueSheet(page, opened);
 			await expect.poll(() => standsOnLayerEntry(page)).toBe(true);
@@ -111,7 +111,7 @@ const NOW_PLAYING_LEAVES: {
 		}
 	},
 	{
-		name: '× right after open',
+		name: '× above the open Queue sheet',
 		leave: async (page, opened) => {
 			await openQueueSheet(page, opened);
 			await page
