@@ -28,6 +28,7 @@
 	import { pageText, type TextKey } from '#lib/utils/page-words.ts';
 	import Icon from '../Icon.svelte';
 	import PlayingMark from '../PlayingMark.svelte';
+	import TakeRecipeCard from '../TakeRecipeCard.svelte';
 	import TakeMenu from './TakeMenu.svelte';
 
 	interface Props {
@@ -42,6 +43,9 @@
 	let { gen, song, voices, onsource, onaddto, ondelete }: Props = $props();
 
 	const actions: GenerationActions = getGenerationActions();
+
+	// Part of the page, not a layer: each row keeps its own recipe open.
+	let recipeOpen = $state(false);
 
 	const buffering = $derived(
 		audioPlayer.status === 'loading' || audioPlayer.status === 'buffering'
@@ -354,6 +358,7 @@
 		{#if !$selectionMode}
 			<TakeMenu
 				{gen}
+				onrecipe={() => (recipeOpen = !recipeOpen)}
 				onopenversion={(versionId) => void actions.clickVersion(versionId)}
 				ongotosong={() => void revealPlayingSong(song, gen.id)}
 				onrepaint={() => onsource(gen, 'repaint')}
@@ -369,6 +374,10 @@
 		{/if}
 	</span>
 </div>
+
+{#if recipeOpen}
+	<TakeRecipeCard generation={gen} {song} onclose={() => (recipeOpen = false)} />
+{/if}
 
 <style>
 	.take-row {

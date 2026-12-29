@@ -294,8 +294,8 @@
 				{skippedComplete}
 				windowEnded={$windowEnded}
 			/>
-		{:else if playingGeneration && song}
-			<NowPlayingTake generation={playingGeneration} {song} />
+		{:else if playingGeneration}
+			<NowPlayingTake generation={playingGeneration} />
 		{/if}
 	</div>
 {/snippet}
