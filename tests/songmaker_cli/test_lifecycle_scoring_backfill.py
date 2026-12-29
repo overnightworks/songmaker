@@ -12,9 +12,8 @@ import fakeredis
 import pytest
 from redis.exceptions import RedisError
 from sqlalchemy import select, update
-from sqlalchemy.exc import OperationalError
 from support.log_fields import logged_field_values
-from support.score_jobs import ScoringRedis
+from support.score_jobs import ScoringRedis, refused_score_job_inserts
 
 from songmaker_cli.constants import (
     REDIS_KEY_PREFIX,
@@ -88,17 +87,6 @@ def _end_every_job(factory) -> None:
     with factory() as session:
         session.execute(update(Job).values(status=JobStatus.FAILED))
         session.commit()
-
-
-def _job_creation_fails_for(gen_id: str):
-    """The database refuses the score job of ``gen_id``, and of no other take."""
-
-    def _create(session, job_type, *, payload: ScorePayload, **columns):
-        if payload.gen_id == gen_id:
-            raise OperationalError("INSERT", {}, Exception("connection lost"))
-        return create_job(session, job_type, payload=payload, **columns)
-
-    return patch("songmaker_cli.jobs.generation.create_job", _create)
 
 
 def _make_uncountable(redis: ScoringRedis, gen_ids: set[str]) -> None:
@@ -213,7 +201,7 @@ def test_backfill_skips_a_take_whose_job_is_never_created_after_its_attempts(
 ) -> None:
     redis = ScoringRedis()
 
-    with _job_creation_fails_for("g1"):
+    with refused_score_job_inserts(seeded_generations, gen_id="g1"):
         first, queued_first = _tick(seeded_generations, redis)
         for _tick_number in range(SCORE_BACKFILL_MAX_ATTEMPTS):
             assert _backfill_once(seeded_generations, redis) == set()
@@ -229,7 +217,7 @@ def test_backfill_reaches_the_next_take_once_an_older_one_is_exhausted(
     redis = ScoringRedis()
 
     with (
-        _job_creation_fails_for("g1"),
+        refused_score_job_inserts(seeded_generations, gen_id="g1"),
         patch("songmaker_cli.constants.SCORE_BACKFILL_BATCH_SIZE", 1),
         patch("songmaker_cli.constants.SCORE_BACKFILL_MAX_ATTEMPTS", 2),
     ):

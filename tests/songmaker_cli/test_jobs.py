@@ -20,7 +20,7 @@ from support.generation_job_world import (
 )
 from support.job_owner import an_owner, given_owner_redis
 from support.log_fields import logged_field_values
-from support.score_jobs import ScoringRedis
+from support.score_jobs import ScoringRedis, refused_score_job_inserts
 from support.web_app import SettledFakeAsyncRedis
 from support.worker_http_peer import WorkerReply, WorkerScenario, WorkerStream
 from support.wrapper_deps import reserved_gpu_hold
@@ -1087,20 +1087,19 @@ def test_generation_job_auto_score_is_not_counted_against_the_users_rate_limit(
 
 
 @pytest.mark.parametrize(
-    ("worker_running", "job_refusal"),
+    ("worker_running", "creation_refused"),
     [
-        pytest.param(False, None, id="scoring-worker-down"),
-        pytest.param(True, RuntimeError("no database"), id="job-creation-fails"),
+        pytest.param(False, False, id="scoring-worker-down"),
+        pytest.param(True, True, id="job-creation-fails"),
     ],
 )
 def test_generation_job_succeeds_when_no_auto_score_can_be_queued(
-    seeded_db, tmp_path: Path, worker_running: bool, job_refusal: Exception | None,
+    seeded_db, tmp_path: Path, worker_running: bool, creation_refused: bool,
 ) -> None:
     dispatch, post_process, defaults = patch_generation_dispatch(make_generation_dto())
     redis = ScoringRedis(worker_running=worker_running)
     refused_creation = (
-        nullcontext() if job_refusal is None
-        else patch("songmaker_cli.jobs.generation.create_job", side_effect=job_refusal)
+        refused_score_job_inserts(seeded_db) if creation_refused else nullcontext()
     )
     with dispatch, post_process, defaults, refused_creation:
         run_async(

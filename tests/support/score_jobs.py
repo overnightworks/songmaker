@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import fakeredis
 import pytest
+from sqlalchemy import event
+from sqlalchemy.exc import OperationalError
 from support.web_app import SettledFakeAsyncRedis
 from tandem import wake_channel
 
@@ -42,6 +45,26 @@ def queued_score_job(
     job.run_after = utcnow() + timedelta(seconds=due_in)
     session.flush()
     return job
+
+
+@contextmanager
+def refused_score_job_inserts(factory, *, gen_id: str | None = None) -> Iterator[None]:
+    """The database refuses a new score job of ``gen_id``, or of every take without one."""
+
+    def _refuse(session, flush_context, instances) -> None:
+        for row in session.new:
+            if (
+                isinstance(row, Job)
+                and row.type == JobType.SCORE
+                and gen_id in (None, row.payload.gen_id)
+            ):
+                raise OperationalError("INSERT INTO jobs", {}, Exception("connection lost"))
+
+    event.listen(factory, "before_flush", _refuse)
+    try:
+        yield
+    finally:
+        event.remove(factory, "before_flush", _refuse)
 
 
 class ScoringRedis(SettledFakeAsyncRedis):
