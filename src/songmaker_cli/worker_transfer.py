@@ -175,7 +175,7 @@ async def fetch_result(
     *,
     headers: dict[str, str],
     limit: int,
-    timeout: httpx.Timeout,
+    stall_timeout: httpx.Timeout,
     retry_waits: Sequence[float] = (),
     total_seconds: float | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
@@ -192,7 +192,7 @@ async def fetch_result(
                 try:
                     await _stream_result(
                         _result_url(base_url, task_id), sink,
-                        headers=headers, limit=limit, timeout=timeout, transport=transport,
+                        headers=headers, limit=limit, timeout=stall_timeout, transport=transport,
                     )
                     return
                 except WorkerTransferError as error:

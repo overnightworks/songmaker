@@ -565,7 +565,7 @@ async def _fetch_generation_result(
                 worker.base_url, task_id, take,
                 headers=worker_request_headers(),
                 limit=get_settings().generation_result_max_bytes,
-                timeout=httpx.Timeout(
+                stall_timeout=httpx.Timeout(
                     options.result_fetch_timeout_seconds,
                     connect=options.sse_connect_timeout_seconds,
                 ),

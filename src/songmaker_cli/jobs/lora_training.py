@@ -1363,7 +1363,7 @@ async def _fetch_adapter(
             worker.base_url, task_id, part,
             headers=worker_request_headers(),
             limit=get_settings().generation_result_max_bytes,
-            timeout=httpx.Timeout(ADAPTER_FETCH_ATTEMPT_SECONDS),
+            stall_timeout=httpx.Timeout(ADAPTER_FETCH_ATTEMPT_SECONDS),
             retry_waits=ADAPTER_FETCH_RETRY_WAIT_SECONDS,
             total_seconds=ADAPTER_FETCH_TOTAL_SECONDS,
         )
