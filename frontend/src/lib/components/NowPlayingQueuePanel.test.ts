@@ -53,7 +53,7 @@ afterEach(async () => {
 	vi.unstubAllGlobals();
 });
 
-function arrange(layout: Layout): void {
+function arrangeLayout(layout: Layout): void {
 	if (layout === 'stacked') document.documentElement.dataset.pointer = 'coarse';
 	nowPlayingDockable.set(layout === 'docked');
 }
@@ -68,7 +68,7 @@ async function mountNowPlaying(info = makeInfo()): Promise<void> {
 }
 
 async function openSurface(layout: Layout, { takeResolved = true } = {}): Promise<void> {
-	arrange(layout);
+	arrangeLayout(layout);
 	const take = generation();
 	songList.set(takeResolved ? [song({ id: 's1', generations: [take] })] : []);
 	openNowPlaying();
@@ -76,12 +76,12 @@ async function openSurface(layout: Layout, { takeResolved = true } = {}): Promis
 	await mountNowPlaying(makeInfo({ generation: take }));
 }
 
-const row = () => target.querySelector<HTMLButtonElement>('.mobile-panel-trigger');
-const sheet = () => target.querySelector('.bottom-sheet');
+const queueRow = () => target.querySelector<HTMLButtonElement>('.mobile-panel-trigger');
+const queueSheet = () => target.querySelector('.bottom-sheet');
 const queues = () => target.querySelectorAll('.np-queue');
 
 async function openSheetFromRow(): Promise<void> {
-	row()?.click();
+	queueRow()?.click();
 	await tick();
 }
 
@@ -104,31 +104,31 @@ describe('the Queue of Now Playing', () => {
 	it('leaves the stacked sheet shut until the Queue row is tapped', async () => {
 		await openSurface('stacked');
 
-		expect(sheet()).toBeNull();
+		expect(queueSheet()).toBeNull();
 		expect(queues()).toHaveLength(0);
-		expect(row()?.textContent).toContain(words['nowPlaying.queueTab']);
+		expect(queueRow()?.textContent).toContain(words['nowPlaying.queueTab']);
 	});
 
 	it('leaves the stacked sheet shut when a rail playlist row opened Now Playing', async () => {
-		arrange('stacked');
+		arrangeLayout('stacked');
 		const entries = [playlistEntry({ id: 'pe1', generation_id: 'g1' })];
 		await playPlaylistEntryAndShowNowPlaying(playlistDetail({ entries, entry_count: 1 }), 0);
 		expect(get(nowPlayingSurface)).toBe('full');
 
 		await mountNowPlaying();
 
-		expect(sheet()).toBeNull();
+		expect(queueSheet()).toBeNull();
 	});
 
 	it('names the stacked sheet Queue, and its backdrop closes it', async () => {
 		await openSurface('stacked');
 		await openSheetFromRow();
 
-		expect(sheet()?.getAttribute('aria-label')).toBe(words['nowPlaying.queueTab']);
+		expect(queueSheet()?.getAttribute('aria-label')).toBe(words['nowPlaying.queueTab']);
 		const closeQueue = words['nowPlaying.closeSheet']({ sheet: words['nowPlaying.queueTab'] });
 		target.querySelector<HTMLButtonElement>(`button[aria-label="${closeQueue}"]`)?.click();
 		await tick();
 
-		expect(sheet()).toBeNull();
+		expect(queueSheet()).toBeNull();
 	});
 });
