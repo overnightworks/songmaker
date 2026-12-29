@@ -89,8 +89,10 @@ start_apps() {
 }
 
 # Without its profile, down leaves a profile's service running. --rmi local removes the built images.
+# Compose handles INT and TERM even when it inherits them as ignored, so it runs in a session of
+# its own, where a signal to the terminal's process group cannot cancel the removal.
 remove_stack() {
-    await "${compose[@]}" --profile gpu --profile webkit down -v --remove-orphans --rmi local
+    await setsid --wait "${compose[@]}" --profile gpu --profile webkit down -v --remove-orphans --rmi local
 }
 
 secrets_dir=""
