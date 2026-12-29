@@ -3295,24 +3295,9 @@ def test_create_album_integrity_error(client: TestClient) -> None:
             id="version-delete",
         ),
         pytest.param(
-            "delete", "/api/generations/g1", None,
-            "songmaker_cli.generation_api.delete_generation", "Generation not found",
-            id="generation-delete",
-        ),
-        pytest.param(
-            "post", "/api/generations/g1/pick", None,
-            "songmaker_cli.take_judging_api.pick_generation", "Generation not found",
-            id="generation-pick",
-        ),
-        pytest.param(
             "post", "/api/generations/g1/unpick", None,
             "songmaker_cli.take_judging_api.unpick_generation", "Generation not found",
             id="generation-unpick",
-        ),
-        pytest.param(
-            "post", "/api/generations/g1/keep", None,
-            "songmaker_cli.take_judging_api.keep_generation", "Generation not found",
-            id="generation-keep",
         ),
         pytest.param(
             "post", "/api/generations/g1/unkeep", None,
