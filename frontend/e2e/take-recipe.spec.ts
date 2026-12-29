@@ -93,6 +93,21 @@ async function boxOf(element: Locator) {
 	return box;
 }
 
+/** Scrolled to its end, the card still says which take it is and offers its ×. */
+async function expectHeaderStaysInView(recipe: Locator): Promise<void> {
+	const scrolled = await recipe.evaluate((el) => {
+		el.scrollTop = el.scrollHeight;
+		return el.scrollTop;
+	});
+	expect(scrolled).toBeGreaterThan(0);
+	await expect(recipe.getByRole('heading', { name: HEADING })).toBeInViewport({ ratio: 1 });
+	await expect(recipe.getByRole('button', { name: words['takeRecipe.close'] })).toBeInViewport({
+		ratio: 1
+	});
+	// No row shows above the header.
+	expect((await boxOf(recipe.locator('header'))).y).toBeCloseTo((await boxOf(recipe)).y, 0);
+}
+
 async function openNowPlaying(page: Page, shell: Shell): Promise<Locator> {
 	await page.goto(`/album/${albumId}`);
 	await playOpenAlbum(page);
@@ -211,7 +226,14 @@ test(
 		await expectNoSidewaysScroll(page, card(sheet));
 		await expect(page.locator('.bottom-sheet')).toHaveCount(1);
 		expect((await boxOf(sheet)).width).toBe(MOBILE_VIEWPORT.width);
+		// Low enough that the card has to scroll inside its sheet.
+		await page.setViewportSize({ width: MOBILE_VIEWPORT.width, height: 480 });
+		await expectHeaderStaysInView(card(sheet));
+		await card(sheet).getByRole('button', { name: words['takeRecipe.close'] }).click();
+		await expect(sheet).toHaveCount(0);
 
+		await page.setViewportSize(MOBILE_VIEWPORT);
+		await chooseRecipe(page, surface);
 		await page.goBack();
 
 		await expect(sheet).toHaveCount(0);

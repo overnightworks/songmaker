@@ -92,7 +92,8 @@
 		min-width: 0;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 0.4rem 0.8rem 0.8rem;
+		/* The top inset is the header's: rows would show through it while it sticks. */
+		padding: 0 0.8rem 0.8rem;
 		border: 1px solid var(--border);
 		border-radius: var(--card-radius);
 		background: var(--surface);
@@ -104,10 +105,18 @@
 		background: none;
 	}
 	.card-header {
+		position: sticky;
+		top: 0;
+		padding-top: 0.4rem;
+		background: var(--surface);
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
+	}
+	:global(.bottom-sheet) .card-header {
+		padding-top: 0;
+		background: var(--header-bg);
 	}
 	.card-heading {
 		margin: 0;
