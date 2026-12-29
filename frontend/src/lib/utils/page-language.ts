@@ -1,6 +1,6 @@
 import { languages, type Language } from '#lib/words/index.ts';
 
-/** The page's language is required configuration: the server writes one of the app's languages into `<html lang>`, and nothing stands in for a missing or foreign one. */
+/** The page's language is required configuration: the server writes one of the app's languages into `<html lang>`, and the page never loads with a stand-in for a missing or foreign one; only the error sentence of hooks.client.ts uses the source language. */
 class PageLanguageError extends Error {
 	constructor(tag: string) {
 		super(`The page language must be one of ${languages.join(', ')} in <html lang>, got "${tag}".`);
