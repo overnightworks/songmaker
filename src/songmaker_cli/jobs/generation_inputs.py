@@ -7,6 +7,7 @@ loaded, and again when a take needs it.
 
 from __future__ import annotations
 
+import copy
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -113,7 +114,7 @@ def with_source(inputs: GenerationInputs, audio_dir: Path, src_wav_path: str) ->
     """``inputs`` with the take a repaint or a cover works on."""
     name = _name_below(audio_dir, src_wav_path)
     _open_once(audio_dir, name)
-    return replace(inputs, sent={**inputs.sent, InputRole.SOURCE: name})
+    return copy.replace(inputs, sent={**inputs.sent, InputRole.SOURCE: name})
 
 
 def with_repaint_source(
