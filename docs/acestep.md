@@ -265,7 +265,7 @@ Each heartbeat tick (5 s) writes the state key first. A healthy worker (`gpu_hea
 
 A refused or failed lease call is logged as `heartbeat.publish_failed`, whose `part` names what failed (`state`, `lease_renewal`, `lease_end`, `state_removal`). It stops neither the worker's start, its state key nor its shutdown, so a Redis whose rules gain the key pattern after the worker started gets the lease at the next tick.
 
-The worker serves the lapses of this family itself, for as long as its process runs, also with a broken GPU. No lapse has an effect, so while no worker runs, an ended or expired lease waits for the next start. An entry tandem cannot decode ends the serving: the worker logs `lapse_serving.failed` and runs on without it.
+The worker serves the lapses of this family itself, for as long as its process runs, also with a broken GPU. No lapse has an effect, so while no worker runs, an ended or expired lease waits for the next start. An outage or a refusal of Redis does not end the serving. Any other error of tandem or the client does: the worker logs `lapse_serving.failed` and runs on without it.
 
 #### Locks in Redis
 

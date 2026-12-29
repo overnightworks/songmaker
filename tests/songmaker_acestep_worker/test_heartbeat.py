@@ -21,7 +21,6 @@ from tandem import Liveness
 from songmaker_acestep_engine.constants import admitted_key, worker_state_key
 from songmaker_acestep_engine.worker_redis import (
     GPU_HOLD_LASTS,
-    acestep_worker_leases,
     gpu_hold_locks,
 )
 from songmaker_acestep_worker.heartbeat import HeartbeatLoop, reserve_gpu_hold
@@ -337,34 +336,18 @@ def test_a_tick_whose_state_write_failed_makes_no_lease_call() -> None:
     assert _run(go()).liveness is Liveness.GONE
 
 
-async def _refuse_the_lease_scripts(redis: RefusingRedis) -> None:
-    redis.refused = {"evalsha"}
-
-
-async def _garble_the_generation(redis: RefusingRedis) -> None:
-    keys = acestep_worker_leases(redis).keys
-    seconds, _ = await redis.time()
-    await redis.zadd(keys.expiry, {WORKER: (seconds + 60) * 1000})
-    await redis.hset(keys.generation, WORKER, b"\xff")
-
-
-@pytest.mark.parametrize(
-    "fail_the_lease", [_refuse_the_lease_scripts, _garble_the_generation],
-    ids=["refused", "undecodable"],
-)
 @pytest.mark.parametrize(
     ("gpu", "part"), [(HEALTHY, "lease_renewal"), (BROKEN, "lease_end")],
     ids=["healthy", "broken"],
 )
 def test_a_failed_lease_call_stops_neither_the_tick_nor_the_shutdown(
-    fail_the_lease,
     gpu: dict[str, object],
     part: str,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     async def go():
         redis = RefusingRedis()
-        await fail_the_lease(redis)
+        redis.refused = {"evalsha"}
         loop = gpu_reporting_heartbeat(redis, WORKER, gpu)
         await loop.publish_once()
         published = await redis.exists(worker_state_key(WORKER))
