@@ -42,6 +42,7 @@ afterEach(async () => {
 function defaultProps() {
 	return {
 		gen: gen({ version_id: 'ver-3', version_number: 3, generation_number: 2, seed: null }),
+		onrecipe: vi.fn(),
 		onopenversion: vi.fn(),
 		ongotosong: vi.fn(),
 		onrepaint: vi.fn(),
@@ -130,6 +131,7 @@ describe('TakeMenu', () => {
 				gen: gen({ is_kept: true, is_shared: true, is_archived: false, seed })
 			});
 			expect(menuRowLabels(target)).toEqual([
+				words['takeMenu.recipe'],
 				words['takeMenu.openVersion'],
 				words['takeMenu.repaint'],
 				words['takeMenu.cover'],
@@ -163,6 +165,7 @@ describe('TakeMenu', () => {
 				})
 			});
 			expect(menuRowLabels(target)).toEqual([
+				words['takeMenu.recipe'],
 				words['takeMenu.openVersion'],
 				words['takeMenu.repaint'],
 				words['takeMenu.cover'],
@@ -195,12 +198,26 @@ describe('TakeMenu', () => {
 			const { target, props } = await render({
 				gen: gen({ version_id, version_number: version_id ? 3 : null })
 			});
-			expect(menuRowLabels(target)[0]).toBe(words[first]);
+			expect(menuRowLabels(target)[1]).toBe(words[first]);
 
 			menuRow(target, words[first]).click();
 			await tick();
 
 			expect(props[runs]).toHaveBeenCalledWith(...args);
+		}
+	);
+
+	it.each([{ is_archived: false }, { is_archived: true }])(
+		'puts Recipe first and runs it, archived $is_archived',
+		async ({ is_archived }) => {
+			const { target, props } = await render({ gen: gen({ is_archived }) });
+			expect(menuRowLabels(target)[0]).toBe(words['takeMenu.recipe']);
+
+			menuRow(target, words['takeMenu.recipe']).click();
+			await tick();
+
+			expect(props.onrecipe).toHaveBeenCalledOnce();
+			expect(target.querySelector('.menu-item')).toBeNull();
 		}
 	);
 
@@ -368,7 +385,7 @@ describe('TakeMenu', () => {
 
 	it('915_C3: focuses the first action and returns focus on Escape', async () => {
 		const { target } = await render();
-		expect(document.activeElement?.textContent?.trim()).toBe(words['takeMenu.openVersion']);
+		expect(document.activeElement?.textContent?.trim()).toBe(words['takeMenu.recipe']);
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 		await vi.waitFor(() => expect(document.activeElement).toBe(moreButtonIn(target)));
 		expect(target.querySelector('.menu-panel')).toBeNull();

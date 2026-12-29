@@ -11,6 +11,8 @@
 
 	interface Props {
 		gen: GenerationItem;
+		// Where the take's recipe appears is the caller's to say.
+		onrecipe: () => void;
 		onopenversion: (versionId: string) => void;
 		ongotosong: () => void;
 		onrepaint: () => void;
@@ -27,6 +29,7 @@
 
 	let {
 		gen,
+		onrecipe,
 		onopenversion,
 		ongotosong,
 		onrepaint,
@@ -63,6 +66,11 @@
 	let popover: MenuPopover | undefined = $state();
 	let adding = $state(false);
 
+	// For a caller that closes what a row of this menu opened.
+	export function focusTrigger(): void {
+		popover?.focusTrigger();
+	}
+
 	function addToAndClose(playlistId: string): void {
 		popover?.close();
 		onaddto(playlistId);
@@ -87,6 +95,10 @@
 		<AddToPicker onselect={addToAndClose} onback={() => (adding = false)} />
 	{:else}
 		<p class="menu-heading">{takeLabel}</p>
+		<button class="menu-item" onclick={() => runAndClose(onrecipe)}>
+			<Icon name="sliders" size={14} />
+			{pageText('takeMenu.recipe')}
+		</button>
 		{#if openableVersion}
 			{@const versionId = openableVersion.versionId}
 			<button class="menu-item" onclick={() => runAndClose(() => onopenversion(versionId))}>

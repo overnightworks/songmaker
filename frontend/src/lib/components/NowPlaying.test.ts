@@ -619,11 +619,11 @@ describe('NowPlaying', () => {
 		document.documentElement.dataset.pointer = 'coarse';
 		await renderSurface(info());
 		expect(target.querySelector('.np-right-col')).toBeNull();
-		expect(target.querySelector('.mobile-sheet')).toBeNull();
+		expect(target.querySelector('.bottom-sheet')).toBeNull();
 
 		target.querySelector<HTMLButtonElement>('.mobile-panel-trigger')?.click();
 		await tick();
-		expect(target.querySelector('.mobile-sheet')).not.toBeNull();
+		expect(target.querySelector('.bottom-sheet')).not.toBeNull();
 		// Only × is named Close: the backdrop around the sheet closes the sheet.
 		expect(
 			target.querySelectorAll(`button[aria-label="${words['nowPlaying.close']}"]`)
@@ -635,13 +635,13 @@ describe('NowPlaying', () => {
 			)
 			?.click();
 		await tick();
-		expect(target.querySelector('.mobile-sheet')).toBeNull();
+		expect(target.querySelector('.bottom-sheet')).toBeNull();
 	});
 
 	it('labels the stacked trigger Queue and keeps the sheet closed when the queue panel is requested', async () => {
 		document.documentElement.dataset.pointer = 'coarse';
 		await renderSurface(info());
-		expect(target.querySelector('.mobile-sheet')).toBeNull();
+		expect(target.querySelector('.bottom-sheet')).toBeNull();
 		expect(target.querySelector('.mobile-panel-trigger')?.textContent).toContain(
 			words['nowPlaying.queueTab']
 		);
@@ -653,7 +653,7 @@ describe('NowPlaying', () => {
 		nowPlayingPanel.set('take');
 		await renderSurface(info());
 
-		expect(target.querySelector('.mobile-sheet')).not.toBeNull();
+		expect(target.querySelector('.bottom-sheet')).not.toBeNull();
 		expect(target.querySelector('.np-take')).not.toBeNull();
 		const triggerText = target.querySelector('.mobile-panel-trigger')?.textContent ?? '';
 		expect(triggerText).toContain(words['nowPlaying.takeTab']);
@@ -669,7 +669,7 @@ describe('NowPlaying', () => {
 		await tick();
 		await tick();
 
-		const sheet = target.querySelector('.mobile-sheet');
+		const sheet = target.querySelector('.bottom-sheet');
 		expect(sheet?.contains(document.activeElement)).toBe(true);
 	});
 
@@ -679,11 +679,11 @@ describe('NowPlaying', () => {
 
 		target.querySelector<HTMLButtonElement>('.mobile-panel-trigger')?.click();
 		await tick();
-		expect(target.querySelector('.mobile-sheet')).not.toBeNull();
+		expect(target.querySelector('.bottom-sheet')).not.toBeNull();
 
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 		await tick();
-		expect(target.querySelector('.mobile-sheet')).toBeNull();
+		expect(target.querySelector('.bottom-sheet')).toBeNull();
 		expect(get(nowPlayingSurface)).toBe('full');
 	});
 });
@@ -708,7 +708,7 @@ describeBackClosesOverlay({
 		return target;
 	},
 	open: (target) => target.querySelector<HTMLButtonElement>('.mobile-panel-trigger')?.click(),
-	isShown: (target) => target.querySelector('.mobile-sheet') !== null,
+	isShown: (target) => target.querySelector('.bottom-sheet') !== null,
 	closeWays: [
 		{ way: 'a tap on the backdrop', close: (target) => sheetBackdrop(target)?.click() },
 		{

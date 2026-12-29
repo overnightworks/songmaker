@@ -819,6 +819,10 @@ msgctxt "takeMenu.headingWithVersion"
 msgid "Take · v{version} · {take}"
 msgstr "Take · v{version} · {take}"
 
+msgctxt "takeMenu.recipe"
+msgid "Recipe"
+msgstr "Rezept"
+
 msgctxt "takeMenu.heading"
 msgid "Take · {take}"
 msgstr "Take · {take}"
@@ -3022,10 +3026,6 @@ msgctxt "nowPlayingScores.rescoring"
 msgid "Re-scoring…"
 msgstr "Wird neu bewertet…"
 
-msgctxt "nowPlayingTake.recipe"
-msgid "Recipe"
-msgstr "Rezept"
-
 msgctxt "nowPlayingJudging.rating"
 msgid "Rating"
 msgstr "Bewertung"
@@ -3033,6 +3033,30 @@ msgstr "Bewertung"
 msgctxt "nowPlayingJudging.ratingNotes"
 msgid "Notes (optional)"
 msgstr "Notizen (optional)"
+
+msgctxt "takeRecipe.heading"
+msgid "Recipe · v{version} · take {take}"
+msgstr "Rezept · v{version} · Take {take}"
+
+msgctxt "takeRecipe.importedHeading"
+msgid "Recipe · take {take}"
+msgstr "Rezept · Take {take}"
+
+msgctxt "takeRecipe.stripHeading"
+msgid "Recipe"
+msgstr "Rezept"
+
+msgctxt "takeRecipe.allSettings"
+msgid "All settings"
+msgstr "Alle Einstellungen"
+
+msgctxt "takeRecipe.empty"
+msgid "No settings are stored for this take."
+msgstr "Zu diesem Take sind keine Einstellungen gespeichert."
+
+msgctxt "takeRecipe.close"
+msgid "Close the recipe"
+msgstr "Rezept schließen"
 
 msgctxt "takeRecipe.groupModel"
 msgid "Model & Sampling"

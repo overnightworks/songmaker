@@ -202,6 +202,7 @@ export type Words = {
     readonly "takeMenu.label": string;
     readonly "takeMenu.close": string;
     readonly "takeMenu.headingWithVersion": (gaps: { readonly take: string; readonly version: string }) => string;
+    readonly "takeMenu.recipe": string;
     readonly "takeMenu.heading": (gaps: { readonly take: string }) => string;
     readonly "takeMenu.openVersion": string;
     readonly "takeMenu.goToSong": string;
@@ -708,9 +709,14 @@ export type Words = {
     readonly "nowPlayingScores.coherence": string;
     readonly "nowPlayingScores.bpm": string;
     readonly "nowPlayingScores.rescoring": string;
-    readonly "nowPlayingTake.recipe": string;
     readonly "nowPlayingJudging.rating": string;
     readonly "nowPlayingJudging.ratingNotes": string;
+    readonly "takeRecipe.heading": (gaps: { readonly take: string; readonly version: string }) => string;
+    readonly "takeRecipe.importedHeading": (gaps: { readonly take: string }) => string;
+    readonly "takeRecipe.stripHeading": string;
+    readonly "takeRecipe.allSettings": string;
+    readonly "takeRecipe.empty": string;
+    readonly "takeRecipe.close": string;
     readonly "takeRecipe.groupModel": string;
     readonly "takeRecipe.groupReproducibility": string;
     readonly "takeRecipe.groupVersion": string;
@@ -1657,6 +1663,7 @@ export const words: Words = {
     "takeMenu.label": "More",
     "takeMenu.close": "Close menu",
     "takeMenu.headingWithVersion": (gaps: { readonly take: string; readonly version: string }) => "Take · v" + gaps.version + " · " + gaps.take,
+    "takeMenu.recipe": "Recipe",
     "takeMenu.heading": (gaps: { readonly take: string }) => "Take · " + gaps.take,
     "takeMenu.openVersion": "Open version",
     "takeMenu.goToSong": "Go to song",
@@ -2331,9 +2338,14 @@ export const words: Words = {
     "nowPlayingScores.coherence": "Coherence",
     "nowPlayingScores.bpm": "BPM",
     "nowPlayingScores.rescoring": "Re-scoring…",
-    "nowPlayingTake.recipe": "Recipe",
     "nowPlayingJudging.rating": "Rating",
     "nowPlayingJudging.ratingNotes": "Notes (optional)",
+    "takeRecipe.heading": (gaps: { readonly take: string; readonly version: string }) => "Recipe · v" + gaps.version + " · take " + gaps.take,
+    "takeRecipe.importedHeading": (gaps: { readonly take: string }) => "Recipe · take " + gaps.take,
+    "takeRecipe.stripHeading": "Recipe",
+    "takeRecipe.allSettings": "All settings",
+    "takeRecipe.empty": "No settings are stored for this take.",
+    "takeRecipe.close": "Close the recipe",
     "takeRecipe.groupModel": "Model & Sampling",
     "takeRecipe.groupReproducibility": "Reproducibility",
     "takeRecipe.groupVersion": "Version",
