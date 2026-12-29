@@ -19,6 +19,7 @@ import {
 	nowPlayingSurface
 } from '#lib/stores/player.ts';
 import { menuRow } from '#lib/test-utils/collection-menu.ts';
+import { reactiveProps } from '#lib/test-utils/reactive-props.svelte.ts';
 import { words } from '#lib/words/en.ts';
 import { recipeTake, takeWithoutSettings } from '#lib/test-utils/recipe-takes.ts';
 import NowPlaying from './NowPlaying.svelte';
@@ -30,6 +31,7 @@ const stored = {
 
 let mounted: ReturnType<typeof mount> | undefined;
 let target: HTMLDivElement;
+let props: { info: PlaybackInfo };
 
 beforeEach(() => stubPlayerGlobals());
 
@@ -67,13 +69,15 @@ async function renderNowPlayingRecipe({
 	if (stacked) document.documentElement.dataset.pointer = 'coarse';
 	target = document.createElement('div');
 	document.body.append(target);
-	mounted = mount(NowPlaying, { target, props: { info: playback } });
+	props = reactiveProps({ info: playback });
+	mounted = mount(NowPlaying, { target, props });
 	await tick();
 	return generations;
 }
 
 async function play(playback: PlaybackInfo): Promise<void> {
 	audioPlayer.current = playback;
+	props.info = playback;
 	await tick();
 	await tick();
 }
@@ -84,8 +88,19 @@ async function click(element: Element | null | undefined): Promise<void> {
 	await tick();
 }
 
+const menuTrigger = () => target.querySelector('.title-line .menu-trigger');
+
+// A person's click focuses the × first, so closing drops the focus with it.
+async function closeFromCard(): Promise<void> {
+	const close = card()?.querySelector<HTMLElement>(
+		`button[aria-label="${words['takeRecipe.close']}"]`
+	);
+	close?.focus();
+	await click(close);
+}
+
 async function chooseRecipe(): Promise<void> {
-	await click(target.querySelector('.title-line .menu-trigger'));
+	await click(menuTrigger());
 	await click(menuRow(target, words['takeMenu.recipe']));
 }
 
@@ -142,8 +157,23 @@ describe('Now Playing take menu Recipe', () => {
 		expect(card()).not.toBeNull();
 		expect(openSheets()).toHaveLength(0);
 
-		await click(card()?.querySelector(`button[aria-label="${words['takeRecipe.close']}"]`));
+		await closeFromCard();
 		expect(card()).toBeNull();
+		expect(document.activeElement).toBe(menuTrigger());
+	});
+
+	it('returns focus to the menu button of the take now playing when the sheet closes', async () => {
+		const generations = await renderNowPlayingRecipe({
+			takes: [stored, { ...stored, id: 'gen-5', generation_number: 5 }],
+			stacked: true
+		});
+		await chooseRecipe();
+		await play(makeInfo({ generation: generations[1] }));
+
+		await closeFromCard();
+
+		expect(openSheets()).toHaveLength(0);
+		expect(document.activeElement).toBe(menuTrigger());
 	});
 
 	it.each([
