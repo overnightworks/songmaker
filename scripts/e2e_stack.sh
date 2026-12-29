@@ -92,18 +92,25 @@ start_apps() {
 
 # Without its profile, down leaves a profile's service running. --rmi local removes the built images.
 # Compose handles INT and TERM even when it inherits them as ignored, so it runs in a session of
-# its own, where a signal to the terminal's process group cannot cancel the removal.
+# its own, where a signal to the terminal's process group cannot cancel the removal. Its output
+# goes to a file first: the caller's pipe may already be closed, and SIGPIPE would kill Compose.
 remove_stack() {
-    await setsid --wait "${compose[@]}" --profile gpu --profile webkit down -v --remove-orphans --rmi local
+    local log status=0
+    log="$(mktemp)"
+    await setsid --wait "${compose[@]}" --profile gpu --profile webkit down -v --remove-orphans --rmi local >"$log" 2>&1 || status=$?
+    cat "$log" || true
+    rm -f "$log"
+    return "$status"
 }
 
 secrets_dir=""
 stack_started=""
 end_run() {
     local status=$?
-    trap '' INT TERM HUP
+    # PIPE too: a closed output pipe must not end this shell before the secrets are removed.
+    trap '' INT TERM HUP PIPE
     if [[ -n $stack_started ]] && ! remove_stack; then
-        echo "e2e_stack: the removal failed; project $COMPOSE_PROJECT_NAME may still be up" >&2
+        echo "e2e_stack: the removal failed; project $COMPOSE_PROJECT_NAME may still be up" >&2 || true
         ((status)) || status=1
     fi
     rm -rf "$secrets_dir"
