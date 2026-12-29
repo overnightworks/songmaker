@@ -4,7 +4,7 @@
 # rest, so running it again completes an interrupted download.
 set -euo pipefail
 
-if [[ $# -ne 1 || -z "$1" ]]; then
+if [[ $# -ne 1 || -z "$1" || "$1" == -* ]]; then
     echo "usage: $0 <checkpoint directory>" >&2
     exit 2
 fi

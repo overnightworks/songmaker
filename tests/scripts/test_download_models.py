@@ -80,8 +80,17 @@ def _option(call: list[str], name: str) -> str:
     return call[call.index(name) + 1]
 
 
-def test_without_a_directory_the_script_says_how_it_is_called(restore: Restore) -> None:
-    completed = restore.run()
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param((), id="no argument"),
+        pytest.param(("--help",), id="an option instead of a directory"),
+    ],
+)
+def test_without_a_directory_the_script_says_how_it_is_called(
+    restore: Restore, arguments: tuple[str, ...]
+) -> None:
+    completed = restore.run(*arguments)
 
     assert completed.returncode != 0
     assert "usage:" in completed.stderr
