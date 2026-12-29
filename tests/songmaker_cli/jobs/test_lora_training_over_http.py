@@ -34,6 +34,7 @@ from support.worker_http_peer import (
     HeldRequest,
     WatchedWorker,
     answering_first,
+    losing_inputs,
     replying,
 )
 from support.wrapper_deps import gpu_hold_generation
@@ -226,15 +227,9 @@ def test_a_training_reaches_ready_with_the_workers_bytes(on_a_worker) -> None:
 def test_a_recording_the_worker_lost_is_sent_once_more(on_a_worker, lost_times: int) -> None:
     async def proof() -> None:
         async with on_a_worker() as training:
-            submits = []
-
-            async def lose(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-                submits.append(True)
-                if len(submits) <= lost_times:
-                    training.peer.deps.input_pool.held.clear()
-                await app(scope, receive, send)
-
-            training.worker.answers["submit"] = lose
+            training.worker.answers["submit"] = losing_inputs(
+                training.peer.deps.input_pool, times=lost_times,
+            )
 
             await training.train()
 

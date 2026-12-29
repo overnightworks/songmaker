@@ -25,6 +25,7 @@ from support.fake_training_worker import (
 from support.wrapper_deps import settled_fake_redis
 
 from songmaker_acestep_worker.model_cache import LoadedModel, ModelCache
+from songmaker_acestep_worker.task_inputs import InputPool
 from songmaker_acestep_worker.wrapper import create_app
 from songmaker_cli.db.queries.workers import register_worker
 from songmaker_cli.job_types import WorkerLivenessSignal
@@ -132,17 +133,26 @@ class WatchedWorker:
         return noting
 
 
-def answering_first(before: Callable[[], Awaitable[None]]) -> Answer:
-    """Do ``before``, once, then answer as the worker does."""
+def answering_first(before: Callable[[], Awaitable[None]], *, times: int = 1) -> Answer:
+    """Do ``before``, the first ``times`` times, then answer as the worker does."""
     done = []
 
     async def answer(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-        if not done:
+        if len(done) < times:
             done.append(True)
             await before()
         await app(scope, receive, send)
 
     return answer
+
+
+def losing_inputs(pool: InputPool, *, times: int) -> Answer:
+    """Forget every input the pool holds before answering, the first ``times`` times."""
+
+    async def forget() -> None:
+        pool.held.clear()
+
+    return answering_first(forget, times=times)
 
 
 def replying(response: Response, *, times: int | None = None) -> Answer:

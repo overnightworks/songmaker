@@ -37,6 +37,7 @@ from support.worker_http_peer import (
     GenerationWorkerPeer,
     WatchedWorker,
     answering_first,
+    losing_inputs,
     replying,
 )
 
@@ -309,21 +310,15 @@ def test_an_input_the_worker_lost_is_sent_once_more_in_a_take(
 ) -> None:
     async def proof() -> None:
         async with studio(reference=True) as opened:
-            submits = []
-
-            async def lose(app: ASGIApp, scope: Scope, receive: Receive, send: Send) -> None:
-                submits.append(True)
-                if len(submits) <= lost_times:
-                    opened.peer.deps.input_pool.held.clear()
-                await app(scope, receive, send)
-
-            opened.worker.answers["submit"] = lose
+            opened.worker.answers["submit"] = losing_inputs(
+                opened.peer.deps.input_pool, times=lost_times,
+            )
             await opened.queue("generate", count=2)
 
             await opened.run()
 
             assert opened.outcome() == outcome
-            assert len(submits) == 3
+            assert opened.worker.steps.count("submit") == 3
             assert opened.worker.steps.count("upload") == 3
             assert len(opened.runs) == takes_run
 
