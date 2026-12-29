@@ -664,11 +664,11 @@ describe('PlayerBar mobile transport', () => {
 	// component <style> (confirmed empirically: getComputedStyle never
 	// reflects it here, even for rules that have long passed elsewhere in
 	// this file via the manually injected [data-hitbox] stylesheet), so the
-	// 44px mobile play-button rule cannot be asserted by computed style in
-	// this suite. What jsdom *can* verify is the wiring that switches the
-	// mobile layout on: the single `.mobile-transport` class the component
-	// derives from `subscribeCompactLayout`. The 44px value itself is a
-	// visual-review item (see docs/architecture.md's mobile bar contract).
+	// mobile play-button rule cannot be asserted by computed style in this
+	// suite. What jsdom *can* verify is the wiring that switches the mobile
+	// layout on: the single `.mobile-transport` class the component derives
+	// from `subscribeCompactLayout`. The sizes are `TransportBarFrame`'s
+	// `.mobile-transport` rules and are judged visually.
 	it('applies the mobile transport layout only when the layout is compact', async () => {
 		const target = document.createElement('div');
 		document.body.append(target);

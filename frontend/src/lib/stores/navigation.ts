@@ -669,8 +669,7 @@ export async function openTakeVersion(
 // discards a draft by itself. After a reload every traversal is a router
 // navigation, so the address route of that entry may already be resolving: no
 // library is applied until the song's entry is back, and an apply started
-// meanwhile is dropped. Documented next to the dirty-guard paragraph in
-// docs/architecture.md. A Back or Forward onto another entry of the song on
+// meanwhile is dropped. A Back or Forward onto another entry of the song on
 // screen never gets here: it keeps the draft where it is.
 function putTheSongBackOverTheLanding(): void {
 	const songEntry = snapshotLibraryHistory(currentHistoryIndex() + 1);
