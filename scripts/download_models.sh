@@ -10,11 +10,33 @@ if [[ $# -ne 1 || -z "$1" ]]; then
 fi
 target=$1
 
-hf="$(cd "$(dirname "$0")/.." && pwd)/.venv/bin/hf"
+bin="$(cd "$(dirname "$0")/.." && pwd)/.venv/bin"
+hf="$bin/hf"
+python="$bin/python"
 if [[ ! -x "$hf" ]]; then
     echo "ERROR: $hf not found: run 'uv sync --frozen --inexact --extra acestep-worker' first" >&2
     exit 1
 fi
+
+# Exits non-zero unless the Hub listed the commit's files and each one but the Python files has the
+# client's record (commit, etag, time written) naming that commit and no older than the file.
+require_records='
+import json, pathlib, sys
+
+directory, commit = pathlib.Path(sys.argv[1]), sys.argv[2]
+client = directory / ".cache" / "huggingface"
+listing = client / "trees" / f"{commit}.json"
+if not listing.is_file():
+    sys.exit(f"ERROR: the Hub did not list the files of {directory}, so it may be incomplete")
+for name in json.loads(listing.read_text())["files"]:
+    if name.endswith(".py"):
+        continue
+    file, record = directory / name, client / "download" / f"{name}.metadata"
+    lines = record.read_text().splitlines() if record.is_file() else []
+    # The client allows the file time one second past the record.
+    if len(lines) < 3 or lines[0] != commit or file.stat().st_mtime - 1 > float(lines[2]):
+        sys.exit(f"ERROR: {file} was not confirmed at {commit}, so it may be incomplete")
+'
 
 # repository, commit, directory below the target
 checkpoints=(
@@ -34,13 +56,9 @@ for checkpoint in "${checkpoints[@]}"; do
     # The worker writes a model's Python files from its image before every load.
     "$hf" download "$repository" --revision "$commit" --local-dir "$target/$directory" \
         --exclude '*.py'
-    # When listing the repository's files fails, the download alone succeeds too. The client
-    # writes the listing only after it got it.
-    listing="$target/$directory/.cache/huggingface/trees/$commit.json"
-    if [[ ! -f "$listing" ]]; then
-        echo "ERROR: the Hub did not list the files of $repository, so it may be incomplete" >&2
-        exit 1
-    fi
+    # The download also succeeds when listing the files fails, or when it keeps a file the Hub
+    # does not answer for. The client writes the listing and a file's record only after an answer.
+    "$python" -c "$require_records" "$target/$directory" "$commit"
 done
 
 echo "All checkpoints are in $target"

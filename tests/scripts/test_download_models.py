@@ -1,7 +1,8 @@
 """The checkpoint restore script asks the stock Hub client for pinned repositories.
 
 A stub stands in for the client, so no test reaches the Hub. Like the client, its download leaves
-the listing of the commit's files behind, unless that listing failed.
+the listing of the commit's files behind, unless that listing failed, and beside each file it
+confirmed a record naming the commit. A file it keeps without the Hub's answer gets none.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,11 +57,22 @@ def restore(tmp_path: Path) -> Restore:
         'echo "$*" >> "$CALL_LOG"\n'
         'case "$*" in *"$FAILING"*) [ -z "$FAILING" ] || exit 1 ;; esac\n'
         # download <repository> --revision <commit> --local-dir <directory> ...
-        'if [ "$1" = download ] && [ "$FAILING" != "tree listing" ]; then\n'
-        '    mkdir -p "$6/.cache/huggingface/trees" && : > "$6/.cache/huggingface/trees/$4.json"\n'
-        "fi\n"
+        'if [ "$1" != download ] || [ "$FAILING" = "tree listing" ]; then exit 0; fi\n'
+        'records="$6/.cache/huggingface"\n'
+        'mkdir -p "$records/trees" "$records/download"\n'
+        """echo '{"files": {"config.json": {}, "modeling.py": {}}}' > "$records/trees/$4.json"\n"""
+        'echo weights > "$6/config.json"\n'
+        "commit=$4 written=$(date +%s)\n"
+        'case "$FAILING" in\n'
+        '    "no record") exit 0 ;;\n'
+        '    "older record") commit=0000000000000000000000000000000000000000 ;;\n'
+        '    "changed after its record") written=0 ;;\n'
+        "esac\n"
+        """printf '%s\\netag\\n%s\\n' "$commit" "$written" """
+        '> "$records/download/config.json.metadata"\n'
     )
     client.chmod(0o755)
+    (client.parent / "python").symlink_to(sys.executable)
     return Restore(script, tmp_path / "calls", tmp_path / "checkpoints")
 
 
@@ -107,6 +120,9 @@ def test_the_python_files_the_worker_writes_are_not_fetched(downloads: list[list
         pytest.param("models info", id="the hub does not answer for the commit"),
         pytest.param("download", id="a download fails"),
         pytest.param("tree listing", id="a listing fails but the download succeeds"),
+        pytest.param("no record", id="a kept file has no record"),
+        pytest.param("older record", id="a kept file's record names another commit"),
+        pytest.param("changed after its record", id="a kept file changed after its record"),
     ],
 )
 def test_a_failed_repository_ends_non_zero(restore: Restore, failing: str) -> None:
