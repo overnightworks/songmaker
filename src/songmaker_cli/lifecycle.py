@@ -7,6 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import Final
 
 from fastapi import FastAPI
@@ -218,12 +219,17 @@ async def backfill_unscored_generations(
     the batch, and a generation that keeps failing to ever get a score row is
     skipped after ``SCORE_BACKFILL_MAX_ATTEMPTS`` so it cannot starve the rest
     of the backlog out of every batch.
+
+    An attempt is on record before the job is created, so a take whose counter
+    cannot be written gets no job. Without a live scoring worker nothing is
+    tried or counted and the tick ends, since every further take would meet the
+    same answer; that is no failure of this loop.
     """
     from songmaker_cli.constants import (
         SCORE_BACKFILL_BATCH_SIZE,
         SCORE_BACKFILL_CANDIDATE_POOL_SIZE,
     )
-    from songmaker_cli.jobs.generation import auto_score_generation
+    from songmaker_cli.jobs.generation import AutoScoreOutcome, auto_score_generation
 
     await clear_resolved_backfill_attempts(ctx, redis)
 
@@ -239,9 +245,14 @@ async def backfill_unscored_generations(
     first_error: Exception | None = None
     for gen_id, song_id in eligible:
         try:
-            await record_backfill_attempt(redis, gen_id)
-            await auto_score_generation(redis, ctx.db, gen_id, song_id)
-            dispatched += 1
+            outcome = await auto_score_generation(
+                redis, ctx.db, gen_id, song_id,
+                before_creation=partial(record_backfill_attempt, redis, gen_id),
+            )
+            if outcome is AutoScoreOutcome.NO_LIVE_WORKER:
+                break
+            if outcome is AutoScoreOutcome.QUEUED:
+                dispatched += 1
         except Exception as exc:
             log.exception("score_backfill.generation_failed", extra={"generation_id": gen_id})
             if first_error is None:

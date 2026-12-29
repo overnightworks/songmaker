@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import fakeredis
 import pytest
+from sqlalchemy import event
+from sqlalchemy.exc import OperationalError
 from support.web_app import SettledFakeAsyncRedis
 from tandem import wake_channel
 
@@ -44,6 +47,26 @@ def queued_score_job(
     return job
 
 
+@contextmanager
+def refused_score_job_inserts(factory, *, gen_id: str | None = None) -> Iterator[None]:
+    """The database refuses a new score job of ``gen_id``, or of every take without one."""
+
+    def _refuse(session, flush_context, instances) -> None:
+        for row in session.new:
+            if (
+                isinstance(row, Job)
+                and row.type == JobType.SCORE
+                and gen_id in (None, row.payload.gen_id)
+            ):
+                raise OperationalError("INSERT INTO jobs", {}, Exception("connection lost"))
+
+    event.listen(factory, "before_flush", _refuse)
+    try:
+        yield
+    finally:
+        event.remove(factory, "before_flush", _refuse)
+
+
 class ScoringRedis(SettledFakeAsyncRedis):
     """The Redis a generation job dispatches an auto-score job through.
 
@@ -54,13 +77,16 @@ class ScoringRedis(SettledFakeAsyncRedis):
     def __init__(self, *, worker_running: bool = True) -> None:
         super().__init__()
         if worker_running:
-            scoring_leases = worker_kind_leases(self, WorkerLivenessSignal.SCORING)
-            asyncio.run(scoring_leases.renew("scoring-worker"))
+            self.start_worker()
         self._listener = fakeredis.FakeRedis(server=self.server).pubsub(
             ignore_subscribe_messages=False,
         )
         self._listener.subscribe(wake_channel(REDIS_KEY_PREFIX))
         self._listener.get_message(timeout=SUBSCRIBED_WITHIN_SECONDS)  # the confirmation
+
+    def start_worker(self) -> None:
+        scoring_leases = worker_kind_leases(self, WorkerLivenessSignal.SCORING)
+        asyncio.run(scoring_leases.renew("scoring-worker"))
 
     def woken_queues(self) -> list[JobQueue]:
         woken: list[JobQueue] = []
