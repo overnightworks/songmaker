@@ -17,7 +17,8 @@ from songmaker_cli.constants import (
     SCORE_BACKFILL_ATTEMPTS_KEY_PREFIX,
     SCORE_BACKFILL_BATCH_SIZE,
 )
-from songmaker_cli.db.models import Album, Generation, Job, Score, Song, User, Version
+from songmaker_cli.db.models import Album, Generation, Score, Song, User, Version
+from songmaker_cli.db.queries.jobs import create_job
 from songmaker_cli.job_payloads import ScorePayload
 from songmaker_cli.job_types import JOB_ACTIVE_STATUSES, JobStatus, JobType
 from songmaker_cli.lifecycle import (
@@ -331,12 +332,12 @@ def test_backfill_clears_attempt_tracking_once_a_generation_gets_scored(
 # ── A take a score job already serves ──────────────────────────────
 
 
-def _add_job(factory, job_type: JobType, status: JobStatus, gen_id: str | None = None) -> None:
+def _job_on_the_song(
+    factory, status: JobStatus, gen_id: str | None, job_type: JobType = JobType.SCORE,
+) -> None:
     with factory() as session:
-        session.add(Job(
-            type=job_type, status=status, song_id="s1",
-            payload=None if gen_id is None else ScorePayload(gen_id=gen_id),
-        ))
+        payload = None if gen_id is None else ScorePayload(gen_id=gen_id)
+        create_job(session, job_type, song_id="s1", payload=payload).status = status
         session.commit()
 
 
@@ -351,7 +352,7 @@ def _backfill_once(factory, redis: fakeredis.FakeAsyncRedis) -> set[str]:
 def test_backfill_spends_nothing_on_a_take_with_an_active_score_job(
     seeded_generations, status: JobStatus,
 ) -> None:
-    _add_job(seeded_generations, JobType.SCORE, status, "g1")
+    _job_on_the_song(seeded_generations, status, "g1")
 
     async def _scenario() -> tuple[set[str], str | None]:
         redis = _fake_redis()
@@ -372,7 +373,7 @@ def test_backfill_spends_nothing_on_a_take_with_an_active_score_job(
 def test_backfill_takes_up_a_take_again_whose_score_job_ended_without_a_score(
     seeded_generations, status: JobStatus,
 ) -> None:
-    _add_job(seeded_generations, JobType.SCORE, status, "g1")
+    _job_on_the_song(seeded_generations, status, "g1")
 
     assert _backfill_once(seeded_generations, _fake_redis()) == {"g1", "g2"}
 
@@ -388,7 +389,7 @@ def test_backfill_takes_up_a_take_again_whose_score_job_ended_without_a_score(
 def test_backfill_holds_back_only_the_take_an_active_score_job_names(
     seeded_generations, job_type: JobType, served_take: str | None, expected: set[str],
 ) -> None:
-    _add_job(seeded_generations, job_type, JobStatus.RUNNING, served_take)
+    _job_on_the_song(seeded_generations, JobStatus.RUNNING, served_take, job_type)
 
     assert _backfill_once(seeded_generations, _fake_redis()) == expected
 
@@ -400,8 +401,8 @@ def test_backfill_served_takes_do_not_fill_the_candidate_pool(seeded_generations
             created_at=datetime(2026, 1, 4, tzinfo=timezone.utc),
         ))
         session.commit()
-    _add_job(seeded_generations, JobType.SCORE, JobStatus.RUNNING, "g1")
-    _add_job(seeded_generations, JobType.SCORE, JobStatus.QUEUED, "g2")
+    _job_on_the_song(seeded_generations, JobStatus.RUNNING, "g1")
+    _job_on_the_song(seeded_generations, JobStatus.QUEUED, "g2")
 
     with patch("songmaker_cli.constants.SCORE_BACKFILL_CANDIDATE_POOL_SIZE", 1):
         handed_out = _backfill_once(seeded_generations, _fake_redis())
