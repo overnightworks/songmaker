@@ -257,20 +257,31 @@ async def release_result(
     total_seconds: float | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> None:
-    """Free the worker's copy; a failure only delays the worker's own expiry sweep.
-
-    Only the status counts: the answer's body is never read, so its size cannot matter.
-    """
+    """Free the worker's copy; a failure only delays the worker's own expiry sweep."""
     try:
-        async with (
-            asyncio.timeout(total_seconds),
-            httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
-            client.stream("DELETE", _result_url(base_url, task_id), headers=headers) as response,
-        ):
-            response.raise_for_status()
+        async with asyncio.timeout(total_seconds):
+            await _delete_result(
+                _result_url(base_url, task_id),
+                headers=headers, stall_timeout=stall_timeout, transport=transport,
+            )
     except (httpx.HTTPError, TimeoutError) as exc:
         log.warning(
             "worker_result.kept",
             extra={"worker_id": worker_id, "task_id": task_id},
             exc_info=exc,
         )
+
+
+async def _delete_result(
+    url: str,
+    *,
+    headers: dict[str, str],
+    stall_timeout: float,
+    transport: httpx.AsyncBaseTransport | None,
+) -> None:
+    # Only the status counts: the answer's body is never read, so its size cannot matter.
+    async with (
+        httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
+        client.stream("DELETE", url, headers=headers) as response,
+    ):
+        response.raise_for_status()
