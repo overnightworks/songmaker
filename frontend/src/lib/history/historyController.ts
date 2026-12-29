@@ -218,7 +218,7 @@ let routerStarting = false;
 // The last shallow write the router has not landed yet, the writes issued and
 // not yet settled, and the settling of the latest. A write lands within the
 // task that issued it while routes resolve on the client and no reroute hook
-// exists (docs/architecture.md, Shallow routing).
+// exists.
 let unlandedWrite: { readonly href: string; readonly state: App.PageState } | null = null;
 let writesUnderway = 0;
 let writesLanded: Promise<void> = Promise.resolve();

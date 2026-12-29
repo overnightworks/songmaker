@@ -42,6 +42,8 @@ class HealthSignals:
         No scarce resource counts: a lease, a lock, an ACE-Step worker or a music worker is
         contended for across pods, so a pod that lacks one is still Ready.
         """
+        # The object store does not count either: every pod shares it, so its
+        # outage would take all of them out, routes that need no file included.
         return self.db_ok and self.redis_ok
 
     @property
