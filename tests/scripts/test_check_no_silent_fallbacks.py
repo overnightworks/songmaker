@@ -396,6 +396,12 @@ def _route(body: str, path: str = "/songs/{song_id}/x", parameters: str = "song_
     ),
     pytest.param(
         "route-without-access-proof", "songmaker_cli/song_api.py",
+        "def delete_song(song_id):\n    return check_song_access(song_id)\n"
+        + _route("return store.delete_song(song_id)"), 3,
+        id="a-method-named-like-a-module-function-with-a-proof",
+    ),
+    pytest.param(
+        "route-without-access-proof", "songmaker_cli/song_api.py",
         _route("return slug", path="/songs/{slug}", parameters="slug: str"), 1,
         id="a-slug-outside-shared",
     ),

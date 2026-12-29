@@ -373,6 +373,14 @@ def _referenced_names(node: ast.AST) -> set[str]:
     }
 
 
+def _loaded_names(node: ast.AST) -> set[str]:
+    return {
+        child.id
+        for child in ast.walk(node)
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+    }
+
+
 def _is_access_proof(name: str) -> bool:
     return name in ACCESS_PROOF_NAMES or ACCESS_CHECK_NAME.fullmatch(name) is not None
 
@@ -384,10 +392,11 @@ def _names_access_proof(
     pending: list[ast.AST] = [handler]
     followed: set[str] = set()
     while pending:
-        names = _referenced_names(pending.pop())
-        if any(map(_is_access_proof, names)):
+        node = pending.pop()
+        if any(map(_is_access_proof, _referenced_names(node))):
             return True
-        local = names & module_functions.keys() - followed
+        # An attribute such as ``store.delete_song`` is not the module's function.
+        local = _loaded_names(node) & module_functions.keys() - followed
         followed |= local
         pending.extend(module_functions[name] for name in local)
     return False
