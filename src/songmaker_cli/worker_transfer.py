@@ -204,18 +204,13 @@ async def upload_input(
     source = await acquire_in_thread(open_input, _close)
     try:
         size = os.fstat(source.fileno()).st_size
-        # Only the status counts: the answer's body is never read, so its size cannot matter.
         async with asyncio.timeout(total_seconds):
-            async with (
-                httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
-                client.stream(
-                    "PUT", f"{base_url}/inputs/{ref.sha256}",
-                    params={"suffix": ref.suffix.value},
-                    headers={**headers, "Content-Length": str(size)},
-                    content=_chunks(source),
-                ) as response,
-            ):
-                response.raise_for_status()
+            await _put_input(
+                f"{base_url}/inputs/{ref.sha256}", source,
+                suffix=ref.suffix.value,
+                headers={**headers, "Content-Length": str(size)},
+                stall_timeout=stall_timeout, transport=transport,
+            )
     except httpx.HTTPError as exc:
         raise _failed("input upload", exc) from exc
     except TimeoutError as exc:
@@ -224,6 +219,25 @@ async def upload_input(
         ) from exc
     finally:
         source.close()
+
+
+async def _put_input(
+    url: str,
+    source: BufferedReader,
+    *,
+    suffix: str,
+    headers: dict[str, str],
+    stall_timeout: httpx.Timeout,
+    transport: httpx.AsyncBaseTransport | None,
+) -> None:
+    # Only the status counts: the answer's body is never read, so its size cannot matter.
+    async with (
+        httpx.AsyncClient(timeout=stall_timeout, transport=transport) as client,
+        client.stream(
+            "PUT", url, params={"suffix": suffix}, headers=headers, content=_chunks(source),
+        ) as response,
+    ):
+        response.raise_for_status()
 
 
 async def _digest(open_input: OpenInput) -> str:
